@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.dw</groupId>
+        <artifactId>boot-parent</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+        <relativePath/>
+    </parent>
+
+    <packaging>pom</packaging>
+    <artifactId>quick-start-boot-framwork</artifactId>
+    <version>${revision}</version>
+
+    <modules>
+        <module>quick-start-boot-orm</module>
+        <module>quick-start-boot-core</module>
+        <module>quick-start-boot-annotation-processor</module>
+        <module>quick-start-boot-sensitive</module>
+        <module>quick-start-boot-json</module>
+    </modules>
+
+    <properties>
+        <revision>1.0.1</revision>
+        <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
+        <quick-start-boot-orm-core.version>1.0.0</quick-start-boot-orm-core.version>
+        <quick-start-boot-orm-jpa.version>1.0.0</quick-start-boot-orm-jpa.version>
+        <quick-start-boot-orm-mongo.version>1.0.0</quick-start-boot-orm-mongo.version>
+        <quick-start-boot-json.version>1.0.0</quick-start-boot-json.version>
+        <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
+    </properties>
+
+
+    <dependencyManagement>
+        <dependencies>
+            <!-- quick-start-boot-core -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-core</artifactId>
+                <version>${quick-start-boot-core.version}</version>
+            </dependency>
+            <!-- quick-start-boot-orm-core -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-orm-core</artifactId>
+                <version>${quick-start-boot-orm-core.version}</version>
+            </dependency>
+            <!-- quick-start-boot-orm-jpa -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-orm-jpa</artifactId>
+                <version>${quick-start-boot-orm-jpa.version}</version>
+            </dependency>
+            <!-- quick-start-boot-orm-mongo -->
+            <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-orm-mongo</artifactId>
+            <version>${quick-start-boot-orm-mongo.version}</version>
+            </dependency>
+            <!-- quick-start-boot-json -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-json</artifactId>
+                <version>${quick-start-boot-json.version}</version>
+            </dependency>
+            <!-- quick-start-boot-sensitive -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-sensitive</artifactId>
+                <version>${quick-start-boot-sensitive.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+
+
+</project>
