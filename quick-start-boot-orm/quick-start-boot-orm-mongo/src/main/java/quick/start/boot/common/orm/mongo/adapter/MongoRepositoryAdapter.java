@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoOperations;
@@ -156,8 +158,31 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
     }
 
     @Override
-    public List<T> complexQuery(Map<String, Object> params) {
-        Query query = buildQuery(params);
+    public Page<T> complexQueryByPage(Map<String, Object> params) {
+        if (!params.containsKey("pageNumber") || !params.containsKey("pageSize")) {
+            throw new RuntimeException("分页参数设置错误。");
+        }
+        int pageNumber = (int) params.get("pageNumber");
+        int pageSize = (int) params.get("pageSize");
+        List<T> content = this.complexQuery(params,false);
+
+        // 2. 执行计数查询
+        long total = this.complexQuery(params,true).size();
+        return new PageImpl<>(content, PageRequest.of(pageNumber - 1, pageSize), total);
+    }
+
+    @Override
+    public List<T> complexQueryByList(Map<String, Object> params) {
+        if (params.containsKey("pageNumber") || params.containsKey("pageSize")) {
+            throw new RuntimeException("分页参数设置错误。");
+        }
+
+        // 返回查询结果列表
+        return this.complexQuery(params,true);
+    }
+
+    private List<T> complexQuery(Map<String, Object> params,boolean needTotalCount) {
+        Query query = buildQuery(params,needTotalCount);
         return mongoOperations.find(query, domainClass);
     }
 
@@ -172,7 +197,22 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
 
         applySorting(query, params);
         applyPagination(query, params);
+        return query;
+    }
 
+    private Query buildQuery(Map<String, Object> params,boolean needTotalCount) {
+        Query query = new Query();
+
+        params.forEach((key, value) -> {
+            if (!isSpecialParameter(key) && value instanceof QueryCondition condition) {
+                query.addCriteria(Objects.requireNonNull(buildCriteria(key, condition)));
+            }
+        });
+
+        applySorting(query, params);
+        if (!needTotalCount) {
+            applyPagination(query, params);
+        }
         return query;
     }
 
@@ -183,8 +223,8 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
     private Criteria buildCriteria(String key, QueryCondition condition) {
         Object value = condition.getValue();
         return switch (condition.getMatchType()) {
-            case EXACT -> Criteria.where(key).is(value);
-            case FUZZY -> Criteria.where(key).regex(value.toString(), "i");
+            case EQUAL -> Criteria.where(key).is(value);
+            case LIKE -> Criteria.where(key).regex(value.toString(), "i");
             case STARTS_WITH -> Criteria.where(key).regex("^" + value.toString(), "i");
             case ENDS_WITH -> Criteria.where(key).regex(value.toString() + "$", "i");
             case IN -> Criteria.where(key).in(value);

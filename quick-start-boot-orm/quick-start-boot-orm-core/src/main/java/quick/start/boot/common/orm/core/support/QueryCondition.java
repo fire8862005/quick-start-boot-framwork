@@ -13,8 +13,8 @@ public class QueryCondition implements Serializable {
 
     // 查询类型枚举
     public enum MatchType {
-        EXACT,       // 精确匹配
-        FUZZY,       // 模糊匹配
+        EQUAL,       // 精确匹配
+        LIKE,       // 模糊匹配
         STARTS_WITH, // 前缀匹配
         ENDS_WITH,   // 后缀匹配
         IN,          // 包含
@@ -37,13 +37,13 @@ public class QueryCondition implements Serializable {
     }
 
     // 静态工厂方法 - 精确匹配
-    public static QueryCondition exact(Object value) {
-        return new QueryCondition(value, MatchType.EXACT);
+    public static QueryCondition equal(Object value) {
+        return new QueryCondition(value, MatchType.EQUAL);
     }
 
     // 静态工厂方法 - 模糊匹配
-    public static QueryCondition fuzzy(String value) {
-        return new QueryCondition(value, MatchType.FUZZY);
+    public static QueryCondition like(String value) {
+        return new QueryCondition(value, MatchType.LIKE);
     }
 
     // 静态工厂方法 - 前缀匹配

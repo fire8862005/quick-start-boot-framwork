@@ -9,6 +9,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
@@ -154,7 +156,30 @@ public class JpaRepositoryAdapter<T, ID extends Serializable> implements BaseRep
 
     // 复杂查询方法，支持多条件动态查询
     @Override
-    public List<T> complexQuery(Map<String, Object> params) {
+    public Page<T> complexQueryByPage(Map<String, Object> params) {
+        if (!params.containsKey("pageNumber") || !params.containsKey("pageSize")) {
+            throw new RuntimeException("分页参数设置错误。");
+        }
+        int pageNumber = (int) params.get("pageNumber");
+        int pageSize = (int) params.get("pageSize");
+        List<T> content = this.complexQuery(params,false);
+
+        // 2. 执行计数查询
+        long total = this.complexQuery(params,true).size();
+        return new PageImpl<>(content, PageRequest.of(pageNumber - 1, pageSize), total);
+    }
+
+    @Override
+    public List<T> complexQueryByList(Map<String, Object> params) {
+        if (params.containsKey("pageNumber") || params.containsKey("pageSize")) {
+            throw new RuntimeException("分页参数设置错误。");
+        }
+
+        // 返回查询结果列表
+        return this.complexQuery(params,true);
+    }
+
+    private List<T> complexQuery(Map<String, Object> params,boolean needTotalCount) {
         // 获取CriteriaBuilder实例
         CriteriaBuilder cb = entityManager.getCriteriaBuilder();
         // 创建CriteriaQuery实例
@@ -166,10 +191,10 @@ public class JpaRepositoryAdapter<T, ID extends Serializable> implements BaseRep
         PredicateBuilder predicateBuilder = new PredicateBuilder(cb, root);
         // 过滤掉特殊参数，构建查询条件
         Predicate[] predicates = params.entrySet().stream()
-            .filter(entry -> !isSpecialParameter(entry.getKey()))
-            .map(entry -> buildPredicate(predicateBuilder, entry.getKey(), entry.getValue()))
-            .filter(Objects::nonNull)
-            .toArray(Predicate[]::new);
+                .filter(entry -> !isSpecialParameter(entry.getKey()))
+                .map(entry -> buildPredicate(predicateBuilder, entry.getKey(), entry.getValue()))
+                .filter(Objects::nonNull)
+                .toArray(Predicate[]::new);
 
         // 应用查询条件
         query.where(predicates);
@@ -179,8 +204,9 @@ public class JpaRepositoryAdapter<T, ID extends Serializable> implements BaseRep
         // 创建TypedQuery实例
         TypedQuery<T> typedQuery = entityManager.createQuery(query);
         // 应用分页
-        applyPagination(typedQuery, params);
-
+        if (!needTotalCount){
+            applyPagination(typedQuery, params);
+        }
         // 返回查询结果列表
         return typedQuery.getResultList();
     }
@@ -199,8 +225,8 @@ public class JpaRepositoryAdapter<T, ID extends Serializable> implements BaseRep
             Path<?> path = root.get(key);
 
             return switch (condition.getMatchType()) {
-                case EXACT -> cb.equal(path, value);
-                case FUZZY -> cb.like(path.as(String.class), "%" + value + "%");
+                case EQUAL -> cb.equal(path, value);
+                case LIKE -> cb.like(path.as(String.class), "%" + value + "%");
                 case STARTS_WITH -> cb.like(path.as(String.class), value + "%");
                 case ENDS_WITH -> cb.like(path.as(String.class), "%" + value);
                 case IN -> value instanceof Collection<?> ? path.in((Collection<?>) value) : null;
