@@ -255,13 +255,14 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
 
     private void applySorting(Query query, Map<String, Object> params) {
         Optional.ofNullable(params.get("sortBy"))
-            .map(String.class::cast)
-            .ifPresent(sortBy -> {
-                boolean isAscending = Optional.ofNullable(params.get("sortAsc"))
-                    .map(Boolean.class::cast)
-                    .orElse(true);
-                query.with(Sort.by(isAscending ? Sort.Direction.ASC : Sort.Direction.DESC, sortBy));
-            });
+                .map(String.class::cast)
+                .ifPresent(sortBy -> {
+                    boolean isAscending = Optional.ofNullable(params.get("sortAsc"))
+                            .map(Object::toString)
+                            .map(Boolean::parseBoolean)
+                            .orElse(true);
+                    query.with(Sort.by(isAscending ? Sort.Direction.ASC : Sort.Direction.DESC, sortBy));
+                });
     }
 
     private void applyPagination(Query query, Map<String, Object> params) {

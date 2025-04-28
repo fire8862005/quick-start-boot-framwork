@@ -298,7 +298,8 @@ public class JpaRepositoryAdapter<T, ID extends Serializable> implements BaseRep
             .map(String.class::cast)
             .ifPresent(sortBy -> {
                 boolean isAscending = Optional.ofNullable(params.get("sortAsc"))
-                    .map(Boolean.class::cast)
+                        .map(Object::toString)
+                        .map(Boolean::parseBoolean)
                     .orElse(true);
                 query.orderBy(isAscending ? cb.asc(root.get(sortBy)) : cb.desc(root.get(sortBy)));
             });
