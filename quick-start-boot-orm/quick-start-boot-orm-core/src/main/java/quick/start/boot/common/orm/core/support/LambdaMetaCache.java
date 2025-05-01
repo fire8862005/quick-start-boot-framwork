@@ -29,7 +29,7 @@ public class LambdaMetaCache {
             method.setAccessible(true);
             SerializedLambda lambda = (SerializedLambda) method.invoke(func);
             String methodName = lambda.getImplMethodName();
-            
+
             if (methodName.startsWith("get")) {
                 return StringUtils.uncapitalize(methodName.substring(3));
             } else if (methodName.startsWith("is")) {

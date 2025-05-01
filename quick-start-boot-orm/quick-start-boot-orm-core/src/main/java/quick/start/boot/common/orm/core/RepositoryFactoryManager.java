@@ -20,7 +20,7 @@ public class RepositoryFactoryManager {
 
     public RepositoryFactoryManager(List<RepositoryFactory> repositoryFactories, OrmType defaultOrmType) {
         this.factories = repositoryFactories.stream()
-            .collect(Collectors.toMap(RepositoryFactory::getType, Function.identity()));
+                .collect(Collectors.toMap(RepositoryFactory::getType, Function.identity()));
         this.defaultOrmType = defaultOrmType;
     }
 

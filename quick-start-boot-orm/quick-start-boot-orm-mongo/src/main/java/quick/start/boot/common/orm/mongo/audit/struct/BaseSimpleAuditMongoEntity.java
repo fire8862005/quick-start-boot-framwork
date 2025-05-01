@@ -17,7 +17,7 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-public abstract class BaseSimpleAuditMongoEntity  implements Serializable {
+public abstract class BaseSimpleAuditMongoEntity implements Serializable {
 
     @CreatedDate
     private LocalDateTime createTime;

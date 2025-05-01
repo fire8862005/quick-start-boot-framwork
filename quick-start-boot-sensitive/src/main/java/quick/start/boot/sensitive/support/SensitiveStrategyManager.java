@@ -16,19 +16,21 @@ public class SensitiveStrategyManager {
     private final Map<String, SensitiveStrategy> sensitiveStrategies;
     private final String defaultSensitiveStrategyName;
 
-    public SensitiveStrategyManager(List<SensitiveStrategy> sensitiveStrategies,String defaultSensitiveStrategyName){
-    this.sensitiveStrategies = sensitiveStrategies.stream()
-            .collect(Collectors.toMap(SensitiveStrategy::getSensitiveStrategyName, Function.identity()));
-    this.defaultSensitiveStrategyName = defaultSensitiveStrategyName;
-}
+    public SensitiveStrategyManager(List<SensitiveStrategy> sensitiveStrategies, String defaultSensitiveStrategyName) {
+        this.sensitiveStrategies = sensitiveStrategies.stream()
+                .collect(Collectors.toMap(SensitiveStrategy::getSensitiveStrategyName, Function.identity()));
+        this.defaultSensitiveStrategyName = defaultSensitiveStrategyName;
+    }
 
-    public  SensitiveStrategy createSensitiveStrategy(String sensitiveStrategyName) {
+    public SensitiveStrategy createSensitiveStrategy(String sensitiveStrategyName) {
         SensitiveStrategy sensitiveStrategy = this.sensitiveStrategies.get(sensitiveStrategyName);
         SensitiveStrategy defaultSensitiveStrategy = this.sensitiveStrategies.get(this.defaultSensitiveStrategyName);
         if (sensitiveStrategy == null) {
-            log.warn("No sensitiveStrategy found for sensitiveStrategyName: " + sensitiveStrategyName);
-            if (defaultSensitiveStrategy ==null) {
-                throw new IllegalStateException("No sensitiveStrategy found for sensitiveStrategyName: " + sensitiveStrategyName);
+            log.warn("No sensitiveStrategy found for sensitiveStrategyName:{},choose the defaultSensitiveStrategy. "
+                    + sensitiveStrategyName);
+            if (defaultSensitiveStrategy == null) {
+                throw new IllegalStateException("No sensitiveStrategy found for sensitiveStrategyName: "
+                        + sensitiveStrategyName);
             }
             return defaultSensitiveStrategy;
         }

@@ -27,7 +27,7 @@ public class JpaRepositoryFactory implements RepositoryFactory {
     @Override
     public <T, ID extends Serializable> BaseRepository<T, ID> getRepository(Class<T> entityClass) {
         return (BaseRepository<T, ID>) repositoryCache.computeIfAbsent(entityClass, cls ->
-            new JpaRepositoryAdapter<>(entityClass, entityManager));
+                new JpaRepositoryAdapter<>(entityClass, entityManager));
     }
 
     @Override

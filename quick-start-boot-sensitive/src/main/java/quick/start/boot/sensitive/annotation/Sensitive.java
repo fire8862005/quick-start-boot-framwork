@@ -23,6 +23,7 @@ import quick.start.boot.sensitive.handler.SensitiveHandler;
 public @interface Sensitive {
     /**
      * 脱敏策略
+     *
      * @return
      * @author Wei Ding
      * @date 2025/4/24 18:38

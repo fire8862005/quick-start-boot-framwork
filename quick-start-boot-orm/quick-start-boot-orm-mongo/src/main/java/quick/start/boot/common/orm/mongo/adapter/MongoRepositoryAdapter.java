@@ -48,10 +48,10 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
 
         // 创建 MongoEntityInformation
         MongoPersistentEntity<?> persistentEntity = mongoOperations.getConverter()
-            .getMappingContext()
-            .getRequiredPersistentEntity(domainClass);
+                .getMappingContext()
+                .getRequiredPersistentEntity(domainClass);
         MongoEntityInformation<T, ID> entityInformation =
-            new MappingMongoEntityInformation<>((MongoPersistentEntity<T>) persistentEntity);
+                new MappingMongoEntityInformation<>((MongoPersistentEntity<T>) persistentEntity);
 
         this.mongoRepository = new SimpleMongoRepository<>(entityInformation, mongoOperations);
     }
@@ -164,10 +164,10 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
         }
         int pageNumber = (int) params.get("pageNumber");
         int pageSize = (int) params.get("pageSize");
-        List<T> content = this.complexQuery(params,false);
+        List<T> content = this.complexQuery(params, false);
 
         // 2. 执行计数查询
-        long total = this.complexQuery(params,true).size();
+        long total = this.complexQuery(params, true).size();
         return new PageImpl<>(content, PageRequest.of(pageNumber - 1, pageSize), total);
     }
 
@@ -178,11 +178,11 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
         }
 
         // 返回查询结果列表
-        return this.complexQuery(params,true);
+        return this.complexQuery(params, true);
     }
 
-    private List<T> complexQuery(Map<String, Object> params,boolean needTotalCount) {
-        Query query = buildQuery(params,needTotalCount);
+    private List<T> complexQuery(Map<String, Object> params, boolean needTotalCount) {
+        Query query = buildQuery(params, needTotalCount);
         return mongoOperations.find(query, domainClass);
     }
 
@@ -200,7 +200,7 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
         return query;
     }
 
-    private Query buildQuery(Map<String, Object> params,boolean needTotalCount) {
+    private Query buildQuery(Map<String, Object> params, boolean needTotalCount) {
         Query query = new Query();
 
         params.forEach((key, value) -> {

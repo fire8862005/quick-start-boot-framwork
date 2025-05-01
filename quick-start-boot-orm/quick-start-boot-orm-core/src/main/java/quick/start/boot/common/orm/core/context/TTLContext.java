@@ -7,7 +7,7 @@ import com.alibaba.ttl.TransmittableThreadLocal;
 
 public class TTLContext {
     private static final TransmittableThreadLocal<Map<String, Object>> contextHolder =
-        new TransmittableThreadLocal<>();
+            new TransmittableThreadLocal<>();
 
     private TTLContext() {
     } // 防止外部实例化

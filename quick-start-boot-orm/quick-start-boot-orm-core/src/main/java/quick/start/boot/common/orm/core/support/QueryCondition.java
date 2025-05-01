@@ -10,26 +10,9 @@ import lombok.Getter;
 public class QueryCondition implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
-
-    // 查询类型枚举
-    public enum MatchType {
-        EQUAL,       // 精确匹配
-        LIKE,       // 模糊匹配
-        STARTS_WITH, // 前缀匹配
-        ENDS_WITH,   // 后缀匹配
-        IN,          // 包含
-        RANGE,       // 范围
-        GT,          // 大于
-        GTE,         // 大于等于
-        LT,          // 小于
-        LTE,         // 小于等于
-        NOT_EQUAL    // 不等于
-    }
-
     // Getter 方法
     private final Object value;
     private final MatchType matchType;
-
     // 私有构造函数
     private QueryCondition(Object value, MatchType matchType) {
         this.value = value;
@@ -91,6 +74,30 @@ public class QueryCondition implements Serializable {
         return new QueryCondition(value, MatchType.NOT_EQUAL);
     }
 
+    // 重写 toString 方法，方便调试
+    @Override
+    public String toString() {
+        return "QueryCondition{" +
+                "value=" + value +
+                ", matchType=" + matchType +
+                '}';
+    }
+
+    // 查询类型枚举
+    public enum MatchType {
+        EQUAL,       // 精确匹配
+        LIKE,       // 模糊匹配
+        STARTS_WITH, // 前缀匹配
+        ENDS_WITH,   // 后缀匹配
+        IN,          // 包含
+        RANGE,       // 范围
+        GT,          // 大于
+        GTE,         // 大于等于
+        LT,          // 小于
+        LTE,         // 小于等于
+        NOT_EQUAL    // 不等于
+    }
+
     // 内部类 - 范围值
     @Getter
     public static class RangeValue<T extends Comparable<T>> {
@@ -102,14 +109,5 @@ public class QueryCondition implements Serializable {
             this.max = max;
         }
 
-    }
-
-    // 重写 toString 方法，方便调试
-    @Override
-    public String toString() {
-        return "QueryCondition{" +
-            "value=" + value +
-            ", matchType=" + matchType +
-            '}';
     }
 }

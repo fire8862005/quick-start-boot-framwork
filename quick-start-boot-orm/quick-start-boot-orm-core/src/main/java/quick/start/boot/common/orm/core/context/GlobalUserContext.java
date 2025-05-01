@@ -38,19 +38,19 @@ public class GlobalUserContext {
     private static final TransmittableThreadLocal<UserContext> USER_HOLDER = new TransmittableThreadLocal<>();
 
     /**
+     * 获取上下文用户信息
+     */
+    public static UserContext getUserContext() {
+        return USER_HOLDER.get();
+    }
+
+    /**
      * 设置上下文用户信息
      *
      * @param user 用户信息
      */
     public static void setUserContext(UserContext user) {
         USER_HOLDER.set(user);
-    }
-
-    /**
-     * 获取上下文用户信息
-     */
-    public static UserContext getUserContext() {
-        return USER_HOLDER.get();
     }
 
     /**

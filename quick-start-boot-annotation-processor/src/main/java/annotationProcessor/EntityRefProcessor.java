@@ -52,7 +52,7 @@ public class EntityRefProcessor extends AbstractProcessor {
     @Override
     public boolean process(Set<? extends TypeElement> annotations,
                            RoundEnvironment roundEnv) {
-        
+
         // for (Element element : roundEnv.getElementsAnnotatedWith(EntityRef.class)) {
         //     if (element.getKind() == ElementKind.CLASS) {
         //         TypeElement classElement = (TypeElement) element;
@@ -70,7 +70,7 @@ public class EntityRefProcessor extends AbstractProcessor {
     private void generateRefClass(Element classElement) {
         String className = classElement.getSimpleName().toString();
         String packageName = processingEnv.getElementUtils()
-            .getPackageOf(classElement).toString();
+                .getPackageOf(classElement).toString();
 
         try {
             // 生成类似：public class UserRef { public static final String ID = "id"; }

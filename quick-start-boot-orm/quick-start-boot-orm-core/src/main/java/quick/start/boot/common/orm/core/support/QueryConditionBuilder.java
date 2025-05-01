@@ -5,6 +5,7 @@ import java.util.function.Function;
 
 /**
  * 查询条件构建器接口
+ *
  * @param <T> 实体类型
  */
 public interface QueryConditionBuilder<T> {

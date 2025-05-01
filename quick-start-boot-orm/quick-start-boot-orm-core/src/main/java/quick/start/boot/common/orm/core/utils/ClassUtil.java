@@ -36,7 +36,7 @@ public interface ClassUtil {
 
                 if (typeParamIndex < 0) {
                     throw new IllegalStateException(
-                        "unknown type parameter '" + typeParamName + "': " + parametrizedSuperclass);
+                            "unknown type parameter '" + typeParamName + "': " + parametrizedSuperclass);
                 }
 
                 Type genericSuperType = currentClass.getGenericSuperclass();
@@ -89,7 +89,7 @@ public interface ClassUtil {
 
     static <T> Class<T> fail(Class<?> type, String typeParamName) {
         throw new IllegalStateException(
-            "cannot determine the type of the type parameter '" + typeParamName + "': " + type);
+                "cannot determine the type of the type parameter '" + typeParamName + "': " + type);
     }
 
     /**
@@ -100,9 +100,9 @@ public interface ClassUtil {
      */
     public static Set<Class<?>> scanClassDefinations(String... packageName) {
         try (ScanResult scanResult
-                 = new ClassGraph()
-            .acceptPackages(packageName)
-            .enableClassInfo().scan()) {
+                     = new ClassGraph()
+                .acceptPackages(packageName)
+                .enableClassInfo().scan()) {
             return scanResult.getAllClasses().stream().map(ClassInfo::loadClass).collect(Collectors.toSet());
 
         }
@@ -118,12 +118,12 @@ public interface ClassUtil {
     public static Set<Class<?>> scanClassDefinationsByAnnotation(Class<? extends Annotation> annotation
             , String... packageName) {
         try (ScanResult scanResult
-                 = new ClassGraph()
-            .acceptPackages(packageName)
-            .enableClassInfo()
-            .enableAnnotationInfo().scan()) {
+                     = new ClassGraph()
+                .acceptPackages(packageName)
+                .enableClassInfo()
+                .enableAnnotationInfo().scan()) {
             return scanResult.getClassesWithAnnotation(annotation)
-                .stream().map(ClassInfo::loadClass).collect(Collectors.toSet());
+                    .stream().map(ClassInfo::loadClass).collect(Collectors.toSet());
 
         }
     }
@@ -138,14 +138,14 @@ public interface ClassUtil {
     public static List<Class<?>> scanClassDefinationsBySimpleClassName(String simpleClassName
             , String... packageName) {
         try (ScanResult scanResult
-                 = new ClassGraph()
-            .acceptPackages(packageName)
-            .enableClassInfo()
-            .scan()) {
+                     = new ClassGraph()
+                .acceptPackages(packageName)
+                .enableClassInfo()
+                .scan()) {
             return scanResult.getAllClasses()
-                .stream()
-                .filter(classInfo -> classInfo.getSimpleName().equals(simpleClassName))
-                .map(ClassInfo::loadClass).collect(Collectors.toList());
+                    .stream()
+                    .filter(classInfo -> classInfo.getSimpleName().equals(simpleClassName))
+                    .map(ClassInfo::loadClass).collect(Collectors.toList());
 
         }
     }

@@ -63,9 +63,9 @@ public class ConvertDeepCloneProcessor extends AbstractProcessor {
 
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
-       for (TypeElement annotation : annotations) {
-           Set<? extends Element> annotatedElements = roundEnv.getElementsAnnotatedWith(annotation);
-           annotatedElements.forEach(this::generateDeepCloneMapperInterface);
+        for (TypeElement annotation : annotations) {
+            Set<? extends Element> annotatedElements = roundEnv.getElementsAnnotatedWith(annotation);
+            annotatedElements.forEach(this::generateDeepCloneMapperInterface);
         }
         return true;
     }
@@ -131,7 +131,7 @@ public class ConvertDeepCloneProcessor extends AbstractProcessor {
                 Set<? extends ExecutableElement> keySet = annotationMirror.getElementValues().keySet();
                 for (ExecutableElement executableElement : keySet) {
                     if (Objects.equals(executableElement.getSimpleName().toString(), "toDO")) {
-                       String clazzName = annotationMirror.getElementValues().get(executableElement).getValue().toString();
+                        String clazzName = annotationMirror.getElementValues().get(executableElement).getValue().toString();
                         String[] splitString = clazzName.split("\\.");
                         if (splitString.length > 0) {
                             return splitString[splitString.length - 1];
@@ -149,6 +149,7 @@ public class ConvertDeepCloneProcessor extends AbstractProcessor {
      * <p>MirroredTypeException 不能获取Class对象，只能获取相应的ClassName,其次它只能获取Class对象的ClassName
      * ，而不能获取Class数组对象的ClassName，如果想要获取Class数组对象的ClassName
      * ，可以通过MirroredTypesException来获取。</p>
+     *
      * @param key
      * @return
      */

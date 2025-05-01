@@ -27,7 +27,7 @@ public class MongoRepositoryFactory implements RepositoryFactory {
     @Override
     public <T, ID extends Serializable> BaseRepository<T, ID> getRepository(Class<T> entityClass) {
         return (BaseRepository<T, ID>) repositoryCache.computeIfAbsent(entityClass,
-            cls -> new MongoRepositoryAdapter<>(entityClass, mongoTemplate));
+                cls -> new MongoRepositoryAdapter<>(entityClass, mongoTemplate));
     }
 
     @Override

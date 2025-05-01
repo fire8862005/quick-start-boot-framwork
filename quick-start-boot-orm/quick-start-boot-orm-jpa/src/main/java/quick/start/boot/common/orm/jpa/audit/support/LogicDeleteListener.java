@@ -9,7 +9,7 @@ import quick.start.boot.common.orm.core.context.GlobalUserContext;
 import quick.start.boot.common.orm.jpa.audit.struct.BaseFullAuditJpaEntity;
 
 public class LogicDeleteListener {
-    
+
     @PreRemove
     public void preRemove(Object entity) {
         if (entity instanceof BaseFullAuditJpaEntity baseFullAuditJpaEntity) {
@@ -22,7 +22,7 @@ public class LogicDeleteListener {
             Long userId = GlobalUserContext.getUserContext().getUserId();
             if (ObjectUtils.isEmpty(userId)) {
                 baseFullAuditJpaEntity.setDeleteBy("SYSTEM");
-            }else {
+            } else {
                 baseFullAuditJpaEntity.setDeleteBy(String.valueOf(userId));
             }
 

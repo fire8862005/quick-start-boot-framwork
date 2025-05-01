@@ -21,7 +21,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @EntityListeners(AuditingEntityListener.class)
-public abstract class BaseSimpleAuditJpaEntity  implements Serializable {
+public abstract class BaseSimpleAuditJpaEntity implements Serializable {
 
     @CreatedDate
     @Column(name = "create_time")

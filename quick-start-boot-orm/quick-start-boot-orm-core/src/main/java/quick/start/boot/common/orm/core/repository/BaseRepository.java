@@ -19,6 +19,7 @@ public interface BaseRepository<T, ID extends Serializable> {
     /**
      * 根据ID查找实体
      * selectById(Serializable id)
+     *
      * @param id 实体的ID
      * @return 可选的实体对象
      */
@@ -26,6 +27,7 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 根据ID集合查找实体列表
+     *
      * @param ids 实体的ID集合
      * @return 实体列表
      */
@@ -34,16 +36,18 @@ public interface BaseRepository<T, ID extends Serializable> {
     /**
      * 保存单个实体
      * 对应 insert(T entity)
+     *
      * @param entity 要保存的实体对象
-     * @param <S> 实体类型
+     * @param <S>    实体类型
      * @return 保存后的实体对象
      */
     <S extends T> S save(S entity);
 
     /**
      * 保存实体集合
+     *
      * @param entities 要保存的实体对象集合
-     * @param <S> 实体类型
+     * @param <S>      实体类型
      * @return 保存后的实体对象集合
      */
     <S extends T> List<S> saveAll(Collection<S> entities);
@@ -51,6 +55,7 @@ public interface BaseRepository<T, ID extends Serializable> {
     /**
      * 根据ID删除实体
      * 对应 deleteById(Serializable id)
+     *
      * @param id 实体的ID
      */
     void deleteById(ID id);
@@ -58,12 +63,14 @@ public interface BaseRepository<T, ID extends Serializable> {
     /**
      * 删除实体集合
      * 对应 deleteById(T entity)
+     *
      * @param entities 要删除的实体对象集合
      */
     void deleteAll(Collection<? extends T> entities);
 
     /**
      * 分页查询所有实体
+     *
      * @param pageable 分页参数
      * @return 分页结果
      */
@@ -71,6 +78,7 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 排序查询所有实体
+     *
      * @param sort 排序参数
      * @return 实体列表
      */
@@ -78,18 +86,21 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 查询所有实体
+     *
      * @return 实体列表
      */
     List<T> findAll();
 
     /**
      * 获取实体总数
+     *
      * @return 实体总数
      */
     long count();
 
     /**
      * 根据ID判断实体是否存在
+     *
      * @param id 实体的ID
      * @return 是否存在
      */
@@ -107,6 +118,7 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 根据参数列表查询实体总数
+     *
      * @param params 参数列表
      * @return 实体总数
      */
@@ -114,6 +126,7 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 根据ID获取实体
+     *
      * @param id 实体的ID
      * @return 实体对象
      */
@@ -121,14 +134,16 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 批量保存实体
+     *
      * @param entityList 要保存的实体对象集合
-     * @param batchSize 批量大小
+     * @param batchSize  批量大小
      * @return 是否保存成功
      */
     boolean saveBatch(Collection<T> entityList, int batchSize);
 
     /**
      * 根据ID集合删除实体
+     *
      * @param idList 实体的ID集合
      * @return 是否删除成功
      */
@@ -136,6 +151,7 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 根据参数列表删除实体
+     *
      * @param params 参数列表
      * @return 是否删除成功
      */
@@ -159,6 +175,7 @@ public interface BaseRepository<T, ID extends Serializable> {
 
     /**
      * 获取实际的实体类class
+     *
      * @return 实体类class
      */
     default Class<T> getEntityClass() {
