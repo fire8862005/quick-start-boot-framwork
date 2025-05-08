@@ -26,8 +26,7 @@ public class LambdaQueryBuilder<T> implements QueryConditionBuilder<T> {
 
     @Override
     public LambdaQueryBuilder<T> addCondition(String fieldName, QueryCondition condition) {
-        conditions.put(fieldName, condition);
-        return this;
+        throw new UnsupportedOperationException("LambdaQueryBuilder不支持常量引用方式");
     }
 
     @Override
