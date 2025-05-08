@@ -10,8 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 
-import quick.start.boot.common.orm.core.utils.ClassUtil;
-
+import quick.start.boot.core.utils.ClassUtil;
 
 //基础Repository接口（遵循Spring Data规范）
 public interface BaseRepository<T, ID extends Serializable> {

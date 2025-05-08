@@ -1,4 +1,4 @@
-package quick.start.boot.common.orm.core.utils;
+package quick.start.boot.core.utils;
 
 
 import java.lang.annotation.Annotation;
