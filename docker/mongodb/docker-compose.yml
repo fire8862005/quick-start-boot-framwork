@@ -1,0 +1,25 @@
+version: '3.2'
+
+services:
+  mongo-container:
+    image: middleware/mongodb_single_5.0.16-focal
+    container_name: docker_mongodb_single
+#    network_mode:
+    restart: always
+    privileged: true
+    build: .
+    networks:
+      - bridge1-net
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=root
+      - MONGO_INITDB_ROOT_PASSWORD=123456
+    ports:
+      - "27017:27017"
+    volumes:
+      - "D:/wslDistroStorage/Docker/Data/mongo/data/db:/data/db"
+      - "D:/wslDistroStorage/Docker/Data/mongo/data/mongo-entrypoint/:/docker-entrypoint-initdb.d/"
+    command: mongod
+
+networks:
+  bridge1-net:
+    driver: bridge

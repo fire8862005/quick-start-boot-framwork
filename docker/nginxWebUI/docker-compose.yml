@@ -1,0 +1,14 @@
+version: "3.2"
+
+services:
+  nginxWebUi-server:
+    image: registry.cn-hangzhou.aliyuncs.com/cym19871102/nginxwebui:latest
+    container_name: docker_nginxwebui
+    volumes:
+      - type: bind
+        source: "D:/wslDistroStorage/Docker/Data/nginxWebUI"
+        target: "/home/nginxWebUI"
+    environment:
+      BOOT_OPTIONS: "--server.port=7080"
+    privileged: true
+    network_mode: "host"

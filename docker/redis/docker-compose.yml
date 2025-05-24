@@ -1,0 +1,25 @@
+version: '3.2'
+
+services:
+  redis-container:
+    image: middleware/redis_single_8.0
+    container_name: docker_redis_single
+#    network_mode:
+    restart: always
+    privileged: true
+    build: .
+    networks:
+      - bridge1-net
+    ports:
+      - '16379:6379'
+    volumes:
+      - D:/wslDistroStorage/Docker/Data/redis/data:/data
+      - D:/wslDistroStorage/Docker/Data/redis/conf/redis.conf:/usr/local/etc/redis/redis.conf
+      - D:/wslDistroStorage/Docker/Data/redis/logs:/logs
+#    command:
+#      redis-server /usr/local/etc/redis/redis.conf
+
+networks:
+  bridge1-net:
+    driver: bridge
+

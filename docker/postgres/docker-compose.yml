@@ -1,0 +1,23 @@
+version: '3.2'
+
+services:
+  postgres-container:
+    image: middleware/postgres_single_17.2-alpine
+    container_name: docker_postgres_single
+#    network_mode:
+    restart: always
+    privileged: true
+#    shm_size: 128mb
+    build: .
+    networks:
+      - bridge1-net
+    env_file:
+      - .env
+    ports:
+      - "15432:5432"
+    volumes:
+      - "D:/wslDistroStorage/Docker/Data/postgresql/data:/var/lib/postgresql/data"
+
+networks:
+  bridge1-net:
+    driver: bridge
