@@ -21,6 +21,7 @@
         <module>quick-start-boot-annotation-processor</module>
         <module>quick-start-boot-sensitive</module>
         <module>quick-start-boot-json</module>
+        <module>quick-start-boot-mqtt</module>
         <module>quick-start-boot-auth</module>
     </modules>
 
@@ -33,6 +34,13 @@
         <quick-start-boot-json.version>1.0.0</quick-start-boot-json.version>
         <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
         <quick-start-boot-auth.version>1.0.0</quick-start-boot-auth.version>
+        <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
+        <quick-start-boot-mqtt-v3.version>1.0.0</quick-start-boot-mqtt-v3.version>
+        <quick-start-boot-mqtt-v5.version>1.0.0</quick-start-boot-mqtt-v5.version>
+        <quick-start-boot-tdengine.version>1.0.0</quick-start-boot-tdengine.version>
+        <quick-start-boot-tdengine-core.version>1.0.0</quick-start-boot-tdengine-core.version>
+        <quick-start-boot-tdengine-jdbc.version>1.0.0</quick-start-boot-tdengine-jdbc.version>
+        <quick-start-boot-tdengine-rest.version>1.0.0</quick-start-boot-tdengine-rest.version>
     </properties>
 
 
@@ -74,12 +82,55 @@
                 <artifactId>quick-start-boot-sensitive</artifactId>
                 <version>${quick-start-boot-sensitive.version}</version>
             </dependency>
-            <!-- quick-start-boot-security -->
+            <!-- quick-start-boot-auth -->
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-auth</artifactId>
                 <version>${quick-start-boot-auth.version}</version>
             </dependency>
+
+            <!-- quick-start-boot-mqtt-core -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-mqtt-core</artifactId>
+                <version>${quick-start-boot-mqtt-core.version}</version>
+            </dependency>
+
+            <!-- quick-start-boot-mqtt-v3 -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-mqtt-v3</artifactId>
+                <version>${quick-start-boot-mqtt-v3.version}</version>
+            </dependency>
+
+            <!-- quick-start-boot-mqtt-v5 -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-mqtt-v5</artifactId>
+                <version>${quick-start-boot-mqtt-v5.version}</version>
+            </dependency>
+
+            <!-- quick-start-boot-tdengine-core -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-tdengine-core</artifactId>
+                <version>${quick-start-boot-tdengine-core.version}</version>
+            </dependency>
+
+            <!-- quick-start-boot-tdengine-jdbc -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-tdengine-jdbc</artifactId>
+                <version>${quick-start-boot-tdengine-jdbc.version}</version>
+            </dependency>
+
+            <!-- quick-start-boot-tdengine-rest -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-tdengine-rest</artifactId>
+                <version>${quick-start-boot-tdengine-rest.version}</version>
+            </dependency>
+
         </dependencies>
     </dependencyManagement>
 

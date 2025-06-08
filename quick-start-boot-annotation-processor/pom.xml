@@ -15,6 +15,8 @@
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven-compiler-plugin.version>3.8.1</maven-compiler-plugin.version>
+        <dependency-lock-maven-plugin.version>1.2.2</dependency-lock-maven-plugin.version>
+
         <quick-start-boot-annotation-processor.version>1.0.0</quick-start-boot-annotation-processor.version>
     </properties>
 
@@ -48,6 +50,12 @@
     <build>
         <finalName>annotationProcessor</finalName>
         <plugins>
+            <!-- dependency lock -->
+            <plugin>
+                <groupId>se.vandmo</groupId>
+                <artifactId>dependency-lock-maven-plugin</artifactId>
+                <version>${dependency-lock-maven-plugin.version}</version>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
