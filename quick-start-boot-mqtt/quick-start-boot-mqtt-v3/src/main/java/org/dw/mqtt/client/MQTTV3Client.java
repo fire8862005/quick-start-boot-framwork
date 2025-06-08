@@ -13,6 +13,9 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import lombok.Getter;
+import lombok.Setter;
+
 /**
  * MQTT v3.1.1 客户端实现
  */
@@ -20,15 +23,23 @@ public class MQTTV3Client implements MQTTClient {
     
     private static final Logger log = LoggerFactory.getLogger(MQTTV3Client.class);
 
+    @Setter
+    @Getter
     private MqttClientDisconnectListener disconnectListener;
+
+    @Setter
+    @Getter
+    private MQTTPipeline pipeline;
+
     private volatile boolean connected = true;
     private final MqttConnectOptions mqttConnectOptions;
     private final MqttAsyncClient mqttClient;
     private final String brokerUrl;
     private final int qos;
     private final boolean retained;
-    private String clientId;
-    private MQTTPipeline pipeline;
+    private final String clientId;
+
+
 
     public MQTTV3Client(MqttConnectOptions mqttConnectOptions,String clientId, String brokerUrl,int qos,boolean retained) throws MqttException {
         this.mqttConnectOptions = mqttConnectOptions;
@@ -148,7 +159,7 @@ public class MQTTV3Client implements MQTTClient {
     }
 
     @Override
-    public void unsubscribe(String topic) throws Exception {
+    public void unsubscribe(String topic) {
         subscribe(topic,this.qos);
     }
 
@@ -157,17 +168,4 @@ public class MQTTV3Client implements MQTTClient {
         return mqttClient != null && connected && mqttClient.isConnected();
     }
 
-    @Override
-    public MQTTPipeline getPipeline() {
-        return this.pipeline;
-    }
-
-    @Override
-    public void setPipeline(MQTTPipeline pipeline) {
-        this.pipeline = pipeline;
-    }
-
-    public void setDisconnectListener(MqttClientDisconnectListener listener) {
-        this.disconnectListener = listener;
-    }
-} 
+}

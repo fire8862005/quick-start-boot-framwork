@@ -67,6 +67,7 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
         MQTTV3Client mqttv3Client = new MQTTV3Client(mqttConnectOptions, clientId, mqttv3Properties.getBrokerUrl()
                 , mqttv3Properties.getQos(), mqttv3Properties.isRetained());
         mqttv3Client.setPipeline(pipeline);
+        mqttv3Client.setDisconnectListener(this);  // 设置断开连接监听器
         return mqttv3Client;
     }
 
