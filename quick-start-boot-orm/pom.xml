@@ -11,7 +11,6 @@
 
     <packaging>pom</packaging>
     <artifactId>quick-start-boot-orm</artifactId>
-    <version>${revision}</version>
 
     <modules>
         <module>quick-start-boot-orm-core</module>

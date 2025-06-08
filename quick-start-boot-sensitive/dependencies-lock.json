@@ -430,7 +430,7 @@
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:OELDHhCdDBmnw9t6oQNXAubkphsG6cLn5tRQaXiS6H5FHAwsS6Q2P5sxDUmM3UYEhvKP2ATA+qqncpuJxUkQ5A=="
+    "integrity" : "sha512:/PVTLsbbBFUc9bWc1fJ17bhPbdU1UcIXFHnWX6ZPHtQHCKJ0MB2MGZbjKRdoGqw2UgvJAdWds/2yCvK3nyKQWg=="
   }, {
     "groupId" : "org.dw",
     "artifactId" : "quick-start-boot-json",
@@ -438,7 +438,7 @@
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:CBsdw6k62F3LB1OkGuXS1WTisoN+JMxDvJ8q9RQ8LjZy1j1eDYSspDJkBnLEZzmfz0CBuKSWfXCyjL7TBvaf5g=="
+    "integrity" : "sha512:f1U2t1JYgAzYw6a/HiQmEAj6aukCMVZBaMJVx33I6xe2UyQxL38epBPfKtBQoVhTnWw4u+UuvIjrvU87gfMJpQ=="
   }, {
     "groupId" : "org.freemarker",
     "artifactId" : "freemarker",

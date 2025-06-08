@@ -382,7 +382,7 @@
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:OELDHhCdDBmnw9t6oQNXAubkphsG6cLn5tRQaXiS6H5FHAwsS6Q2P5sxDUmM3UYEhvKP2ATA+qqncpuJxUkQ5A=="
+    "integrity" : "sha512:/PVTLsbbBFUc9bWc1fJ17bhPbdU1UcIXFHnWX6ZPHtQHCKJ0MB2MGZbjKRdoGqw2UgvJAdWds/2yCvK3nyKQWg=="
   }, {
     "groupId" : "org.freemarker",
     "artifactId" : "freemarker",

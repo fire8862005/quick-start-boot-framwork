@@ -11,7 +11,6 @@
 
     <packaging>pom</packaging>
     <artifactId>quick-start-boot-mqtt</artifactId>
-    <version>${revision}</version>
     <name>quick-start-boot-mqtt</name>
     <description>MQTT 模块</description>
 
