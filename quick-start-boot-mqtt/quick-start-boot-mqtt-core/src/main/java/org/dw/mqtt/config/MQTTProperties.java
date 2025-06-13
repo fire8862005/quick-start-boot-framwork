@@ -1,5 +1,9 @@
 package org.dw.mqtt.config;
 
+import java.util.List;
+
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
 import lombok.Getter;
 import lombok.Setter;
 
@@ -8,21 +12,43 @@ import lombok.Setter;
  */
 @Setter
 @Getter
+@ConfigurationProperties(prefix = "spring.mqtt")
 public class MQTTProperties {
-    /**
-     * MQTT 服务器地址
-     */
-    private String brokerUrl = "tcp://localhost:1883";
 
     /**
-     * 用户名
+     * mqtt Broker 地址
+     */
+    private String[] uris;
+
+    /**
+     * 连接用户名
      */
     private String username;
 
     /**
-     * 密码
+     * 连接密码
      */
     private String password;
+
+    /**
+     * 入站Client ID
+     */
+    private String producerClientId;
+
+    /**
+     * 出站Client ID
+     */
+    private String consumerClientId;
+
+    /**
+     * 默认发布主题
+     */
+    private String defaultTopic;
+
+    /**
+     * 订阅主题
+     */
+    private List<String> consumeTopics;
 
     /**
      * QoS 级别

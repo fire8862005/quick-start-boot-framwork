@@ -18,18 +18,18 @@ import org.springframework.context.annotation.Bean;
  * MQTT v3.1.1 自动配置类
  */
 @AutoConfiguration
-@EnableConfigurationProperties(MQTTV3Properties.class)
+@EnableConfigurationProperties(MQTTProperties.class)
 public class MQTTV3AutoConfiguration {
 
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(name = "dataConverter")
     public DataConverter dataConverter() {
         return new JsonDataConverter();
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public MqttConnectOptions mqttConnectOptions(MQTTV3Properties properties) {
+    @ConditionalOnMissingBean(MqttConnectOptions.class)
+    public MqttConnectOptions mqttConnectOptions(MQTTProperties properties) {
         MqttConnectOptions options = new MqttConnectOptions();
         options.setUserName(properties.getUsername());
         options.setPassword(properties.getPassword().toCharArray());
@@ -43,8 +43,8 @@ public class MQTTV3AutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean
-    public MQTTPipeline mqttPipeline(DataConverter dataConverter, MQTTV3Properties properties) {
+    @ConditionalOnMissingBean(MQTTPipeline.class)
+    public MQTTPipeline mqttPipeline(DataConverter dataConverter, MQTTProperties properties) {
         return new MQTTPipeline()
                 .addHandler(new LoggingHandler())
                 .addHandler(new MessageValidatorHandler(
@@ -57,7 +57,7 @@ public class MQTTV3AutoConfiguration {
 
     @Bean
     public MQTTV3ClientFactory mqttv3ClientFactory(MqttConnectOptions mqttConnectOptions, MQTTPipeline pipeline
-            , MQTTV3Properties properties) {
+            , MQTTProperties properties) {
         return new MQTTV3ClientFactory(properties,mqttConnectOptions,pipeline);
     }
 }

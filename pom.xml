@@ -8,7 +8,6 @@
         <groupId>org.dw</groupId>
         <artifactId>boot-parent</artifactId>
         <version>1.0.0-SNAPSHOT</version>
-        <relativePath/>
     </parent>
 
     <packaging>pom</packaging>
@@ -37,6 +36,9 @@
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
         <quick-start-boot-mqtt-v3.version>1.0.0</quick-start-boot-mqtt-v3.version>
         <quick-start-boot-mqtt-v5.version>1.0.0</quick-start-boot-mqtt-v5.version>
+        <quick-start-boot-spring-integration-mqtt-v3.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3.version>
+        <quick-start-boot-spring-integration-mqtt-v3-1.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3-1.version>
+        <quick-start-boot-spring-integration-mqtt-v5.version>1.0.0</quick-start-boot-spring-integration-mqtt-v5.version>
         <quick-start-boot-tdengine.version>1.0.0</quick-start-boot-tdengine.version>
         <quick-start-boot-tdengine-core.version>1.0.0</quick-start-boot-tdengine-core.version>
         <quick-start-boot-tdengine-jdbc.version>1.0.0</quick-start-boot-tdengine-jdbc.version>

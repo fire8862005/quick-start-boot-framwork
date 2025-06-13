@@ -376,6 +376,14 @@
     "optional" : false,
     "integrity" : "sha512:h4xf+rBYf8aOk/nzTbIYTlkbh9h2MiOjcC/UUnHpTw0AOhq0bAcEml/gkmubXwAzTTqq7kYsidaGlrncrpBx9g=="
   }, {
+    "groupId" : "org.eclipse.paho",
+    "artifactId" : "org.eclipse.paho.client.mqttv3",
+    "version" : "1.2.5",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:O/zsvZeir+o7tMK9Lqy51nNJp/RgNT46UiOZ8cWWDIhHEGI6QA0IW93xw5o2ayyjFq3my+H64nfKYhRWdaQotg=="
+  }, {
     "groupId" : "org.freemarker",
     "artifactId" : "freemarker",
     "version" : "2.3.34",
@@ -536,6 +544,30 @@
     "optional" : false,
     "integrity" : "sha512:VWBDbatJBiJfNqS4EUNhhbJQgi1vZfnLgyYGDo8b4GjfiQBObG/en/TaghTBICPBS1Vi2fSvugOLxaTgpNigzg=="
   }, {
+    "groupId" : "org.springframework.integration",
+    "artifactId" : "spring-integration-core",
+    "version" : "6.4.4",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:zkRMRAvKJ9a6oQlT+tGkGIFZUmwBgLcRBVA0GT8WLroOcF5cOCVJffS6Y+KRpMWuoQ4n+xCp9cLVeBPMwpQK/A=="
+  }, {
+    "groupId" : "org.springframework.integration",
+    "artifactId" : "spring-integration-mqtt",
+    "version" : "6.4.4",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:0e2rmfcNRk+koyn5NfRNalei8YgKXhycBKpNYwUr6OeWq6VIGMsBxesyuP9dd4bOX3DFPy7MLYcnNQbcCmVhiA=="
+  }, {
+    "groupId" : "org.springframework.retry",
+    "artifactId" : "spring-retry",
+    "version" : "2.0.11",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:LxgrvK7BTax2Pqueh6/TUV2OmWHHjzVnz4UuVTw05ewZwhOwWpzlbzAKXxV+KySrBh+zcVLmsHc0EzOVgwlCPQ=="
+  }, {
     "groupId" : "org.springframework",
     "artifactId" : "spring-aop",
     "version" : "6.2.6",
@@ -591,6 +623,14 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:JNicXBVBw4NBFnLQBLYVChy9D7Xzld0CiV07GPtzdzlgxcl+IbUSvGq8+xvMPIWSd9wWyVimvIppUzuRfyDwsw=="
+  }, {
+    "groupId" : "org.springframework",
+    "artifactId" : "spring-messaging",
+    "version" : "6.2.6",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:B+gyGRNC5qEgqJWdFUhLlrzIw3cDlS74V2l1laJGTReyPzGdT/01QTUJ58HOyFRlytq/7rec3wzXegfg9KE7LQ=="
   }, {
     "groupId" : "org.springframework",
     "artifactId" : "spring-oxm",

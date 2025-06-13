@@ -19,22 +19,28 @@ import org.springframework.context.annotation.Configuration;
 @EnableConfigurationProperties(MQTTProperties.class)
 public class MQTTPipelineConfiguration {
 
+    // 创建一个数据转换器
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(name = "dataConverter")
     public DataConverter dataConverter() {
         return new JsonDataConverter();
     }
 
+    // 创建一个MQTT处理管道
     @Bean
-    @ConditionalOnMissingBean
+    @ConditionalOnMissingBean(MQTTPipeline.class)
     public MQTTPipeline mqttPipeline(DataConverter dataConverter, MQTTProperties properties) {
         return new MQTTPipeline()
+            // 添加一个日志处理器
             .addHandler(new LoggingHandler())
+            // 添加一个消息验证处理器
             .addHandler(new MessageValidatorHandler(
                 properties.getMaxPayloadSize(),
                 properties.getAllowedTopics()
             ))
+            // 添加一个速率限制处理器
             .addHandler(new RateLimiterHandler(properties.getMaxMessagesPerSecond()))
+            // 添加一个消息转换处理器
             .addHandler(new MessageConverterHandler(dataConverter));
     }
 } 
