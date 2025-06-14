@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.integration.annotation.IntegrationComponentScan;
 import org.springframework.integration.config.EnableIntegration;
 import org.springframework.integration.dsl.IntegrationFlow;
 import org.springframework.integration.dsl.MessageChannels;
@@ -20,6 +21,8 @@ import lombok.extern.slf4j.Slf4j;
 @EnableConfigurationProperties(MQTTProperties.class)
 // 启用Spring Integration支持
 @EnableIntegration
+// // 允许扫描@MessagingGateway注解的接口
+@IntegrationComponentScan({"org.dw.mqtt"})
 public class MqttV3Configuration {
 
     @Bean
@@ -38,15 +41,19 @@ public class MqttV3Configuration {
     }
 
     @Bean
-    public Mqttv3ClientManager mqttv3ClientManager(MqttConnectOptions mqttConnectOptions,MQTTProperties mqttProperties) {
+    public Mqttv3ClientManager mqttv3inboundClientManager(MqttConnectOptions mqttConnectOptions,MQTTProperties mqttProperties) {
         return new Mqttv3ClientManager(mqttConnectOptions, mqttProperties.getConsumerClientId());
     }
 
-
+    @Bean
+    public Mqttv3ClientManager mqttv3outboundClientManager(MqttConnectOptions mqttConnectOptions,MQTTProperties mqttProperties) {
+        return new Mqttv3ClientManager(mqttConnectOptions, mqttProperties.getProducerClientId());
+    }
 
     /**
      * errorChannel 的名称是 Spring Integration 的默认约定，框架会自动将未捕获的异常路由到该通道。通常建议自定义一个同名称的bean
-     * 这个 Bean 的名称 必须叫 errorChannel，因为 Spring Integration 默认会查找该名称的通道作为全局错误通道。
+     * 如果未定义此 Bean，框架会隐式创建一个 DirectChannel 类型的 errorChannel，此时抛出异常不会主动发送到errorChannel
+     * ，目前测试到需要将发送通道配置异步线程的形式，才会发送到errorChannel
      * 如果未定义此 Bean，框架会隐式创建一个 DirectChannel 类型的 errorChannel，
      * 但通常建议显式定义（例如使用 PublishSubscribeChannel 支持多个订阅者）
      *

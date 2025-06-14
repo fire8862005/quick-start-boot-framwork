@@ -2,6 +2,7 @@ package org.dw.mqtt.integration.v3.config;
 
 import org.dw.mqtt.config.MQTTProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.integration.dsl.IntegrationFlow;
@@ -22,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class InboundConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(name = "inputChannel")
     public MessageChannel inputChannel() {
         return MessageChannels.direct().getObject();
     }
@@ -48,7 +50,7 @@ public class InboundConfiguration {
     public MessageHandler myMessageHandler() {
         return message -> {
             try {
-                log.debug("Received sensor data: {}", message);
+                log.debug("Received data: {}", message);
             } catch (Exception e) {
                 throw new RuntimeException("Error processing message", e);
             }
@@ -56,6 +58,7 @@ public class InboundConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(name = "mqttInboundFlow")
     public IntegrationFlow mqttInboundFlow(MessageProducerSupport inbound, MessageChannel inputChannel
             , MessageHandler myMessageHandler) {
         return IntegrationFlow.from(inbound)

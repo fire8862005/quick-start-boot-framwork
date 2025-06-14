@@ -23,13 +23,14 @@ import lombok.extern.slf4j.Slf4j;
 public class OutboundConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(name = "outputChannel")
     public MessageChannel outputChannel() {
         return MessageChannels.direct().getObject();
     }
 
     @Bean
-    public MessageHandler mqttOutbound(Mqttv3ClientManager mqttv3ClientManager, MQTTProperties mqttProperties) {
-        MqttPahoMessageHandler messageHandler = new MqttPahoMessageHandler(mqttv3ClientManager);
+    public MessageHandler mqttOutbound(Mqttv3ClientManager mqttv3outboundClientManager, MQTTProperties mqttProperties) {
+        MqttPahoMessageHandler messageHandler = new MqttPahoMessageHandler(mqttv3outboundClientManager);
         // 发送消息内带有mqqtt_topic属性的以这个为准，没有以默认主题为准
         messageHandler.setDefaultTopic(mqttProperties.getDefaultTopic());
         // 设置异步发送

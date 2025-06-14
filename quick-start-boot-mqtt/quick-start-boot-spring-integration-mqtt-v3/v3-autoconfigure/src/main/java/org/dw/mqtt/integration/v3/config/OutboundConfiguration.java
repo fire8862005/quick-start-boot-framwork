@@ -2,6 +2,7 @@ package org.dw.mqtt.integration.v3.config;
 
 import org.dw.mqtt.config.MQTTProperties;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.integration.dsl.IntegrationFlow;
@@ -20,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class OutboundConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(name = "outputChannel")
     public MessageChannel outputChannel() {
         return MessageChannels.direct().getObject();
     }
@@ -36,6 +38,7 @@ public class OutboundConfiguration {
     }
 
     @Bean
+    @ConditionalOnMissingBean(name = "mqttOutboundFlow")
     public IntegrationFlow mqttOutboundFlow(MessageChannel outputChannel, MessageHandler mqttOutbound) {
         return IntegrationFlow.from(outputChannel)
                 // 处理消息并发送到MQTT

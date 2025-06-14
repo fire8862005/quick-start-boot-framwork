@@ -25,14 +25,15 @@ import lombok.extern.slf4j.Slf4j;
 public class InboundConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(name = "inputChannel")
     public MessageChannel inputChannel() {
         return MessageChannels.direct().getObject();
     }
 
     @Bean
-    public MessageProducerSupport inbound(Mqttv3ClientManager mqttv3ClientManager, MQTTProperties mqttProperties) {
+    public MessageProducerSupport inbound(Mqttv3ClientManager mqttv3inboundClientManager, MQTTProperties mqttProperties) {
         MqttPahoMessageDrivenChannelAdapter adapter =
-                new MqttPahoMessageDrivenChannelAdapter(mqttv3ClientManager
+                new MqttPahoMessageDrivenChannelAdapter(mqttv3inboundClientManager
                         , mqttProperties.getConsumeTopics().toArray(new String[0]));
 
         // 使用默认的消息转换器（支持 payload 转换为 String/byte[]）
@@ -51,7 +52,7 @@ public class InboundConfiguration {
     public MessageHandler myMessageHandler() {
         return message -> {
             try {
-                log.debug("Received sensor data: {}", message);
+                log.debug("Received data: {}", message);
             } catch (Exception e) {
                 throw new RuntimeException("Error processing message", e);
             }
