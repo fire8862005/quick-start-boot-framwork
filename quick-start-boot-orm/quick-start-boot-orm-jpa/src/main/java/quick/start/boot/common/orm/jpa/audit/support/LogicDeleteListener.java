@@ -5,8 +5,8 @@ import java.time.LocalDateTime;
 import org.springframework.util.ObjectUtils;
 
 import jakarta.persistence.PreRemove;
-import quick.start.boot.common.orm.core.context.GlobalUserContext;
 import quick.start.boot.common.orm.jpa.audit.struct.BaseFullAuditJpaEntity;
+import quick.start.boot.core.support.GlobalUserContext;
 
 public class LogicDeleteListener {
 

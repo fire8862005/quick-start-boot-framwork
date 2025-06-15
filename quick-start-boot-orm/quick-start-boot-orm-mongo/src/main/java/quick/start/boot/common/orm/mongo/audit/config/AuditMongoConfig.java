@@ -8,7 +8,7 @@ import org.springframework.data.domain.AuditorAware;
 import org.springframework.data.mongodb.config.EnableMongoAuditing;
 import org.springframework.util.ObjectUtils;
 
-import quick.start.boot.common.orm.core.context.GlobalUserContext;
+import quick.start.boot.core.support.GlobalUserContext;
 
 
 @Configuration
