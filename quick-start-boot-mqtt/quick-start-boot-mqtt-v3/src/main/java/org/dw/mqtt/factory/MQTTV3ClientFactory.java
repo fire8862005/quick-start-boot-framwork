@@ -1,8 +1,6 @@
 package org.dw.mqtt.factory;
 
 
-import java.util.concurrent.ExecutionException;
-
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.cache.CacheLoader;
@@ -59,8 +57,8 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
                 });
     }
     @Override
-    public MQTTClient getMQTTClient(String clientId) throws ExecutionException {
-        return clientCache.get(clientId,() -> createClient(clientId));
+    public MQTTClient getMQTTClient(String clientId) {
+        return clientCache.getIfPresent(clientId);
     }
 
     private MQTTClient createClient(String clientId) throws MqttException {
