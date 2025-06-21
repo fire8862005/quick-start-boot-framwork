@@ -22,6 +22,7 @@
         <module>quick-start-boot-json</module>
         <module>quick-start-boot-mqtt</module>
         <module>quick-start-boot-auth</module>
+        <module>quick-start-boot-spring-netty</module>
     </modules>
 
     <properties>
@@ -36,9 +37,10 @@
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
         <quick-start-boot-mqtt-v3.version>1.0.0</quick-start-boot-mqtt-v3.version>
         <quick-start-boot-mqtt-v5.version>1.0.0</quick-start-boot-mqtt-v5.version>
-        <quick-start-boot-spring-integration-mqtt-v3.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3.version>
+        <spring-boot-starter-mqtt-v3.version>1.0.0</spring-boot-starter-mqtt-v3.version>
         <quick-start-boot-spring-integration-mqtt-v3-1.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3-1.version>
         <quick-start-boot-spring-integration-mqtt-v5.version>1.0.0</quick-start-boot-spring-integration-mqtt-v5.version>
+        <spring-boot-starter-netty.version>1.0.0</spring-boot-starter-netty.version>
     </properties>
 
 

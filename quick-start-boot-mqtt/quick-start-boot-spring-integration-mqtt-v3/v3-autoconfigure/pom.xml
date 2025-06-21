@@ -11,7 +11,7 @@
     </parent>
 
     <artifactId>spring-boot-starter-mqtt-v3-autoconfigure</artifactId>
-    <version>${quick-start-boot-spring-integration-mqtt-v3.version}</version>
+    <version>${spring-boot-starter-mqtt-v3.version}</version>
 
     <dependencies>
 
