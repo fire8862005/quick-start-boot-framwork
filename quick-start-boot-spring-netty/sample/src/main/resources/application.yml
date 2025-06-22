@@ -1,0 +1,85 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: netty-sample
+  profiles:
+    active: dev
+
+# Netty 配置
+netty:
+  enabled: true
+  host: 0.0.0.0
+  port: 8999
+  boss-threads: 1
+  worker-threads: 4
+  
+  # 心跳配置
+  reader-idle-time: 60
+  writer-idle-time: 60
+  all-idle-time: 120
+  
+  # TLS 配置（可选）
+  use-tls: false
+  tls:
+    key-store-path: classpath:keystore.jks
+    key-store-password: changeit
+    key-alias: netty-server
+  
+  # 负载均衡配置（可选）
+  load-balancer:
+    enabled: false
+    strategy: ROUND_ROBIN
+    nodes:
+      - id: "node1"
+        host: "192.168.1.100"
+        port: 8999
+        weight: 1
+        max-connections: 1000
+        enabled: true
+        tags: ["tag1", "tag2"]
+    health-check:
+      enabled: true
+      interval: 30
+      timeout: 5
+      failure-threshold: 3
+      success-threshold: 2
+      path: "/health"
+
+# 日志配置
+logging:
+  level:
+    org.dw.netty: DEBUG
+    org.dw.netty.sample: DEBUG
+    root: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: logs/netty-sample.log
+    max-size: 100MB
+    max-history: 30
+
+# 管理端点配置
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# 示例应用配置
+sample:
+  # 用户会话超时时间（毫秒）
+  session-timeout: 3600000
+  # 心跳超时时间（毫秒）
+  heartbeat-timeout: 120000
+  # 清理任务间隔（秒）
+  cleanup-interval: 60 

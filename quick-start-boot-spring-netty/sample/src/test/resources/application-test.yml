@@ -1,0 +1,52 @@
+# 测试环境配置
+server:
+  port: 0  # 随机端口
+
+spring:
+  application:
+    name: netty-sample-test
+
+# Netty 配置（测试环境）
+netty:
+  enabled: true
+  host: 127.0.0.1
+  port: 0  # 随机端口
+  boss-threads: 1
+  worker-threads: 2
+  
+  # 心跳配置（测试环境较短）
+  reader-idle-time: 10
+  writer-idle-time: 10
+  all-idle-time: 20
+  
+  # 禁用 TLS
+  use-tls: false
+  
+  # 禁用负载均衡
+  load-balancer:
+    enabled: false
+
+# 日志配置（测试环境）
+logging:
+  level:
+    org.dw.netty: INFO
+    org.dw.netty.sample: INFO
+    root: WARN
+  pattern:
+    console: "%d{HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+
+# 管理端点配置（测试环境）
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# 示例应用配置（测试环境）
+sample:
+  session-timeout: 60000  # 1分钟
+  heartbeat-timeout: 30000  # 30秒
+  cleanup-interval: 10  # 10秒 
