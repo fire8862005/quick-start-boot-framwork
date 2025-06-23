@@ -41,6 +41,11 @@
         <quick-start-boot-spring-integration-mqtt-v3-1.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3-1.version>
         <quick-start-boot-spring-integration-mqtt-v5.version>1.0.0</quick-start-boot-spring-integration-mqtt-v5.version>
         <spring-boot-starter-netty.version>1.0.0</spring-boot-starter-netty.version>
+        <spring-boot-starter-netty-common.version>1.0.0</spring-boot-starter-netty-common.version>
+        <spring-boot-starter-netty-core.version>1.0.0</spring-boot-starter-netty-core.version>
+        <spring-boot-starter-netty-api.version>1.0.0</spring-boot-starter-netty-api.version>
+        <spring-boot-starter-netty-actuator.version>1.0.0</spring-boot-starter-netty-actuator.version>
+
     </properties>
 
 
@@ -109,6 +114,43 @@
                 <artifactId>quick-start-boot-mqtt-v5</artifactId>
                 <version>${quick-start-boot-mqtt-v5.version}</version>
             </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty-common</artifactId>
+                <version>${spring-boot-starter-netty-common.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty-core</artifactId>
+                <version>${spring-boot-starter-netty-core.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty-api</artifactId>
+                <version>${spring-boot-starter-netty-api.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty-actuator</artifactId>
+                <version>${spring-boot-starter-netty-actuator.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty-autoconfigure</artifactId>
+                <version>${spring-boot-starter-netty.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty</artifactId>
+                <version>${spring-boot-starter-netty.version}</version>
+            </dependency>
+
 
         </dependencies>
     </dependencyManagement>

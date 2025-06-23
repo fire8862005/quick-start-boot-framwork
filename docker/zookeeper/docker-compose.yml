@@ -1,0 +1,15 @@
+version: '3.2'
+
+services:
+  zookeeper:
+    image: zookeeper:3.8  # 使用最新版本的 Zookeeper 镜像，或者指定你想要的版本
+    container_name: zookeeper-single
+    restart: unless-stopped
+    ports:
+      - "12181:2181"  # 暴露 Zookeeper 的客户端端口
+    environment:
+      ZOO_MY_ID: 1  # 在集群模式下每个Zookeeper实例需要一个唯一的ID，在单节点模式下这个值不重要
+      ALLOW_ANONYMOUS_LOGIN: "yes"  # 允许匿名登录，生产环境中建议关闭
+    volumes:
+      - "D:/wslDistroStorage/Docker/Data/zookeeper/data:/data"  # 将本地目录挂载到容器内作为数据存储
+      - "D:/wslDistroStorage/Docker/Data/zookeeper/conf:/conf"  # 可选，将配置文件挂载到容器内

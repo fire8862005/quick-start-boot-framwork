@@ -4,9 +4,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,8 +31,66 @@ public class UserService {
         "admin", "admin123"
     );
     
-    // 用户会话信息
-    private final Map<String, UserSession> userSessions = new ConcurrentHashMap<>();
+    /**
+     * 用户会话类
+     */
+    @Data
+    public static class UserSession {
+        // 用户名
+        private String username;
+        // 会话ID
+        private String sessionId;
+        // 客户端类型（Web、App等）
+        private String clientType;
+        // 客户端版本
+        private String clientVersion;
+        // 设备ID
+        private String deviceId;
+        // 登录时间
+        private long loginTime;
+        // 最后活跃时间
+        private long lastActiveTime;
+        
+        /**
+         * 构造函数
+         * 
+         * @param username 用户名
+         * @param sessionId 会话ID
+         * @param clientType 客户端类型
+         * @param clientVersion 客户端版本
+         * @param deviceId 设备ID
+         */
+        public UserSession(String username, String sessionId, String clientType, 
+                String clientVersion, String deviceId) {
+            this.username = username;
+            this.sessionId = sessionId;
+            this.clientType = clientType;
+            this.clientVersion = clientVersion;
+            this.deviceId = deviceId;
+            this.loginTime = System.currentTimeMillis();
+            this.lastActiveTime = this.loginTime;
+        }
+        
+        /**
+         * 更新最后活跃时间
+         */
+        public void updateLastActiveTime() {
+            this.lastActiveTime = System.currentTimeMillis();
+        }
+        
+        /**
+         * 判断会话是否超时
+         * 
+         * @param timeoutMs 超时时间（毫秒）
+         * @return 是否超时
+         */
+        public boolean isTimeout(long timeoutMs) {
+            return System.currentTimeMillis() - lastActiveTime > timeoutMs;
+        }
+    }
+    
+    // 用户会话映射
+    private final ConcurrentHashMap<String, UserSession> userSessions = new ConcurrentHashMap<>();
     
     // 客户端状态信息
     private final Map<String, ClientInfo> clientInfos = new ConcurrentHashMap<>();
@@ -62,15 +122,7 @@ public class UserService {
      */
     public void registerUserConnection(String username, String clientType, String clientVersion, String deviceId) {
         // 创建用户会话
-        UserSession session = new UserSession();
-        session.setUsername(username);
-        session.setSessionId(generateSessionId(username));
-        session.setClientType(clientType);
-        session.setClientVersion(clientVersion);
-        session.setDeviceId(deviceId);
-        session.setLoginTime(System.currentTimeMillis());
-        session.setLastActiveTime(System.currentTimeMillis());
-        
+        UserSession session = new UserSession(username, generateSessionId(username), clientType, clientVersion, deviceId);
         userSessions.put(username, session);
         
         log.info("用户 {} 连接已注册", username);
@@ -128,53 +180,77 @@ public class UserService {
      * 用户下线
      */
     public void userLogout(String username) {
-        userSessions.remove(username);
-        log.info("用户 {} 已下线", username);
+        UserSession session = userSessions.remove(username);
+        if (session != null) {
+            log.info("用户 {} 已下线", username);
+        }
+    }
+    
+    /**
+     * 更新用户活跃时间
+     * 
+     * @param username 用户名
+     */
+    public void updateUserActivity(String username) {
+        UserSession session = userSessions.get(username);
+        if (session != null) {
+            session.updateLastActiveTime();
+        }
+    }
+    
+    /**
+     * 判断用户是否已登录
+     * 
+     * @param username 用户名
+     * @return 是否已登录
+     */
+    public boolean isUserLoggedIn(String username) {
+        return userSessions.containsKey(username);
+    }
+    
+    /**
+     * 获取在线用户数量
+     * 
+     * @return 在线用户数量
+     */
+    public int getOnlineUserCount() {
+        return userSessions.size();
     }
     
     /**
      * 清理超时会话
+     * 
+     * @param timeoutMs 超时时间（毫秒）
+     * @return 清理的会话数量
      */
-    public void cleanupTimeoutSessions(long timeoutMs) {
-        long currentTime = System.currentTimeMillis();
-        userSessions.entrySet().removeIf(entry -> 
-            (currentTime - entry.getValue().getLastActiveTime()) > timeoutMs
-        );
+    public int cleanupTimeoutSessions(long timeoutMs) {
+        int count = 0;
+        for (Map.Entry<String, UserSession> entry : userSessions.entrySet()) {
+            if (entry.getValue().isTimeout(timeoutMs)) {
+                userSessions.remove(entry.getKey());
+                log.info("清理超时会话: {}", entry.getKey());
+                count++;
+            }
+        }
+        return count;
     }
     
     /**
-     * 用户会话信息
+     * 获取用户会话统计信息
+     * 
+     * @return 统计信息
      */
-    public static class UserSession {
-        private String username;
-        private String sessionId;
-        private String clientType;
-        private String clientVersion;
-        private String deviceId;
-        private long loginTime;
-        private long lastActiveTime;
+    public Map<String, Object> getStatistics() {
+        Map<String, Object> stats = new ConcurrentHashMap<>();
+        stats.put("onlineUserCount", getOnlineUserCount());
+        stats.put("userSessions", userSessions.keySet());
         
-        // getters and setters
-        public String getUsername() { return username; }
-        public void setUsername(String username) { this.username = username; }
+        // 按客户端类型统计
+        Map<String, Long> clientTypeStats = userSessions.values().stream()
+                .collect(Collectors.groupingBy(UserSession::getClientType, Collectors.counting()));
+        stats.put("clientTypeStats", clientTypeStats);
         
-        public String getSessionId() { return sessionId; }
-        public void setSessionId(String sessionId) { this.sessionId = sessionId; }
-        
-        public String getClientType() { return clientType; }
-        public void setClientType(String clientType) { this.clientType = clientType; }
-        
-        public String getClientVersion() { return clientVersion; }
-        public void setClientVersion(String clientVersion) { this.clientVersion = clientVersion; }
-        
-        public String getDeviceId() { return deviceId; }
-        public void setDeviceId(String deviceId) { this.deviceId = deviceId; }
-        
-        public long getLoginTime() { return loginTime; }
-        public void setLoginTime(long loginTime) { this.loginTime = loginTime; }
-        
-        public long getLastActiveTime() { return lastActiveTime; }
-        public void setLastActiveTime(long lastActiveTime) { this.lastActiveTime = lastActiveTime; }
+        return stats;
     }
     
     /**

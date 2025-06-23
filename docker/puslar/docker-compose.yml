@@ -1,0 +1,19 @@
+version: '3.2'
+
+services:
+  pulsar-container:
+    image: middleware/pulsar
+    container_name: pulsar_single
+    restart: unless-stopped
+    privileged: true
+    build: .
+    command: bin/pulsar standalone
+    networks:
+      - pulsar-bridge-net
+    ports:
+      - "6650:6650"
+      - "8090:8080"
+
+networks:
+  pulsar-bridge-net:
+    driver: bridge

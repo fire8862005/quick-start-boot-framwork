@@ -1,0 +1,24 @@
+version: '3.2'
+
+services:
+  oracle19c-container:
+    image: middleware/oracle-19c
+    container_name: oracle19c
+    restart: unless-stopped
+    privileged: true
+    build: .
+    networks:
+      - oracle19c-bridge-net
+    environment:
+      - TZ=Asia/Shanghai
+      - ORACLE_SID=MYCIM4
+      - ORACLE_PWD=myCIM400
+      - ORACLE_CHARACTERSET=AL32UTF8
+    ports:
+      - "11521:1521"
+    volumes:
+      - "D:/wslDistroStorage/Docker/Data/oracle19c/data:/opt/oracle/oradata"
+
+networks:
+  oracle19c-bridge-net:
+    driver: bridge

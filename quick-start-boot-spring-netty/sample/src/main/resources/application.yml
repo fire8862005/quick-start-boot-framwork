@@ -6,60 +6,96 @@ spring:
     name: netty-sample
   profiles:
     active: dev
+  data:
+    ### 配置Redis
+    redis:
+      database: 0
+      host: localhost
+      port: 16379
 
 # Netty 配置
 netty:
-  enabled: true
-  host: 0.0.0.0
-  port: 8999
-  boss-threads: 1
-  worker-threads: 4
+  # 基本配置
+  server:
+    host: localhost
+    port: 9090
+    boss-threads: 1
+    worker-threads: 4
+    so-backlog: 128
+    so-keepalive: true
+    tcp-nodelay: true
+
+#  message-scan-base-package: org.dw.netty.sample.message
+  jackson:
+    enable-message-subtype-scan: true
+
+  # 可选：使用静态协议
+#  protocol: json-v1
   
-  # 心跳配置
-  reader-idle-time: 60
-  writer-idle-time: 60
-  all-idle-time: 120
+  # 协议选择器配置
+  selector:
+    enabled: true
+    strategy: sample
   
-  # TLS 配置（可选）
-  use-tls: false
-  tls:
-    key-store-path: classpath:keystore.jks
-    key-store-password: changeit
-    key-alias: netty-server
-  
-  # 负载均衡配置（可选）
+  # 空闲检测配置
+  idle-time:
+    reader: 300  # 读空闲超时（秒）- 从60秒增加到300秒
+    writer: 180  # 写空闲超时（秒）- 从30秒增加到180秒
+    all: 0      # 全空闲超时（秒），0表示禁用
+    max-idle-count: 5  # 最大允许的空闲次数，超过后将关闭连接
+
+  connection:
+    mode: DISTRIBUTED
   load-balancer:
-    enabled: false
-    strategy: ROUND_ROBIN
-    nodes:
+    enabled: true                # 是否启用负载均衡
+    strategy: ROUND_ROBIN        # 负载均衡策略
+    nodes: # 集群节点列表
       - id: "node1"
-        host: "192.168.1.100"
-        port: 8999
+        host: localhost
+        port: 9090
         weight: 1
         max-connections: 1000
         enabled: true
-        tags: ["tag1", "tag2"]
-    health-check:
+        tags: [ "tag1", "tag2" ]
+      - id: "node2"
+        host: "192.168.1.101"
+        port: 9090
+        weight: 2
+        max-connections: 1000
+        enabled: true
+        tags: [ "tag1", "tag3" ]
+    health-check: # 健康检查配置
       enabled: true
-      interval: 30
-      timeout: 5
-      failure-threshold: 3
-      success-threshold: 2
-      path: "/health"
+      interval: 30               # 检查间隔（秒）
+      timeout: 5                 # 超时时间（秒）
+      failure-threshold: 3       # 失败阈值
+      success-threshold: 2       # 成功阈值
+      path: "/health"            # 健康检查路径
+    failover: # 故障转移配置
+      enabled: true
+      max-retries: 3             # 最大重试次数
+      retry-interval: 1000       # 重试间隔（毫秒）
 
-# 日志配置
-logging:
-  level:
-    org.dw.netty: DEBUG
-    org.dw.netty.sample: DEBUG
-    root: INFO
-  pattern:
-    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
-    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
-  file:
-    name: logs/netty-sample.log
-    max-size: 100MB
-    max-history: 30
+  # 日志配置
+  logging:
+    enabled: true
+    level: DEBUG
+  
+  # 监控配置
+  metrics:
+    enabled: true
+    prometheus:
+      enabled: true
+  
+  # 健康检查配置
+  health-check-enabled: true
+  health-check-path: /health
+  
+  # 流量限制配置
+  throttle:
+    enabled: false
+    read-limit: 1048576  # 1MB/s
+    write-limit: 1048576 # 1MB/s
 
 # 管理端点配置
 management:
@@ -70,9 +106,9 @@ management:
   endpoint:
     health:
       show-details: always
-  metrics:
-    export:
-      prometheus:
+  prometheus:
+    metrics:
+      export:
         enabled: true
 
 # 示例应用配置
@@ -82,4 +118,24 @@ sample:
   # 心跳超时时间（毫秒）
   heartbeat-timeout: 120000
   # 清理任务间隔（秒）
-  cleanup-interval: 60 
+  cleanup-interval: 60
+
+# 自定义协议配置
+netty.protocol.sample:
+  minimum-bytes: 5
+  json-protocol-name: "JSON_V1"
+  string-protocol-name: "STRING_V1"
+  default-protocol-name: "JSON_V1"
+  use-default-protocol: true
+
+  # 日志配置
+logging:
+  level:
+    org.dw.netty: DEBUG
+#    org:
+#      springframework:
+#        beans:
+#          factory:
+#            support: DEBUG
+#        boot:
+#          autoconfigure: DEBUG

@@ -2,7 +2,7 @@ package org.dw.netty.sample;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.context.annotation.ComponentScan;
 
 /**
  * Netty Starter 示例应用启动类
@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * @description NettySampleApplication
  */
 @SpringBootApplication
-@EnableScheduling
+@ComponentScan("org.dw.netty") // 确保覆盖实现类所在的包
 public class NettySampleApplication {
 
     public static void main(String[] args) {

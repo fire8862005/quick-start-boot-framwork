@@ -160,6 +160,41 @@ netty:
     key-alias: netty-server
 ```
 
+### 协议检测配置
+
+```yaml
+netty:
+  # 协议配置
+  protocol:
+    selector-enabled: true  # 是否启用协议选择器
+    strategy: sample  # 可选值: magic-byte, content-based, sample
+  
+  # 自定义协议检测策略配置
+  protocol:
+    sample:
+      minimum-bytes: 5
+      json-protocol-name: "JSON_V1"
+      string-protocol-name: "STRING_V1"
+      default-protocol-name: "JSON_V1"
+      use-default-protocol: true
+  
+  # 基于魔术字节的策略配置示例
+  # protocol:
+  #   strategy: magic-byte
+  #   magic-byte:
+  #     mappings:
+  #       0x01: "JSON_V1"
+  #       0x02: "STRING_V1"
+  
+  # 基于内容特征的策略配置示例
+  # protocol:
+  #   strategy: content-based
+  #   content-based:
+  #     peek-bytes: 16
+  #     detect-json: true
+  #     default-to-string: true
+```
+
 ### 负载均衡配置（可选）
 
 ```yaml
@@ -182,6 +217,119 @@ netty:
       failure-threshold: 3
       success-threshold: 2
       path: "/health"
+```
+
+## 🔍 高级特性
+
+### 1. 自定义协议检测策略
+
+该示例项目展示了如何创建和使用自定义协议检测策略。协议检测策略允许服务器根据客户端发送的数据自动识别使用的协议类型，并配置相应的处理管道。
+
+#### 定义自定义策略
+
+```java
+@Data
+@Slf4j
+@ConfigurationProperties(prefix = "netty.protocol.sample")
+public class CustomProtocolDetectionStrategy implements ProtocolDetectionStrategy {
+    
+    private int minimumBytes = 5;
+    
+    @Override
+    public int getMinimumBytesRequired() {
+        return minimumBytes;
+    }
+    
+    @Override
+    public ProtocolDetectionResult detectProtocol(ByteBuf in) {
+        // 读取前N个字节用于检测
+        byte[] prefix = new byte[minimumBytes];
+        in.getBytes(in.readerIndex(), prefix);
+        String header = new String(prefix, StandardCharsets.UTF_8);
+        
+        // 根据消息头判断协议类型
+        if (header.startsWith("CHAT:")) {
+            return ProtocolDetectionResult.success("STRING_V1", 0);
+        } else if (header.startsWith("{")) {
+            return ProtocolDetectionResult.success("JSON_V1", 0);
+        }
+        
+        // 使用默认协议
+        return ProtocolDetectionResult.success("JSON_V1", 0);
+    }
+}
+```
+
+#### 注册自定义策略
+
+```java
+@Configuration
+@EnableConfigurationProperties(CustomProtocolDetectionStrategy.class)
+public class SampleProtocolConfiguration {
+
+    @Bean
+    @ConditionalOnProperty(name = "netty.protocol.strategy", havingValue = "sample")
+    public ProtocolDetectionStrategy sampleProtocolDetectionStrategy(CustomProtocolDetectionStrategy strategy) {
+        return strategy;
+    }
+}
+```
+
+### 2. 类型安全的消息处理
+
+示例项目中的消息处理器展示了如何使用类型安全的方式处理消息，确保消息类型和处理器之间的匹配。
+
+#### 定义消息处理器
+
+```java
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class ChatMessageHandler extends AbstractMessageHandler<ChatMessage> {
+    
+    private final ChatService chatService;
+    
+    @Override
+    protected void doHandle(ChannelHandlerContext ctx, ChatMessage message) {
+        log.info("处理聊天消息: {}", message);
+        
+        // 处理聊天消息逻辑
+        if ("private".equals(message.getType())) {
+            // 处理私聊
+            handlePrivateChat(message);
+        } else {
+            // 处理群聊
+            handlePublicChat(message);
+        }
+    }
+    
+    // 处理方法...
+}
+```
+
+#### 消息自动分发
+
+消息处理注册和分发是自动完成的，框架会自动扫描所有实现了`MessageHandler<T>`接口的Bean，并在收到相应类型的消息时调用对应的处理器。
+
+```java
+// 在MessageHandlerRegistry中自动注册
+@Override
+public void afterPropertiesSet() {
+    // 注册所有CommandHandler
+    applicationContext.getBeansOfType(CommandHandler.class).values().forEach(this::registerHandler);
+    // 注册所有RequestHandler
+    applicationContext.getBeansOfType(RequestHandler.class).values().forEach(this::registerHandler);
+}
+
+// 处理消息的类型安全方法
+public boolean handleMessage(ChannelHandlerContext ctx, Message message) {
+    MessageHandler<Message> handler = (MessageHandler<Message>) handlers.get(message.getClass());
+    if (handler != null) {
+        handler.handle(ctx, message);
+        return true;
+    }
+    return false;
+}
 ```
 
 ## 🧪 测试指南
@@ -342,6 +490,117 @@ grep ERROR logs/netty-sample.log
 
 欢迎提交 Issue 和 Pull Request！
 
-## �� 许可证
+## 📄 许可证
 
 MIT License 
+
+## 协议检测机制示例
+
+本示例展示了如何使用自定义协议检测策略实现多协议支持。在`application.yml`中进行配置：
+
+```yaml
+# 协议配置
+netty:
+  protocol:
+    selector-enabled: true
+    strategy: sample  # 可选值: magic-byte, content-based, sample
+  
+  # 自定义协议检测策略配置
+  protocol:
+    sample:
+      minimum-bytes: 5
+      json-protocol-name: "JSON_V1"
+      string-protocol-name: "STRING_V1"
+      default-protocol-name: "JSON_V1"
+      use-default-protocol: true
+```
+
+自定义协议检测策略的实现示例：
+
+```java
+@Data
+@ConfigurationProperties(prefix = "netty.protocol.sample")
+public class CustomProtocolDetectionStrategy implements ProtocolDetectionStrategy {
+    
+    private int minimumBytes = 5;
+    private String jsonProtocolName = "JSON_V1";
+    private String stringProtocolName = "STRING_V1";
+    
+    @Override
+    public ProtocolDetectionResult detectProtocol(ByteBuf in) {
+        // 读取前N个字节
+        byte[] prefix = new byte[minimumBytes];
+        in.getBytes(in.readerIndex(), prefix);
+        String header = new String(prefix, StandardCharsets.UTF_8);
+        
+        // 根据消息头判断协议类型
+        if (header.startsWith("CHAT:")) {
+            return ProtocolDetectionResult.success(stringProtocolName, 5);
+        } else if (header.startsWith("{") || header.startsWith("[")) {
+            return ProtocolDetectionResult.success(jsonProtocolName, 0);
+        }
+        
+        return ProtocolDetectionResult.unknown("未识别的协议头");
+    }
+}
+```
+
+注册自定义协议检测策略：
+
+```java
+@Configuration
+@EnableConfigurationProperties(CustomProtocolDetectionStrategy.class)
+public class SampleProtocolConfiguration {
+
+    @Bean
+    @ConditionalOnProperty(name = "netty.protocol.strategy", havingValue = "sample")
+    public ProtocolDetectionStrategy sampleProtocolDetectionStrategy(CustomProtocolDetectionStrategy strategy) {
+        return strategy;
+    }
+}
+```
+
+### 支持的协议类型
+
+本示例支持以下协议：
+
+1. **聊天协议**：以`CHAT:`开头的消息，使用STRING_V1协议处理器
+2. **命令协议**：以`CMD:`开头的消息，使用STRING_V1协议处理器
+3. **登录协议**：以`LOGIN:`开头的消息，使用STRING_V1协议处理器
+4. **JSON协议**：以`{`或`[`开头的消息，使用JSON_V1协议处理器
+5. **长度前缀协议**：以4位数字开头的消息，使用JSON_V1协议处理器
+
+对于未识别的协议，将根据配置使用默认协议处理，或返回未知协议结果。
+
+## 测试客户端使用
+
+提供的测试客户端支持以下操作：
+
+1. 登录：
+```
+login username password
+```
+
+2. 发送聊天消息：
+```
+chat "Hello World"
+```
+
+3. 发送私聊消息：
+```
+private targetUser "Private message"
+```
+
+4. 发送心跳：
+```
+heartbeat
+```
+
+5. 查看在线用户：
+```
+users
+```
+
+6. 退出：
+```
+exit 

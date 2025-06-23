@@ -1,6 +1,8 @@
 package org.dw.netty.sample.message;
 
-import org.dw.netty.message.AbstractMessage;
+import com.fasterxml.jackson.annotation.JsonTypeName;
+
+import org.dw.netty.common.message.AbstractMessage;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -14,6 +16,7 @@ import lombok.EqualsAndHashCode;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
+@JsonTypeName("login")
 public class LoginMessage extends AbstractMessage {
     
     /**
@@ -40,7 +43,8 @@ public class LoginMessage extends AbstractMessage {
      * 设备ID
      */
     private String deviceId;
-    
+
+
     public LoginMessage() {
         super();
     }

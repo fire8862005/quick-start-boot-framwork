@@ -1,0 +1,107 @@
+package org.dw.netty.common.handle;
+
+
+import org.dw.netty.common.constant.ChannelAttributes;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+import io.netty.channel.ChannelFutureListener;
+import io.netty.channel.ChannelHandler.Sharable;
+import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.SimpleChannelInboundHandler;
+import io.netty.handler.codec.http.DefaultFullHttpResponse;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.FullHttpResponse;
+import io.netty.handler.codec.http.HttpHeaderNames;
+import io.netty.handler.codec.http.HttpResponseStatus;
+import io.netty.handler.codec.http.HttpUtil;
+import io.netty.handler.codec.http.HttpVersion;
+import io.netty.util.CharsetUtil;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Http协议处理器
+ * <p>
+ * 处理HTTP请求。
+ *
+ * @author praying
+ * @date 2024/07/02
+ */
+@Slf4j
+@Sharable
+public class HttpServerHandler extends SimpleChannelInboundHandler<FullHttpRequest> {
+
+    /**
+     * 构造函数
+     *
+     */
+    public HttpServerHandler() {
+    }
+
+    /**
+     * 处理HTTP请求
+     * <p>
+     * 检查是否为HTTP请求，如果是则响应，否则传递给下一个处理器
+     *
+     * @param ctx 通道处理上下文
+     * @param msg HTTP请求
+     */
+    @Override
+    protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest msg) {
+        try {
+            // 处理HTTP请求
+            log.info("收到HTTP请求: 方法={}, URI={}", msg.method(), msg.uri());
+            buildResponse(ctx, msg);
+        } catch (Exception e) {
+            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            log.error("HTTP请求处理器异常: [连接={}], 异常: {}", connectionId, e.getMessage(), e);
+            ctx.fireExceptionCaught(e);
+        }
+    }
+
+    /**
+     * 构建Http响应
+     *
+     * @param ctx 通道处理上下文
+     * @param request HTTP请求
+     */
+    private void buildResponse(ChannelHandlerContext ctx, FullHttpRequest request) {
+        // 构建健康状态信息
+        String responseContent = buildResponseContent();
+        ByteBuf content = Unpooled.copiedBuffer(responseContent, CharsetUtil.UTF_8);
+
+        // 创建HTTP响应
+        FullHttpResponse response = new DefaultFullHttpResponse(
+                HttpVersion.HTTP_1_1,
+                HttpResponseStatus.OK,
+                content);
+
+        // 设置响应头
+        response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json");
+        response.headers().set(HttpHeaderNames.CONTENT_LENGTH, content.readableBytes());
+
+        // 处理Keep-Alive
+        boolean keepAlive = HttpUtil.isKeepAlive(request);
+        if (keepAlive) {
+            response.headers().set(HttpHeaderNames.CONNECTION, "keep-alive");
+            // 发送响应并不关闭连接
+            ctx.writeAndFlush(response);
+        } else {
+            // 发送响应后关闭连接
+            ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
+        }
+
+        log.debug("响应HTTP请求: [路径={}, 状态=200 OK]", request.uri());
+    }
+
+    /**
+     * 构建健康状态信息
+     * <p>
+     * 这里可以添加更多系统状态信息，如内存使用、连接数等
+     *
+     * @return 健康状态JSON字符串
+     */
+    private String buildResponseContent() {
+        return "Welcome to Netty HTTP Server! ->" + System.currentTimeMillis();
+    }
+} 

@@ -5,6 +5,7 @@ import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.integration.annotation.IntegrationComponentScan;
 import org.springframework.integration.config.EnableIntegration;
@@ -23,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 @EnableIntegration
 // // 允许扫描@MessagingGateway注解的接口
 @IntegrationComponentScan({"org.dw.mqtt"})
+@ComponentScan(basePackages = "org.dw.mqtt")
 public class MqttV3Configuration {
 
     @Bean

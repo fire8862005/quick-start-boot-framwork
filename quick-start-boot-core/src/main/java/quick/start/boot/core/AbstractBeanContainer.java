@@ -52,7 +52,7 @@ public abstract class AbstractBeanContainer<T> implements BeanContainer<T>, Appl
     }
 
     @Override
-    public void afterPropertiesSet() throws Exception {
+    public void afterPropertiesSet() {
         Map<String, T> beans = this.applicationContext.getBeansOfType(this.type);
         if (CollectionUtils.isEmpty(beans)) {
             return;

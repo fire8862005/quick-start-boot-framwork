@@ -11,13 +11,13 @@
     </parent>
 
     <artifactId>spring-boot-starter-netty</artifactId>
+    <version>${spring-boot-starter-netty.version}</version>
 
     <dependencies>
         <!-- Autoconfigure Module -->
         <dependency>
             <groupId>org.dw</groupId>
             <artifactId>spring-boot-starter-netty-autoconfigure</artifactId>
-            <version>${spring-boot-starter-netty.version}</version>
         </dependency>
     </dependencies>
 

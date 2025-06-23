@@ -1,0 +1,46 @@
+version: '3.8'
+
+services:
+  zoo1:
+    image: zookeeper:3.8
+    container_name: zoo1
+    restart: always
+    ports:
+      - "12181:2181"
+    environment:
+      ZOO_MY_ID: 1
+      ZOO_SERVERS: server.1=zoo1:2888:3888 server.2=zoo2:2888:3888 server.3=zoo3:2888:3888
+    volumes:
+      - ./data/zoo1/data:/data
+      - ./data/zoo1/datalog:/datalog
+
+  zoo2:
+    image: zookeeper:3.8
+    container_name: zoo2
+    restart: always
+    ports:
+      - "12182:2181"
+    environment:
+      ZOO_MY_ID: 2
+      ZOO_SERVERS: server.1=zoo1:2888:3888 server.2=zoo2:2888:3888 server.3=zoo3:2888:3888
+    volumes:
+      - ./data/zoo2/data:/data
+      - ./data/zoo2/datalog:/datalog
+
+  zoo3:
+    image: zookeeper:3.8
+    container_name: zoo3
+    restart: always
+    ports:
+      - "12183:2181"
+    environment:
+      ZOO_MY_ID: 3
+      ZOO_SERVERS: server.1=zoo1:2888:3888 server.2=zoo2:2888:3888 server.3=zoo3:2888:3888
+    volumes:
+      - ./data/zoo3/data:/data
+      - ./data/zoo3/datalog:/datalog
+
+
+#在这个多节点配置中，我们定义了三个服务 (zoo1, zoo2, zoo3)，它们分别代表 Zookeeper 集群中的三个节点。每个节点都有自己的 ZOO_MY_ID 和 ZOO_SERVERS 环境变量设置，用于标识自己在集群中的位置以及如何连接到其他成员。
+#ZOO_MY_ID: 必须是唯一的整数，范围从 1 到 255，用来标识集群中的每一个 Zookeeper 实例。
+#ZOO_SERVERS: 包含了集群中所有服务器的信息，格式为 server.X=host:peerPort:electionPort，其中 X 对应于 ZOO_MY_ID。

@@ -1,4 +1,5 @@
 @echo off
+chcp 65001
 echo 启动 Netty Starter 示例服务...
 echo.
 
@@ -11,9 +12,10 @@ if errorlevel 1 (
 )
 
 REM 检查 Maven
-mvn -version >nul 2>&1
+where mvn >nul 2>&1
 if errorlevel 1 (
-    echo 错误: 未找到 Maven，请确保已安装 Maven
+    echo 错误: 未找到 Maven，请确保已安装 Maven 并添加到 PATH 环境变量
+    echo 您也可以通过直接使用 '.\mvnw spring-boot:run' 启动项目
     pause
     exit /b 1
 )

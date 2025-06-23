@@ -1,0 +1,205 @@
+package org.dw.netty.core.config;
+
+import org.dw.netty.common.codec.JsonToMessageDecoder;
+import org.dw.netty.common.codec.MessageToJsonEncoder;
+import org.dw.netty.common.codec.MessageToStringEncoder;
+import org.dw.netty.common.codec.StringToMessageDecoder;
+import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.common.handle.HttpServerHandler;
+import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
+import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
+import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
+import org.dw.netty.core.protocol.ProtocolDetectionDispatcher;
+import org.dw.netty.core.protocol.ProtocolDetectionHandlerFactory;
+import org.dw.netty.core.protocol.ProtocolPipelineConfigurator;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import io.netty.channel.ChannelPipeline;
+import io.netty.handler.codec.DelimiterBasedFrameDecoder;
+import io.netty.handler.codec.Delimiters;
+import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
+import io.netty.handler.codec.LengthFieldPrepender;
+import io.netty.handler.codec.http.HttpObjectAggregator;
+import io.netty.handler.codec.http.HttpServerCodec;
+import io.netty.handler.codec.json.JsonObjectDecoder;
+import io.netty.handler.codec.string.StringEncoder;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * 协议配置器配置类
+ * <p>
+ * 展示如何使用 ProtocolConfiguratorFactory 创建自定义协议配置器。
+ * 这是一个配置类，展示了如何简化用户自定义协议配置器的创建过程。
+ *
+ * @author praying
+ * @date 2024/07/25
+ */
+@Slf4j
+@Configuration
+public class ProtocolConfiguratorConfiguration {
+
+    /**
+     * 协议检测处理器工厂
+     * <p>
+     * 用于创建协议检测处理器的工厂Bean。
+     * 每次需要创建新的处理器时，都会调用此工厂的createHandler方法。
+     *
+     * @param nettyProperties 配置属性
+     * @param compositeProtocolDetectionStrategy 组合协议检测策略
+     * @param configuratorRegistry 协议配置器注册中心
+     * @return 协议检测处理器工厂
+     */
+    @Bean
+    public ProtocolDetectionHandlerFactory protocolDetectionHandlerFactory(
+            NettyProperties nettyProperties,
+            CompositeProtocolDetectionStrategy compositeProtocolDetectionStrategy,
+            ProtocolConfiguratorRegistry configuratorRegistry) {
+
+        // 从配置中获取协议检测的相关设置
+        int maxDetectionBytes = nettyProperties.getSelector() != null ?
+                nettyProperties.getSelector().getMaxDetectionBytes() : 1024;
+
+        String defaultProtocol = nettyProperties.getProtocol() != null ?
+                nettyProperties.getProtocol() : ProtocolNames.STRING_V1;
+
+        log.info("使用组合协议检测策略创建处理器工厂: {}", compositeProtocolDetectionStrategy.getName());
+
+        // 返回一个工厂，使用组合策略创建处理器
+        return () -> {
+            try {
+                return new ProtocolDetectionDispatcher(
+                        compositeProtocolDetectionStrategy,
+                        configuratorRegistry,
+                        maxDetectionBytes,
+                        defaultProtocol);
+            } catch (Exception e) {
+                log.error("创建协议检测处理器失败: {}", e.getMessage());
+                throw new RuntimeException("创建协议检测处理器失败", e);
+            }
+        };
+    }
+
+    /**
+     * 创建HTTP协议配置器
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "httpProtocolConfigurator")
+    public ProtocolPipelineConfigurator httpProtocolConfigurator(
+            ProtocolConfiguratorFactory factory,
+            HttpServerHandler httpServerHandler) {
+
+        return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
+            @Override
+            public String getProtocolName() {
+                return ProtocolNames.HTTP;
+            }
+
+            @Override
+            public void configureInboundHandlers(ChannelPipeline pipeline,
+                                                 ProtocolConfiguratorFactory.HandlerHelper helper) {
+                // 1. HTTP编解码器 - 处理HTTP请求和响应
+                helper.addHandler(pipeline, "httpCodec", new HttpServerCodec());
+
+                // 2. HTTP消息聚合器 - 将分段的HTTP消息聚合成完整的请求/响应
+                // 最大内容长度设置为1MB，可以根据需要调整
+                helper.addHandler(pipeline, "httpAggregator", new HttpObjectAggregator(1024 * 1024));
+
+                // 3. HTTP消息业务处理器
+                helper.addHandler(pipeline, "httpServerHandler", httpServerHandler);
+            }
+
+            @Override
+            public void configureOutboundHandlers(ChannelPipeline pipeline,
+                                                  ProtocolConfiguratorFactory.HandlerHelper helper) {
+                // HTTP响应由HttpServerCodec处理，无需额外的出站处理器
+                log.debug("HTTP协议不需要额外的出站处理器");
+            }
+        });
+    }
+
+
+    /**
+     * 创建字符串协议配置器
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "stringProtocolConfigurator")
+    public ProtocolPipelineConfigurator stringProtocolConfigurator(ProtocolConfiguratorFactory factory,
+                                                                   StringToMessageDecoder stringToMessageDecoder,
+                                                                   MessageToStringEncoder messageToStringEncoder,
+                                                                   StringEncoder stringEncoder) {
+        return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
+
+            @Override
+            public String getProtocolName() {
+                return ProtocolNames.STRING_V1;
+            }
+
+            @Override
+            public void configureInboundHandlers(ChannelPipeline pipeline,
+                                                 ProtocolConfiguratorFactory.HandlerHelper helper) {
+                // 1. 分帧器 - 使用 Netty 预置的换行符分帧器
+                helper.addHandler(pipeline, "frameDecoder",
+                        new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
+                // 3. 消息转换器
+                helper.addHandler(pipeline, "stringToMessageDecoder", stringToMessageDecoder);
+            }
+
+            @Override
+            public void configureOutboundHandlers(ChannelPipeline pipeline,
+                                                  ProtocolConfiguratorFactory.HandlerHelper helper) {
+                // 1. 字符串编码器
+                helper.addHandler(pipeline, "stringEncoder", stringEncoder);
+                // 2. 消息转字符串编码器
+                helper.addHandler(pipeline, "messageToStringEncoder", messageToStringEncoder);
+            }
+        });
+    }
+    
+    /**
+     * 创建JSON协议配置器
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "jsonProtocolConfigurator")
+    public ProtocolPipelineConfigurator jsonProtocolConfigurator(ProtocolConfiguratorFactory factory,
+                                                                 JsonToMessageDecoder jsonToMessageDecoder,
+                                                                 JsonObjectDecoder jsonObjectDecoder,
+                                                                 MessageToJsonEncoder messageToJsonEncoder) {
+        return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
+
+            private final LengthFieldPrepender lengthFieldPrepender = new LengthFieldPrepender(4);
+            
+            @Override
+            public String getProtocolName() {
+                return ProtocolNames.JSON_V1;
+            }
+
+            @Override
+            public void configureInboundHandlers(ChannelPipeline pipeline,
+                                                 ProtocolConfiguratorFactory.HandlerHelper helper) {
+                // 1. 分帧器 - 最大帧长1MB，长度字段偏移量0，长度字段4个字节
+                helper.addHandler(pipeline, "frameDecoder",
+                        new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4));
+
+                // 2. 消息转换器 - 为每个Channel转换消息实例
+                helper.addHandler(pipeline, "jsonToMessageDecoder", jsonToMessageDecoder);
+            }
+
+            @Override
+            public void configureOutboundHandlers(ChannelPipeline pipeline,
+                                                  ProtocolConfiguratorFactory.HandlerHelper helper) {
+
+                // 1. JSON编码器
+                helper.addHandler(pipeline, "jsonObjectDecoder", jsonObjectDecoder);
+
+                // 2. 消息转JSON编码器
+                helper.addHandler(pipeline, "messageToJsonEncoder", messageToJsonEncoder);
+
+                // 3. 长度字段添加器
+                helper.addHandler(pipeline, "lengthFieldPrepender", lengthFieldPrepender);
+            }
+        });
+    }
+} 

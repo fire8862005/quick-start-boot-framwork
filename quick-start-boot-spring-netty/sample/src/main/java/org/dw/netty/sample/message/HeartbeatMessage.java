@@ -1,6 +1,7 @@
 package org.dw.netty.sample.message;
 
-import org.dw.netty.message.AbstractMessage;
+
+import org.dw.netty.common.message.AbstractMessage;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;

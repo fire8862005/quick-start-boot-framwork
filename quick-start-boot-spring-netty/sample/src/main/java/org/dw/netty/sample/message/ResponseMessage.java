@@ -1,98 +1,142 @@
 package org.dw.netty.sample.message;
 
-import org.dw.netty.message.AbstractMessage;
+import java.util.Map;
+
+import com.fasterxml.jackson.annotation.JsonTypeName;
+
+import org.dw.netty.common.message.AbstractMessage;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
  * 响应消息
- * 
+ * <p>
+ * 用于服务端向客户端发送操作结果、状态通知等信息。
+ *
  * @author praying
- * @date 2024/3/18 23:45
- * @description ResponseMessage
+ * @date 2024/06/26
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
+@JsonTypeName("response")
 public class ResponseMessage extends AbstractMessage {
     
     /**
-     * 响应状态码
+     * 是否成功
      */
-    private int code = 200;
+    private boolean success;
     
     /**
-     * 响应消息
+     * 消息代码
      */
-    private String message = "success";
+    private String code;
     
     /**
-     * 响应数据
+     * 消息内容
      */
-    private Object data;
+    private String message;
     
     /**
-     * 原始消息ID（用于关联请求）
+     * 关联的请求消息ID
      */
-    private String originalMessageId;
+    private String requestId;
     
+    /**
+     * 额外数据
+     */
+    private Map<String, Object> data;
+    
+    /**
+     * 默认构造函数，必须保留以支持Jackson反序列化
+     */
     public ResponseMessage() {
         super();
     }
     
-    public ResponseMessage(int code, String message) {
+    /**
+     * 完整构造函数
+     * 
+     * @param success 是否成功
+     * @param code 消息代码
+     * @param message 消息内容
+     * @param requestId 关联的请求ID
+     * @param data 额外数据
+     */
+    public ResponseMessage(boolean success, String code, String message, String requestId, Map<String, Object> data) {
         super();
+        this.success = success;
         this.code = code;
         this.message = message;
-    }
-    
-    public ResponseMessage(int code, String message, Object data) {
-        super();
-        this.code = code;
-        this.message = message;
+        this.requestId = requestId;
         this.data = data;
     }
     
-    public ResponseMessage(int code, String message, Object data, String originalMessageId) {
-        super();
-        this.code = code;
-        this.message = message;
-        this.data = data;
-        this.originalMessageId = originalMessageId;
-    }
-    
     /**
      * 创建成功响应
+     * 
+     * @param data 响应数据
+     * @return 响应消息
      */
-    public static ResponseMessage success() {
-        return new ResponseMessage(200, "success");
+    public static ResponseMessage success(Map<String, Object> data) {
+        return new ResponseMessage(
+            true,
+            "0",
+            "Success",
+            null,
+            data
+        );
     }
     
     /**
-     * 创建成功响应
+     * 创建成功响应（带关联请求ID）
+     * 
+     * @param data 响应数据
+     * @param requestId 关联的请求ID
+     * @return 响应消息
      */
-    public static ResponseMessage success(Object data) {
-        return new ResponseMessage(200, "success", data);
+    public static ResponseMessage success(Map<String, Object> data, String requestId) {
+        return new ResponseMessage(
+            true,
+            "0",
+            "Success",
+            requestId,
+            data
+        );
     }
     
     /**
-     * 创建成功响应
+     * 创建错误响应
+     * 
+     * @param code 错误代码
+     * @param message 错误消息
+     * @return 响应消息
      */
-    public static ResponseMessage success(Object data, String originalMessageId) {
-        return new ResponseMessage(200, "success", data, originalMessageId);
+    public static ResponseMessage error(String code, String message) {
+        return new ResponseMessage(
+            false,
+            code,
+            message,
+            null,
+            null
+        );
     }
     
     /**
-     * 创建失败响应
+     * 创建错误响应（带关联请求ID）
+     * 
+     * @param code 错误代码
+     * @param message 错误消息
+     * @param requestId 关联的请求ID
+     * @return 响应消息
      */
-    public static ResponseMessage error(int code, String message) {
-        return new ResponseMessage(code, message);
-    }
-    
-    /**
-     * 创建失败响应
-     */
-    public static ResponseMessage error(int code, String message, String originalMessageId) {
-        return new ResponseMessage(code, message, null, originalMessageId);
+    public static ResponseMessage error(String code, String message, String requestId) {
+        return new ResponseMessage(
+            false,
+            code,
+            message,
+            requestId,
+            null
+        );
     }
 } 
