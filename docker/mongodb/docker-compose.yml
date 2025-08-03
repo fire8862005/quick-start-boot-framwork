@@ -1,15 +1,15 @@
 version: '3.2'
 
 services:
-  mongo-container:
+  mongo-standalone:
     image: middleware/mongodb_single_5.0.16-focal
-    container_name: docker_mongodb_single
+    container_name: mongodb-standalone-container
 #    network_mode:
     restart: always
     privileged: true
     build: .
     networks:
-      - bridge1-net
+      - common-net
     environment:
       - MONGO_INITDB_ROOT_USERNAME=root
       - MONGO_INITDB_ROOT_PASSWORD=123456
@@ -21,5 +21,5 @@ services:
     command: mongod
 
 networks:
-  bridge1-net:
-    driver: bridge
+  common-net:
+    external: true # 引用已存在的外部网络

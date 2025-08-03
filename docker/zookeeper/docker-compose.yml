@@ -1,9 +1,9 @@
 version: '3.2'
 
 services:
-  zookeeper:
+  zookeeper-standalone:
     image: zookeeper:3.8  # 使用最新版本的 Zookeeper 镜像，或者指定你想要的版本
-    container_name: zookeeper-single
+    container_name: zookeeper-standalone-container
     restart: unless-stopped
     ports:
       - "12181:2181"  # 暴露 Zookeeper 的客户端端口

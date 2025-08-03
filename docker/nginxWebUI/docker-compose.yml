@@ -3,7 +3,7 @@ version: "3.2"
 services:
   nginxWebUi-server:
     image: registry.cn-hangzhou.aliyuncs.com/cym19871102/nginxwebui:latest
-    container_name: docker_nginxwebui
+    container_name: nginxwebui-container
     volumes:
       - type: bind
         source: "D:/wslDistroStorage/Docker/Data/nginxWebUI"

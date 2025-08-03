@@ -2,9 +2,9 @@
 version: '3.8'
 
 services:
-  nacos:
+  nacos-standalone:
     image: qingpan/rnacos:stable
-    container_name: nacos
+    container_name: nacos-standalone-container
     ports:
       - "8848:8848"
       - "9848:9848"

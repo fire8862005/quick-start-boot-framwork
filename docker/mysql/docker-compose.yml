@@ -1,15 +1,15 @@
 version: '3.2'
 
 services:
-  mysql-container:
+  mysql-standalone:
     image: middleware/mysql_single_8.4.3
-    container_name: docker_mysql_single
+    container_name: mysql-standalone-container
 #    network_mode:
     restart: always
     privileged: true
     build: .
     networks:
-      - bridge1-net
+      - common-net
     env_file:
       - .env
     ports:
@@ -21,5 +21,5 @@ services:
       --character-set-server=utf8mb4
       --collation-server=utf8mb4_general_ci
 networks:
-  bridge1-net:
-    driver: bridge
+  common-net:
+    external: true # 引用已存在的外部网络

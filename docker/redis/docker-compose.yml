@@ -1,15 +1,15 @@
 version: '3.2'
 
 services:
-  redis-container:
+  redis-standalone:
     image: middleware/redis_single_8.0
-    container_name: docker_redis_single
+    container_name: redis-standalone-container
 #    network_mode:
     restart: always
     privileged: true
     build: .
     networks:
-      - bridge1-net
+      - redis-net
     ports:
       - '16379:6379'
     volumes:
@@ -20,6 +20,6 @@ services:
 #      redis-server /usr/local/etc/redis/redis.conf
 
 networks:
-  bridge1-net:
-    driver: bridge
+  common-net:
+    external: true # 引用已存在的外部网络
 

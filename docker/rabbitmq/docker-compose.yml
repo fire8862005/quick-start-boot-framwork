@@ -1,10 +1,10 @@
 version: '3.8'
 
 services:
-  rabbitmq:
-    image: middleware/rabbitmq:3.12-management-alpine
-    container_name: rabbitmq
-    hostname: rabbitmq-host  # 重要：集群中需唯一
+  rabbitmq-standalone:
+    image: middleware/rabbitmq:3.12-management-alrabbitmq-standalone-containerpine
+    container_name: rabbitmq-standalone-container
+    hostname: rabbitmq-standalone-host  # 重要：集群中需唯一
     privileged: true
     ports:
       - "5672:5672"   # AMQP协议端口
@@ -14,7 +14,7 @@ services:
       - "D:/wslDistroStorage/Docker/Data/rabbitmq/data:/var/lib/rabbitmq"  # 数据持久化
       - "D:/wslDistroStorage/Docker/Data/rabbitmq/logs:/var/log/rabbitmq"  # 日志持久化
     networks:
-      - rabbitmq_net
+      - rabbitmq-net
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "status"]
       interval: 10s
@@ -36,5 +36,5 @@ services:
   #   volumes:
   #     - ./rabbitmq_delayed_message_exchange-3.12.0.ez:/plugins/rabbitmq_delayed_message_exchange.ez
 networks:
-  rabbitmq_net:
-    driver: bridge
+  common-net:
+    external: true # 引用已存在的外部网络

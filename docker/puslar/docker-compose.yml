@@ -1,19 +1,57 @@
-version: '3.2'
 
 services:
-  pulsar-container:
-    image: middleware/pulsar
-    container_name: pulsar_single
+  pulsar-standalone:
+#    3.3.7、2.11.0（已下载）
+    image: apachepulsar/pulsar:3.3.7
+    container_name: pulsar-standalone
+    hostname: pulsar-standalone
     restart: unless-stopped
-    privileged: true
-    build: .
-    command: bin/pulsar standalone
+    command: bin/pulsar standalone --no-functions-worker -nss
     networks:
-      - pulsar-bridge-net
+      - common-net
     ports:
-      - "6650:6650"
-      - "8090:8080"
+      - "6650:6650"   # Broker 端口（生产者/消费者）
+      - "8090:8080"   # Admin 端口（宿主机8090 → 容器8080）
+      - "8443:8443"   # WebSocket 端口
+    environment:
+      PULSAR_MEM: "-Xms1g -Xmx1g -XX:MaxDirectMemorySize=1g"  # 内存限制
+      PULSAR_PREFIX_allowAutoTopicCreation: "true"  # 允许自动创建主题
+      PULSAR_PREFIX_allowAutoTopicCreationType: "non-partitioned"  # 自动创建的主题类型
+      # 显式禁用认证
+      PULSAR_PREFIX_authenticationEnabled: "false"
+      PULSAR_PREFIX_authorizationEnabled: "false"
+    volumes:
+#      - /mnt/d/wslDistroStorage/Docker/Data/pulsar/data:/pulsar/data
+      - "D:/wslDistroStorage/Docker/Data/pulsar/data:/pulsar/data"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/admin/v2/clusters"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  pulsar-manager:
+    image: apachepulsar/pulsar-manager:v0.4.0
+    container_name: pulsar-manager
+    depends_on:
+      pulsar-standalone:
+        condition: service_healthy
+    ports:
+      - "9527:9527"   # Web管理界面
+      - "7750:7750"   # 后端服务
+    environment:
+      # 必需的核心配置
+      - SPRING_CONFIGURATION_FILE=/pulsar-manager/pulsar-manager/application.properties
+    volumes:
+      - "D:/wslDistroStorage/Docker/Data/pulsar-manager/config/application.properties:/pulsar-manager/pulsar-manager/application.properties"
+#      - /mnt/d/wslDistroStorage/Docker/Data/pulsar-manager/config/application.properties:/pulsar-manager/pulsar-manager/application.properties
+    networks:
+      - common-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9527/pulsar-manager"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 networks:
-  pulsar-bridge-net:
-    driver: bridge
+  common-net:
+    external: true # 引用已存在的外部网络
