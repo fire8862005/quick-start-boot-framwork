@@ -9,6 +9,7 @@ import org.dw.mqtt.MqttClientDisconnectListener;
 import org.dw.mqtt.client.MQTTClient;
 import org.dw.mqtt.client.MQTTV3Client;
 import org.dw.mqtt.config.MQTTProperties;
+import org.dw.mqtt.router.MQTTMessageRouter;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.slf4j.Logger;
@@ -38,10 +39,12 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
     private final Cache<String, MQTTClient> clientCache;
     private final MQTTProperties mqttProperties;
     private final MqttConnectOptions mqttConnectOptions;
+    private final MQTTMessageRouter messageRouter;
 
-    public MQTTV3ClientFactory(MQTTProperties mqttProperties,MqttConnectOptions mqttConnectOptions) {
+    public MQTTV3ClientFactory(MQTTProperties mqttProperties, MqttConnectOptions mqttConnectOptions, MQTTMessageRouter messageRouter) {
         this.mqttProperties = mqttProperties;
         this.mqttConnectOptions = mqttConnectOptions;
+        this.messageRouter = messageRouter;
         // 创建 Guava 缓存，设置最大容量
         this.clientCache = CacheBuilder.newBuilder()
                 .maximumSize(mqttProperties.getMaxClientSize())
@@ -63,6 +66,7 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
                     }
                 });
     }
+    
     @Override
     public MQTTClient getMQTTClient(String clientId) {
         return clientCache.getIfPresent(clientId);
@@ -70,7 +74,7 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
 
     private MQTTClient createClient(String clientId) throws MqttException {
         MQTTV3Client mqttv3Client = new MQTTV3Client(mqttConnectOptions, clientId, mqttProperties.getUris()[0]
-                , mqttProperties.getQos(), mqttProperties.isRetained());
+                , mqttProperties.getQos(), mqttProperties.isRetained(), messageRouter);
         mqttv3Client.setDisconnectListener(this);  // 设置断开连接监听器
         return mqttv3Client;
     }
