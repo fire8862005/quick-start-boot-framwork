@@ -3,11 +3,6 @@ package org.dw.mqtt.config;
 import org.dw.mqtt.converter.DataConverter;
 import org.dw.mqtt.converter.JsonDataConverter;
 import org.dw.mqtt.factory.MQTTV3ClientFactory;
-import org.dw.mqtt.handler.MQTTPipeline;
-import org.dw.mqtt.handler.impl.LoggingHandler;
-import org.dw.mqtt.handler.impl.MessageConverterHandler;
-import org.dw.mqtt.handler.impl.MessageValidatorHandler;
-import org.dw.mqtt.handler.impl.RateLimiterHandler;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -43,21 +38,8 @@ public class MQTTV3AutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(MQTTPipeline.class)
-    public MQTTPipeline mqttPipeline(DataConverter dataConverter, MQTTProperties properties) {
-        return new MQTTPipeline()
-                .addHandler(new LoggingHandler())
-                .addHandler(new MessageValidatorHandler(
-                        properties.getMaxPayloadSize(),
-                        properties.getAllowedTopics()
-                ))
-                .addHandler(new RateLimiterHandler(properties.getMaxMessagesPerSecond()))
-                .addHandler(new MessageConverterHandler(dataConverter));
-    }
-
-    @Bean
-    public MQTTV3ClientFactory mqttv3ClientFactory(MqttConnectOptions mqttConnectOptions, MQTTPipeline pipeline
+    public MQTTV3ClientFactory mqttv3ClientFactory(MqttConnectOptions mqttConnectOptions
             , MQTTProperties properties) {
-        return new MQTTV3ClientFactory(properties,mqttConnectOptions,pipeline);
+        return new MQTTV3ClientFactory(properties,mqttConnectOptions);
     }
 }

@@ -1,22 +1,22 @@
-package org.dw.mqtt.handler.impl;
+package org.dw.mqtt.handler;
 
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.dw.mqtt.handler.MQTTContext;
-import org.dw.mqtt.handler.MQTTHandler;
 import org.dw.mqtt.message.MQTTMessage;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.support.ChainHandler;
 
 /**
  * 消息限流处理器
  * 用于限制消息的处理速率
  */
-public class RateLimiterHandler implements MQTTHandler {
-    
-    private static final Logger log = LoggerFactory.getLogger(RateLimiterHandler.class);
-    
+@Slf4j
+@Component
+public class RateLimiterHandler implements ChainHandler<MQTTMessage> {
+
     private final int maxMessagesPerSecond;
     private final AtomicInteger currentCount = new AtomicInteger(0);
     private final AtomicLong lastResetTime = new AtomicLong(System.currentTimeMillis());
@@ -26,7 +26,7 @@ public class RateLimiterHandler implements MQTTHandler {
     }
 
     @Override
-    public void handle(MQTTMessage message, MQTTContext ctx) throws Exception {
+    public boolean canHandled(MQTTMessage message) {
         // 检查是否需要重置计数器
         long currentTime = System.currentTimeMillis();
         if (currentTime - lastResetTime.get() >= 1000) {
@@ -37,15 +37,24 @@ public class RateLimiterHandler implements MQTTHandler {
         // 检查是否超过限制
         if (currentCount.incrementAndGet() > maxMessagesPerSecond) {
             log.warn("Message rate limit exceeded: {} messages per second", maxMessagesPerSecond);
-            return; // 中断处理链
+            // 中断处理链
+            return false;
         }
-
-        // 继续处理
-        ctx.fireNext(message);
+        return true;
     }
 
     @Override
-    public String getName() {
-        return "rateLimiter";
+    public void handler(MQTTMessage message) {
+        log.info("Received message: topic={}, payload={}", message.getTopic(), message.getPayload());
+    }
+
+    @Override
+    public String mark() {
+        return "MQTTV3";
+    }
+
+    @Override
+    public int getOrder() {
+        return 300;
     }
 } 

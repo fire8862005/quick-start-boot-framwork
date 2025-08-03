@@ -1,6 +1,5 @@
 package org.dw.mqtt.client;
 
-import org.dw.mqtt.handler.MQTTPipeline;
 import org.dw.mqtt.message.MQTTMessage;
 
 /**
@@ -85,18 +84,4 @@ public interface MQTTClient {
      * @return 是否已连接
      */
     boolean isConnected();
-
-    /**
-     * 获取消息处理管道
-     *
-     * @return 消息处理管道
-     */
-    MQTTPipeline getPipeline();
-
-    /**
-     * 设置消息处理管道
-     *
-     * @param pipeline 消息处理管道
-     */
-    void setPipeline(MQTTPipeline pipeline);
 } 

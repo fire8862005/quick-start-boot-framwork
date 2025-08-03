@@ -1,7 +1,6 @@
 package org.dw.mqtt.client;
 
 import org.dw.mqtt.MqttClientDisconnectListener;
-import org.dw.mqtt.handler.MQTTPipeline;
 import org.dw.mqtt.message.MQTTMessage;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
 import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
@@ -15,6 +14,7 @@ import org.slf4j.LoggerFactory;
 
 import lombok.Getter;
 import lombok.Setter;
+import quick.start.boot.core.support.ChainHandlerContainer;
 
 /**
  * MQTT v3.1.1 客户端实现
@@ -27,10 +27,6 @@ public class MQTTV3Client implements MQTTClient {
     @Getter
     private MqttClientDisconnectListener disconnectListener;
 
-    @Setter
-    @Getter
-    private MQTTPipeline pipeline;
-
     private volatile boolean connected = true;
     private final MqttConnectOptions mqttConnectOptions;
     private final MqttAsyncClient mqttClient;
@@ -38,22 +34,28 @@ public class MQTTV3Client implements MQTTClient {
     private final int qos;
     private final boolean retained;
     private final String clientId;
+    private final ChainHandlerContainer<MQTTMessage> chainHandlerContainer;
 
 
 
-    public MQTTV3Client(MqttConnectOptions mqttConnectOptions,String clientId, String brokerUrl,int qos,boolean retained) throws MqttException {
+    public MQTTV3Client(MqttConnectOptions mqttConnectOptions, String clientId, String brokerUrl
+            , int qos, boolean retained, ChainHandlerContainer<MQTTMessage> chainHandlerContainer) throws MqttException {
         this.mqttConnectOptions = mqttConnectOptions;
         this.clientId = clientId;
         this.brokerUrl = brokerUrl;
         this.qos = qos;
         this.retained = retained;
+        this.chainHandlerContainer = chainHandlerContainer;
         this.mqttClient = new MqttAsyncClient(this.brokerUrl, this.clientId, new MemoryPersistence());
         log.info("MQTT client created with brokerUrl: {}, clientId: {}, qos: {}, retained: {}", this.brokerUrl, this.clientId, this.qos, this.retained);
     }
 
     @Override
     public void connect() throws Exception {
-
+        if (mqttClient.isConnected()) {
+            log.warn("Client {} is already connected", clientId);
+            return;
+        }
         this.mqttClient.setCallback(new MqttCallbackExtended() {
             @Override
             public void connectComplete(boolean reconnect, String serverURI) {
@@ -72,9 +74,7 @@ public class MQTTV3Client implements MQTTClient {
             public void messageArrived(String topic, MqttMessage message) {
                 try {
                     MQTTMessage mqttMessage = MQTTMessage.binaryMessage(topic, message.getPayload());
-                    if (pipeline != null) {
-                        pipeline.process(mqttMessage);
-                    }
+                    chainHandlerContainer.perform("MQTTV3", mqttMessage);
                 } catch (Exception e) {
                     log.error("Error processing message", e);
                 }

@@ -1,4 +1,4 @@
-package quick.start.boot.core;
+package quick.start.boot.core.support;
 
 import java.util.Collection;
 import java.util.Map;

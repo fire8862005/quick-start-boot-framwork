@@ -9,7 +9,6 @@ import org.dw.mqtt.MqttClientDisconnectListener;
 import org.dw.mqtt.client.MQTTClient;
 import org.dw.mqtt.client.MQTTV3Client;
 import org.dw.mqtt.config.MQTTProperties;
-import org.dw.mqtt.handler.MQTTPipeline;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
 import org.slf4j.Logger;
@@ -39,16 +38,24 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
     private final Cache<String, MQTTClient> clientCache;
     private final MQTTProperties mqttProperties;
     private final MqttConnectOptions mqttConnectOptions;
-    private final MQTTPipeline pipeline;
 
-    public MQTTV3ClientFactory(MQTTProperties mqttProperties,MqttConnectOptions mqttConnectOptions
-            ,MQTTPipeline pipeline) {
+    public MQTTV3ClientFactory(MQTTProperties mqttProperties,MqttConnectOptions mqttConnectOptions) {
         this.mqttProperties = mqttProperties;
         this.mqttConnectOptions = mqttConnectOptions;
-        this.pipeline = pipeline;
         // 创建 Guava 缓存，设置最大容量
         this.clientCache = CacheBuilder.newBuilder()
                 .maximumSize(mqttProperties.getMaxClientSize())
+                // 下方监听器实现了此功能
+                // .removalListener(notification -> {
+                //     log.debug("Client removed from cache: {}", notification.getKey());
+                //     if (notification.getValue() instanceof MQTTClient mqttClient) {
+                //         try {
+                //             mqttClient.disconnect();
+                //         } catch (Exception e) {
+                //             log.warn("Error disconnecting cached client: {}", e.getMessage());
+                //         }
+                //     }
+                // })
                 .build(new CacheLoader<>() {
                     @Override
                     public MQTTClient load(@Nonnull String key) throws Exception {
@@ -64,7 +71,6 @@ public class MQTTV3ClientFactory implements MQTTClientFactory, MqttClientDisconn
     private MQTTClient createClient(String clientId) throws MqttException {
         MQTTV3Client mqttv3Client = new MQTTV3Client(mqttConnectOptions, clientId, mqttProperties.getUris()[0]
                 , mqttProperties.getQos(), mqttProperties.isRetained());
-        mqttv3Client.setPipeline(pipeline);
         mqttv3Client.setDisconnectListener(this);  // 设置断开连接监听器
         return mqttv3Client;
     }
