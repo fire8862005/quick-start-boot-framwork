@@ -1,7 +1,6 @@
 package org.dw.mqtt.router;
 
 import org.dw.mqtt.message.MQTTMessage;
-import org.springframework.stereotype.Component;
 
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.support.ChainHandlerContainer;
@@ -11,7 +10,6 @@ import quick.start.boot.core.support.ChainHandlerContainer;
  * 提供灵活的消息路由能力，支持用户自定义路由策略
  */
 @Slf4j
-@Component
 public class MQTTMessageRouter {
 
     private final ChainHandlerContainer<MQTTMessage> chainHandlerContainer;

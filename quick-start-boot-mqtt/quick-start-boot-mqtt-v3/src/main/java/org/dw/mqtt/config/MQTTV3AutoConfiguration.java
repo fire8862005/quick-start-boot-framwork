@@ -3,14 +3,16 @@ package org.dw.mqtt.config;
 import org.dw.mqtt.converter.DataConverter;
 import org.dw.mqtt.converter.JsonDataConverter;
 import org.dw.mqtt.factory.MQTTV3ClientFactory;
+import org.dw.mqtt.message.MQTTMessage;
 import org.dw.mqtt.router.MQTTMessageRouter;
 import org.dw.mqtt.router.MessageRoutingStrategyFactory;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
+
+import quick.start.boot.core.support.ChainHandlerContainer;
 
 /**
  * MQTT v3.1.1 自动配置类
@@ -41,14 +43,17 @@ public class MQTTV3AutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnProperty(prefix = "spring.mqtt.router", name = "enabled", havingValue = "true", matchIfMissing = true)
     public MessageRoutingStrategyFactory messageRoutingStrategyFactory() {
         return new MessageRoutingStrategyFactory();
     }
 
     @Bean
-    @ConditionalOnProperty(prefix = "spring.mqtt.router", name = "enabled", havingValue = "true", matchIfMissing = true)
-    public MQTTMessageRouter mqttMessageRouter(quick.start.boot.core.support.ChainHandlerContainer<org.dw.mqtt.message.MQTTMessage> chainHandlerContainer,
+    public ChainHandlerContainer<MQTTMessage> chainHandlerContainer() {
+        return new ChainHandlerContainer<>();
+    }
+
+    @Bean
+    public MQTTMessageRouter mqttMessageRouter(ChainHandlerContainer<MQTTMessage> chainHandlerContainer,
                                                MQTTMessageRouterProperties routerProperties,
                                                MessageRoutingStrategyFactory strategyFactory) {
         MQTTMessageRouter router = new MQTTMessageRouter(chainHandlerContainer);

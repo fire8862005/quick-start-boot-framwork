@@ -10,10 +10,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import com.google.common.collect.ImmutableMap;
 
 import org.springframework.core.Ordered;
-import org.springframework.stereotype.Component;
 
 
-@Component
 public class ChainHandlerContainer<M> extends AbstractBeanContainer<ChainHandler<M>> {
 
 
