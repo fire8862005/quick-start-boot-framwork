@@ -5,8 +5,7 @@ services:
     image: middleware/mysql_single_8.4.3
     container_name: mysql-standalone-container
 #    network_mode:
-    restart: always
-    privileged: true
+    restart: unless-stopped
     build: .
     networks:
       - common-net

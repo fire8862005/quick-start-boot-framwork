@@ -1,9 +1,12 @@
 package org.dw.mqtt.router;
 
+import lombok.Getter;
+
 /**
  * 路由策略类型枚举
  * 提供类型安全的策略选择
  */
+@Getter
 public enum RoutingStrategyType {
     
     /**
@@ -33,15 +36,7 @@ public enum RoutingStrategyType {
         this.value = value;
         this.description = description;
     }
-    
-    public String getValue() {
-        return value;
-    }
-    
-    public String getDescription() {
-        return description;
-    }
-    
+
     /**
      * 根据字符串值获取枚举
      */

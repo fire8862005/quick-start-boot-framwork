@@ -281,7 +281,7 @@ public class NettyJacksonConfiguration {
                 log.debug("[messageTypeCustomizer] 准备注册Message接口实现类到Jackson类型系统...");
                 
                 // 扫描并找出所有Message接口的实现类
-                Set<Class<?>> messageSubtypes = findAllMessageSubtypes();
+                Set<Class<?>> messageSubtypes = findAllTargetClassSubtypes(Message.class);
 
                 if (!messageSubtypes.isEmpty()) {
                     log.info("[messageTypeCustomizer] 成功发现Message子类型: 找到{}个实现类", messageSubtypes.size());
@@ -331,10 +331,10 @@ public class NettyJacksonConfiguration {
     /**
      * 查找所有Message接口的实现类
      */
-    private Set<Class<?>> findAllMessageSubtypes() throws ClassNotFoundException {
+    private Set<Class<?>> findAllTargetClassSubtypes(Class<?> targetType) throws ClassNotFoundException {
         Set<Class<?>> subtypes = new HashSet<>();
         ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);
-        provider.addIncludeFilter(new AssignableTypeFilter(Message.class));
+        provider.addIncludeFilter(new AssignableTypeFilter(targetType));
 
         // 扫描框架包
         Set<BeanDefinition> components = provider.findCandidateComponents("org.dw.netty");

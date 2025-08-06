@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>org.dw</groupId>
+        <artifactId>quick-start-boot-framwork</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <packaging>pom</packaging>
+    <artifactId>quick-start-boot-spring-integration-mqtt</artifactId>
+    <name>quick-start-boot-spring-integration-mqtt</name>
+    <description>MQTT spring-integration模块</description>
+
+    <!-- 子模块 -->
+    <modules>
+        <module>quick-start-boot-spring-integration-mqtt-core</module>
+        <module>spring-boot-starter-mqtt-v3</module>
+        <module>spring-boot-starter-mqtt-v3-autoconfigure</module>
+        <module>quick-start-boot-spring-integration-mqtt-v3</module>
+        <module>quick-start-boot-spring-integration-mqtt-v5</module>
+    </modules>
+
+</project>

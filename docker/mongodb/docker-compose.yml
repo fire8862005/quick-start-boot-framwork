@@ -5,8 +5,7 @@ services:
     image: middleware/mongodb_single_5.0.16-focal
     container_name: mongodb-standalone-container
 #    network_mode:
-    restart: always
-    privileged: true
+    restart: unless-stopped
     build: .
     networks:
       - common-net

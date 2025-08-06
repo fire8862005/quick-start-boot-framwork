@@ -5,8 +5,7 @@ services:
     image: middleware/postgres_single_17.2-alpine
     container_name: postgres-standalone-container
 #    network_mode:
-    restart: always
-    privileged: true
+    restart: unless-stopped
 #    shm_size: 128mb
     build: .
     networks:

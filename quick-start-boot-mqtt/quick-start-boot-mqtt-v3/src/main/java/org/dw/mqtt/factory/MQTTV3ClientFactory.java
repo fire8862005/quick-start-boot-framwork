@@ -8,7 +8,6 @@ import com.google.common.cache.CacheLoader;
 import org.dw.mqtt.MqttClientDisconnectListener;
 import org.dw.mqtt.client.MQTTClient;
 import org.dw.mqtt.client.MQTTV3Client;
-import org.dw.mqtt.config.MQTTProperties;
 import org.dw.mqtt.router.MQTTMessageRouter;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttException;
@@ -16,6 +15,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import jakarta.annotation.Nonnull;
+import quick.start.boot.core.config.MQTTProperties;
 
 /**
  * <p>MQTTV3ClientFactory .

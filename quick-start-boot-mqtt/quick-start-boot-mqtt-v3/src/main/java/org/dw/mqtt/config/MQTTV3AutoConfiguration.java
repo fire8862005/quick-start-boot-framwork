@@ -12,6 +12,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
+import quick.start.boot.core.config.MQTTProperties;
 import quick.start.boot.core.support.ChainHandlerContainer;
 
 /**

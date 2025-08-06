@@ -83,7 +83,7 @@ public class ConvertDOCommonProcessor extends AbstractProcessor {
             // 初始化FreeMarker Configuration
             Configuration cfg = new Configuration(Configuration.VERSION_2_3_31);
             // 模板目录路径
-            cfg.setClassLoaderForTemplateLoading(this.getClass().getClassLoader(), "templates/");
+            cfg.setClassLoaderForTemplateLoading(this.getClass().getClassLoader(), "/resources/templates/");
             // 获取模板
             Template template = cfg.getTemplate("MapStructTemplate.ftl");
 

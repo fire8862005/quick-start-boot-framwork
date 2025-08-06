@@ -5,11 +5,10 @@ services:
     image: middleware/redis_single_8.0
     container_name: redis-standalone-container
 #    network_mode:
-    restart: always
-    privileged: true
+    restart: unless-stopped
     build: .
     networks:
-      - redis-net
+      - common-net
     ports:
       - '16379:6379'
     volumes:
