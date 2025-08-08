@@ -1,4 +1,4 @@
-version: '3.2'
+version: '3.8'
 
 services:
   postgres-standalone:
@@ -13,8 +13,15 @@ services:
       - .env
     ports:
       - "15432:5432"
+    healthcheck:
+      test: [ "CMD", "pg_isready" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
     volumes:
-      - /mnt/d/wslDistroStorage/Docker/Data/postgresql/data:/var/lib/postgresql/data
+      - "D:/wslDistroStorage/Docker/Data/postgresql/data:/var/lib/postgresql/data"
+      - "D:/wslDistroStorage/Docker/Data/postgresql/conf/sql:/docker-entrypoint-initdb.d/"
 
 networks:
   common-net:
