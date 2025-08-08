@@ -2,7 +2,6 @@ version: '3.2'
 
 services:
   mongo-standalone:
-    image: middleware/mongodb_single_5.0.16-focal
     container_name: mongodb-standalone-container
 #    network_mode:
     restart: unless-stopped

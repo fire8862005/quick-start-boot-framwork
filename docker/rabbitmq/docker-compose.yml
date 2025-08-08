@@ -2,19 +2,23 @@ version: '3.8'
 
 services:
   rabbitmq-standalone:
-    image: middleware/rabbitmq:3.12-management-alrabbitmq-standalone-containerpine
+    # 使用官方镜像
     container_name: rabbitmq-standalone-container
-    hostname: rabbitmq-standalone-host  # 重要：集群中需唯一
-    privileged: true
-    ports:
-      - "5672:5672"   # AMQP协议端口
-      - "15672:15672" # 管理界面端口
+    hostname: rabbitmq-standalone-host
     build: .
+    env_file:
+      - .env
+    ports:
+      - "5672:5672"  # AMQP协议端口
+      - "15672:15672" # 管理界面端口(http)
+      - "15671:15671" # 管理界面端口(https)
     volumes:
-      - "D:/wslDistroStorage/Docker/Data/rabbitmq/data:/var/lib/rabbitmq"  # 数据持久化
-      - "D:/wslDistroStorage/Docker/Data/rabbitmq/logs:/var/log/rabbitmq"  # 日志持久化
+      - "D:/wslDistroStorage/Docker/Data/rabbitmq/data:/var/lib/rabbitmq"
+      - "D:/wslDistroStorage/Docker/Data/rabbitmq/logs:/var/log/rabbitmq"
+      # 挂载插件文件（可选）
+#      - "D:/wslDistroStorage/Docker/Data/rabbitmq/plugins/rabbitmq_delayed_message_exchange-3.12.0.ez:/plugins/rabbitmq_delayed_message_exchange-3.12.0.ez"
     networks:
-      - rabbitmq-net
+      - common-net
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "status"]
       interval: 10s
@@ -22,19 +26,6 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # 可选：延迟消息插件（需要先下载插件）
-  # rabbitmq-delayed:
-  #   image: rabbitmq:3.12-management-alpine
-  #   command:
-  #     - bash
-  #     - -c
-  #     - |
-  #       rabbitmq-plugins enable rabbitmq_delayed_message_exchange
-  #       docker-entrypoint.sh rabbitmq-server
-  #   depends_on:
-  #     - rabbitmq
-  #   volumes:
-  #     - ./rabbitmq_delayed_message_exchange-3.12.0.ez:/plugins/rabbitmq_delayed_message_exchange.ez
 networks:
   common-net:
-    external: true # 引用已存在的外部网络
+    external: true

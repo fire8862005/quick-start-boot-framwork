@@ -2,7 +2,6 @@ version: '3.2'
 
 services:
   redis-standalone:
-    image: middleware/redis_single_8.0
     container_name: redis-standalone-container
 #    network_mode:
     restart: unless-stopped
@@ -12,9 +11,9 @@ services:
     ports:
       - '16379:6379'
     volumes:
-      - D:/wslDistroStorage/Docker/Data/redis/data:/data
-      - D:/wslDistroStorage/Docker/Data/redis/conf/redis.conf:/usr/local/etc/redis/redis.conf
-      - D:/wslDistroStorage/Docker/Data/redis/logs:/logs
+      - "D:/wslDistroStorage/Docker/Data/redis/data:/data"
+      - "D:/wslDistroStorage/Docker/Data/redis/conf/redis.conf:/usr/local/etc/redis/redis.conf"
+      - "D:/wslDistroStorage/Docker/Data/redis/logs:/logs"
 #    command:
 #      redis-server /usr/local/etc/redis/redis.conf
 

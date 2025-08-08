@@ -2,7 +2,6 @@ version: '3.2'
 
 services:
   postgres-standalone:
-    image: middleware/postgres_single_17.2-alpine
     container_name: postgres-standalone-container
 #    network_mode:
     restart: unless-stopped

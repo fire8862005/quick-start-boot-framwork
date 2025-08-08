@@ -2,7 +2,6 @@ version: '3.2'
 
 services:
   oracle19c-container:
-    image: middleware/oracle-19c
     container_name: oracle19c
     restart: unless-stopped
     privileged: true
