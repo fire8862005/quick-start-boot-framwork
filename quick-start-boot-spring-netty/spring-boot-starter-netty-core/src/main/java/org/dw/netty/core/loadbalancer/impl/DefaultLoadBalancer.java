@@ -1,5 +1,6 @@
 package org.dw.netty.core.loadbalancer.impl;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -319,19 +320,71 @@ public class DefaultLoadBalancer implements LoadBalancer {
      * 默认负载均衡节点
      */
     public static class LoadBalancerNode extends DefaultNode {
-        
+
         /**
-         * 构造函数
-         * 
-         * @param id 节点ID
-         * @param host 主机地址
-         * @param port 端口
-         * @param weight 权重
-         * @param maxConnections 最大连接数
-         * @param tags 标签
+         * 私有构造函数，防止外部直接实例化。
          */
-        public LoadBalancerNode(String id, String host, int port, int weight, int maxConnections, List<String> tags) {
-            super(id, host, port, weight, maxConnections, tags);
+        private LoadBalancerNode(Builder builder) {
+            super(builder.id, builder.host, builder.port, builder.weight, builder.maxConnections, builder.tags);
+        }
+
+        /**
+         * 定义Builder类用于构建LoadBalancerNode对象。
+         */
+        public static class Builder {
+            /**
+             * 节点ID
+             */
+            private final String id;
+            /**
+             * 主机地址
+             */
+            private final String host;
+            /**
+             * 端口
+             */
+            private final int port;
+            /**
+             * 权重
+             */
+            private int weight;
+            /**
+             * 最大连接数
+             */
+            private int maxConnections;
+            /**
+             * 标签
+             */
+            private List<String> tags;
+
+            public Builder(String id, String host, int port) {
+                this.id = id;
+                this.host = host;
+                this.port = port;
+            }
+
+            public Builder weight(int val) {
+                weight = val;
+                return this;
+            }
+
+            public Builder maxConnections(int val) {
+                maxConnections = val;
+                return this;
+            }
+
+            public Builder tags(List<String> val) {
+                tags = val;
+                return this;
+            }
+
+            // 构建方法，返回一个根据Builder设置参数构建的LoadBalancerNode对象。
+            public LoadBalancerNode build() {
+                if (tags == null) {
+                    tags = new ArrayList<>(); // 如果没有提供标签，则初始化为空列表
+                }
+                return new LoadBalancerNode(this);
+            }
         }
     }
 } 

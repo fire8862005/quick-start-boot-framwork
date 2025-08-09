@@ -59,8 +59,11 @@ public class DefaultLoadBalancerService implements LoadBalancerService {
     
     @Override
     public void addNode(String nodeId, String host, int port, int weight, int maxConnections, List<String> tags) {
-        DefaultLoadBalancer.LoadBalancerNode node = new DefaultLoadBalancer.LoadBalancerNode(
-                nodeId, host, port, weight, maxConnections, tags);
+        DefaultLoadBalancer.LoadBalancerNode node = new DefaultLoadBalancer.LoadBalancerNode.Builder(nodeId, host, port)
+                .weight(weight)
+                .maxConnections(maxConnections)
+                .tags(tags)
+                .build();
         loadBalancer.addNode(node);
         log.info("添加负载均衡节点: {} ({}:{})", nodeId, host, port);
     }
