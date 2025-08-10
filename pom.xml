@@ -24,11 +24,13 @@
         <module>quick-start-boot-auth</module>
         <module>quick-start-boot-spring-netty</module>
         <module>quick-start-boot-spring-integration-mqtt</module>
+        <module>quick-start-boot-cache</module>
     </modules>
 
     <properties>
         <revision>1.0.1</revision>
         <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
+        <quick-start-boot-cache.version>1.0.0</quick-start-boot-cache.version>
         <quick-start-boot-orm-core.version>1.0.0</quick-start-boot-orm-core.version>
         <quick-start-boot-orm-jpa.version>1.0.0</quick-start-boot-orm-jpa.version>
         <quick-start-boot-orm-mongo.version>1.0.0</quick-start-boot-orm-mongo.version>
@@ -58,6 +60,12 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-core</artifactId>
                 <version>${quick-start-boot-core.version}</version>
+            </dependency>
+            <!-- quick-start-boot-cache -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache</artifactId>
+                <version>${quick-start-boot-cache.version}</version>
             </dependency>
             <!-- quick-start-boot-orm-core -->
             <dependency>
@@ -159,7 +167,6 @@
                 <artifactId>spring-boot-starter-netty</artifactId>
                 <version>${spring-boot-starter-netty.version}</version>
             </dependency>
-
 
         </dependencies>
     </dependencyManagement>

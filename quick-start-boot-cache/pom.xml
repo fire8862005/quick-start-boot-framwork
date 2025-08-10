@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xmlns="http://maven.apache.org/POM/4.0.0"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.dw</groupId>
+        <artifactId>quick-start-boot-framwork</artifactId>
+        <version>${revision}</version>
+    </parent>
+
+    <artifactId>quick-start-boot-cache</artifactId>
+    <version>${quick-start-boot-cache.version}</version>
+
+    <dependencies>
+        <!-- 统一引入 core，通用依赖在 core 中集中维护，可在此模块按需使用 -->
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-core</artifactId>
+        </dependency>
+        
+        <!-- L1: caffeine -->
+        <dependency>
+            <groupId>com.github.ben-manes.caffeine</groupId>
+            <artifactId>caffeine</artifactId>
+        </dependency>
+
+        <!-- L2: 统一使用 Redisson（依赖由 quick-start-boot-core 引入） -->
+
+        <!-- 引入 resilience4j-spring-boot3 作为可选依赖 -->
+        <dependency>
+            <groupId>io.github.resilience4j</groupId>
+            <artifactId>resilience4j-spring-boot3</artifactId>
+            <optional>true</optional> <!-- 关键：标记为可选 -->
+        </dependency>
+
+        <!-- Micrometer metrics -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-observation</artifactId>
+        </dependency>
+
+        <!-- Reactor for Mono/Flux support in AOP timing -->
+        <dependency>
+            <groupId>io.projectreactor</groupId>
+            <artifactId>reactor-core</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+    </dependencies>
+
+</project>
