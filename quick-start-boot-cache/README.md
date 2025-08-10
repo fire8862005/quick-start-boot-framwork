@@ -2,6 +2,221 @@
 
 面向业务的两级缓存框架（L1 Caffeine + L2 Redisson），提供注解式 AOP、三大防护（穿透/击穿/雪崩）、逻辑过期与后台刷新、动态规则覆盖（namespace/entity 级）、写策略（THROUGH/BEHIND）、指标监控，以及限流/熔断 SPI（默认集成 Resilience4j，支持自定义中台接入）。
 
+## 系统架构图
+
+```mermaid
+graph TB
+  subgraph "业务层"
+    A[业务方法]
+    A1[@CacheableX]
+    A2[@CacheUpdateX] 
+    A3[@CacheEvictX]
+  end
+
+  subgraph "AOP切面层"
+    B[CacheAspect]
+    B1[限流检查]
+    B2[熔断检查]
+    B3[SpEL解析]
+    B4[逻辑过期处理]
+    B5[后台刷新调度]
+  end
+
+  subgraph "缓存门面层"
+    C[TwoLevelCacheFacadeDynamic]
+    C1[规则解析]
+    C2[Bloom过滤]
+    C3[击穿保护]
+    C4[写策略选择]
+  end
+
+  subgraph "缓存管理层"
+    D[TwoLevelCacheManager]
+    D1[L1 Caffeine]
+    D2[L2 Redisson]
+    D3[失效同步]
+  end
+
+  subgraph "扩展点层"
+    E[SPI接口]
+    E1[Key生成器]
+    E2[序列化器]
+    E3[版本策略]
+    E4[限流器]
+    E5[熔断器]
+  end
+
+  subgraph "基础设施层"
+    F[Redis集群]
+    F1[KV存储]
+    F2[分布式锁]
+    F3[发布订阅]
+    F4[原子计数]
+  end
+
+  A --> B
+  B --> C
+  C --> D
+  C --> E
+  D --> F
+  
+  B1 --> B
+  B2 --> B
+  B3 --> B
+  B4 --> B
+  B5 --> B
+  
+  C1 --> C
+  C2 --> C
+  C3 --> C
+  C4 --> C
+  
+  D1 --> D
+  D2 --> D
+  D3 --> D
+  
+  E1 --> E
+  E2 --> E
+  E3 --> E
+  E4 --> E
+  E5 --> E
+```
+
+## 技术栈图
+
+```mermaid
+graph LR
+  subgraph "核心框架"
+    A[Spring Boot 3.x]
+    B[Spring AOP]
+    C[Spring Expression Language]
+  end
+
+  subgraph "缓存组件"
+    D[Caffeine 3.x]
+    E[Redisson 3.x]
+    F[Guava BloomFilter]
+  end
+
+  subgraph "序列化与工具"
+    G[Jackson 2.x]
+    H[MapStruct 1.x]
+    I[Apache Commons]
+  end
+
+  subgraph "监控与指标"
+    J[Micrometer]
+    K[Resilience4j 2.x]
+    L[Spring Boot Actuator]
+  end
+
+  subgraph "配置管理"
+    M[Spring Boot Configuration]
+    N[Spring Boot AutoConfiguration]
+    O[Spring Boot Properties]
+  end
+
+  subgraph "扩展支持"
+    P[SPI机制]
+    Q[条件装配]
+    R[Bean后处理器]
+  end
+
+  A --> B
+  A --> C
+  A --> D
+  A --> E
+  A --> F
+  A --> G
+  A --> H
+  A --> I
+  A --> J
+  A --> K
+  A --> L
+  A --> M
+  A --> N
+  A --> O
+  A --> P
+  A --> Q
+  A --> R
+```
+
+## 核心流程时序图
+
+```mermaid
+sequenceDiagram
+  participant Client as 业务调用方
+  participant Aspect as CacheAspect
+  participant Facade as CacheFacade
+  participant L1 as L1缓存
+  participant L2 as L2缓存
+  participant Lock as 分布式锁
+  participant Source as 数据源
+  participant Queue as 写回队列
+  participant Redis as Redis集群
+
+  Note over Client,Redis: 缓存命中流程
+  Client->>Aspect: 调用@CacheableX方法
+  Aspect->>Aspect: 限流/熔断检查
+  Aspect->>Facade: get(namespace, entity, id)
+  Facade->>L1: 查询L1缓存
+  L1-->>Facade: 命中，返回数据
+  Facade-->>Aspect: 返回缓存数据
+  Aspect-->>Client: 返回结果
+
+  Note over Client,Redis: 缓存未命中流程
+  Client->>Aspect: 调用@CacheableX方法
+  Aspect->>Aspect: 限流/熔断检查
+  Aspect->>Facade: get(namespace, entity, id)
+  Facade->>L1: 查询L1缓存
+  L1-->>Facade: 未命中
+  Facade->>L2: 查询L2缓存
+  L2-->>Facade: 命中，返回数据
+  Facade->>L1: 回填L1缓存
+  Facade-->>Aspect: 返回缓存数据
+  Aspect-->>Client: 返回结果
+
+  Note over Client,Redis: 击穿保护流程
+  Client->>Aspect: 调用@CacheableX方法
+  Aspect->>Aspect: 限流/熔断检查
+  Aspect->>Facade: get(namespace, entity, id)
+  Facade->>L1: 查询L1缓存
+  L1-->>Facade: 未命中
+  Facade->>L2: 查询L2缓存
+  L2-->>Facade: 未命中
+  Facade->>Lock: 尝试获取分布式锁
+  Lock-->>Facade: 获取成功
+  Facade->>L2: 二次检查L2
+  L2-->>Facade: 仍未命中
+  Facade->>Source: 回源查询数据
+  Source-->>Facade: 返回数据
+  Facade->>L2: 写入L2缓存
+  Facade->>L1: 回填L1缓存
+  Facade->>Redis: 发布失效事件
+  Facade-->>Aspect: 返回数据
+  Aspect-->>Client: 返回结果
+  Facade->>Lock: 释放锁
+
+  Note over Client,Redis: 写策略流程
+  Client->>Aspect: 调用@CacheUpdateX方法
+  Aspect->>Aspect: 限流/熔断检查
+  Aspect->>Source: 执行业务逻辑
+  Source-->>Aspect: 返回结果
+  Aspect->>Facade: put(namespace, entity, id, value)
+  
+  alt 写策略: THROUGH
+    Facade->>L2: 同步写入L2
+    Facade->>L1: 回填L1
+  else 写策略: BEHIND
+    Facade->>L1: 立即回填L1
+    Facade->>Queue: 提交写回任务
+    Queue->>L2: 异步写入L2
+  end
+  
+  Facade->>Redis: 发布失效事件
+  Aspect-->>Client: 返回结果
+```
+
 ## 快速开始
 - 引入模块：父工程已聚合，业务侧仅需依赖 `quick-start-boot-cache`。
 - 启用：默认开启（`quick.cache.enabled=true`）。
@@ -140,6 +355,76 @@ spring:
 - 限流/熔断：AOP 前置限流与熔断检查；异常上报熔断；触发时绕过缓存直接执行业务方法
 - 指标：Micrometer 计数与计时（L1/L2 命中/未命中、put/evict、get 耗时）
 
+### 配置覆盖优先级
+```mermaid
+flowchart TB
+  %% 配置覆盖优先级
+  subgraph "注解默认值解析(方法调用时)"
+    M["方法级注解\n@CacheableX/@UpdateX/@EvictX\n(最高优先)"]
+    C["类级注解\n@CacheConfigX\n(默认值)"]
+    G["全局配置\nquick.cache.*\n(Refresh/Policy/L1/L2/Write)"]
+    M -->|未显式设置| C -->|仍未设置| G
+  end
+
+  subgraph "运行时规则解析(门面动态策略)"
+    R["规则集\nquick.cache.rules.items[*]\n(namespace/entity 覆盖)"]
+    P["Policy 默认\nquick.cache.policy.*"]
+    RF["Refresh 默认\nquick.cache.refresh.*"]
+    L2["L2 默认\nquick.cache.l2.*"]
+    W["Write 默认\nquick.cache.write.*"]
+    EFF["EffectiveRule\n- ttlJitter/ nullTtl/ lock*\n- defaultTtl/ logicalTtl/ cooldown\n- l2Enabled/ writeStrategy"]
+    R --> EFF
+    P --> EFF
+    RF --> EFF
+    L2 --> EFF
+    W --> EFF
+  end
+
+  EFF ---|Facade 应用| FACADE[TwoLevelCacheFacadeDynamic]
+```
+
+### 读写策略状态机
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> L1Hit: get(key) L1 命中
+  Idle --> L1Miss: get(key) L1 未命中
+
+  state L1Hit {
+    [*] --> ReturnValue
+  }
+
+  state L1Miss {
+    [*] --> L2Check
+    L2Check --> L2Hit: L2 命中
+    L2Check --> L2Miss: L2 未命中
+  }
+
+  state L2Hit {
+    [*] --> BackfillL1
+    BackfillL1 --> ReturnValue
+  }
+
+  state L2Miss {
+    [*] --> LockCheck: breakdownLockEnabled
+    LockCheck --> Locked: 获取锁
+    LockCheck --> ReturnEmpty: 未获取锁(快速返回)
+
+    state Locked {
+      [*] --> RecheckL2
+      RecheckL2 --> ReL2Hit: 二次 L2 命中
+      RecheckL2 --> SourceDB: 仍未命中(业务回源)
+      ReL2Hit --> BackfillL1
+      SourceDB --> PutL2: 写策略
+      PutL2 --> BackfillL1
+      BackfillL1 --> PublishInvalidation
+      PublishInvalidation --> ReturnValue
+    }
+  }
+
+  ReturnValue --> [*]
+```
+
 ### 异步与响应式返回类型支持
 - CompletionStage/CompletableFuture：
   - 框架在返回值上挂 `whenComplete`，在完成/异常时计算真实耗时并上报熔断
@@ -148,6 +433,155 @@ spring:
   - Mono：使用 `doOnSuccess/doFinally` 统计耗时并上报；支持逻辑过期/后台刷新/`unless`
   - Flux：仅统计耗时与熔断，不做缓存（避免破坏流式语义）。如需缓存流内容，请单独设计物化策略
 - 依赖：`reactor-core` 已以 optional 方式引入，不使用时无影响
+
+## 配置清单
+
+### 简洁版配置（推荐生产环境）
+```yaml
+quick:
+  cache:
+    # Redis 连接配置
+    redis:
+      host: localhost
+      port: 6379
+      password: 
+      database: 0
+      timeout: 3000ms
+    
+    # 缓存开关
+    l2:
+      enabled: true  # 是否启用 L2 缓存，单机部署可设为 false
+    
+    # 写策略
+    write:
+      strategy: THROUGH  # THROUGH(默认) 或 BEHIND
+    
+    # 版本策略
+    version:
+      strategy: FIXED  # FIXED(默认)、TIMESTAMP、INCREMENT
+    
+    # 限流熔断（可选）
+    resilience:
+      rate-limit:
+        enabled: false  # 是否启用限流
+      circuit-breaker:
+        enabled: false  # 是否启用熔断
+```
+
+### 全量版配置（开发/测试环境）
+```yaml
+quick:
+  cache:
+    # Redis 连接配置
+    redis:
+      host: localhost
+      port: 6379
+      password: 
+      database: 0
+      timeout: 3000ms
+      connection-pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 0
+        max-wait: -1ms
+    
+    # 缓存开关
+    l2:
+      enabled: true  # 是否启用 L2 缓存
+    
+    # L1 缓存配置
+    l1:
+      max-size: 10000  # 最大条目数
+      expire-after-write: 1h  # 写入后过期时间
+      expire-after-access: 30m  # 访问后过期时间
+      refresh-after-write: 5m  # 写入后刷新时间
+    
+    # L2 缓存配置
+    l2:
+      default-ttl: 1h  # 默认 TTL
+      default-logical-ttl: 2h  # 默认逻辑过期时间
+      default-refresh-cooldown: 30s  # 默认刷新冷却时间
+    
+    # 写策略配置
+    write:
+      strategy: THROUGH  # THROUGH 或 BEHIND
+      behind:
+        queue-size: 1000  # BEHIND 模式队列大小
+        batch-size: 100   # 批量处理大小
+        flush-interval: 1s  # 刷新间隔
+    
+    # 版本策略配置
+    version:
+      strategy: FIXED  # FIXED、TIMESTAMP、INCREMENT
+      increment:
+        key-prefix: "cache:version:"  # 自增版本键前缀
+    
+    # 防护机制配置
+    protection:
+      penetration:
+        bloom-filter:
+          enabled: true  # 是否启用 Bloom 过滤器
+          expected-insertions: 1000000  # 预期插入数量
+          false-positive-rate: 0.01  # 误判率
+      breakdown:
+        lock:
+          enabled: true  # 是否启用击穿保护锁
+          wait-time: 100ms  # 锁等待时间
+          lease-time: 30s   # 锁租期时间
+      avalanche:
+        ttl-jitter:
+          enabled: true  # 是否启用 TTL 抖动
+          jitter-range: 0.1  # 抖动范围（0.1 = ±10%）
+    
+    # 失效同步配置
+    invalidation:
+      topic: "cache:invalidation"  # 失效主题
+      enabled: true  # 是否启用失效同步
+    
+    # 限流熔断配置
+    resilience:
+      rate-limit:
+        enabled: false  # 是否启用限流
+        default-limit: 100  # 默认限流次数
+        default-refresh-period: 1s  # 默认刷新周期
+      circuit-breaker:
+        enabled: false  # 是否启用熔断
+        default-failure-rate: 50  # 默认失败率阈值
+        default-wait-duration: 60s  # 默认等待时间
+        default-sliding-window-size: 100  # 默认滑动窗口大小
+    
+    # 监控指标配置
+    metrics:
+      enabled: true  # 是否启用监控指标
+      prefix: "cache"  # 指标前缀
+      tags:
+        application: "${spring.application.name:unknown}"
+        cache-type: "two-level"
+    
+    # 后台刷新配置
+    background-refresh:
+      enabled: true  # 是否启用后台刷新
+      thread-pool:
+        core-size: 2  # 核心线程数
+        max-size: 4   # 最大线程数
+        queue-capacity: 100  # 队列容量
+        keep-alive: 60s  # 线程保活时间
+```
+
+### 配置优先级说明
+1. **方法级注解** > **类级 @CacheConfigX** > **动态规则** > **全局配置**
+2. **动态规则**：通过 `CacheRuleLocator` 实现 namespace/entity 级别的配置覆盖
+3. **环境变量**：支持通过环境变量覆盖配置，如 `QUICK_CACHE_REDIS_HOST`
+4. **配置中心**：支持 Nacos、Apollo 等配置中心的动态刷新
+
+### 默认配置值
+- **L2 缓存**：默认启用（`quick.cache.l2.enabled=true`）
+- **写策略**：默认 THROUGH（`quick.cache.write.strategy=THROUGH`）
+- **版本策略**：默认 FIXED（`quick.cache.version.strategy=FIXED`）
+- **防护机制**：默认全部启用
+- **限流熔断**：默认关闭，需要显式配置或引入 Resilience4j
+- **监控指标**：默认启用，使用 Micrometer
+- **后台刷新**：默认启用，使用 JDK 线程池
 
 ## SPI 扩展点
 - `CacheKeyGenerator`：Key 规范默认 `{ns}:{entity}:{id}[:v{version}][#hash]`
