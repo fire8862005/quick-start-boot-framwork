@@ -5,13 +5,16 @@ import java.util.concurrent.TimeUnit;
 import org.dw.cache.spi.CacheCircuitBreaker;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 public class Resilience4jCircuitBreakerAdapter implements CacheCircuitBreaker {
 
-    private final CircuitBreaker circuitBreaker;
+    private final CircuitBreakerRegistry circuitBreakerRegistry;
 
-    public Resilience4jCircuitBreakerAdapter(CircuitBreaker circuitBreaker) {
-        this.circuitBreaker = circuitBreaker;
+    public Resilience4jCircuitBreakerAdapter(CircuitBreakerRegistry circuitBreakerRegistry) {
+        this.circuitBreakerRegistry = circuitBreakerRegistry;
     }
 
     /**
@@ -22,19 +25,38 @@ public class Resilience4jCircuitBreakerAdapter implements CacheCircuitBreaker {
      */
     @Override
     public boolean allow(String resource) {
-        return circuitBreaker.tryAcquirePermission();
+        //这里可以根据resource定制不同的resilience4jconfig（可以在用户侧的yaml文件中定义 default 配置 + baseConfig 继承）
+        // 来达到为不同类型的resource定制不同的熔断配置
+        // 根据资源名称获取限流器
+        CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker(resource);
+        try {
+            return circuitBreaker.tryAcquirePermission();
+        } catch (Exception e) {
+            log.warn("CircuitBreaker check failed for resource: {}, error: {}", resource, e.toString());
+            return true; // “fail-open”
+        }
     }
-
-    // 2.3.0 风格：由 AOP 传入真实时长
 
     @Override
     public void onSuccess(String resource, long duration, TimeUnit unit) {
-        circuitBreaker.onSuccess(duration, unit);
+        try {
+            // 根据资源名称获取限流器
+            CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker(resource);
+            circuitBreaker.onSuccess(duration, unit);
+        } catch (Exception e) {
+            log.warn("circuitBreaker process onSuccess failed for resource: {}, error: {}", resource, e.toString());
+        }
     }
 
     @Override
     public void onError(String resource, long duration, TimeUnit unit, Throwable t) {
-        circuitBreaker.onError(duration, unit, t);
+        try {
+            // 根据资源名称获取熔断器
+            CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker(resource);
+            circuitBreaker.onError(duration, unit, t);
+        } catch (Exception e) {
+            log.warn("circuitBreaker process onError failed for resource: {}, error: {}", resource, e.toString());
+        }
     }
 }
 
