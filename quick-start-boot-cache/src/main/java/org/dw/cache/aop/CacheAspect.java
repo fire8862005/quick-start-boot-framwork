@@ -24,6 +24,8 @@ import org.dw.cache.core.LogicalEntry;
 import org.dw.cache.core.NullValue;
 import org.dw.cache.refresh.BackgroundRefreshExecutor;
 import org.dw.cache.spi.CacheCircuitBreaker;
+import org.dw.cache.spi.CacheKey;
+import org.dw.cache.spi.CacheKeyGenerator;
 import org.dw.cache.spi.CacheRateLimiter;
 import org.dw.cache.spi.CacheVersionStrategy;
 import org.springframework.core.annotation.Order;
@@ -37,6 +39,7 @@ public class CacheAspect {
 
     private static final ThreadLocal<Boolean> SKIP_CACHE = new ThreadLocal<>();
     private final CacheFacade cacheFacade;
+    private final CacheKeyGenerator keyGenerator;
     private final SpelEvaluator spel;
     private final CacheVersionStrategy timestampVersionStrategy;
     private final CacheVersionStrategy incrementVersionStrategy;
@@ -44,7 +47,9 @@ public class CacheAspect {
     private final CacheCircuitBreaker circuitBreaker;
     private final BackgroundRefreshExecutor backgroundRefreshExecutor;
     private final CacheRefreshProperties refreshProperties;
-    public CacheAspect(CacheFacade cacheFacade, SpelEvaluator spel,
+    public CacheAspect(CacheFacade cacheFacade,
+                       CacheKeyGenerator keyGenerator,
+                       SpelEvaluator spel,
                        CacheVersionStrategy timestampVersionStrategy,
                        CacheVersionStrategy incrementVersionStrategy,
                        CacheRateLimiter rateLimiter,
@@ -52,6 +57,7 @@ public class CacheAspect {
                        BackgroundRefreshExecutor backgroundRefreshExecutor,
                        CacheRefreshProperties refreshProperties) {
         this.cacheFacade = cacheFacade;
+        this.keyGenerator = keyGenerator;
         this.spel = spel;
         this.timestampVersionStrategy = timestampVersionStrategy;
         this.incrementVersionStrategy = incrementVersionStrategy;
@@ -93,24 +99,26 @@ public class CacheAspect {
         Duration defaultCooldown = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultRefreshCooldown(), refreshProperties.getCooldown()) : refreshProperties.getCooldown();
         Duration cooldown = spel.evalDuration(ctx, cacheableX.refreshCooldown(), defaultCooldown);
 
+        CacheKey cacheKey = keyGenerator.generate(namespace, entity, id, version, attrs);
+
         if (isMono(returnType)) {
-            return handleMonoCacheable(pjp, method, cacheableX, ctx, namespace, entity, id, version, attrs, defaultLogical, cooldown);
+            return handleMonoCacheable(pjp, method, cacheableX, ctx, cacheKey, defaultLogical, cooldown);
         } else if (isCompletionStage(returnType)) {
-            return handleStageCacheable(pjp, method, cacheableX, ctx, namespace, entity, id, version, attrs, defaultLogical, cooldown);
+            return handleStageCacheable(pjp, method, cacheableX, ctx, cacheKey, defaultLogical, cooldown);
         } else if (isFlux(returnType)) {
             // Flux: 仅做熔断时长统计，不做缓存（避免收敛集合破坏语义）
             return proceedWithCircuit(pjp, method);
         }
 
         if (logicalTtl != null && !logicalTtl.isZero() && !logicalTtl.isNegative()) {
-            Optional<LogicalEntry> cachedEntry = cacheFacade.get(namespace, entity, id, version, attrs, LogicalEntry.class);
+            Optional<LogicalEntry> cachedEntry = cacheFacade.get(cacheKey, LogicalEntry.class);
             long now = System.currentTimeMillis();
             if (cachedEntry.isPresent()) {
                 LogicalEntry le = cachedEntry.get();
                 Object val = le.getValue();
                 // 过期后后台刷新
                 if (le.isLogicallyExpired(now) && le.cooldownSatisfied(now)) {
-                    scheduleRefresh(pjp, namespace, entity, id, version, attrs, logicalTtl, cooldown, spel.evalDuration(ctx, cacheableX.ttl(), null));
+                    scheduleRefresh(pjp, cacheKey, logicalTtl, cooldown, spel.evalDuration(ctx, cacheableX.ttl(), null));
                     le.setLastRefreshAtMillis(now);
                 }
                 return (val instanceof NullValue) ? null : val;
@@ -127,10 +135,10 @@ public class CacheAspect {
             Duration defaultTtl = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultTtl(), null) : null;
             Duration ttl = spel.evalDuration(ctx, cacheableX.ttl(), defaultTtl);
             //noinspection unchecked
-            cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+            cacheFacade.put(cacheKey, le, ttl);
             return result;
         } else {
-            Optional<?> cached = cacheFacade.get(namespace, entity, id, version, attrs, (Class<?>) returnType);
+            Optional<?> cached = cacheFacade.get(cacheKey, (Class<?>) returnType);
             if (cached.isPresent()) {
                 return cached.get();
             }
@@ -144,7 +152,7 @@ public class CacheAspect {
         Duration defaultTtl = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultTtl(), null) : null;
         Duration ttl = spel.evalDuration(ctx, cacheableX.ttl(), defaultTtl);
         //noinspection unchecked
-        cacheFacade.put(namespace, entity, id, version, attrs, result, ttl);
+        cacheFacade.put(cacheKey, result, ttl);
         return result;
     }
 
@@ -167,6 +175,7 @@ public class CacheAspect {
         String id = spel.evalString(ctx, updateX.key(), "");
         String version = resolveVersion(updateX.versionStrategy(), namespace, entity, id, spel.evalString(ctx, updateX.version(), ""));
         Map<String, Object> attrs = spel.evalMap(ctx, updateX.attrs());
+        CacheKey cacheKey = keyGenerator.generate(namespace, entity, id, version, attrs);
         Duration defaultTtl = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultTtl(), null) : null;
         Duration ttl = spel.evalDuration(ctx, updateX.ttl(), defaultTtl);
         // 异步类型单独处理
@@ -176,7 +185,7 @@ public class CacheAspect {
                     EvaluationContext c2 = spel.buildContext(method, pjp.getArgs(), val);
                     Duration ttl2 = spel.evalDuration(c2, updateX.ttl(), defaultTtl);
                     //noinspection unchecked
-                    cacheFacade.put(namespace, entity, id, version, attrs, val, ttl2);
+                    cacheFacade.put(cacheKey, val, ttl2);
                 }
             });
         }
@@ -185,12 +194,12 @@ public class CacheAspect {
                 EvaluationContext c2 = spel.buildContext(method, pjp.getArgs(), val);
                 Duration ttl2 = spel.evalDuration(c2, updateX.ttl(), defaultTtl);
                 //noinspection unchecked
-                cacheFacade.put(namespace, entity, id, version, attrs, val, ttl2);
+                cacheFacade.put(cacheKey, val, ttl2);
             });
         }
         // 同步
         //noinspection unchecked
-        cacheFacade.put(namespace, entity, id, version, attrs, result, ttl);
+        cacheFacade.put(cacheKey, result, ttl);
         return result;
     }
 
@@ -212,13 +221,14 @@ public class CacheAspect {
         String id = spel.evalString(ctx, evictX.key(), "");
         String version = spel.evalString(ctx, evictX.version(), "");
         Map<String, Object> attrs = spel.evalMap(ctx, evictX.attrs());
+        CacheKey cacheKey = keyGenerator.generate(namespace, entity, id, version, attrs);
         if (result instanceof CompletionStage<?> stage) {
-            return stage.whenComplete((val, ex) -> cacheFacade.evict(namespace, entity, id, version, attrs));
+            return stage.whenComplete((val, ex) -> cacheFacade.evict(cacheKey));
         }
         if (result instanceof Mono<?> mono) {
-            return mono.doOnSuccess(v -> cacheFacade.evict(namespace, entity, id, version, attrs));
+            return mono.doOnSuccess(v -> cacheFacade.evict(cacheKey));
         }
-        cacheFacade.evict(namespace, entity, id, version, attrs);
+        cacheFacade.evict(cacheKey);
         return result;
     }
 
@@ -271,24 +281,24 @@ public class CacheAspect {
     }
 
     private Object handleStageCacheable(ProceedingJoinPoint pjp, Method method, CacheableX cacheableX, EvaluationContext baseCtx,
-                                        String namespace, String entity, String id, String version, Map<String, Object> attrs,
+                                        CacheKey cacheKey,
                                         Duration logicalTtl, Duration cooldown) throws Throwable {
         Class<?> valueType = resolveAsyncValueType(method);
         if (logicalTtl != null && !logicalTtl.isZero() && !logicalTtl.isNegative()) {
-            Optional<LogicalEntry> cachedEntry = cacheFacade.get(namespace, entity, id, version, attrs, LogicalEntry.class);
+            Optional<LogicalEntry> cachedEntry = cacheFacade.get(cacheKey, LogicalEntry.class);
             long now = System.currentTimeMillis();
             if (cachedEntry.isPresent()) {
                 LogicalEntry le = cachedEntry.get();
                 Object val = le.getValue();
                 if (le.isLogicallyExpired(now) && le.cooldownSatisfied(now)) {
-                    scheduleRefreshAsync(pjp, method, namespace, entity, id, version, attrs, logicalTtl, cooldown,
+                    scheduleRefreshAsync(pjp, method, cacheKey, logicalTtl, cooldown,
                             spel.evalDuration(baseCtx, cacheableX.ttl(), null));
                     le.setLastRefreshAtMillis(now);
                 }
                 return CompletableFuture.completedFuture(val instanceof NullValue ? null : val);
             }
         } else {
-            Optional<?> cached = cacheFacade.get(namespace, entity, id, version, attrs, (Class<?>) valueType);
+            Optional<?> cached = cacheFacade.get(cacheKey, (Class<?>) valueType);
             if (cached.isPresent()) {
                 return CompletableFuture.completedFuture(cached.get());
             }
@@ -305,11 +315,11 @@ public class CacheAspect {
                                 expireAt, System.currentTimeMillis(), cooldown.toMillis());
                         Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), null);
                         //noinspection unchecked
-                        cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+                        cacheFacade.put(cacheKey, le, ttl);
                     } else {
                         Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), null);
                         //noinspection unchecked
-                        cacheFacade.put(namespace, entity, id, version, attrs, val, ttl);
+                        cacheFacade.put(cacheKey, val, ttl);
                     }
                 }
             });
@@ -318,16 +328,16 @@ public class CacheAspect {
     }
 
     private Object handleMonoCacheable(ProceedingJoinPoint pjp, Method method, CacheableX cacheableX, EvaluationContext baseCtx,
-                                       String namespace, String entity, String id, String version, Map<String, Object> attrs,
+                                       CacheKey cacheKey,
                                        Duration logicalTtl, Duration cooldown) throws Throwable {
         if (logicalTtl != null && !logicalTtl.isZero() && !logicalTtl.isNegative()) {
-            Optional<LogicalEntry> cachedEntry = cacheFacade.get(namespace, entity, id, version, attrs, LogicalEntry.class);
+            Optional<LogicalEntry> cachedEntry = cacheFacade.get(cacheKey, LogicalEntry.class);
             long now = System.currentTimeMillis();
             if (cachedEntry.isPresent()) {
                 LogicalEntry le = cachedEntry.get();
                 Object val = le.getValue();
                 if (le.isLogicallyExpired(now) && le.cooldownSatisfied(now)) {
-                    scheduleRefreshAsync(pjp, method, namespace, entity, id, version, attrs, logicalTtl, cooldown,
+                    scheduleRefreshAsync(pjp, method, cacheKey, logicalTtl, cooldown,
                             spel.evalDuration(baseCtx, cacheableX.ttl(), null));
                     le.setLastRefreshAtMillis(now);
                 }
@@ -345,11 +355,11 @@ public class CacheAspect {
                                 expireAt, System.currentTimeMillis(), cooldown.toMillis());
                         Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), null);
                         //noinspection unchecked
-                        cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+                        cacheFacade.put(cacheKey, le, ttl);
                     } else {
                         Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), null);
                         //noinspection unchecked
-                        cacheFacade.put(namespace, entity, id, version, attrs, val, ttl);
+                        cacheFacade.put(cacheKey, val, ttl);
                     }
                 }
             });
@@ -358,8 +368,7 @@ public class CacheAspect {
     }
 
     private void scheduleRefreshAsync(ProceedingJoinPoint pjp, Method method,
-                                      String namespace, String entity, String id, String version,
-                                      Map<String, Object> attrs, Duration logicalTtl, Duration cooldown, Duration ttl) {
+                                      CacheKey cacheKey, Duration logicalTtl, Duration cooldown, Duration ttl) {
         backgroundRefreshExecutor.submit(() -> {
             try {
                 SKIP_CACHE.set(true);
@@ -370,7 +379,7 @@ public class CacheAspect {
                             long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
                             LogicalEntry<Object> le = new LogicalEntry<>(val == null ? NullValue.INSTANCE : val,
                                     expireAt, System.currentTimeMillis(), cooldown.toMillis());
-                            cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+                            cacheFacade.put(cacheKey, le, ttl);
                         }
                     });
                 } else if (res instanceof Mono<?> mono) {
@@ -378,14 +387,14 @@ public class CacheAspect {
                         long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
                         LogicalEntry<Object> le = new LogicalEntry<>(val == null ? NullValue.INSTANCE : val,
                                 expireAt, System.currentTimeMillis(), cooldown.toMillis());
-                        cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+                        cacheFacade.put(cacheKey, le, ttl);
                     }).subscribe();
                 } else {
                     // 同步回源
                     long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
                     LogicalEntry<Object> le = new LogicalEntry<>(res == null ? NullValue.INSTANCE : res,
                             expireAt, System.currentTimeMillis(), cooldown.toMillis());
-                    cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+                    cacheFacade.put(cacheKey, le, ttl);
                 }
             } catch (Throwable ignored) {
             } finally {
@@ -395,8 +404,7 @@ public class CacheAspect {
     }
 
     private void scheduleRefresh(ProceedingJoinPoint pjp,
-                                 String namespace, String entity, String id, String version,
-                                 Map<String, Object> attrs, Duration logicalTtl, Duration cooldown, Duration ttl) {
+                                 CacheKey cacheKey, Duration logicalTtl, Duration cooldown, Duration ttl) {
         backgroundRefreshExecutor.submit(() -> {
             try {
                 SKIP_CACHE.set(true);
@@ -404,7 +412,7 @@ public class CacheAspect {
                 long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
                 LogicalEntry<Object> le = new LogicalEntry<>(newVal == null ? NullValue.INSTANCE : newVal,
                         expireAt, System.currentTimeMillis(), cooldown.toMillis());
-                cacheFacade.put(namespace, entity, id, version, attrs, le, ttl);
+                cacheFacade.put(cacheKey, le, ttl);
             } catch (Throwable ignored) {
             } finally {
                 SKIP_CACHE.remove();

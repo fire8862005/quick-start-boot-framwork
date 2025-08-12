@@ -6,6 +6,7 @@ import org.dw.cache.config.CacheRefreshProperties;
 import org.dw.cache.core.CacheFacade;
 import org.dw.cache.refresh.BackgroundRefreshExecutor;
 import org.dw.cache.spi.CacheCircuitBreaker;
+import org.dw.cache.spi.CacheKeyGenerator;
 import org.dw.cache.spi.CacheRateLimiter;
 import org.dw.cache.spi.CacheVersionStrategy;
 import org.dw.cache.spi.impl.NoopCircuitBreaker;
@@ -25,14 +26,15 @@ public class CacheAopAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public CacheAspect cacheAspect(CacheFacade cacheFacade, SpelEvaluator spelEvaluator,
+    public CacheAspect cacheAspect(CacheFacade cacheFacade, CacheKeyGenerator keyGenerator,
+                                   SpelEvaluator spelEvaluator,
                                    CacheVersionStrategy timestampVersionStrategy,
                                    CacheVersionStrategy incrementVersionStrategy,
                                    CacheRateLimiter rateLimiter,
                                    CacheCircuitBreaker circuitBreaker,
                                    BackgroundRefreshExecutor backgroundRefreshExecutor,
                                    CacheRefreshProperties refreshProperties) {
-        return new CacheAspect(cacheFacade, spelEvaluator, timestampVersionStrategy, incrementVersionStrategy,
+        return new CacheAspect(cacheFacade,keyGenerator, spelEvaluator, timestampVersionStrategy, incrementVersionStrategy,
                 rateLimiter, circuitBreaker, backgroundRefreshExecutor, refreshProperties);
     }
 

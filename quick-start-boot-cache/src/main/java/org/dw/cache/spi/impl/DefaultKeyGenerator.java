@@ -6,6 +6,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Map;
 import java.util.StringJoiner;
 
+import org.dw.cache.spi.CacheKey;
 import org.dw.cache.spi.CacheKeyGenerator;
 
 /**
@@ -41,14 +42,20 @@ public class DefaultKeyGenerator implements CacheKeyGenerator {
     }
 
     @Override
-    public String generate(String namespace, String entity, String id, String version, Map<String, Object> attrs) {
+    public CacheKey generate(String namespace, String entity, String id, String version, Map<String, Object> attrs) {
+        return new CacheKey(namespace, entity, id, version, attrs);
+    }
+
+    @Override
+    public String format(CacheKey cacheKey) {
         StringBuilder sb = new StringBuilder();
-        sb.append(nullToEmpty(namespace)).append(":").append(nullToEmpty(entity)).append(":").append(nullToEmpty(id));
-        if (version != null && !version.isEmpty()) {
-            sb.append(":v").append(version);
+        sb.append(nullToEmpty(cacheKey.namespace())).append(":").append(nullToEmpty(cacheKey.entity())).append(":")
+                .append(nullToEmpty(cacheKey.id()));
+        if (cacheKey.version() != null && !cacheKey.version().isEmpty()) {
+            sb.append(":v").append(cacheKey.version());
         }
-        if (attrs != null && !attrs.isEmpty()) {
-            sb.append("#").append(stableHash(attrs));
+        if (cacheKey.attrs() != null && !cacheKey.attrs().isEmpty()) {
+            sb.append("#").append(stableHash(cacheKey.attrs()));
         }
         return sb.toString();
     }

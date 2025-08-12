@@ -1,7 +1,6 @@
 package org.dw.cache.core.impl;
 
 import java.time.Duration;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -13,6 +12,7 @@ import org.dw.cache.core.NullValue;
 import org.dw.cache.manager.TwoLevelCacheManager;
 import org.dw.cache.metrics.CacheMetrics;
 import org.dw.cache.spi.CacheBloomFilter;
+import org.dw.cache.spi.CacheKey;
 import org.dw.cache.spi.CacheKeyGenerator;
 import org.dw.cache.spi.CacheSerializer;
 import org.dw.cache.writebehind.LocalWriteBehindQueue;
@@ -57,9 +57,11 @@ public class TwoLevelCacheFacadeDynamic implements CacheFacade {
     }
 
     @Override
-    public <T> Optional<T> get(String namespace, String entity, String id, String version, Map<String, Object> attrs, Class<T> type) {
+    public <T> Optional<T> get(CacheKey cacheKey, Class<T> type) {
+        String namespace = cacheKey.namespace();
+        String entity = cacheKey.entity();
+        String key = keyGenerator.format(cacheKey);
         final EffectiveRule r = ruleLocator.resolve(namespace, entity);
-        String key = keyGenerator.generate(namespace, entity, id, version, attrs);
         Timer.Sample sample = metrics != null ? metrics.start() : null;
 
         if (r.l2Enabled && bloomFilter != null && !bloomFilter.mightContain(key)) {
@@ -115,9 +117,11 @@ public class TwoLevelCacheFacadeDynamic implements CacheFacade {
     }
 
     @Override
-    public <T> void put(String namespace, String entity, String id, String version, Map<String, Object> attrs, T value, Duration ttl) {
+    public <T> void put(CacheKey cacheKey, T value, Duration ttl) {
+        String namespace = cacheKey.namespace();
+        String entity = cacheKey.entity();
+        String key = keyGenerator.format(cacheKey);
         final EffectiveRule r = ruleLocator.resolve(namespace, entity);
-        String key = keyGenerator.generate(namespace, entity, id, version, attrs);
         Duration finalTtl = addJitter(ttl, r.ttlJitterPercent);
         if (value == null) {
             if (r.l2Enabled) {
@@ -146,9 +150,11 @@ public class TwoLevelCacheFacadeDynamic implements CacheFacade {
     }
 
     @Override
-    public void evict(String namespace, String entity, String id, String version, Map<String, Object> attrs) {
+    public void evict(CacheKey cacheKey) {
+        String namespace = cacheKey.namespace();
+        String entity = cacheKey.entity();
+        String key = keyGenerator.format(cacheKey);
         final EffectiveRule r = ruleLocator.resolve(namespace, entity);
-        String key = keyGenerator.generate(namespace, entity, id, version, attrs);
         if (r.l2Enabled) {
             if (r.writeStrategy == org.dw.cache.config.CacheWriteProperties.Strategy.BEHIND && writeBehindQueue != null) {
                 writeBehindQueue.offer(WriteBehindTask.evict(key));

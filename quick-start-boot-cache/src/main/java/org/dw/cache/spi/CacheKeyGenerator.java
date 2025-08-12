@@ -18,6 +18,12 @@ public interface CacheKeyGenerator {
      * @param attrs     可选属性集合，用于 hash 附加段
      * @return 规范化的 Key
      */
-    String generate(String namespace, String entity, String id, String version, Map<String, Object> attrs);
+    CacheKey generate(String namespace, String entity, String id, String version, Map<String, Object> attrs);
+
+    /**
+     * 将 CacheKey 对象格式化为最终用于存储的字符串 key。
+     * 这个方法的实现必须与 generate 方法内部使用的格式化逻辑完全一致。
+     */
+    String format(CacheKey cacheKey);
 }
 

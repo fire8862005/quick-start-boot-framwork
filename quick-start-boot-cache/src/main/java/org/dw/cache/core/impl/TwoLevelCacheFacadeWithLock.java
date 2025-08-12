@@ -1,7 +1,6 @@
 package org.dw.cache.core.impl;
 
 import java.time.Duration;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
@@ -10,6 +9,7 @@ import org.dw.cache.core.CacheFacade;
 import org.dw.cache.core.NullValue;
 import org.dw.cache.manager.TwoLevelCacheManager;
 import org.dw.cache.spi.CacheBloomFilter;
+import org.dw.cache.spi.CacheKey;
 import org.dw.cache.spi.CacheKeyGenerator;
 import org.redisson.api.RLock;
 import org.redisson.api.RTopic;
@@ -52,9 +52,8 @@ public class TwoLevelCacheFacadeWithLock implements CacheFacade {
     }
 
     @Override
-    public <T> Optional<T> get(String namespace, String entity, String id, String version, Map<String, Object> attrs, Class<T> type) {
-        String key = keyGenerator.generate(namespace, entity, id, version, attrs);
-
+    public <T> Optional<T> get(CacheKey cacheKey, Class<T> type) {
+        String key = keyGenerator.format(cacheKey);
         // 布隆过滤，避免回源无意义请求（仅针对 nullValue 未知的 key 生效）
         if (bloomFilter != null && !bloomFilter.mightContain(key)) {
             return Optional.empty();
@@ -99,8 +98,8 @@ public class TwoLevelCacheFacadeWithLock implements CacheFacade {
     }
 
     @Override
-    public <T> void put(String namespace, String entity, String id, String version, Map<String, Object> attrs, T value, Duration ttl) {
-        String key = keyGenerator.generate(namespace, entity, id, version, attrs);
+    public <T> void put(CacheKey cacheKey, T value, Duration ttl) {
+        String key = keyGenerator.format(cacheKey);
         Duration finalTtl = addJitter(ttl);
         if (value == null) {
             manager.level2().put(key, (T) NullValue.INSTANCE, nullTtl);
@@ -114,8 +113,8 @@ public class TwoLevelCacheFacadeWithLock implements CacheFacade {
     }
 
     @Override
-    public void evict(String namespace, String entity, String id, String version, Map<String, Object> attrs) {
-        String key = keyGenerator.generate(namespace, entity, id, version, attrs);
+    public void evict(CacheKey cacheKey) {
+        String key = keyGenerator.format(cacheKey);
         manager.level2().evict(key);
         manager.level1().evict(key);
         publishInvalidation(key);
