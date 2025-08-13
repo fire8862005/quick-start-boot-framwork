@@ -47,7 +47,7 @@ services:
     image: victoriametrics/victoria-metrics:v1.95.1
     container_name: compose-victoria-metrics
     hostname: victoria-metrics
-    restart: always
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://victoria-metrics:8428/-/healthy"]
       interval: 10s
@@ -67,7 +67,7 @@ services:
     image: apache/hertzbeat:1.7.2
     container_name: compose-hertzbeat
     hostname: hertzbeat
-    restart: always
+    restart: unless-stopped
     environment:
       TZ: Asia/Shanghai
       LANG: zh_CN.UTF-8
