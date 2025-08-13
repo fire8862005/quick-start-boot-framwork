@@ -9,6 +9,8 @@ import java.util.StringJoiner;
 import org.dw.cache.spi.CacheKey;
 import org.dw.cache.spi.CacheKeyGenerator;
 
+import quick.start.boot.core.utils.StableHashUtils;
+
 /**
  * 默认 Key 生成器。
  * 格式：{namespace}:{entity}:{id}[:v{version}][#xxhash]
@@ -55,7 +57,7 @@ public class DefaultKeyGenerator implements CacheKeyGenerator {
             sb.append(":v").append(cacheKey.version());
         }
         if (cacheKey.attrs() != null && !cacheKey.attrs().isEmpty()) {
-            sb.append("#").append(stableHash(cacheKey.attrs()));
+            sb.append("#").append(StableHashUtils.stableHash(cacheKey.attrs()));
         }
         return sb.toString();
     }
