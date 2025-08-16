@@ -279,7 +279,21 @@ public class NettyJacksonConfiguration {
             
             try {
                 log.debug("[messageTypeCustomizer] 准备注册Message接口实现类到Jackson类型系统...");
-                
+
+                // 1.全局开启多态 +白名单配置
+                // 在这里开启全局多态（影响所有 Object/抽象类型）
+                // PolymorphicTypeValidator ptv = BasicPolymorphicTypeValidator.builder()
+                //         .allowIfBaseType(Object.class) // 或更细粒度控制
+                //         .allowIfSubType(YourSafeBasePackage.class) // 白名单
+                //         .build();
+                //
+                // mapper.activateDefaultTyping(
+                //         ptv,
+                //         ObjectMapper.DefaultTyping.OBJECT_AND_NON_CONCRETE,
+                //         JsonTypeInfo.As.PROPERTY
+                // );
+
+                // 2.精细化开启多态
                 // 扫描并找出所有Message接口的实现类
                 Set<Class<?>> messageSubtypes = findAllTargetClassSubtypes(Message.class);
 

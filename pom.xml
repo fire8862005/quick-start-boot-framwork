@@ -8,6 +8,9 @@
         <groupId>org.dw</groupId>
         <artifactId>boot-parent</artifactId>
         <version>1.0.0-SNAPSHOT</version>
+        <!-- 对于parent的SNAPSHOT依赖，维护者需要使用<relativePath>来指定parent的pom.xml位置 -->
+        <!-- 使用者使用<relativePath/>自动从远程拉取最新 SNAPSHOT -->
+        <relativePath>../library/boot-parent/pom.xml</relativePath>
     </parent>
 
     <packaging>pom</packaging>
