@@ -1,11 +1,5 @@
 package org.dw.netty.common.handle;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
-
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.support.NettyProperties;
-
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
@@ -13,6 +7,11 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.timeout.IdleState;
 import io.netty.handler.timeout.IdleStateEvent;
 import lombok.extern.slf4j.Slf4j;
+import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.support.NettyProperties;
+
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 空闲状态事件处理器
@@ -56,9 +55,8 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
      * @param evt 用户事件对象
      */
     @Override
-    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) throws Exception {
-        if (evt instanceof IdleStateEvent) {
-            IdleStateEvent idleEvent = (IdleStateEvent) evt;
+    public void userEventTriggered(ChannelHandlerContext ctx, Object evt) {
+        if (evt instanceof IdleStateEvent idleEvent) {
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
             
             // 获取当前通道的空闲计数器
@@ -138,7 +136,7 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
      * @param ctx 通道处理上下文
      */
     @Override
-    public void channelInactive(ChannelHandlerContext ctx) throws Exception {
+    public void channelInactive(ChannelHandlerContext ctx) {
         // 移除计数器，避免内存泄漏
         idleCounters.remove(ctx.channel());
         ctx.fireChannelInactive();
@@ -151,7 +149,7 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
      * @param cause 异常原因
      */
     @Override
-    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         log.error("空闲状态处理器异常: {}", cause.getMessage(), cause);
         ctx.fireExceptionCaught(cause);
     }
