@@ -32,14 +32,19 @@
 
     <properties>
         <revision>1.0.1</revision>
-        <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
-        <quick-start-boot-cache.version>1.0.0</quick-start-boot-cache.version>
-        <quick-start-boot-orm-core.version>1.0.0</quick-start-boot-orm-core.version>
-        <quick-start-boot-orm-jpa.version>1.0.0</quick-start-boot-orm-jpa.version>
-        <quick-start-boot-orm-mongo.version>1.0.0</quick-start-boot-orm-mongo.version>
+
         <quick-start-boot-json.version>1.0.0</quick-start-boot-json.version>
         <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
         <quick-start-boot-auth.version>1.0.0</quick-start-boot-auth.version>
+
+        <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
+        <!-- quick-start-boot-orm -->
+        <quick-start-boot-cache.version>1.0.0</quick-start-boot-cache.version>
+        <!-- quick-start-boot-orm -->
+        <quick-start-boot-orm-core.version>1.0.0</quick-start-boot-orm-core.version>
+        <quick-start-boot-orm-jpa.version>1.0.0</quick-start-boot-orm-jpa.version>
+        <quick-start-boot-orm-mongo.version>1.0.0</quick-start-boot-orm-mongo.version>
+        <!-- quick-start-boot-mqtt -->
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
         <quick-start-boot-mqtt-v3.version>1.0.0</quick-start-boot-mqtt-v3.version>
         <quick-start-boot-mqtt-v5.version>1.0.0</quick-start-boot-mqtt-v5.version>
@@ -47,12 +52,12 @@
         <quick-start-boot-spring-integration-mqtt-core.version>1.0.0</quick-start-boot-spring-integration-mqtt-core.version>
         <quick-start-boot-spring-integration-mqtt-v3-1.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3-1.version>
         <quick-start-boot-spring-integration-mqtt-v5.version>1.0.0</quick-start-boot-spring-integration-mqtt-v5.version>
+        <!-- spring-boot-starter-netty -->
         <spring-boot-starter-netty.version>1.0.0</spring-boot-starter-netty.version>
         <spring-boot-starter-netty-common.version>1.0.0</spring-boot-starter-netty-common.version>
         <spring-boot-starter-netty-core.version>1.0.0</spring-boot-starter-netty-core.version>
         <spring-boot-starter-netty-api.version>1.0.0</spring-boot-starter-netty-api.version>
         <spring-boot-starter-netty-actuator.version>1.0.0</spring-boot-starter-netty-actuator.version>
-
     </properties>
 
 
