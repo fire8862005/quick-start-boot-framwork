@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectReader;
@@ -42,25 +43,40 @@ public final class JsonFns {
     }
 
     /** 对象 -> JSON（Optional） */
-    public final Function<Object, Optional<String>> TO_JSON = o -> {
-        if (o == null) return Optional.empty();
-        try { return Optional.of(writer.writeValueAsString(o)); }
-        catch (Exception e) { return Optional.empty(); }
-    };
+    public Function<Object, Optional<String>> getToJson() {
+        return o -> {
+            if (o == null) return Optional.empty();
+            try {
+                return Optional.of(writer.writeValueAsString(o)); // 使用已初始化的 writer
+            } catch (JsonProcessingException e) {
+                return Optional.empty();
+            }
+        };
+    }
 
     /** JSON -> Map<String,Object>（Optional，兼容） */
-    public final Function<String, Optional<Map<String,Object>>> JSON_TO_MAP = s -> {
-        if (s == null || s.isBlank()) return Optional.empty();
-        try { return Optional.ofNullable(mapReader.readValue(s)); }
-        catch (Exception e) { return Optional.empty(); }
-    };
+    public Function<String, Optional<Map<String,Object>>> getJsonToMap() {
+        return s -> {
+            if (s == null || s.isBlank()) return Optional.empty();
+            try {
+                return Optional.ofNullable(mapReader.readValue(s));
+            } catch (Exception e) {
+                return Optional.empty();
+            }
+        };
+    }
 
     /** JSON -> List<Object>（Optional，兼容旧代码） */
-    public final Function<String, Optional<List<Object>>> JSON_TO_LIST = s -> {
-        if (s == null || s.isBlank()) return Optional.empty();
-        try { return Optional.ofNullable(listReader.readValue(s)); }
-        catch (Exception e) { return Optional.empty(); }
-    };
+    public Function<String, Optional<List<Object>>> getJsonToList() {
+        return s -> {
+            if (s == null || s.isBlank()) return Optional.empty();
+            try {
+                return Optional.ofNullable(listReader.readValue(s));
+            } catch (Exception e) {
+                return Optional.empty();
+            }
+        };
+    }
 
     // ================== 新增：类型安全的 List<T> 解析 ==================
 
@@ -94,13 +110,18 @@ public final class JsonFns {
 
     // ================== 其它便捷 null 兼容方法（可选） ==================
 
-    public String toJsonOrNull(Object o) { return TO_JSON.apply(o).orElse(null); }
-
-    public Map<String,Object> mapOrEmpty(String s) {
-        return JSON_TO_MAP.apply(s).orElseGet(Map::of);
+    /** 对象 -> JSON，如果异常或 null 返回 null */
+    public String toJsonOrNull(Object o) {
+        return getToJson().apply(o).orElse(null);
     }
 
+    /** JSON -> Map<String,Object>，如果异常或空字符串返回空 Map */
+    public Map<String,Object> mapOrEmpty(String s) {
+        return getJsonToMap().apply(s).orElseGet(Map::of);
+    }
+
+    /** JSON -> List<Object>，如果异常或空字符串返回空 List */
     public List<Object> listOrEmpty(String s) {
-        return JSON_TO_LIST.apply(s).orElseGet(List::of);
+        return getJsonToList().apply(s).orElseGet(List::of);
     }
 }

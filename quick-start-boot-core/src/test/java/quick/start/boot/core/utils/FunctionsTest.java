@@ -249,6 +249,90 @@ class FunctionsTest {
             );
         }
 
+        @ParameterizedTest
+        @CsvSource({
+                "1.234,1.23",
+                "1.235,1.24",
+                "1.236,1.24",
+                "'',",
+                "'  ',"
+        })
+        void scale2(String in, String expected) {
+            BigDecimal bd = in == null || in.isBlank() ? null : new BigDecimal(in);
+            var opt = Functions.Opt.SCALE2.apply(bd);
+            if (expected == null) assertThat(opt).isEmpty();
+            else assertThat(opt).contains(new BigDecimal(expected));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "'  abc  ',abc",
+                "'abc',abc",
+                "'',",
+                "'  ',",
+                "'  null  ',null"
+        })
+        void safeTrim(String in, String expected) {
+            var opt = Functions.Opt.SAFE_TRIM.apply(in);
+            if (expected == null) assertThat(opt).isEmpty();
+            else assertThat(opt).contains(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "2025-09-12,2025-09-12",
+                "2020-02-29,2020-02-29",
+                "'',",
+                "'  ',",
+                "invalid,"
+        })
+        void toLocalDate(String in, String expected) {
+            var opt = Functions.Opt.TO_LOCAL_DATE.apply(in);
+            if (expected == null) assertThat(opt).isEmpty();
+            else assertThat(opt).contains(LocalDate.parse(expected));
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "true,true",
+                "TRUE,true",
+                "1,true",
+                "yes,true",
+                "y,true",
+                "t,true",
+                "false,false",
+                "FALSE,false",
+                "0,false",
+                "no,false",
+                "n,false",
+                "f,false",
+                "'',",       // 非法值
+                "foo,"       // 非法值
+        })
+        void toBooleanLoose(String input, Boolean expected) {
+            var opt = Functions.Opt.TO_BOOLEAN_LOOSE.apply(input);
+            if (expected == null) assertThat(opt).isEmpty();
+            else assertThat(opt).contains(expected);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+                "true,true",
+                "TRUE,true",
+                "false,false",
+                "FALSE,false",
+                "1,",        // 非法值
+                "yes,",      // 非法值
+                "0,",        // 非法值
+                "no,",       // 非法值
+                "foo,"       // 非法值
+        })
+        void toBooleanStrict(String input, Boolean expected) {
+            var opt = Functions.Opt.TO_BOOLEAN_STRICT.apply(input);
+            if (expected == null) assertThat(opt).isEmpty();
+            else assertThat(opt).contains(expected);
+        }
+
         @Test
         void fileSize() {
             assertThat(Functions.FILE_SIZE_DECIMAL.apply(1000L)).isEqualTo("1.0 KB");
