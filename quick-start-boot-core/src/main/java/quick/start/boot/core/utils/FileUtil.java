@@ -3,7 +3,6 @@ package quick.start.boot.core.utils;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -39,7 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * # FileUtil（Commons‑IO 生产级工具）
+ * # FileUtil（Commons-IO 生产级工具）
  *
  * 一个围绕**日志文件**的实用工具，聚焦三件事：<b>分割</b>、<b>压缩</b>、<b>清理</b>。
  * 设计风格与 {@code Functions} 一致：
@@ -62,8 +61,7 @@ import org.slf4j.LoggerFactory;
  *
  * // 3) 清理超过 100MB 的 .log：按前缀分组，每组保留最近 3 个
  * util.cleanLargeLogs(new File("/var/log"));
- * }
- * </pre>
+ * }</pre>
  *
  * <h2>⚙️ 默认参数模板（可查看/复制）</h2>
  * <pre>{@code
@@ -72,12 +70,11 @@ import org.slf4j.LoggerFactory;
  * // partSizeBytes=100MB, alignOnNewline=true
  * // compressDaysAgo=7, largeThresholdBytes=100MB, keepLatest=3
  * // parallelism=CPU核数, gzWithDate=false, groupByPrefix=true
- * }
- * </pre>
+ * }</pre>
  *
  * <h2>📚 方法一览 & 行为约定</h2>
  * <ul>
- *   <li><b>{@link #splitLargeLog(File)}</b>：按 {@code partSizeBytes} 将文件切成连续分片
+ *   <li><b>{@link #splitLargeLog(File, long)} (File)}</b>：按 {@code partSizeBytes} 将文件切成连续分片
  *       {@code <name>.part01/.part02/...}。支持 <i>按换行对齐</i> 以避免截断一行；
  *       所有分片先写入 {@code .tmp}，完成后 <i>原子移动</i> 到最终文件名。</li>
  *   <li><b>{@link #compressOldLogs(File)}</b>：仅压缩“<i>修改时间早于 {@code compressDaysAgo} 天</i>”的
@@ -175,32 +172,23 @@ public class FileUtil {
     // =====================================================================
 
     /**
-     * 将日志按固定大小切分为 .part01, .part02, ...；可选按换行对齐。
-     * @param logFile 待分割的日志文件
-     * @throws IOException I/O 异常
-     */
-    public void splitLargeLog(File logFile) throws IOException {
-        splitLargeLog(logFile, opt.partSizeBytes, opt.alignOnNewline);
-    }
-
-    /**
      * 将日志按固定大小切分为 .partXX，支持按换行对齐，原子落盘。
      * @param logFile 待分割的日志文件
      * @param partSizeBytes 分片大小（字节）
-     * @param alignOnNewline 是否尽量在换行处切分
      * @throws IOException I/O 异常
      */
-    public void splitLargeLog(File logFile, long partSizeBytes, boolean alignOnNewline) throws IOException {
+    public void splitLargeLog(File logFile, long partSizeBytes) throws IOException {
         Objects.requireNonNull(logFile, "logFile");
         if (!logFile.isFile()) throw new FileNotFoundException(logFile.toString());
         if (partSizeBytes <= 0) partSizeBytes = DEFAULT_PART_SIZE;
 
-        if (opt.verbose) log.info("[split] file={}, size={}, partSize={}, alignOnNewline={}, dryRun={}",
-                logFile.getAbsolutePath(), human(FileUtils.sizeOf(logFile)), human(partSizeBytes), alignOnNewline, opt.dryRun);
+        if (opt.verbose) log.info("[split] file={}, size={}, partSize={}, dryRun={}",
+                logFile.getAbsolutePath(), human(FileUtils.sizeOf(logFile)), human(partSizeBytes), opt.dryRun);
         if (opt.dryRun) return;
 
+        long fileSize = logFile.length();
         final int BUF = 8192;
-        byte[] buf = new byte[BUF];
+        byte[] buf = new byte[(int) Math.min(fileSize, BUF)];
         int partNo = 1;
         long writtenInPart = 0;
 
@@ -209,71 +197,84 @@ public class FileUtil {
 
         try (InputStream in0 = new BufferedInputStream(FileUtils.openInputStream(logFile))) {
             OutputStream out = null;
-            ByteArrayOutputStream backlog = alignOnNewline ? new ByteArrayOutputStream() : null;
+            List<File> tempFiles = new ArrayList<>();
+
             try {
                 while (true) {
+                    // 每次开始分割时，重新初始化 [out](file://D:\code\java\develop%20platform\quick-start-boot-framwork\quick-start-boot-spring-netty\sample\src\main\java\org\dw\netty\sample\client\SimpleNettyClient.java#L31-L31)
                     if (out == null) {
                         File partTmp = new File(parent, logFile.getName() + String.format(".part%02d.tmp", partNo));
+                        tempFiles.add(partTmp);
                         out = new BufferedOutputStream(FileUtils.openOutputStream(partTmp, false));
                         writtenInPart = 0;
                     }
 
                     int read = in0.read(buf);
                     if (read == -1) {
-                        out.close();
-                        File partTmp = new File(parent, logFile.getName() + String.format(".part%02d.tmp", partNo));
-                        File partFinal = new File(parent, logFile.getName() + String.format(".part%02d", partNo));
-                        moveAtomic(partTmp.toPath(), partFinal.toPath());
-                        if (opt.verbose) log.info("[split] wrote {} -> {}", partFinal.getName(), human(partFinal.length()));
-                        break;
-                    }
-
-                    if (!alignOnNewline) {
-                        int offset = 0;
-                        while (offset < read) {
-                            long canWrite = Math.min(partSizeBytes - writtenInPart, read - offset);
-                            out.write(buf, offset, (int) canWrite);
-                            writtenInPart += canWrite;
-                            offset += canWrite;
-
-                            if (writtenInPart >= partSizeBytes) {
-                                out.close();
-                                File partTmp = new File(parent, logFile.getName() + String.format(".part%02d.tmp", partNo));
-                                File partFinal = new File(parent, logFile.getName() + String.format(".part%02d", partNo));
-                                moveAtomic(partTmp.toPath(), partFinal.toPath());
-                                if (opt.verbose) log.info("[split] wrote {} -> {}", partFinal.getName(), human(partFinal.length()));
-                                partNo++;
-                                out = null;
-                            }
-                        }
-                    } else {
-                        backlog.write(buf, 0, read);
-                        if (writtenInPart + backlog.size() >= partSizeBytes) {
-                            byte[] all = backlog.toByteArray();
-                            int split = lastNewlineBefore(all, (int) Math.max(0, partSizeBytes - writtenInPart));
-                            if (split <= 0) split = all.length; // 未找到换行则硬切
-
-                            out.write(all, 0, split);
-                            writtenInPart += split;
-
-                            backlog.reset();
-                            if (split < all.length) backlog.write(all, split, all.length - split);
-
+                        // EOF：写入剩余内容
+                        if (out != null) {
                             out.close();
                             File partTmp = new File(parent, logFile.getName() + String.format(".part%02d.tmp", partNo));
                             File partFinal = new File(parent, logFile.getName() + String.format(".part%02d", partNo));
                             moveAtomic(partTmp.toPath(), partFinal.toPath());
                             if (opt.verbose) log.info("[split] wrote {} -> {}", partFinal.getName(), human(partFinal.length()));
+                        }
+                        break;
+                    }
+
+                    // 按字节分割
+                    int offset = 0;
+                    while (offset < read) {
+                        long canWrite = Math.min(partSizeBytes - writtenInPart, read - offset);
+
+                        // 如果启用换行对齐且当前分片即将写满，则尝试在换行符处截断
+                        if (opt.alignOnNewline && writtenInPart + canWrite >= partSizeBytes && canWrite > 0) {
+                            int actualLimit = (int) Math.min(offset + canWrite, buf.length);
+                            int newlinePos = lastNewlineBefore(buf, actualLimit);
+                            if (newlinePos > offset) {
+                                canWrite = newlinePos - offset;
+                            }
+                        }
+
+                        if (out != null && canWrite > 0) {
+                            out.write(buf, offset, (int) canWrite);
+                            writtenInPart += canWrite;
+                        }
+                        offset += (int) canWrite;
+
+                        // 如果当前分片已经写满，则关闭当前分片并创建下一个分片
+                        if (writtenInPart >= partSizeBytes) {
+                            if (out != null) {
+                                out.close();
+                                File partTmp = new File(parent, logFile.getName() + String.format(".part%02d.tmp", partNo));
+                                File partFinal = new File(parent, logFile.getName() + String.format(".part%02d", partNo));
+                                moveAtomic(partTmp.toPath(), partFinal.toPath());
+                                if (opt.verbose) log.info("[split] wrote {} -> {}", partFinal.getName(), human(partFinal.length()));
+                            }
                             partNo++;
-                            out = null;
+
+                            // 立即重新初始化输出流以创建下一个分片
+                            File partTmp = new File(parent, logFile.getName() + String.format(".part%02d.tmp", partNo));
+                            tempFiles.add(partTmp);
+                            out = new BufferedOutputStream(FileUtils.openOutputStream(partTmp, false));
+                            writtenInPart = 0;
                         }
                     }
                 }
-            } finally {
-                IOUtils.closeQuietly(out);
+            } catch (IOException e) {
+                // 发生异常时清理已创建的临时文件
+                for (File tempFile : tempFiles) {
+                    if (tempFile.exists()) {
+                        FileUtils.deleteQuietly(tempFile);
+                    }
+                }
+                throw e;
             }
         }
     }
+
+
+
 
     // =====================================================================
     // 2) 压缩 N 天前日志（支持并行 + 日期命名）
@@ -366,7 +367,8 @@ public class FileUtil {
 
     /**
      * 清理大日志：仅处理大小 ≥ {@code largeThresholdBytes} 的 {@code *.log}；
-     * 若 {@code groupByPrefix=true} 则按前缀分组，每组保留最近 {@code keepLatest} 个；否则全局保留。
+     * 若 {@code groupByPrefix=true} 则按前缀分组，每组保留最近 {@code keepLatest} 个；
+     * 否则全局保留 {@code keepLatest} 个。
      * @param cacheDir 目录（递归子目录）
      * @throws IOException I/O 异常
      */
@@ -442,8 +444,13 @@ public class FileUtil {
         return -1;
     }
 
-    /** 友好字节显示（依赖 Commons‑IO） */
+    /** 友好字节显示（依赖 Commons-IO） */
     private static String human(long bytes) { return FileUtils.byteCountToDisplaySize(bytes); }
 }
+
+
+
+
+
 
 
