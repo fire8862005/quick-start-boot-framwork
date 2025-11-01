@@ -1,4 +1,4 @@
-package org.dw.netty.common.exception;
+package quick.start.boot.core.exception;
 
 import lombok.Getter;
 

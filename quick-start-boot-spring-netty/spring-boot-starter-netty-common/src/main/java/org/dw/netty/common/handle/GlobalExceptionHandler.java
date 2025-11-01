@@ -5,7 +5,6 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.exception.BaseException;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -15,6 +14,7 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
 import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.exception.BaseException;
 
 /**
  * 全局异常处理器

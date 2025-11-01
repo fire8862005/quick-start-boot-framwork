@@ -1,0 +1,136 @@
+package quick.start.boot.core.aop.support;
+
+import java.lang.reflect.Method;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import org.springframework.context.ApplicationContext;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.util.StringUtils;
+
+import jakarta.annotation.Resource;
+import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.aop.enums.TransactionStatus;
+
+@Slf4j
+@Component
+public class UnifiedTransactionEventHandler {
+    
+    @Resource
+    private ApplicationContext applicationContext;
+    
+    /**
+     * 处理事务成功事件（事务提交后执行）
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void handleSuccessEvent(UnifiedTransactionEvent event) {
+        if (event.getStatus() != TransactionStatus.SUCCESS) {
+            return;
+        }
+        
+        executeHandler(event, "success");
+    }
+    
+    /**
+     * 处理事务失败事件（事务回滚后执行）
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_ROLLBACK)
+    public void handleFailureEvent(UnifiedTransactionEvent event) {
+        if (event.getStatus() != TransactionStatus.FAILURE) {
+            return;
+        }
+        
+        executeHandler(event, "failure");
+    }
+    
+    private void executeHandler(UnifiedTransactionEvent event, String handlerType) {
+        String handlerBean = event.getHandlerBean();
+        String handlerMethod = event.getHandlerMethod();
+        
+        if (!StringUtils.hasText(handlerBean)) {
+            log.debug("No {} handler configured for transaction: {}", handlerType, event.getTransactionId());
+            return;
+        }
+        
+        try {
+            Object handler = applicationContext.getBean(handlerBean);
+            Method method = findHandlerMethod(handler, handlerMethod);
+            
+            Runnable task = () -> invokeHandlerMethod(handler, method, event);
+            
+            if (event.isAsync()) {
+                // 异步执行
+                CompletableFuture.runAsync(task)
+                    .exceptionally(throwable -> {
+                        log.error("Async {} handler execution failed for transaction: {}", 
+                                 handlerType, event.getTransactionId(), throwable);
+                        return null;
+                    });
+            } else {
+                // 同步执行
+                task.run();
+            }
+            
+            log.info("{} handler executed successfully for transaction: {}", 
+                    handlerType, event.getTransactionId());
+            
+        } catch (Exception e) {
+            log.error("Failed to execute {} handler for transaction: {}", 
+                     handlerType, event.getTransactionId(), e);
+        }
+    }
+    
+    private Method findHandlerMethod(Object handler, String methodName) {
+        return Arrays.stream(handler.getClass().getMethods())
+                .filter(method -> method.getName().equals(methodName))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException(
+                    "Handler method not found: " + methodName + " in bean: " + handler.getClass().getSimpleName()));
+    }
+    
+    private void invokeHandlerMethod(Object handler, Method method, UnifiedTransactionEvent event) {
+        try {
+            Object[] args = buildInvokeArgs(method, event);
+            method.invoke(handler, args);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to invoke handler method: " + method.getName(), e);
+        }
+    }
+    
+    private Object[] buildInvokeArgs(Method method, UnifiedTransactionEvent event) {
+        Class<?>[] parameterTypes = method.getParameterTypes();
+        Object[] args = new Object[parameterTypes.length];
+        
+        for (int i = 0; i < parameterTypes.length; i++) {
+            args[i] = resolveArgument(parameterTypes[i], event);
+        }
+        
+        return args;
+    }
+    
+    private Object resolveArgument(Class<?> parameterType, UnifiedTransactionEvent event) {
+        if (UnifiedTransactionEvent.class.isAssignableFrom(parameterType)) {
+            return event;
+        }
+        if (Object[].class.isAssignableFrom(parameterType)) {
+            return event.getMethodArgs();
+        }
+        if (Map.class.isAssignableFrom(parameterType)) {
+            return event.getExtraParams();
+        }
+        if (Exception.class.isAssignableFrom(parameterType) && event.getException() != null) {
+            return event.getException();
+        }
+        if (parameterType.isInstance(event.getResult())) {
+            return event.getResult();
+        }
+        if (String.class.equals(parameterType)) {
+            return event.getTransactionId();
+        }
+        
+        return null;
+    }
+}

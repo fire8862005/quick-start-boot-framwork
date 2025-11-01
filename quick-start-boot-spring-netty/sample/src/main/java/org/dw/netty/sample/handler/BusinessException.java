@@ -2,7 +2,7 @@ package org.dw.netty.sample.handler;
 
 import java.io.Serial;
 
-import org.dw.netty.common.exception.BaseException;
+import quick.start.boot.core.exception.BaseException;
 
 /**
  * 业务异常基类

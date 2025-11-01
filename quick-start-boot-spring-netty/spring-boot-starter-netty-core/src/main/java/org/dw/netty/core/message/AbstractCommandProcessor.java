@@ -2,11 +2,11 @@ package org.dw.netty.core.message;
 
 
 import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.exception.BaseException;
 import org.dw.netty.common.message.Message;
 
 import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.exception.BaseException;
 import quick.start.boot.core.utils.ClassUtil;
 
 /**
