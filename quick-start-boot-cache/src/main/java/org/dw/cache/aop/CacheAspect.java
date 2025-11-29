@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 import org.aspectj.lang.ProceedingJoinPoint;
@@ -47,6 +48,8 @@ public class CacheAspect {
     private final CacheCircuitBreaker circuitBreaker;
     private final BackgroundRefreshExecutor backgroundRefreshExecutor;
     private final CacheRefreshProperties refreshProperties;
+    private final DefaultPolicyResolver policyResolver;
+    private final ConcurrentHashMap<CacheKey, CompletableFuture<Object>> inflight = new ConcurrentHashMap<>();
     public CacheAspect(CacheFacade cacheFacade,
                        CacheKeyGenerator keyGenerator,
                        SpelEvaluator spel,
@@ -65,6 +68,7 @@ public class CacheAspect {
         this.circuitBreaker = circuitBreaker;
         this.backgroundRefreshExecutor = backgroundRefreshExecutor;
         this.refreshProperties = refreshProperties;
+        this.policyResolver = new DefaultPolicyResolver(spel);
     }
 
     @Around("@annotation(cacheableX)")
@@ -94,9 +98,9 @@ public class CacheAspect {
         Class<?> returnType = ((MethodSignature) pjp.getSignature()).getReturnType();
 
         // 逻辑过期参数
-        Duration defaultLogical = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultLogicalTtl(), refreshProperties.getDefaultLogicalTtl()) : refreshProperties.getDefaultLogicalTtl();
+        Duration defaultLogical = policyResolver.resolveDefaultLogical(ctx, classCfg, refreshProperties);
         Duration logicalTtl = spel.evalDuration(ctx, cacheableX.logicalTtl(), defaultLogical);
-        Duration defaultCooldown = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultRefreshCooldown(), refreshProperties.getCooldown()) : refreshProperties.getCooldown();
+        Duration defaultCooldown = policyResolver.resolveDefaultCooldown(ctx, classCfg, refreshProperties);
         Duration cooldown = spel.evalDuration(ctx, cacheableX.refreshCooldown(), defaultCooldown);
 
         CacheKey cacheKey = keyGenerator.generate(namespace, entity, id, version, attrs);
@@ -118,42 +122,21 @@ public class CacheAspect {
                 Object val = le.getValue();
                 // 过期后后台刷新
                 if (le.isLogicallyExpired(now) && le.cooldownSatisfied(now)) {
-                    scheduleRefresh(pjp, cacheKey, logicalTtl, cooldown, spel.evalDuration(ctx, cacheableX.ttl(), null));
+                    scheduleRefresh(pjp, method, cacheKey, logicalTtl, cooldown, spel.evalDuration(ctx, cacheableX.ttl(), null));
                     le.setLastRefreshAtMillis(now);
                 }
                 return (val instanceof NullValue) ? null : val;
             }
-            // miss：计算并包装 LogicalEntry
-            Object result = proceedWithCircuit(pjp, method);
-            ctx = spel.buildContext(method, pjp.getArgs(), result);
-            if (spel.evalBool(ctx, cacheableX.unless(), false)) {
-                return result;
-            }
-            long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
-            LogicalEntry<Object> le = new LogicalEntry<>(result == null ? NullValue.INSTANCE : result,
-                    expireAt, System.currentTimeMillis(), cooldown.toMillis());
-            Duration defaultTtl = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultTtl(), null) : null;
-            Duration ttl = spel.evalDuration(ctx, cacheableX.ttl(), defaultTtl);
-            //noinspection unchecked
-            cacheFacade.put(cacheKey, le, ttl);
-            return result;
+            return singleFlightLogical(pjp, method, cacheableX, ctx, cacheKey, logicalTtl, cooldown, classCfg);
         } else {
-            Optional<?> cached = cacheFacade.get(cacheKey, (Class<?>) returnType);
+            Optional<?> cached = cacheFacade.get(cacheKey, Object.class);
             if (cached.isPresent()) {
-                return cached.get();
+                Object cv = cached.get();
+                return (cv instanceof NullValue) ? null : cv;
             }
         }
 
-        Object result = proceedWithCircuit(pjp, method);
-        ctx = spel.buildContext(method, pjp.getArgs(), result);
-        if (spel.evalBool(ctx, cacheableX.unless(), false)) {
-            return result;
-        }
-        Duration defaultTtl = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultTtl(), null) : null;
-        Duration ttl = spel.evalDuration(ctx, cacheableX.ttl(), defaultTtl);
-        //noinspection unchecked
-        cacheFacade.put(cacheKey, result, ttl);
-        return result;
+        return singleFlightPlain(pjp, method, cacheableX, ctx, cacheKey, classCfg);
     }
 
     @Around("@annotation(updateX)")
@@ -176,7 +159,7 @@ public class CacheAspect {
         String version = resolveVersion(updateX.versionStrategy(), namespace, entity, id, spel.evalString(ctx, updateX.version(), ""));
         Map<String, Object> attrs = spel.evalMap(ctx, updateX.attrs());
         CacheKey cacheKey = keyGenerator.generate(namespace, entity, id, version, attrs);
-        Duration defaultTtl = classCfg != null ? spel.evalDuration(ctx, classCfg.defaultTtl(), null) : null;
+        Duration defaultTtl = policyResolver.resolveDefaultTtl(ctx, classCfg);
         Duration ttl = spel.evalDuration(ctx, updateX.ttl(), defaultTtl);
         // 异步类型单独处理
         if (result instanceof CompletionStage<?> stage) {
@@ -185,7 +168,7 @@ public class CacheAspect {
                     EvaluationContext c2 = spel.buildContext(method, pjp.getArgs(), val);
                     Duration ttl2 = spel.evalDuration(c2, updateX.ttl(), defaultTtl);
                     //noinspection unchecked
-                    cacheFacade.put(cacheKey, val, ttl2);
+                    cacheFacade.put(cacheKey, val == null ? NullValue.INSTANCE : val, ttl2);
                 }
             });
         }
@@ -194,12 +177,12 @@ public class CacheAspect {
                 EvaluationContext c2 = spel.buildContext(method, pjp.getArgs(), val);
                 Duration ttl2 = spel.evalDuration(c2, updateX.ttl(), defaultTtl);
                 //noinspection unchecked
-                cacheFacade.put(cacheKey, val, ttl2);
+                cacheFacade.put(cacheKey, val == null ? NullValue.INSTANCE : val, ttl2);
             });
         }
         // 同步
         //noinspection unchecked
-        cacheFacade.put(cacheKey, result, ttl);
+        cacheFacade.put(cacheKey, result == null ? NullValue.INSTANCE : result, ttl);
         return result;
     }
 
@@ -219,7 +202,7 @@ public class CacheAspect {
         String namespace = !evictX.namespace().isEmpty() ? evictX.namespace() : (classCfg != null ? classCfg.namespace() : "");
         String entity = !evictX.entity().isEmpty() ? evictX.entity() : (classCfg != null ? classCfg.entity() : "");
         String id = spel.evalString(ctx, evictX.key(), "");
-        String version = spel.evalString(ctx, evictX.version(), "");
+        String version = resolveVersion(VersionStrategyType.FIXED, namespace, entity, id, spel.evalString(ctx, evictX.version(), ""));
         Map<String, Object> attrs = spel.evalMap(ctx, evictX.attrs());
         CacheKey cacheKey = keyGenerator.generate(namespace, entity, id, version, attrs);
         if (result instanceof CompletionStage<?> stage) {
@@ -242,14 +225,14 @@ public class CacheAspect {
 
     private Object proceedWithCircuit(ProceedingJoinPoint pjp, Method method) throws Throwable {
         String resource = method.getDeclaringClass().getName() + "#" + method.getName();
+        long start = System.nanoTime();
         try {
-            long start = System.nanoTime();
             Object res = pjp.proceed();
             long dur = System.nanoTime() - start;
             circuitBreaker.onSuccess(resource, dur, TimeUnit.NANOSECONDS);
             return res;
         } catch (Throwable t) {
-            long dur = 0L; // 若异常发生于 proceed 之前则无法准确量测
+            long dur = System.nanoTime() - start;
             circuitBreaker.onError(resource, dur, TimeUnit.NANOSECONDS, t);
             throw t;
         }
@@ -260,11 +243,21 @@ public class CacheAspect {
     }
 
     private boolean isMono(Class<?> type) {
-        return "reactor.core.publisher.Mono".equals(type.getName());
+        try {
+            Class<?> monoClass = Class.forName("reactor.core.publisher.Mono");
+            return monoClass.isAssignableFrom(type);
+        } catch (Throwable ignored) {
+            return "reactor.core.publisher.Mono".equals(type.getName());
+        }
     }
 
     private boolean isFlux(Class<?> type) {
-        return "reactor.core.publisher.Flux".equals(type.getName());
+        try {
+            Class<?> fluxClass = Class.forName("reactor.core.publisher.Flux");
+            return fluxClass.isAssignableFrom(type);
+        } catch (Throwable ignored) {
+            return "reactor.core.publisher.Flux".equals(type.getName());
+        }
     }
 
     private Class<?> resolveAsyncValueType(Method method) {
@@ -298,9 +291,10 @@ public class CacheAspect {
                 return CompletableFuture.completedFuture(val instanceof NullValue ? null : val);
             }
         } else {
-            Optional<?> cached = cacheFacade.get(cacheKey, (Class<?>) valueType);
+            Optional<?> cached = cacheFacade.get(cacheKey, Object.class);
             if (cached.isPresent()) {
-                return CompletableFuture.completedFuture(cached.get());
+                Object cv = cached.get();
+                return CompletableFuture.completedFuture(cv instanceof NullValue ? null : cv);
             }
         }
 
@@ -319,7 +313,7 @@ public class CacheAspect {
                     } else {
                         Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), null);
                         //noinspection unchecked
-                        cacheFacade.put(cacheKey, val, ttl);
+                        cacheFacade.put(cacheKey, val == null ? NullValue.INSTANCE : val, ttl);
                     }
                 }
             });
@@ -344,6 +338,11 @@ public class CacheAspect {
                 return Mono.justOrEmpty(val instanceof NullValue ? null : val);
             }
         }
+        Optional<?> cached = cacheFacade.get(cacheKey, Object.class);
+        if (cached.isPresent()) {
+            Object cv = cached.get();
+            return Mono.justOrEmpty(cv instanceof NullValue ? null : cv);
+        }
         Object proceed = pjp.proceed();
         if (proceed instanceof Mono<?> mono) {
             return mono.doOnSuccess(val -> {
@@ -359,7 +358,7 @@ public class CacheAspect {
                     } else {
                         Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), null);
                         //noinspection unchecked
-                        cacheFacade.put(cacheKey, val, ttl);
+                        cacheFacade.put(cacheKey, val == null ? NullValue.INSTANCE : val, ttl);
                     }
                 }
             });
@@ -372,7 +371,7 @@ public class CacheAspect {
         backgroundRefreshExecutor.submit(() -> {
             try {
                 SKIP_CACHE.set(true);
-                Object res = pjp.proceed();
+                Object res = proceedWithCircuit(pjp, method);
                 if (res instanceof CompletionStage<?> stage) {
                     stage.whenComplete((val, ex) -> {
                         if (ex == null) {
@@ -403,12 +402,12 @@ public class CacheAspect {
         });
     }
 
-    private void scheduleRefresh(ProceedingJoinPoint pjp,
+    private void scheduleRefresh(ProceedingJoinPoint pjp, Method method,
                                  CacheKey cacheKey, Duration logicalTtl, Duration cooldown, Duration ttl) {
         backgroundRefreshExecutor.submit(() -> {
             try {
                 SKIP_CACHE.set(true);
-                Object newVal = pjp.proceed();
+                Object newVal = proceedWithCircuit(pjp, method);
                 long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
                 LogicalEntry<Object> le = new LogicalEntry<>(newVal == null ? NullValue.INSTANCE : newVal,
                         expireAt, System.currentTimeMillis(), cooldown.toMillis());
@@ -418,6 +417,86 @@ public class CacheAspect {
                 SKIP_CACHE.remove();
             }
         });
+    }
+
+    private Object singleFlightLogical(ProceedingJoinPoint pjp, Method method, CacheableX cacheableX, EvaluationContext baseCtx,
+                                       CacheKey cacheKey, Duration logicalTtl, Duration cooldown, CacheConfigX classCfg) throws Throwable {
+        CompletableFuture<Object> existing = inflight.putIfAbsent(cacheKey, new CompletableFuture<>());
+        if (existing != null) {
+            try {
+                Object res = existing.get();
+                return res;
+            } catch (Exception e) {
+                Object result = proceedWithCircuit(pjp, method);
+                EvaluationContext ctx2 = spel.buildContext(method, pjp.getArgs(), result);
+                if (spel.evalBool(ctx2, cacheableX.unless(), false)) {
+                    return result;
+                }
+                long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
+                LogicalEntry<Object> le = new LogicalEntry<>(result == null ? NullValue.INSTANCE : result,
+                        expireAt, System.currentTimeMillis(), cooldown.toMillis());
+                Duration defaultTtl = policyResolver.resolveDefaultTtl(ctx2, classCfg);
+                Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), defaultTtl);
+                cacheFacade.put(cacheKey, le, ttl);
+                return result;
+            }
+        }
+        CompletableFuture<Object> leaderFuture = inflight.get(cacheKey);
+        try {
+            Object result = proceedWithCircuit(pjp, method);
+            EvaluationContext ctx2 = spel.buildContext(method, pjp.getArgs(), result);
+            if (spel.evalBool(ctx2, cacheableX.unless(), false)) {
+                leaderFuture.complete(result);
+                return result;
+            }
+            long expireAt = System.currentTimeMillis() + logicalTtl.toMillis();
+            LogicalEntry<Object> le = new LogicalEntry<>(result == null ? NullValue.INSTANCE : result,
+                    expireAt, System.currentTimeMillis(), cooldown.toMillis());
+            Duration defaultTtl = policyResolver.resolveDefaultTtl(ctx2, classCfg);
+            Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), defaultTtl);
+            cacheFacade.put(cacheKey, le, ttl);
+            leaderFuture.complete(result);
+            return result;
+        } finally {
+            inflight.remove(cacheKey);
+        }
+    }
+
+    private Object singleFlightPlain(ProceedingJoinPoint pjp, Method method, CacheableX cacheableX, EvaluationContext baseCtx,
+                                     CacheKey cacheKey, CacheConfigX classCfg) throws Throwable {
+        CompletableFuture<Object> existing2 = inflight.putIfAbsent(cacheKey, new CompletableFuture<>());
+        if (existing2 != null) {
+            try {
+                Object res = existing2.get();
+                return res instanceof NullValue ? null : res;
+            } catch (Exception e) {
+                Object result = proceedWithCircuit(pjp, method);
+                EvaluationContext ctx2 = spel.buildContext(method, pjp.getArgs(), result);
+                if (spel.evalBool(ctx2, cacheableX.unless(), false)) {
+                    return result;
+                }
+                Duration defaultTtl = policyResolver.resolveDefaultTtl(ctx2, classCfg);
+                Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), defaultTtl);
+                cacheFacade.put(cacheKey, result == null ? NullValue.INSTANCE : result, ttl);
+                return result;
+            }
+        }
+        CompletableFuture<Object> leaderFuture2 = inflight.get(cacheKey);
+        try {
+            Object result = proceedWithCircuit(pjp, method);
+            EvaluationContext ctx2 = spel.buildContext(method, pjp.getArgs(), result);
+            if (spel.evalBool(ctx2, cacheableX.unless(), false)) {
+                leaderFuture2.complete(result);
+                return result;
+            }
+            Duration defaultTtl = policyResolver.resolveDefaultTtl(ctx2, classCfg);
+            Duration ttl = spel.evalDuration(ctx2, cacheableX.ttl(), defaultTtl);
+            cacheFacade.put(cacheKey, result == null ? NullValue.INSTANCE : result, ttl);
+            leaderFuture2.complete(result);
+            return result;
+        } finally {
+            inflight.remove(cacheKey);
+        }
     }
 }
 

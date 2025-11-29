@@ -11,6 +11,7 @@ import java.util.stream.Collectors;
 
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.expression.EvaluationContext;
+import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
@@ -24,6 +25,7 @@ public class SpelEvaluator {
     private final ExpressionParser parser = new SpelExpressionParser();
     private final DefaultParameterNameDiscoverer nameDiscoverer = new DefaultParameterNameDiscoverer();
     private final ConcurrentMap<String, String[]> paramNameCache = new ConcurrentHashMap<>();
+    private final ConcurrentMap<String, Expression> exprCache = new ConcurrentHashMap<>();
 
     public EvaluationContext buildContext(Method method, Object[] args, Object ret) {
         StandardEvaluationContext context = new StandardEvaluationContext();
@@ -46,10 +48,9 @@ public class SpelEvaluator {
         }
         return context;
     }
-
     public String evalString(EvaluationContext ctx, String expr, String def) {
         if (expr == null || expr.isEmpty()) return def;
-        Object val = parser.parseExpression(expr).getValue(ctx);
+        Object val = getExpression(expr).getValue(ctx);
         LogUtils.debug(log, "SpEL eval: '{}' => {}", expr, val);
         return val == null ? def : String.valueOf(val);
     }
@@ -57,24 +58,22 @@ public class SpelEvaluator {
     @SuppressWarnings("unchecked")
     public Map<String, Object> evalMap(EvaluationContext ctx, String expr) {
         if (expr == null || expr.isEmpty()) return Collections.emptyMap();
-        Object val = parser.parseExpression(expr).getValue(ctx);
+        Object val = getExpression(expr).getValue(ctx);
         if (val instanceof Map) {
             return (Map<String, Object>) val;
         }
         LogUtils.debug(log, "SpEL eval: '{}' => {}", expr, val);
         return Collections.emptyMap();
     }
-
     public boolean evalBool(EvaluationContext ctx, String expr, boolean def) {
         if (expr == null || expr.isEmpty()) return def;
-        Object val = parser.parseExpression(expr).getValue(ctx);
+        Object val = getExpression(expr).getValue(ctx);
         LogUtils.debug(log, "SpEL eval: '{}' => {}", expr, val);
         return val instanceof Boolean ? (Boolean) val : def;
     }
-
     public Duration evalDuration(EvaluationContext ctx, String expr, Duration def) {
         if (expr == null || expr.isEmpty()) return def;
-        Object val = parser.parseExpression(expr).getValue(ctx);
+        Object val = getExpression(expr).getValue(ctx);
         if (val instanceof Duration) return (Duration) val;
 
         String str = String.valueOf(val).trim();
@@ -95,10 +94,9 @@ public class SpelEvaluator {
         LogUtils.debug(log, "SpEL eval: '{}' => {}", expr, val);
         return def;
     }
-
     public Long evalLong(EvaluationContext ctx, String expr, Long def) {
         if (expr == null || expr.isEmpty()) return def;
-        Object val = parser.parseExpression(expr).getValue(ctx);
+        Object val = getExpression(expr).getValue(ctx);
         if (val == null) return def;
         if (val instanceof Number) return ((Number) val).longValue();
         try {
@@ -109,18 +107,16 @@ public class SpelEvaluator {
         LogUtils.debug(log, "SpEL eval: '{}' => {}", expr, val);
         return def;
     }
-
     public <T> T evalObject(EvaluationContext ctx, String expr, Class<T> type, T def) {
         if (expr == null || expr.isEmpty()) return def;
         try {
-            Object val = parser.parseExpression(expr).getValue(ctx, type);
+            Object val = getExpression(expr).getValue(ctx, type);
             LogUtils.debug(log, "SpEL eval: '{}' => {}", expr, val);
             return val != null ? (T) val : def;
         } catch (Exception e) {
             return def;
         }
     }
-
     private Duration parseDurationCustom(String input) {
         input = input.toLowerCase();
         if (input.matches("\\d+(\\.\\d+)?[smhdw]")) {
@@ -149,6 +145,10 @@ public class SpelEvaluator {
                 .map(Class::getName)
                 .collect(Collectors.joining(","))
                 + ")";
+    }
+
+    private Expression getExpression(String expr) {
+        return exprCache.computeIfAbsent(expr, parser::parseExpression);
     }
 
 }
