@@ -18,7 +18,6 @@ public class GenericExceptionCompensateEvent extends ApplicationEvent {
     private final Exception exception;
     private final Map<String, Object> extraParams;
     private final boolean async;
-    private final Long timestamp;
     
     public GenericExceptionCompensateEvent(Object source, String compensatorBean, 
                                          String compensateMethod, Object[] methodArgs,
@@ -31,6 +30,5 @@ public class GenericExceptionCompensateEvent extends ApplicationEvent {
         this.exception = exception;
         this.extraParams = extraParams;
         this.async = async;
-        this.timestamp = System.currentTimeMillis();
     }
 }

@@ -24,7 +24,6 @@ public class UnifiedTransactionEvent extends ApplicationEvent {
     private final boolean async;
     private final String businessType;
     private final String transactionId;
-    private final Long timestamp;
     
     public UnifiedTransactionEvent(Object source, TransactionStatus status, String handlerBean,
                                    String handlerMethod, Object[] methodArgs, Object result,
@@ -40,7 +39,6 @@ public class UnifiedTransactionEvent extends ApplicationEvent {
         this.extraParams = extraParams;
         this.async = async;
         this.businessType = businessType;
-        this.timestamp = System.currentTimeMillis();
         this.transactionId = "tx_" + System.currentTimeMillis() + "_" + ThreadLocalRandom.current().nextInt(1000);
     }
 
