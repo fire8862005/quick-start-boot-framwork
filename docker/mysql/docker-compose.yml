@@ -1,8 +1,7 @@
-version: '3.2'
-
 services:
   mysql-standalone:
     container_name: mysql-standalone-container
+    image: mysql:dev
 #    network_mode:
     restart: unless-stopped
     build: .

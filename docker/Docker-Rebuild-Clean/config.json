@@ -1,0 +1,53 @@
+{
+  "docker_desktop_exe": "C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe",
+  "backup_dir": "D:\\wslDistroStorage\\Docker\\DockerBackups",
+  "skip_confirmation": true,
+  "prune_before_rebuild": false,
+  "data_storage_roots": [
+    "D:\\wslDistroStorage\\Docker\\Data"
+  ],
+  "projects": [
+    {
+      "name": "oracle19c",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\oracle\\docker-compose.yml",
+      "images_to_backup": [
+        "oracle19c:dev"
+      ]
+    },
+    {
+      "name": "mysql-standalone",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\mysql\\docker-compose.yml",
+      "images_to_backup": [
+        "mysql:dev"
+      ]
+    },
+    {
+      "name": "postgres-standalone",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\postgres\\docker-compose.yml",
+      "images_to_backup": [
+        "postgres:dev"
+      ]
+    },
+    {
+      "name": "pulsar-standalone",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\pulsar\\docker-compose.yml",
+      "images_to_backup": [
+        "apachepulsar/pulsar:3.3.7",
+        "apachepulsar/pulsar-manager:v0.4.0"
+      ]
+    },
+    {
+      "name": "redis-standalone-container",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\redis\\docker-compose.yml",
+      "images_to_backup": [
+        "redis-standalone:dev"
+      ]
+    },
+    {
+      "name": "nacos-standalone-container",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\rnacos\\docker-compose.yml",
+      "images_to_backup": [
+      ]
+    }
+  ]
+}

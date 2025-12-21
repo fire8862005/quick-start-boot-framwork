@@ -1,8 +1,7 @@
-version: '3.2'
-
 services:
   redis-standalone:
     container_name: redis-standalone-container
+    image: redis-standalone:dev
 #    network_mode:
     restart: unless-stopped
     build: .

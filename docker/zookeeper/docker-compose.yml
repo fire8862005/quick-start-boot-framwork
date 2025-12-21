@@ -1,5 +1,3 @@
-version: '3.2'
-
 services:
   zookeeper-standalone:
     image: zookeeper:3.8  # 使用最新版本的 Zookeeper 镜像，或者指定你想要的版本

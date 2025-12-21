@@ -1,8 +1,7 @@
-version: '3.2'
-
 services:
   oracle19c-container:
     container_name: oracle19c
+    image: oracle19c:dev
     restart: unless-stopped
     privileged: true
     build: .
