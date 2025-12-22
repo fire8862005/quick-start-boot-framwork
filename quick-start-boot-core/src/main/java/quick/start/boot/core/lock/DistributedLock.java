@@ -2,7 +2,7 @@ package quick.start.boot.core.lock;
 
 import java.util.function.Supplier;
 
-import quick.start.boot.core.lock.exception.UnableToAcquireLockException;
+import quick.start.boot.core.exception.UnableToAcquireLockException;
 
 /**
  * <p>DistributedLock .

@@ -1,4 +1,4 @@
-package quick.start.boot.core.aop.enums;
+package quick.start.boot.core.enums;
 
 /**
      * 处理模式枚举

@@ -1,4 +1,4 @@
-package quick.start.boot.core.aop.support;
+package quick.start.boot.core.support;
 
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -6,7 +6,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.context.ApplicationEvent;
 
 import lombok.Getter;
-import quick.start.boot.core.aop.enums.TransactionStatus;
+import quick.start.boot.core.enums.TransactionStatus;
 
 /**
  * 统一事务事件

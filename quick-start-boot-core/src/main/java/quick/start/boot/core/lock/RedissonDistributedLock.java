@@ -6,7 +6,7 @@ import java.util.function.Supplier;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 
-import quick.start.boot.core.lock.exception.UnableToAcquireLockException;
+import quick.start.boot.core.exception.UnableToAcquireLockException;
 
 public class RedissonDistributedLock implements DistributedLock {
 

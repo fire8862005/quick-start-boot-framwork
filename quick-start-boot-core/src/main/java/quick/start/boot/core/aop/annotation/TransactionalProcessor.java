@@ -5,7 +5,7 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-import quick.start.boot.core.aop.enums.BusinessMode;
+import quick.start.boot.core.enums.BusinessMode;
 
 /**
  * 统一事务处理注解

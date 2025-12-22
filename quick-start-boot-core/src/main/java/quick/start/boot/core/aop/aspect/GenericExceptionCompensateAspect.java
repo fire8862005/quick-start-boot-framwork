@@ -19,7 +19,7 @@ import org.springframework.util.StringUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.aop.annotation.ExceptionCompensate;
-import quick.start.boot.core.aop.support.GenericExceptionCompensateEvent;
+import quick.start.boot.core.support.GenericExceptionCompensateEvent;
 
 @Slf4j
 @Aspect

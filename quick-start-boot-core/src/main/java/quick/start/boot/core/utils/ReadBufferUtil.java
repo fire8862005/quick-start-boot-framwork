@@ -21,18 +21,15 @@ import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.function.Consumer;
 
-import com.xy.app.enums.DevInfoEnums;
-import com.xy.app.enums.MsgDataEnums;
-import com.xy.app.iotclient.enums.PayLoadTypeEnums;
-import com.xy.app.iotclient.msg.MsgData;
-import com.xy.app.util.CalcUtil;
-import com.xy.app.util.CheckUtil;
-
 import org.springframework.util.Assert;
 
 import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.enums.DevInfoEnums;
+import quick.start.boot.core.enums.MsgDataEnums;
+import quick.start.boot.core.enums.PayLoadTypeEnums;
+import quick.start.boot.core.struct.MsgData;
 
 /**
  * 读取功能类

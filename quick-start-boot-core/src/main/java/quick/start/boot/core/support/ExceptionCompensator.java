@@ -1,4 +1,4 @@
-package quick.start.boot.core.aop.support;
+package quick.start.boot.core.support;
 
 /**
  * 补偿处理器标记接口

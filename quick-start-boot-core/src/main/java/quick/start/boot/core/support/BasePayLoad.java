@@ -1,4 +1,4 @@
-package quick.start.boot.core.aop.support;
+package quick.start.boot.core.support;
 
 /**
  * <p>BasePayLoad .
@@ -23,17 +23,16 @@ import java.util.BitSet;
 import java.util.HashMap;
 import java.util.Map;
 
-import com.xy.app.enums.MsgDataEnums;
-import com.xy.app.iotclient.devUtil.ByteBitUtil;
-import com.xy.app.iotclient.devUtil.ReadBufferUtil;
-import com.xy.app.iotclient.devUtil.WriteBufferUtil;
-import com.xy.app.iotclient.msg.MsgData;
-
 import org.apache.commons.lang3.StringUtils;
 
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.aop.annotation.CmdData;
+import quick.start.boot.core.enums.MsgDataEnums;
+import quick.start.boot.core.struct.MsgData;
+import quick.start.boot.core.utils.ByteBitUtil;
+import quick.start.boot.core.utils.ReadBufferUtil;
+import quick.start.boot.core.utils.WriteBufferUtil;
 
 @Slf4j
 public abstract class BasePayLoad implements PayLoad, Serializable {
@@ -250,8 +249,8 @@ public abstract class BasePayLoad implements PayLoad, Serializable {
      * @throws Exception
      */
     @Override
-    public MsgData build(int seq, int sysId, int cmpId, int msgId, MsgDataEnums msgDataEnums) throws Exception {
-        return msgDataEnums.build(seq, sysId, cmpId, msgId, this);
+    public MsgData build(int seq, int sysId, int cmpId, int msgId,  MsgDataEnums msgDataEnums) throws Exception {
+        return msgDataEnums.build(seq,sysId,cmpId,msgId,this);
     }
 
 
@@ -261,7 +260,7 @@ public abstract class BasePayLoad implements PayLoad, Serializable {
      */
     @SneakyThrows
     @Override
-    public void parse(Map<String, Object> dataMap) {
+    public void parse(Map<String, Object> dataMap){
         Class<? extends BasePayLoad> curClass = this.getClass();
         Field[] fields = curClass.getDeclaredFields();
         for (Field field : fields) {
@@ -275,39 +274,35 @@ public abstract class BasePayLoad implements PayLoad, Serializable {
             }
             field.setAccessible(true);
             Object paramData = dataMap.get(field.getName());
-            if (paramData == null) {
+            if (paramData == null){
                 continue;
             }
-            if (paramData.getClass() == field.getType()) {
-                field.set(this, paramData);
+            if (paramData.getClass() == field.getType()){
+                field.set(this,paramData);
             } else {
                 String format = String.valueOf(paramData).trim();
-                if (dataType == String.class) {
-                    field.set(this, format);
-                } else if (dataType == BitSet.class) {
-                    field.setInt(this, Integer.parseInt(format));
-                } else if (dataType == boolean.class || dataType == Boolean.class) {
+                if (dataType == String.class){
+                    field.set(this,format);
+                } else if (dataType == BitSet.class){
+                    field.setInt(this,Integer.parseInt(format));
+                } else if (dataType == boolean.class || dataType == Boolean.class){
                     field.set(this, format.equals("1") || format.equals("true"));
-                } else if (dataType == byte.class || dataType == Byte.class) {
-                    if (field.getType() == int.class || field.getType() == Integer.class) {
+                } else if (dataType == byte.class || dataType == Byte.class){
+                    if(field.getType() == int.class || field.getType() == Integer.class){
                         field.setInt(this, Integer.parseInt(format));
                     } else {
                         field.setByte(this, Byte.parseByte(format));
                     }
-                } else if (dataType == short.class || dataType == Short.class) {
-                    field.setShort(this, Short.parseShort(format));
-                } else if (dataType == int.class || dataType == Integer.class) {
-                    field.setInt(this, Integer.parseInt(format));
-                } else if (dataType == float.class || dataType == Float.class) {
-                    field.setFloat(this, Float.parseFloat(format));
-                } else if (dataType == double.class || dataType == Double.class) {
-                    field.setDouble(this, Double.parseDouble(format));
-                } else if (dataType == long.class || dataType == Long.class) {
-                    field.setLong(this, Long.parseLong(format));
-                } else if (dataType == NetAddressPayLoad.class) {
-                    NetAddressPayLoad netAddressPayLoad = (NetAddressPayLoad) field.getType().newInstance();
-                    netAddressPayLoad.parse(format);
-                    field.set(this, netAddressPayLoad);
+                } else if (dataType == short.class || dataType == Short.class){
+                    field.setShort(this,Short.parseShort( format));
+                }  else if (dataType == int.class || dataType == Integer.class){
+                    field.setInt(this,Integer.parseInt(format));
+                } else if (dataType == float.class || dataType == Float.class){
+                    field.setFloat(this,Float.parseFloat(format));
+                } else if (dataType == double.class || dataType == Double.class){
+                    field.setDouble(this,Double.parseDouble(format));
+                } else if (dataType == long.class || dataType == Long.class){
+                    field.setLong(this,Long.parseLong(format));
                 }
             }
         }

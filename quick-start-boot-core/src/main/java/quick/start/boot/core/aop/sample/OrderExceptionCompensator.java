@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import lombok.extern.slf4j.Slf4j;
-import quick.start.boot.core.aop.support.ExceptionCompensator;
+import quick.start.boot.core.support.ExceptionCompensator;
 
 /**
  * 订单异常补偿处理器

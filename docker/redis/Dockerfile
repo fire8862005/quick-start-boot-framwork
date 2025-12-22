@@ -1,6 +1,6 @@
 # 拉取仓库的redis
 FROM redis:8.0-M02
-MAINTAINER roggie
+LABEL maintainer="roggie"
 # 将本地redis配置文件替换到镜像里
 #COPY redis.conf /usr/local/etc/redis/redis.conf
 # 暴漏端口

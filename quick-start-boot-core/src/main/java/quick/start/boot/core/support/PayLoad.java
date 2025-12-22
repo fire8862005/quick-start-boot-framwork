@@ -1,6 +1,9 @@
-package quick.start.boot.core.aop.support;
+package quick.start.boot.core.support;
 
 import java.util.Map;
+
+import quick.start.boot.core.enums.MsgDataEnums;
+import quick.start.boot.core.struct.MsgData;
 
 /**
  * <p>PayLoad .
@@ -20,13 +23,32 @@ import java.util.Map;
  */
 public interface PayLoad {
 
+    /**
+     * 获取固定长度
+     * @return
+     */
     int getLen();
-
+    /**
+     * 生成字节流
+     * @return
+     */
     byte[] getBytes();
 
+    /**
+     * 字节流生成当前对象
+     * @param data
+     */
     void parse(byte[] data);
 
-    MsgData build(int seq, int sysId, int cmpId, int msgId,  MsgDataEnums msgDataEnums);
+    /**
+     * 构建指令
+     * @return
+     */
+    MsgData build(int seq, int sysId, int cmpId, int msgId, MsgDataEnums msgDataEnums) throws Exception;
 
+    /**
+     * 将map对象解析为当前对象参数
+     * @param dataMap
+     */
     void parse(Map<String, Object> dataMap);
 }

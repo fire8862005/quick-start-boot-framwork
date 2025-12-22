@@ -1,4 +1,4 @@
-package quick.start.boot.core.lock.exception;
+package quick.start.boot.core.exception;
 
 public class UnableToAcquireLockException extends RuntimeException {
     public UnableToAcquireLockException(String message) {

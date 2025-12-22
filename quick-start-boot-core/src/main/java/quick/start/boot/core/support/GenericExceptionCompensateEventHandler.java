@@ -1,4 +1,4 @@
-package quick.start.boot.core.aop.support;
+package quick.start.boot.core.support;
 
 import java.lang.reflect.Method;
 import java.util.Arrays;
