@@ -1,5 +1,3 @@
-version: '3.2'
-
 services:
   mongo-standalone:
     container_name: mongodb-standalone-container

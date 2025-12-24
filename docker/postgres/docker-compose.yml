@@ -2,9 +2,7 @@ services:
   postgres-standalone:
     container_name: postgres-standalone-container
     image: postgres:dev
-#    network_mode:
     restart: unless-stopped
-#    shm_size: 128mb
     build: .
     networks:
       - common-net
@@ -13,10 +11,10 @@ services:
     ports:
       - "15432:5432"
     healthcheck:
-      test: [ "CMD", "pg_isready" ]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 30s
     volumes:
       - "D:/wslDistroStorage/Docker/Data/postgresql/data:/var/lib/postgresql/data"
