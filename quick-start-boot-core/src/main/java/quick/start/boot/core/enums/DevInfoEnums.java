@@ -30,26 +30,6 @@ public enum DevInfoEnums {
         }
     }
 
-    public static DevInfo parseJson(int code,String jsonStr){
-        DevInfoEnums devInfoEnums = dataMap.get(code);
-        if (devInfoEnums == null){
-            return null;
-        }
-        DevInfo devInfo = JSON.parseObject(jsonStr, devInfoEnums.curClass);
-
-        return devInfo;
-    }
-
-    public static DevInfo parseJson(int code, JSONObject jsonObject){
-        DevInfoEnums devInfoEnums = dataMap.get(code);
-        if (devInfoEnums == null){
-            return null;
-        }
-        DevInfo devInfo = jsonObject.toJavaObject(devInfoEnums.curClass);
-
-        return devInfo;
-    }
-
     public static DevInfoEnums findEnumByCode(int code){
         return dataMap.get(code);
     }

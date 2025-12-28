@@ -211,12 +211,12 @@ public class NettyProperties {
         /**
          * 读空闲超时(秒)，0表示禁用
          */
-        private long reader = 120;
+        private long reader = 30;
         
         /**
          * 写空闲超时(秒)，0表示禁用
          */
-        private long writer = 60;
+        private long writer = 25;
         
         /**
          * 全空闲超时(秒)，0表示禁用

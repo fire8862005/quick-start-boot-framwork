@@ -19,7 +19,7 @@ public class PipelineUtil {
      */
     public static void addHandler(ChannelPipeline pipeline, String name, ChannelHandler handler) {
         pipeline.addLast(name, handler);
-        log.debug("添加处理器: {}", name);
+        log.debug("【Pipeline】已添加处理器: {} -> {}", name, handler.getClass().getName());
     }
 
     /**

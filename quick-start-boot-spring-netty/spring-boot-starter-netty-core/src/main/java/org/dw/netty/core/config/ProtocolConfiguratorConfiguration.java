@@ -24,7 +24,7 @@ import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.codec.LengthFieldPrepender;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
-import io.netty.handler.codec.json.JsonObjectDecoder;
+import io.netty.handler.codec.string.StringDecoder;
 import io.netty.handler.codec.string.StringEncoder;
 import lombok.extern.slf4j.Slf4j;
 
@@ -165,7 +165,7 @@ public class ProtocolConfiguratorConfiguration {
     @ConditionalOnMissingBean(name = "jsonProtocolConfigurator")
     public ProtocolPipelineConfigurator jsonProtocolConfigurator(ProtocolConfiguratorFactory factory,
                                                                  JsonToMessageDecoder jsonToMessageDecoder,
-                                                                 JsonObjectDecoder jsonObjectDecoder,
+                                                                 StringDecoder stringDecoder,
                                                                  MessageToJsonEncoder messageToJsonEncoder) {
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
 
@@ -183,7 +183,10 @@ public class ProtocolConfiguratorConfiguration {
                 helper.addHandler(pipeline, "frameDecoder",
                         new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4));
 
-                // 2. 消息转换器 - 为每个Channel转换消息实例
+                // 2. ByteBuf → String (UTF-8)
+                helper.addHandler(pipeline, "stringDecoder", stringDecoder);
+
+                // 3. 消息转换器(String → Message) - 为每个Channel转换消息实例
                 helper.addHandler(pipeline, "jsonToMessageDecoder", jsonToMessageDecoder);
             }
 
@@ -191,13 +194,13 @@ public class ProtocolConfiguratorConfiguration {
             public void configureOutboundHandlers(ChannelPipeline pipeline,
                                                   ProtocolConfiguratorFactory.HandlerHelper helper) {
 
-                // 1. JSON编码器
-                helper.addHandler(pipeline, "jsonObjectDecoder", jsonObjectDecoder);
-
-                // 2. 消息转JSON编码器
+                // 1. 消息转JSON编码器(Message → String (or ByteBuf))
                 helper.addHandler(pipeline, "messageToJsonEncoder", messageToJsonEncoder);
 
-                // 3. 长度字段添加器
+                // 2. 如果 messageToJsonEncoder 输出的是 String，则需要 StringEncoder
+                //    如果它直接输出 ByteBuf，则跳过此步
+                // helper.addHandler(pipeline, "stringEncoder", new StringEncoder(StandardCharsets.UTF_8));
+                // 2. 长度字段(4 字节)添加器
                 helper.addHandler(pipeline, "lengthFieldPrepender", lengthFieldPrepender);
             }
         });

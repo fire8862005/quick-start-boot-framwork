@@ -36,4 +36,13 @@ public interface Message {
      * @return 消息创建时间的时间戳(毫秒)
      */
     long getTimestamp();
+
+    /**
+     * 获取消息的文本内容（可选）
+     *
+     * @return 消息内容，若不适用则返回 null 或空字符串
+     */
+    default String getContent() {
+        return null; // 默认实现，子类可覆盖
+    }
 }

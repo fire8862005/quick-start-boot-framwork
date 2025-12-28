@@ -1,6 +1,5 @@
 package org.dw.netty.common.codec;
 
-import java.io.InputStream;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -9,8 +8,7 @@ import org.dw.netty.common.config.NettyJacksonConfiguration;
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.Message;
 
-import io.netty.buffer.ByteBuf;
-import io.netty.buffer.ByteBufInputStream;
+import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.codec.MessageToMessageDecoder;
@@ -31,23 +29,24 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class JsonToMessageDecoder extends MessageToMessageDecoder<ByteBuf> {
+@Sharable
+public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
 
     private final ObjectMapper objectMapper;
 
     @Override
-    protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) throws Exception {
+    protected void decode(ChannelHandlerContext ctx, String in, List<Object> out) throws Exception {
         try {
             // ByteBufInputStream 是一个零拷贝的 InputStream
-            InputStream inputStream = new ByteBufInputStream(in);
-            Message message = objectMapper.readValue(inputStream, Message.class);
+            // InputStream inputStream = new ByteBufInputStream(in);
+            // Message message = objectMapper.readValue(inputStream, Message.class);
+            // out.add(message);
+            log.debug("【解码器】收到原始JSON字符串: {}", in);
+            Message message = objectMapper.readValue(in, Message.class);
+            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={}, 消息内容={}]",
+                    connectionId, message.getClass().getSimpleName(), message.getId(), message.getContent());
             out.add(message);
-            
-            if (log.isDebugEnabled()) {
-                String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-                log.debug("解码JSON消息: [连接={}, 类型={}, 消息ID={}]",
-                        connectionId, message.getClass().getSimpleName(), message.getId());
-            }
             
         } catch (Exception e) {
             log.error("JSON 帧解码为消息对象失败", e);

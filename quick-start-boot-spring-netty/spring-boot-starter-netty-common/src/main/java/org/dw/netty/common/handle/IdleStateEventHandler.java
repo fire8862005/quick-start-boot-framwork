@@ -1,5 +1,15 @@
 package org.dw.netty.common.handle;
 
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.message.HeartbeatMessage;
+import org.dw.netty.common.support.HeartbeatUtils;
+import org.dw.netty.common.support.NettyProperties;
+
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
@@ -7,11 +17,6 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.timeout.IdleState;
 import io.netty.handler.timeout.IdleStateEvent;
 import lombok.extern.slf4j.Slf4j;
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.support.NettyProperties;
-
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 空闲状态事件处理器
@@ -45,7 +50,26 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
     public IdleStateEventHandler(NettyProperties nettyProperties) {
         this.idleTimeProperties = nettyProperties.getIdleTime();
     }
-    
+
+    @Override
+    public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
+        if (msg instanceof ByteBuf buf) {
+            if (HeartbeatUtils.isPing(buf)) {
+                log.debug("收到客户端 PING，回复 PONG");
+                ctx.writeAndFlush(Unpooled.wrappedBuffer(HeartbeatMessage.PONG));
+                buf.release();
+                // 心跳包不传递给后续 handler
+                return;
+            } else if (HeartbeatUtils.isPong(buf)) {
+                log.debug("收到客户端 PONG，连接活跃");
+                buf.release();
+                return;
+            }
+        }
+        // 非心跳包，交给业务 handler
+        ctx.fireChannelRead(msg);
+    }
+
     /**
      * 处理用户事件
      * <p>
@@ -105,9 +129,10 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
     private void handleWriterIdle(ChannelHandlerContext ctx, String connectionId, int count) {
         log.debug("检测到写空闲: [连接={}, 次数={}, 超时={}s]", 
                 connectionId, count, idleTimeProperties.getWriter());
-        
-        // 这里可以发送心跳包或ping消息
-        // ctx.writeAndFlush(createHeartbeatMessage());
+
+        // 可选：服务端主动发 PING 探活
+        log.debug("服务端主动发送 PING 探活");
+        ctx.writeAndFlush(Unpooled.wrappedBuffer(HeartbeatMessage.PING));
     }
     
     /**
@@ -151,6 +176,6 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         log.error("空闲状态处理器异常: {}", cause.getMessage(), cause);
-        ctx.fireExceptionCaught(cause);
+        ctx.close();
     }
 } 

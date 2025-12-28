@@ -111,7 +111,7 @@ public class ReadBufferUtil {
         ReadBufferUtil readBufferUtil = new ReadBufferUtil(MsgDataEnums.MAVLINK);
         readBufferUtil.setProduct(item -> {
             System.out.println("解析成功");
-            System.out.println(JSONObject.toJSONString(item.getPayLoad()));
+            // System.out.println(JSONObject.toJSONString(item.getPayLoad()));
         });
         readBufferUtil.setClient(false);
         readBufferUtil.append(frameData);

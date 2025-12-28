@@ -146,12 +146,12 @@ public class ProtocolDetectionDispatcher extends ByteToMessageDecoder {
             PipelineUtil.removeHandler(pipeline, this);
             // 配置管道
             configurator.configure((SocketChannel) ctx.channel());
-
-            if (log.isDebugEnabled()) {
-                pipeline.toMap().values().forEach(handler ->
-                        log.debug("已经添加pipeline处理器: {}", handler.getClass().getName()));
-            }
-            log.debug("已配置协议: {}", protocol);
+            //打印最终 pipeline
+            log.info("【协议配置完成】协议={}, 连接={}, Pipeline处理器顺序: {}",
+                    protocol,
+                    ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get(),
+                    ctx.pipeline().names()
+            );
         } catch (Exception e) {
             log.error("配置协议失败: {}", e.getMessage());
             ctx.close();

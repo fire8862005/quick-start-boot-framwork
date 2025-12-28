@@ -103,8 +103,11 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
         if (connectionManager != null) {
             connectionManager.registerConnection(connectionId, ctx.channel());
         }
-        
-        log.debug("新连接建立: {}, 远程地址: {}", connectionId, ctx.channel().remoteAddress());
+
+        log.info("【连接建立】: {}, 远程地址={}, Pipeline: {}",
+                connectionId,
+                ctx.channel().remoteAddress(),
+                ctx.pipeline().names());
         
         // 继续处理管道中的下一个处理器
         ctx.fireChannelActive();
@@ -124,8 +127,11 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
         if (connectionManager != null && connectionId != null) {
             connectionManager.unregisterConnection(connectionId);
         }
-        
-        log.debug("连接关闭: {}, 远程地址: {}", connectionId, ctx.channel().remoteAddress());
+
+        log.info("【连接断开】: {}, 远程地址={}, Pipeline: {}",
+                connectionId,
+                ctx.channel().remoteAddress(),
+                ctx.pipeline().names());
         
         // 继续处理管道中的下一个处理器
         ctx.fireChannelInactive();

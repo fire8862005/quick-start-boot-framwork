@@ -5,7 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dw.netty.common.message.Message;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.channel.ChannelHandler;
+import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.MessageToByteEncoder;
 import lombok.RequiredArgsConstructor;
@@ -23,14 +23,23 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @RequiredArgsConstructor
-@ChannelHandler.Sharable
+@Sharable
 public class MessageToJsonEncoder extends MessageToByteEncoder<Message> {
 
     private final ObjectMapper objectMapper;
 
     @Override
     protected void encode(ChannelHandlerContext ctx, Message msg, ByteBuf out) throws Exception {
-        byte[] bytes = objectMapper.writeValueAsBytes(msg);
-        out.writeBytes(bytes);
+        if (msg == null) {
+            return; // 或抛异常
+        }
+        try {
+            byte[] bytes = objectMapper.writeValueAsBytes(msg);
+            log.debug("【客户端编码】准备发送消息: id={}, content={}", msg.getId(), msg.getContent());
+            out.writeBytes(bytes);
+        } catch (Exception e) {
+            log.error("Failed to encode message: {}", msg, e);
+            throw e; // 让 Netty 触发 exceptionCaught
+        }
     }
 } 

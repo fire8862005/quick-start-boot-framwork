@@ -118,6 +118,7 @@ public class DefaultHealthCheckService implements HealthCheckService {
             log.error("节点健康检查连接异常: {} - {}", node.getId(), e.getMessage());
             throw e;
         } finally {
+            log.debug("节点健康检查结束: {},关闭健康检查连接", node.getId());
             connection.disconnect();
         }
     }
