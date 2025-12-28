@@ -8,7 +8,7 @@ import org.dw.netty.core.protocol.ProtocolDetectionRegistryCenter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.socket.SocketChannel;
+import io.netty.buffer.ByteBuf;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -38,7 +38,7 @@ public class DefaultCompositeProtocolDetectionStrategy implements CompositeProto
     }
     
     @Override
-    public String detectProtocol(SocketChannel channel) {
+    public String detectProtocol(ByteBuf buffer) {
         List<ProtocolDetectionStrategy> strategies = registry.getStrategies();
         
         if (strategies.isEmpty()) {
@@ -49,7 +49,7 @@ public class DefaultCompositeProtocolDetectionStrategy implements CompositeProto
         // 按顺序尝试每个策略
         for (ProtocolDetectionStrategy strategy : strategies) {
             try {
-                String protocol = strategy.detectProtocol(channel);
+                String protocol = strategy.detectProtocol(buffer);
                 if (protocol != null) {
                     log.debug("使用 {} 检测到协议: {}", strategy.getName(), protocol);
                     return protocol;

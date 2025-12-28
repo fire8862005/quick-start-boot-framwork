@@ -80,28 +80,22 @@ public class ProtocolDetectionDispatcher extends ByteToMessageDecoder {
         
         // 保存读取位置，以便稍后恢复
         in.markReaderIndex();
-        
-        // 将通道转换为SocketChannel
-        SocketChannel channel = (SocketChannel) ctx.channel();
-        
-        // 存储缓冲区数据，供检测策略使用
-        channel.attr(ChannelAttributes.BUFFERED_DATA).set(in.duplicate());
-        
+
         // 检测协议
-        String protocol = detectProtocol(channel);
+        String protocol = detectProtocol(in);
         
         // 恢复读取位置
         in.resetReaderIndex();
-        
+
+        if (protocol == null && in.readableBytes() >= maxDetectionBytes) {
+            // 如果已经读取了足够的数据但仍无法检测协议，使用默认协议
+            log.warn("无法检测协议，使用默认协议: {}", defaultProtocol);
+            protocol = defaultProtocol;
+        }
+
         // 如果检测到协议，配置管道
         if (protocol != null) {
             configureChannel(ctx, protocol);
-            // 将当前缓冲区中的数据重新送入pipeline进行处理
-            ctx.pipeline().fireChannelRead(in.retain());
-        } else if (in.readableBytes() >= maxDetectionBytes) {
-            // 如果已经读取了足够的数据但仍无法检测协议，使用默认协议
-            log.warn("无法检测协议，使用默认协议: {}", defaultProtocol);
-            configureChannel(ctx, defaultProtocol);
             // 将当前缓冲区中的数据重新送入pipeline进行处理
             ctx.pipeline().fireChannelRead(in.retain());
         }
@@ -111,12 +105,12 @@ public class ProtocolDetectionDispatcher extends ByteToMessageDecoder {
     /**
      * 检测协议
      */
-    private String detectProtocol(SocketChannel channel) {
+    private String detectProtocol(ByteBuf buffer) {
         try {
             if (protocolDetector instanceof ProtocolDetectionStrategy) {
-                return ((ProtocolDetectionStrategy) protocolDetector).detectProtocol(channel);
+                return ((ProtocolDetectionStrategy) protocolDetector).detectProtocol(buffer);
             } else if (protocolDetector instanceof CompositeProtocolDetectionStrategy) {
-                return ((CompositeProtocolDetectionStrategy) protocolDetector).detectProtocol(channel);
+                return ((CompositeProtocolDetectionStrategy) protocolDetector).detectProtocol(buffer);
             }
             return null;
         } catch (Exception e) {

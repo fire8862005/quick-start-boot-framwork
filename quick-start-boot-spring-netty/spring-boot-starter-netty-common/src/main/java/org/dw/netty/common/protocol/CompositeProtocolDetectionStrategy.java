@@ -1,6 +1,6 @@
 package org.dw.netty.common.protocol;
 
-import io.netty.channel.socket.SocketChannel;
+import io.netty.buffer.ByteBuf;
 
 /**
  * 组合协议检测策略接口
@@ -20,10 +20,10 @@ public interface CompositeProtocolDetectionStrategy {
      * 实现可以通过分析连接的初始数据、客户端信息、
      * 连接参数等方式确定协议类型。
      * 
-     * @param channel 待检测的Socket通道
+     * @param buffer 待检测的数据
      * @return 检测到的协议名称，如null表示无法确定协议
      */
-    String detectProtocol(SocketChannel channel);
+    String detectProtocol(ByteBuf buffer);
     
     /**
      * 获取组合策略的名称

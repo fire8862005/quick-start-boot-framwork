@@ -1,9 +1,6 @@
 package org.dw.netty.common.protocol;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-
 import io.netty.buffer.ByteBuf;
-import io.netty.channel.socket.SocketChannel;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -18,9 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 public abstract class AbstractProtocolDetectionStrategy implements ProtocolDetectionStrategy {
     
     @Override
-    public String detectProtocol(SocketChannel channel) {
-        // 获取缓冲区数据
-        ByteBuf buffer = channel.attr(ChannelAttributes.BUFFERED_DATA).get();
+    public String detectProtocol(ByteBuf buffer) {
         if (buffer == null || !buffer.isReadable()) {
             return null;
         }
