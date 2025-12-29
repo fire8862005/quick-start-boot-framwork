@@ -56,4 +56,8 @@ public abstract class AbstractMessage implements Message {
         this.id = id;
         this.timestamp = timestamp;
     }
+
+    public Class<? extends Message> getMessageType() {
+        return this.getClass();
+    }
 }

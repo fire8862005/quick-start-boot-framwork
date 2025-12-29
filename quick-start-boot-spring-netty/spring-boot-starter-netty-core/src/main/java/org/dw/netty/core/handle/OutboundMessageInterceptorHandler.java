@@ -96,7 +96,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
                 // 完成Promise，表示消息已处理（但不发送）
                 promise.setSuccess();
                 log.debug("消息被拦截: [连接={}, 类型={}]", 
-                        connectionId, message.getClass().getSimpleName());
+                        connectionId, message.getMessageType().getSimpleName());
                 return;
             }
             // 添加监听器以处理消息发送后的回调
@@ -126,7 +126,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     protected Message interceptMessage(ChannelHandlerContext ctx, Message message, String connectionId) {
-        Class<?> messageClass = message.getClass();
+        Class<?> messageClass = message.getMessageType();
         List<OutboundMessageInterceptor<?>> sortedInterceptors =getSortedInterceptors(messageClass);
         // 执行所有拦截器的preProcess方法
         for (OutboundMessageInterceptor interceptor : sortedInterceptors) {
@@ -136,7 +136,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
                     log.debug("消息被拦截器{}拦截: [连接={}, 类型={}]",
                             interceptor.getClass().getSimpleName(),
                             connectionId,
-                            message.getClass().getSimpleName());
+                            message.getMessageType().getSimpleName());
                     return null; // 拦截消息
                 }
             } catch (Exception e) {
@@ -162,7 +162,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
      */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private void invokePostProcess(ChannelHandlerContext ctx, Message message, boolean success,String connectionId) {
-        Class<?> messageClass = message.getClass();
+        Class<?> messageClass = message.getMessageType();
         List<OutboundMessageInterceptor<?>> sortedInterceptors =getSortedInterceptors(messageClass);
         // 执行所有拦截器的postProcess方法
         for (OutboundMessageInterceptor interceptor : sortedInterceptors) {

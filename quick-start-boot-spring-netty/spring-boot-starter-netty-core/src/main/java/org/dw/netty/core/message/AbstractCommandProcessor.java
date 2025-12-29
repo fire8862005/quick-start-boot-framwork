@@ -42,9 +42,9 @@ public abstract class AbstractCommandProcessor<T extends Message> implements Com
         try {
             // 只存储消息ID和类型，而不是整个消息对象
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(message.getId());
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(message.getClass().getSimpleName());
+            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(message.getMessageType().getSimpleName());
             
-            log.debug("开始处理消息: {} - {}", message.getClass().getSimpleName(), message.getId());
+            log.debug("开始处理消息: {} - {}", message.getMessageType().getSimpleName(), message.getId());
             
             // 前置处理
             beforeHandle(ctx, message);
@@ -55,7 +55,7 @@ public abstract class AbstractCommandProcessor<T extends Message> implements Com
             // 后置处理
             afterHandle(ctx, message);
             
-            log.debug("消息处理完成: {} - {}", message.getClass().getSimpleName(), message.getId());
+            log.debug("消息处理完成: {} - {}", message.getMessageType().getSimpleName(), message.getId());
         } finally {
             // 清除当前消息属性 - 使用set(null)替代remove()
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);

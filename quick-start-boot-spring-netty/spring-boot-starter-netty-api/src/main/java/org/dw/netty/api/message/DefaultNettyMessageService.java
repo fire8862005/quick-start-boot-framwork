@@ -62,7 +62,7 @@ public class DefaultNettyMessageService implements NettyMessageService {
         try {
             connectionManager.broadcast(message);
             log.debug("广播消息: messageId={}, messageType={}",
-                    message.getId(), message.getClass().getSimpleName());
+                    message.getId(), message.getMessageType().getSimpleName());
         } catch (Exception e) {
             log.error("广播消息失败: messageId={}", message.getId(), e);
         }

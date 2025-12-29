@@ -45,7 +45,7 @@ public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
             Message message = objectMapper.readValue(in, Message.class);
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
             log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={}, 消息内容={}]",
-                    connectionId, message.getClass().getSimpleName(), message.getId(), message.getContent());
+                    connectionId, message.getMessageType().getSimpleName(), message.getId(), message.getContent());
             out.add(message);
             
         } catch (Exception e) {

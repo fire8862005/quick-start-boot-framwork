@@ -139,14 +139,14 @@ public class MessageProcessorRegistryCenter implements ApplicationContextAware, 
      */
     @SuppressWarnings("unchecked")
     public boolean handleMessage(ChannelHandlerContext ctx, Message message) {
-        MessageProcessor<Message> handler = (MessageProcessor<Message>) handlers.get(message.getClass());
+        MessageProcessor<Message> handler = (MessageProcessor<Message>) handlers.get(message.getMessageType());
         if (handler != null) {
             try {
                 handler.handle(ctx, message);
                 return true;
             } catch (Exception e) {
                 log.error("消息处理异常: [消息类型={}], 异常: {}", 
-                        message.getClass().getSimpleName(), e.getMessage(), e);
+                        message.getMessageType().getSimpleName(), e.getMessage(), e);
                 ctx.fireExceptionCaught(e);
                 return true; // 尽管出现异常，但处理器仍然存在
             }

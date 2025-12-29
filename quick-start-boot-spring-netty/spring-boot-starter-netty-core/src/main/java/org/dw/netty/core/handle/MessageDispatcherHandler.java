@@ -53,7 +53,7 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Messag
             boolean handled = handlerRegistry.handleMessage(ctx, msg);
             
             if (!handled) {
-                log.warn("【分发器】未找到消息类型 {} 的处理器", messageType.getName());
+                log.warn("【分发器】未找到消息类型 {} 的处理器", messageType.getSimpleName());
                 // 如果没有找到处理器，可以选择继续传递消息或者丢弃
                 // ctx.fireChannelRead(msg);
             }

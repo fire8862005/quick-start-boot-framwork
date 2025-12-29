@@ -26,9 +26,9 @@ public class UserService {
     
     // 用户认证信息（示例数据）
     private final Map<String, String> userCredentials = Map.of(
-        "user1", "password123",
-        "user2", "password456",
-        "admin", "admin123"
+        "dw", "123",
+        "dw1", "456",
+        "dw2", "789"
     );
     
     /**
