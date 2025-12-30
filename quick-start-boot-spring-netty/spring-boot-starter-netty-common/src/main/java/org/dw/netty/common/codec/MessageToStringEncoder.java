@@ -52,7 +52,7 @@ public class MessageToStringEncoder extends MessageToMessageEncoder<Message> {
             String result = objectMapper.writeValueAsString(msg);
             if (log.isDebugEnabled()) {
                 log.debug("完整序列化消息: [连接={}, 消息ID={}, 类型={}]",
-                        connectionId, msg.getId(), msg.getClass().getSimpleName());
+                        connectionId, msg.getId(), msg.getMessageType().getSimpleName());
             }
             // 添加到输出列表
             out.add(result);

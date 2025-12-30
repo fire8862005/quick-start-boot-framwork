@@ -44,9 +44,9 @@ public abstract class AbstractRequestProcessor<T_REQ extends Message, R_RES exte
         try {
             // 只存储消息ID和类型，而不是整个消息对象
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(request.getId());
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(request.getClass().getSimpleName());
+            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(request.getMessageType().getSimpleName());
             
-            log.debug("开始处理请求 {} - {}", request.getClass().getSimpleName(), request.getId());
+            log.debug("开始处理请求 {} - {}", request.getMessageType().getSimpleName(), request.getId());
 
             // 前置处理
             beforeProcess(ctx, request);
@@ -57,7 +57,7 @@ public abstract class AbstractRequestProcessor<T_REQ extends Message, R_RES exte
             // 后置处理
             afterProcess(ctx, request, response);
 
-            log.debug("请求处理完成: {} - {}", request.getClass().getSimpleName(), request.getId());
+            log.debug("请求处理完成: {} - {}", request.getMessageType().getSimpleName(), request.getId());
 
             return response;
         } finally {

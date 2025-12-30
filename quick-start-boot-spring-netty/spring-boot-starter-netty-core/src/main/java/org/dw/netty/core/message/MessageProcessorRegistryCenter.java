@@ -71,7 +71,7 @@ public class MessageProcessorRegistryCenter implements ApplicationContextAware, 
 
         if (handlers.containsKey(messageClass)) {
             log.warn("发现重复的消息处理器，消息类型: {}，已存在的处理器: {}，新的处理器: {}",
-                    messageClass.getName(), handlers.get(messageClass).getClass().getName(), handler.getClass().getName());
+                    messageClass.getName(), handlers.get(messageClass).getMessageType().getName(), handler.getClass().getName());
         }
 
         handlers.put(messageClass, handler);

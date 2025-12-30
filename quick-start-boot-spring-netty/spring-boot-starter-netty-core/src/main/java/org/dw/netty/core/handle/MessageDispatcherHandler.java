@@ -42,7 +42,7 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Messag
     protected void channelRead0(ChannelHandlerContext ctx, Message msg) throws Exception {
         try {
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            Class<?> messageType = msg.getClass();
+            Class<?> messageType = msg.getMessageType();
             log.debug("【分发器】收到消息: [连接={}, 类型={}, 消息ID={}, 消息内容={}]",
                     connectionId, 
                     messageType.getSimpleName(), 
