@@ -41,6 +41,12 @@
             <artifactId>lombok</artifactId>
         </dependency>
 
+        <!-- mapstruct -->
+        <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+
         <!-- classgraph -->
         <dependency>
             <groupId>io.github.classgraph</groupId>
