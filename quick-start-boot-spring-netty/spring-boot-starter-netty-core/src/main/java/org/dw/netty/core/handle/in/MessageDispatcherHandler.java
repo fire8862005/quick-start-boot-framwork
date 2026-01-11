@@ -1,4 +1,4 @@
-package org.dw.netty.core.handle;
+package org.dw.netty.core.handle.in;
 
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.Message;

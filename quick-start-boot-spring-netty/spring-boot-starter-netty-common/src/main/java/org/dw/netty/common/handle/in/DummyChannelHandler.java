@@ -1,4 +1,4 @@
-package org.dw.netty.common.handle;
+package org.dw.netty.common.handle.in;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;

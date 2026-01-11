@@ -1,4 +1,4 @@
-package org.dw.netty.common.handle;
+package org.dw.netty.common.handle.in;
 
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;

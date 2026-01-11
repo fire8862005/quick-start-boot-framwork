@@ -47,9 +47,9 @@ public interface Message {
     }
 
     /**
-     * 获取消息的文本内容（可选）
+     * 获取消息类型
      *
-     * @return 消息内容，若不适用则返回 null 或空字符串
+     * @return 消息类型，若不适用则返回 null
      */
     default Class<? extends Message> getMessageType() {
         return null;

@@ -3,11 +3,14 @@ package org.dw.netty.core.config;
 import org.dw.netty.common.codec.JsonToMessageDecoder;
 import org.dw.netty.common.codec.MessageToJsonEncoder;
 import org.dw.netty.common.codec.MessageToStringEncoder;
+import org.dw.netty.common.codec.ProtobufMagicEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.constant.ProtocolNames;
-import org.dw.netty.common.handle.HttpServerHandler;
+import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
+import org.dw.netty.core.message.MessageProto;
 import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
 import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
 import org.dw.netty.core.protocol.ProtocolDetectionDispatcher;
@@ -24,6 +27,7 @@ import io.netty.handler.codec.LengthFieldBasedFrameDecoder;
 import io.netty.handler.codec.LengthFieldPrepender;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
+import io.netty.handler.codec.protobuf.ProtobufDecoder;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.handler.codec.string.StringEncoder;
 import lombok.extern.slf4j.Slf4j;
@@ -202,6 +206,39 @@ public class ProtocolConfiguratorConfiguration {
                 // helper.addHandler(pipeline, "stringEncoder", new StringEncoder(StandardCharsets.UTF_8));
                 // 2. 长度字段(4 字节)添加器
                 helper.addHandler(pipeline, "lengthFieldPrepender", lengthFieldPrepender);
+            }
+        });
+    }
+
+    /**
+     * 创建protobuf协议配置器
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "protobufProtocolConfigurator")
+    public ProtocolPipelineConfigurator protobufProtocolConfigurator(
+            ProtocolConfiguratorFactory factory,
+            ProtobufToMessageConverter converter) {
+
+        return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
+            @Override
+            public String getProtocolName() {
+                return ProtocolNames.PROTOBUF;
+            }
+
+            @Override
+            public void configureInboundHandlers(ChannelPipeline pipeline,
+                                                 ProtocolConfiguratorFactory.HandlerHelper helper) {
+                helper.addHandler(pipeline, "frameDecoder",
+                        new LengthFieldBasedFrameDecoder(1024 * 1024, 2, 4, 0, 6));
+                helper.addHandler(pipeline, "protobufDecoder",
+                        new ProtobufDecoder(MessageProto.MessageEnvelope.getDefaultInstance()));
+                helper.addHandler(pipeline, "protobufConverter", converter);
+            }
+
+            @Override
+            public void configureOutboundHandlers(ChannelPipeline pipeline,
+                                                  ProtocolConfiguratorFactory.HandlerHelper helper) {
+                helper.addHandler(pipeline, "protobufEncoder", new ProtobufMagicEncoder());
             }
         });
     }

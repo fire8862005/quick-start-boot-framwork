@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.dw.netty.common.message.Message;
-import org.dw.netty.core.handle.MessageDispatcherHandler;
+import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;

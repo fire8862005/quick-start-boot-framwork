@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 import com.google.common.collect.ImmutableMap;
@@ -29,17 +30,41 @@ public class ChainHandlerContainer<M> extends AbstractBeanContainer<ChainHandler
     }
 
     /**
-     * 责任链组件执行
+     * 组件执行
      *
      * @param message 消息
      */
     public void perform(String mark, M message) {
-        //排序后，过滤掉不需要执行的责任链节点
-        // 分别执行需要执行的责任链节点
-        this.beansMap.get(mark).stream()
+        //排序后，过滤掉不需要执行的节点
+        // 分别执行需要执行的节点
+        Optional.ofNullable(this.beansMap.get(mark)).orElse(new HashSet<>()).stream()
                 .filter(each -> each.canHandled(message))
                 .sorted(Comparator.comparing(Ordered::getOrder))
                 .forEach(eachToBeHandled -> eachToBeHandled.handler(message));
+    }
+
+    /**
+     * 过滤唯一组件执行
+     *
+     * @param message 消息
+     * @throws IllegalStateException 当没有找到满足条件的节点或找到多个满足条件的节点时抛出异常
+     */
+    public void performExactlyOnce(String mark, M message) {
+        //过滤掉不需要执行的节点
+        // 执行需要执行的唯一节点
+        var filteredHandlers = Optional.ofNullable(this.beansMap.get(mark)).orElse(new HashSet<>()).stream()
+                .filter(each -> each.canHandled(message))
+                .sorted(Comparator.comparing(Ordered::getOrder))
+                .toList();
+        if (filteredHandlers.isEmpty()) {
+            throw new IllegalStateException("未找到满足条件的处理器节点，mark: " + mark
+                    + ", message: " + message.getClass().getSimpleName());
+        }
+        if (filteredHandlers.size() > 1) {
+            throw new IllegalStateException("找到多个满足条件的处理器节点，期望唯一，mark: " + mark
+                    + ", message: " + message.getClass().getSimpleName() + ", 匹配的处理器数量: " + filteredHandlers.size());
+        }
+        filteredHandlers.get(0).handler(message);
     }
 
     @Override

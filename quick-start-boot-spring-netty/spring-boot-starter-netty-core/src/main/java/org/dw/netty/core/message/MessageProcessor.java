@@ -1,7 +1,7 @@
 package org.dw.netty.core.message;
 
 import org.dw.netty.common.message.Message;
-import org.dw.netty.core.handle.MessageDispatcherHandler;
+import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 
 import io.netty.channel.ChannelHandlerContext;
 

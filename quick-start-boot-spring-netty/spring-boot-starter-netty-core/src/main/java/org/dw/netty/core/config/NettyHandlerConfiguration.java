@@ -1,16 +1,20 @@
 package org.dw.netty.core.config;
 
+import com.google.protobuf.GeneratedMessageV3;
+
 import org.dw.netty.common.config.NettyCodecConfiguration;
-import org.dw.netty.common.handle.GlobalExceptionHandler;
-import org.dw.netty.common.handle.HealthCheckHandler;
-import org.dw.netty.common.handle.HttpServerHandler;
-import org.dw.netty.common.handle.IdleStateEventHandler;
-import org.dw.netty.common.handle.InboundLoggingHandler;
 import org.dw.netty.common.handle.ThrottleHandler;
+import org.dw.netty.common.handle.in.GlobalExceptionHandler;
+import org.dw.netty.common.handle.in.HealthCheckHandler;
+import org.dw.netty.common.handle.in.HttpServerHandler;
+import org.dw.netty.common.handle.in.IdleStateEventHandler;
+import org.dw.netty.common.handle.in.InboundLoggingHandler;
+import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.NettyProperties;
-import org.dw.netty.core.handle.MessageDispatcherHandler;
-import org.dw.netty.core.handle.SimpleConnectionIdHandler;
+import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
 import org.dw.netty.core.management.DistributedConnectionManager;
+import org.dw.netty.core.protocol.support.MessageMapperContainer;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -144,5 +148,13 @@ public class NettyHandlerConfiguration {
     @ConditionalOnProperty(name = "netty.throttle.enabled", havingValue = "true", matchIfMissing = false)
     public ThrottleHandler throttleHandler(NettyProperties nettyProperties) {
         return new ThrottleHandler(nettyProperties);
+    }
+
+    /**
+     * 创建protobuf消息处理器容器
+     */
+    @Bean
+    public MessageMapperContainer<GeneratedMessageV3, Message> chainHandlerContainer() {
+        return new MessageMapperContainer<>();
     }
 } 

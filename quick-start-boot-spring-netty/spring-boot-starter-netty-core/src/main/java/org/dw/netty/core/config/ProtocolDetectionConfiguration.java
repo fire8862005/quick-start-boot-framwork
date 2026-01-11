@@ -3,6 +3,7 @@ package org.dw.netty.core.config;
 import org.dw.netty.common.protocol.ProtocolDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.HttpDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.JsonDetectionStrategy;
+import org.dw.netty.core.protocol.strategy.ProtobufDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.StringDetectionStrategy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -63,5 +64,19 @@ public class ProtocolDetectionConfiguration {
     @ConditionalOnMissingBean(name = "stringDetectionStrategy")
     public ProtocolDetectionStrategy stringDetectionStrategy() {
         return new StringDetectionStrategy();
+    }
+
+    /**
+     * protobuf协议检测策略
+     * <p>
+     * 检测传入的数据是否符合protobuf协议格式。
+     * 优先级最高，确保protobuf请求能被正确识别。
+     *
+     * @return protobuf协议检测策略
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "protobufDetectionStrategy")
+    public ProtocolDetectionStrategy protobufDetectionStrategy() {
+        return new ProtobufDetectionStrategy();
     }
 } 

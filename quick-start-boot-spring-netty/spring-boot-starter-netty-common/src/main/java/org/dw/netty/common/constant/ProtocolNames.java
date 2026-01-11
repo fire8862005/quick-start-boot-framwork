@@ -49,6 +49,27 @@ public class ProtocolNames {
     public static final String CUSTOM = "custom";
     
     /**
+     * Protobuf协议
+     * <p>
+     * 二进制序列化协议，高效且紧凑
+     */
+    public static final String PROTOBUF = "protobuf";
+    
+    /**
+     * XML协议
+     * <p>
+     * 可读性强的标记语言协议
+     */
+    public static final String XML = "xml";
+    
+    /**
+     * 二进制协议
+     * <p>
+     * 高效的原始二进制数据协议
+     */
+    public static final String BINARY = "binary";
+    
+    /**
      * 私有构造函数，防止实例化
      */
     private ProtocolNames() {

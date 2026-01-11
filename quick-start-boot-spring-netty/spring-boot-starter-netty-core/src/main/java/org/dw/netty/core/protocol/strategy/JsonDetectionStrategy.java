@@ -40,7 +40,7 @@ public class JsonDetectionStrategy extends AbstractProtocolDetectionStrategy {
 
             int startIndex = buffer.readerIndex();
 
-            // ✅ 只检测“带长度字段”的情况（第5个字节是 { 或 [）
+            // 只检测“带长度字段”的情况（第5个字节是 { 或 [）
             byte fifthByte = buffer.getByte(startIndex + 4);
             if (fifthByte == JSON_OBJECT_START || fifthByte == JSON_ARRAY_START) {
                 // 额外验证：前4字节是否为合理长度
