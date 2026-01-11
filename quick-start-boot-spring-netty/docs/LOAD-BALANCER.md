@@ -573,22 +573,71 @@ public class HealthMonitoringService {
 }
 ```
 
-## 9. 最佳实践
+## 9. 与Netty框架集成
 
-### 9.1 选择合适的策略
+负载均衡功能与Netty框架的其他组件紧密集成：
+
+### 9.1 与连接管理集成
+
+```java
+@Component
+public class LoadBalancedConnectionManager {
+    
+    @Autowired
+    private LoadBalancerService loadBalancerService;
+    
+    public void connectToBestNode(String clientId) {
+        LoadBalancer.Node bestNode = loadBalancerService.selectNode(clientId);
+        
+        if (bestNode != null) {
+            // 连接到选中的节点
+            connectToNode(bestNode.getHost(), bestNode.getPort());
+        }
+    }
+}
+```
+
+### 9.2 与消息处理器集成
+
+```java
+@Component
+public class LoadBalancedMessageProcessor extends AbstractCommandProcessor<LoadBalanceMessage> {
+    
+    @Autowired
+    private LoadBalancerService loadBalancerService;
+    
+    @Override
+    protected void doHandle(ChannelHandlerContext ctx, LoadBalanceMessage message) {
+        // 根据负载均衡结果选择节点
+        LoadBalancer.Node targetNode = loadBalancerService.selectNode(message.getClientId());
+        
+        if (targetNode != null) {
+            // 转发消息到选中的节点
+            forwardMessageToNode(targetNode, message);
+        } else {
+            // 处理没有可用节点的情况
+            handleNoAvailableNodes(message);
+        }
+    }
+}
+```
+
+## 10. 最佳实践
+
+### 10.1 选择合适的策略
 
 - **普通场景**：使用轮询或随机策略
 - **节点性能不均**：使用加权轮询或最少连接数策略
 - **有状态服务**：使用一致性哈希策略
 - **对延迟敏感**：使用响应时间策略
 
-### 9.2 合理配置健康检查
+### 10.2 合理配置健康检查
 
 - 设置合适的检查间隔，避免过于频繁的检查
 - 配置适当的超时时间，避免误判
 - 使用失败阈值和成功阈值，防止节点状态频繁变化
 
-### 9.3 标签管理
+### 10.3 标签管理
 
 使用标签可以实现更精细的路由控制：
 
@@ -596,9 +645,9 @@ public class HealthMonitoringService {
 - 按服务能力标签路由：`high-memory`, `high-cpu`
 - 按环境标签路由：`production`, `staging`, `testing`
 
-## 10. 常见问题
+## 11. 常见问题
 
-### 10.1 所有节点都不可用
+### 11.1 所有节点都不可用
 
 当所有节点都不可用时，`selectNode`方法将返回`null`，应用需要处理这种情况：
 
@@ -610,7 +659,7 @@ if (node == null) {
 }
 ```
 
-### 10.2 节点频繁上下线
+### 11.2 节点频繁上下线
 
 如果节点频繁上下线，可能是健康检查配置不合理，可以：
 
@@ -618,7 +667,7 @@ if (node == null) {
 - 延长健康检查间隔
 - 检查节点是否真的存在健康问题
 
-### 10.3 负载不均衡
+### 11.3 负载不均衡
 
 如果发现负载分布不均衡，可以：
 
@@ -627,6 +676,6 @@ if (node == null) {
 - 使用最少连接数策略
 - 检查客户端是否有偏向性请求模式
 
-## 11. 总结
+## 12. 总结
 
-Netty框架的负载均衡模块提供了全面且灵活的负载均衡解决方案，支持多种策略、健康检查、故障转移、动态管理等特性。通过合理配置和使用，可以显著提升系统的可用性、可伸缩性和性能。 
+Netty框架的负载均衡模块提供了全面且灵活的负载均衡解决方案，支持多种策略、健康检查、故障转移、动态管理等特性。通过合理配置和使用，可以显著提升系统的可用性、可伸缩性和性能。

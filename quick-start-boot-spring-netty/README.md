@@ -4,11 +4,12 @@
 
 ## 主要特性
 
-- **灵活的协议支持**: 预置JSON和String协议，并支持自定义协议
+- **灵活的协议支持**: 预置多种常用协议（JSON、String、HTTP、Protobuf、XML、Binary等），并支持自定义协议
 - **多种消息处理模式**:
-  - CommandHandler: 命令处理器，只接收处理消息，不自动回复
-  - RequestHandler: 请求处理器，接收处理并自动回复消息
-  - 支持通过MessageHandler自定义特殊处理逻辑
+  - CommandProcessor: 命令处理器，只接收处理消息，不自动回复
+  - RequestProcessor: 请求处理器，接收处理并自动回复消息
+  - ProtobufMessageMapper: Protobuf消息映射器，将Protobuf消息转换为领域对象
+  - 支持通过MessageProcessor自定义特殊处理逻辑
 - **完善的出站消息处理**:
   - 出站日志记录：详细记录所有出站消息信息
   - 出站指标收集：监控出站消息处理性能
@@ -28,6 +29,7 @@
 - 完善的监控和日志记录
 - 自动化的生命周期管理
 - 健康检查和指标收集
+- Protobuf消息处理支持
 
 ### 快速开始
 
@@ -47,7 +49,7 @@
 netty:
   server:
     port: 9090
-  protocol: json-v1  # 使用JSON协议
+  protocol: json-v1  # 支持多种协议，如json-v1, string-v1, http, protobuf, xml, binary等
 ```
 
 3. 启动应用
@@ -163,7 +165,7 @@ netty:
     port: 9090
     boss-threads: 1
     worker-threads: 4
-    default-protocol: JSON_V1
+    default-protocol: json-v1  # 支持多种协议，如json-v1, string-v1, http, protobuf, xml, binary等
   
   # 出站处理器配置
   outbound:
@@ -195,14 +197,53 @@ public class HeartbeatMessage implements Message {
 
 ### 实现消息处理器
 
+#### 命令处理器
+
 ```java
 @Component
-public class HeartbeatHandler extends AbstractCommandHandler<HeartbeatMessage> {
+public class HeartbeatHandler extends AbstractCommandProcessor<HeartbeatMessage> {
     
     @Override
-    public void handleCommand(ChannelHandlerContext ctx, HeartbeatMessage message) {
+    protected void doHandle(ChannelHandlerContext ctx, HeartbeatMessage message) {
         log.info("收到心跳消息: {}", message.getMessageId());
         // 处理心跳逻辑
+    }
+}
+```
+
+#### 请求-响应处理器
+
+```java
+@Component
+public class LoginHandler extends AbstractRequestProcessor<LoginRequest, LoginResponse> {
+    
+    @Override
+    protected LoginResponse doProcessRequest(ChannelHandlerContext ctx, LoginRequest request) {
+        // 处理登录请求
+        return new LoginResponse(request.getMessageId(), "登录成功", true);
+    }
+}
+```
+
+#### Protobuf消息映射器
+
+```java
+@Component
+public class SensorDataProtobufMapper extends AbstractProtobufMessageMapper<MessageProto.SensorData, SensorDataMessage> {
+    
+    @Override
+    public SensorDataMessage map(MessageProto.SensorData protobuf) {
+        return new SensorDataMessage(protobuf.getValue());
+    }
+
+    @Override
+    public boolean match(MessageProto.SensorData message) {
+        return true;
+    }
+    
+    @Override
+    public String mark() {
+        return this.inBoundMessageType.getSimpleName();
     }
 }
 ```
@@ -213,10 +254,10 @@ public class HeartbeatHandler extends AbstractCommandHandler<HeartbeatMessage> {
 
 ```java
 @Component
-public class LoginHandler extends AbstractRequestHandler<LoginRequest, LoginResponse> {
+public class LoginHandler extends AbstractRequestProcessor<LoginRequest, LoginResponse> {
     
     @Override
-    public LoginResponse processRequest(ChannelHandlerContext ctx, LoginRequest request) {
+    protected LoginResponse doProcessRequest(ChannelHandlerContext ctx, LoginRequest request) {
         // 处理登录请求
         return new LoginResponse(request.getMessageId(), "登录成功", true);
     }
@@ -325,7 +366,7 @@ public class LoginRequestValidator implements OutboundMessageInterceptor<LoginRe
     @Override
     public boolean preProcess(ChannelHandlerContext ctx, LoginRequest message) {
         // 验证登录请求的合法性
-        if (message.getUsername() == null || message.getUsername().isEmpty()) {
+        if (message.getUsername() == null || message.getUsername().trim().isEmpty()) {
             return false; // 阻止发送无效请求
         }
         return true;
@@ -438,4 +479,4 @@ String json = objectMapper.writeValueAsString(message);
 String json = "{\"messageType\":\"example\",\"id\":\"123\",\"timestamp\":1626782400000,\"content\":\"测试内容\",\"priority\":5}";
 Message message = objectMapper.readValue(json, Message.class);
 // message实际类型为ExampleMessage
-``` 
+```

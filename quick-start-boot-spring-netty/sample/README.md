@@ -54,6 +54,8 @@ sample/
 │   │   ├── ChatMessageHandler.java          # 聊天消息处理器
 │   │   ├── HeartbeatMessageHandler.java     # 心跳消息处理器
 │   │   └── LoginMessageHandler.java         # 登录消息处理器
+│   ├── mapper/
+│   │   └── SensorDataProtobufMapper.java    # Protobuf消息映射器
 │   ├── service/
 │   │   ├── ChatService.java                 # 聊天服务
 │   │   └── UserService.java                 # 用户服务
@@ -123,7 +125,35 @@ sample/
 - 验证用户身份
 - 注册业务标识符
 
-### 3. 服务功能
+### 3. Protobuf消息处理
+
+#### SensorDataProtobufMapper
+- 实现Protobuf消息到领域对象的转换
+- 使用AbstractProtobufMessageMapper简化实现
+- 通过mark方法标识消息类型
+
+```java
+@Component
+public class SensorDataProtobufMapper extends AbstractProtobufMessageMapper<MessageProto.SensorData, SensorDataMessage> {
+    
+    @Override
+    public SensorDataMessage map(MessageProto.SensorData protobuf) {
+        return new SensorDataMessage(protobuf.getValue());
+    }
+
+    @Override
+    public boolean match(MessageProto.SensorData message) {
+        return true;
+    }
+    
+    @Override
+    public String mark() {
+        return this.inBoundMessageType.getSimpleName();
+    }
+}
+```
+
+### 4. 服务功能
 
 #### 聊天服务
 - 发送消息给指定用户
@@ -279,13 +309,13 @@ public class SampleProtocolConfiguration {
 
 示例项目中的消息处理器展示了如何使用类型安全的方式处理消息，确保消息类型和处理器之间的匹配。
 
-#### 定义消息处理器
+#### 定义命令处理器
 
 ```java
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class ChatMessageHandler extends AbstractMessageHandler<ChatMessage> {
+public class ChatMessageHandler extends AbstractCommandProcessor<ChatMessage> {
     
     private final ChatService chatService;
     
@@ -307,28 +337,84 @@ public class ChatMessageHandler extends AbstractMessageHandler<ChatMessage> {
 }
 ```
 
-#### 消息自动分发
-
-消息处理注册和分发是自动完成的，框架会自动扫描所有实现了`MessageHandler<T>`接口的Bean，并在收到相应类型的消息时调用对应的处理器。
+#### 定义请求-响应处理器
 
 ```java
-// 在MessageHandlerRegistry中自动注册
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class LoginMessageHandler extends AbstractRequestProcessor<LoginMessage, ResponseMessage> {
+    
+    private final UserService userService;
+    
+    @Override
+    protected ResponseMessage doProcessRequest(ChannelHandlerContext ctx, LoginMessage message) {
+        log.info("处理登录请求: {}", message.getUsername());
+        
+        // 验证登录信息
+        boolean success = userService.authenticate(message.getUsername(), message.getPassword());
+        
+        ResponseMessage response = new ResponseMessage();
+        response.setSuccess(success);
+        response.setMessage(success ? "登录成功" : "用户名或密码错误");
+        response.setRequestId(message.getMessageId());
+        
+        return response;
+    }
+}
+```
+
+#### 消息自动分发
+
+消息处理注册和分发是自动完成的，框架会自动扫描所有实现了`MessageProcessor<T>`接口的Bean，并在收到相应类型的消息时调用对应的处理器。
+
+```java
+// 在MessageProcessorRegistryCenter中自动注册
 @Override
 public void afterPropertiesSet() {
-    // 注册所有CommandHandler
-    applicationContext.getBeansOfType(CommandHandler.class).values().forEach(this::registerHandler);
-    // 注册所有RequestHandler
-    applicationContext.getBeansOfType(RequestHandler.class).values().forEach(this::registerHandler);
+    // 注册所有CommandProcessor
+    applicationContext.getBeansOfType(CommandProcessor.class).values().forEach(this::registerHandler);
+    // 注册所有RequestProcessor
+    applicationContext.getBeansOfType(RequestProcessor.class).values().forEach(this::registerHandler);
+    // 注册直接实现MessageProcessor的处理器（排除已注册的）
+    applicationContext.getBeansOfType(MessageProcessor.class).values().stream()
+        .filter(handler -> !(handler instanceof CommandProcessor) && !(handler instanceof RequestProcessor))
+        .forEach(this::registerHandler);
 }
 
 // 处理消息的类型安全方法
 public boolean handleMessage(ChannelHandlerContext ctx, Message message) {
-    MessageHandler<Message> handler = (MessageHandler<Message>) handlers.get(message.getClass());
+    MessageProcessor<Message> handler = (MessageProcessor<Message>) handlers.get(message.getMessageType());
     if (handler != null) {
         handler.handle(ctx, message);
         return true;
     }
     return false;
+}
+```
+
+### 3. Protobuf消息处理
+
+Protobuf消息处理通过`ProtobufMessageMapper`接口实现：
+
+```java
+@Component
+public class SensorDataProtobufMapper extends AbstractProtobufMessageMapper<MessageProto.SensorData, SensorDataMessage> {
+    
+    @Override
+    public SensorDataMessage map(MessageProto.SensorData protobuf) {
+        return new SensorDataMessage(protobuf.getValue());
+    }
+
+    @Override
+    public boolean match(MessageProto.SensorData message) {
+        return true;
+    }
+    
+    @Override
+    public String mark() {
+        return this.inBoundMessageType.getSimpleName();
+    }
 }
 ```
 
@@ -415,21 +501,37 @@ public class CustomMessage extends AbstractMessage {
 }
 ```
 
-### 2. 实现消息处理器
+### 2. 实现命令处理器
 
 ```java
 @Component
-public class CustomMessageHandler extends AbstractMessageHandler<CustomMessage> {
+public class CustomMessageHandler extends AbstractCommandProcessor<CustomMessage> {
     
     @Override
-    protected void doHandle(CustomMessage message) {
+    protected void doHandle(ChannelHandlerContext ctx, CustomMessage message) {
         // 处理自定义消息
         log.info("处理自定义消息: {}", message.getCustomField());
     }
 }
 ```
 
-### 3. 添加自定义编解码器
+### 3. 实现请求-响应处理器
+
+```java
+@Component
+public class CustomRequestHandler extends AbstractRequestProcessor<CustomRequest, CustomResponse> {
+    
+    @Override
+    protected CustomResponse doProcessRequest(ChannelHandlerContext ctx, CustomRequest request) {
+        // 处理请求并返回响应
+        CustomResponse response = new CustomResponse();
+        response.setResult("Processed: " + request.getData());
+        return response;
+    }
+}
+```
+
+### 4. 添加自定义编解码器
 
 ```java
 @Component
@@ -603,4 +705,5 @@ users
 
 6. 退出：
 ```
-exit 
+exit
+```

@@ -118,7 +118,7 @@ netty:
 
 ### 框架扩展协议
 
-框架通过 `ProtocolConfiguratorConfiguration` 类集中管理所有支持的标准协议。如果需要扩展框架支持的协议，只需在此类中添加新的协议配置：
+框架通过 `ProtocolConfiguratorFactory` 类集中管理所有支持的标准协议。如果需要扩展框架支持的协议，只需在 `ProtocolConfiguratorConfiguration` 类中添加新的协议配置：
 
 ```java
 @Bean
@@ -134,12 +134,12 @@ public ProtocolPipelineConfigurator newProtocolConfigurator(ProtocolConfigurator
         }
         
         @Override
-        public void configureInboundHandlers(ChannelPipeline pipeline, HandlerHelper helper) {
+        public void configureInboundHandlers(ChannelPipeline pipeline, ProtocolConfiguratorFactory.HandlerHelper helper) {
             helper.addHandler(pipeline, "newProtocolDecoder", decoder);
         }
         
         @Override
-        public void configureOutboundHandlers(ChannelPipeline pipeline, HandlerHelper helper) {
+        public void configureOutboundHandlers(ChannelPipeline pipeline, ProtocolConfiguratorFactory.HandlerHelper helper) {
             helper.addHandler(pipeline, "newProtocolEncoder", encoder);
         }
     });
@@ -151,6 +151,17 @@ public ProtocolPipelineConfigurator newProtocolConfigurator(ProtocolConfigurator
 ```java
 public static final String NEW_PROTOCOL = "new-protocol";
 ```
+
+### 框架内置协议
+
+框架提供了多种内置协议配置，满足不同场景的需求：
+
+1. **JSON协议 (json-v1)**: 基于长度字段的JSON协议，适用于结构化数据传输
+2. **字符串协议 (string-v1)**: 基于分隔符的字符串协议，适用于简单的文本消息传输
+3. **HTTP协议 (http)**: 标准HTTP协议，用于健康检查和状态监控
+4. **Protobuf协议 (protobuf)**: 高效的二进制序列化协议，适用于高性能数据传输
+5. **XML协议 (xml)**: 可读性强的标记语言协议，适用于需要良好可读性的数据传输
+6. **二进制协议 (binary)**: 高效的原始二进制数据协议，适用于大数据量传输
 
 ### 用户自定义协议
 
@@ -174,13 +185,13 @@ public class MyProtocolConfiguration {
             }
             
             @Override
-            public void configureInboundHandlers(ChannelPipeline pipeline, HandlerHelper helper) {
+            public void configureInboundHandlers(ChannelPipeline pipeline, ProtocolConfiguratorFactory.HandlerHelper helper) {
                 // 添加自定义解码器
                 helper.addHandler(pipeline, "myCustomDecoder", decoder);
             }
             
             @Override
-            public void configureOutboundHandlers(ChannelPipeline pipeline, HandlerHelper helper) {
+            public void configureOutboundHandlers(ChannelPipeline pipeline, ProtocolConfiguratorFactory.HandlerHelper helper) {
                 // 添加自定义编码器
                 helper.addHandler(pipeline, "myCustomEncoder", encoder);
             }
@@ -216,6 +227,58 @@ public class MyCustomProtocolDetectionStrategy implements ProtocolDetectionStrat
         
         // 不是自定义协议，返回null让其他策略继续检测
         return null;
+    }
+}
+```
+
+## Protobuf协议集成
+
+### ProtobufMessageMapper
+
+框架提供了 `ProtobufMessageMapper` 接口用于Protobuf消息到领域对象的转换：
+
+```java
+@Component
+public class SensorDataProtobufMapper extends AbstractProtobufMessageMapper<MessageProto.SensorData, SensorDataMessage> {
+    
+    @Override
+    public SensorDataMessage map(MessageProto.SensorData protobuf) {
+        return new SensorDataMessage(protobuf.getValue());
+    }
+
+    @Override
+    public boolean match(MessageProto.SensorData message) {
+        return true;
+    }
+    
+    @Override
+    public String mark() {
+        return this.inBoundMessageType.getSimpleName();
+    }
+}
+```
+
+### ProtobufToMessageConverter
+
+`ProtobufToMessageConverter` 处理Protobuf消息转换：
+
+```java
+@Component
+@RequiredArgsConstructor
+public class ProtobufToMessageConverter extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
+    
+    private final MessageMapperContainer<GeneratedMessageV3, Message> mappers;
+
+    @Override
+    protected void channelRead0(ChannelHandlerContext ctx, MessageProto.MessageEnvelope envelope) {
+        try {
+            GeneratedMessageV3 payload = MessageEnvelopePayloadExtractor.extract(envelope);
+            Message msg = mappers.performExactlyOnce(payload.getClass().getSimpleName(), payload);
+            ctx.fireChannelRead(msg);
+        } catch (Exception e) {
+            // 异常处理
+            ctx.fireExceptionCaught(e);
+        }
     }
 }
 ```
@@ -299,4 +362,5 @@ management:
 2. **使用协议检测**：启用 `netty.selector.enabled`，让系统自动识别协议类型
 3. **设置合理的优先级**：使用 `@Order` 注解为自定义协议检测策略设置合适的优先级
 4. **关注点分离**：使用 `ProtocolConfiguratorFactory` 创建协议配置器，专注于业务逻辑
-5. **监控指标收集**：启用 Prometheus 集成，收集 Netty 服务器的性能指标 
+5. **监控指标收集**：启用 Prometheus 集成，收集 Netty 服务器的性能指标
+6. **Protobuf映射器使用**：使用 `AbstractProtobufMessageMapper` 简化Protobuf消息处理

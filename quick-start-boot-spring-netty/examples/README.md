@@ -93,34 +93,64 @@ logging:
 ```java
 @Slf4j
 @Component
-public class MessageHandler {
+public class MessageHandler extends AbstractCommandProcessor<ChatMessage> {
     
     @Autowired
     private ConnectionManager connectionManager;
     
-    @NettyMessageHandler
-    public void handleStringMessage(String message) {
-        log.info("收到字符串消息: {}", message);
-        
-        // 回复客户端
-        String response = "服务器收到消息: " + message;
-        connectionManager.sendToAll(response);
-    }
-    
-    @NettyMessageHandler
-    public void handleChatMessage(ChatMessage chatMessage) {
-        log.info("收到聊天消息: {}", chatMessage);
-        
+    @Override
+    protected void doHandle(ChannelHandlerContext ctx, ChatMessage message) {
+        log.info("收到聊天消息: {}", message);
         // 广播聊天消息
         String broadcastMessage = String.format("[%s]: %s", 
-            chatMessage.getUsername(), chatMessage.getContent());
+            message.getUsername(), message.getContent());
         connectionManager.sendToAll(broadcastMessage);
     }
+
+    // 命令处理器：只接收处理消息，不自动回复
+    @Component
+    public static class StringMessageHandler extends AbstractCommandProcessor<String> {
+        @Override
+        protected void doHandle(ChannelHandlerContext ctx, String message) {
+            log.info("收到字符串消息: {}", message);
+            // 回复客户端
+            String response = "服务器收到消息: " + message;
+            ctx.writeAndFlush(response);
+        }
+    }
     
-    @NettyMessageHandler
-    public void handleHeartbeat(String heartbeat) {
-        log.debug("收到心跳: {}", heartbeat);
-        // 心跳消息通常不需要回复
+    // 请求处理器：接收处理并自动回复消息
+    @Component
+    public static class LoginHandler extends AbstractRequestProcessor<LoginRequest, LoginResponse> {
+        @Override
+        protected LoginResponse doProcessRequest(ChannelHandlerContext ctx, LoginRequest request) {
+            log.info("收到登录请求: {}", request.getUsername());
+            // 处理登录请求
+            return new LoginResponse(request.getMessageId(), "登录成功", true);
+        }
+    }
+
+    // Protobuf消息映射器：将Protobuf消息转换为领域对象
+    @Component
+    public static class ChatMessageProtobufMapper extends AbstractProtobufMessageMapper<MessageProto.ChatMessage, ChatMessage> {
+        @Override
+        public ChatMessage map(MessageProto.ChatMessage protobuf) {
+            ChatMessage message = new ChatMessage();
+            message.setUsername(protobuf.getUsername());
+            message.setContent(protobuf.getContent());
+            message.setTimestamp(protobuf.getTimestamp());
+            return message;
+        }
+
+        @Override
+        public boolean match(MessageProto.ChatMessage message) {
+            return true;
+        }
+
+        @Override
+        public String mark() {
+            return this.inBoundMessageType.getSimpleName();
+        }
     }
 }
 ```
@@ -131,10 +161,65 @@ public class MessageHandler {
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-public class ChatMessage {
+@JsonTypeName("chat")
+public class ChatMessage implements Message {
     private String username;
     private String content;
     private long timestamp;
+    
+    @Override
+    public String getId() {
+        return UUID.randomUUID().toString();
+    }
+
+    @Override
+    public long getTimestamp() {
+        return System.currentTimeMillis();
+    }
+}
+```
+
+### 登录请求/响应模型
+
+```java
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@JsonTypeName("login-request")
+public class LoginRequest implements Message {
+    private String username;
+    private String password;
+    private String deviceId;
+    
+    @Override
+    public String getId() {
+        return UUID.randomUUID().toString();
+    }
+
+    @Override
+    public long getTimestamp() {
+        return System.currentTimeMillis();
+    }
+}
+
+@Data
+@AllArgsConstructor
+@NoArgsConstructor
+@JsonTypeName("login-response")
+public class LoginResponse implements Message {
+    private String requestId;
+    private String message;
+    private boolean success;
+    
+    @Override
+    public String getId() {
+        return UUID.randomUUID().toString();
+    }
+
+    @Override
+    public long getTimestamp() {
+        return System.currentTimeMillis();
+    }
 }
 ```
 

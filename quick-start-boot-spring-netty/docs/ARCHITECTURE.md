@@ -20,7 +20,7 @@
 │                    Spring Boot 应用                         │
 ├─────────────────────────────────────────────────────────────┤
 │  ┌─────────────────┐    ┌─────────────────┐                │
-│  │ MessageHandler  │    │NettyMessageSvc  │                │
+│  │ MessageProcessor│    │NettyMessageSvc  │                │
 │  │   <T extends    │    │                 │                │
 │  │    Message>     │    │                 │                │
 │  └─────────────────┘    └─────────────────┘                │
@@ -87,53 +87,76 @@
 
 ### 2. 处理器层
 
-#### MessageHandler接口
+#### MessageProcessor接口
 - **职责**：顶层消息处理器接口
 - **特性**：
   - 定义消息处理的标准接口
   - 提供类型安全的泛型支持
   - 支持处理器类型查询
 
-#### CommandHandler接口
+#### CommandProcessor接口
 - **职责**：命令模式处理器接口
 - **特性**：
-  - 继承MessageHandler接口
+  - 继承MessageProcessor接口
   - 处理不需要自动回复的消息
   - 提供processCommand方法处理命令消息
   - 适用于单向通知、广播或不需要响应的命令
 
-#### RequestHandler接口
+#### RequestProcessor接口
 - **职责**：请求-响应模式处理器接口
 - **特性**：
-  - 继承MessageHandler接口
+  - 继承MessageProcessor接口
   - 处理需要自动回复的消息
   - 提供processRequest方法处理请求并返回响应
   - 适用于客户端-服务器交互请求、需要确认的消息或RPC调用
 
-#### AbstractCommandHandler
+#### AbstractCommandProcessor
 - **职责**：抽象命令处理器基类
 - **特性**：
-  - 实现CommandHandler接口
+  - 实现CommandProcessor接口
   - 提供通用命令处理流程
   - 支持前置处理(beforeHandle)、核心处理(doHandle)和后置处理(afterHandle)钩子
   - 自动推断消息类型，无需手动实现getMessageType()
 
-#### AbstractRequestHandler
+#### AbstractRequestProcessor
 - **职责**：抽象请求-响应处理器基类
 - **特性**：
-  - 实现RequestHandler接口
+  - 实现RequestProcessor接口
   - 提供通用请求-响应处理流程
   - 支持前置处理(beforeProcess)、核心处理(doProcessRequest)和后置处理(afterProcess)钩子
   - 自动发送返回的响应消息
   - 自动推断消息类型，无需手动实现getMessageType()
 
-#### MessageHandlerRegistry
+#### ProtobufMessageMapper接口
+- **职责**：Protobuf消息映射器接口
+- **特性**：
+  - 将Protobuf消息转换为领域对象
+  - 提供泛型支持，类型安全
+  - 通过mark()方法标识处理器
+  - 支持按优先级排序
+
+#### AbstractProtobufMessageMapper
+- **职责**：抽象Protobuf消息映射器基类
+- **特性**：
+  - 实现ProtobufMessageMapper接口
+  - 自动解析泛型类型
+  - 提供便捷的类型访问方法
+
+#### MessageProcessorRegistryCenter
 - **职责**：消息处理器注册中心
 - **特性**：
-  - 自动扫描并注册所有MessageHandler实现
-  - 按类型分别注册CommandHandler和RequestHandler
+  - 自动扫描并注册所有MessageProcessor实现
+  - 按类型分别注册CommandProcessor和RequestProcessor
   - 提供消息处理器查找和调用功能
   - 支持统计信息查询
+
+#### MessageMapperContainer
+- **职责**：Protobuf消息映射器容器
+- **特性**：
+  - 管理Protobuf消息映射器
+  - 根据mark标识分发消息
+  - 支持多个处理器的策略选择
+  - 提供类型安全的消息转换
 
 ### 3. 编解码层
 
@@ -162,6 +185,13 @@
 - **特性**：
   - 从StringMessage中提取内容
   - 处理纯文本输出
+
+#### ProtobufToMessageConverter
+- **职责**：Protobuf消息转换器
+- **特性**：
+  - 从Protobuf消息包中提取有效载荷
+  - 使用MessageMapperContainer进行消息转换
+  - 支持oneof字段的消息分派
 
 ### 4. 通道配置
 
@@ -247,15 +277,15 @@
 
 ```
 客户端 → SslHandler → ConnectionIdHandler → MetricsHandler → 
-IdleStateHandler → HealthCheckHandler → JsonToMessageDecoder/StringToMessageDecoder → 
-MessageDispatcherHandler → MessageHandler<T> → 
+IdleStateHandler → HealthCheckHandler → JsonToMessageDecoder/StringToMessageDecoder/ProtobufToMessageConverter → 
+MessageDispatcherHandler → MessageProcessor<T> → 
 GlobalExceptionHandler
 ```
 
 ### 2. 出站数据流
 
 ```
-MessageHandler<T> → MessageToJsonEncoder/MessageToStringEncoder → MetricsHandler → 
+MessageProcessor<T> → MessageToJsonEncoder/MessageToStringEncoder → MetricsHandler → 
 SslHandler → 客户端
 ```
 
@@ -265,7 +295,7 @@ SslHandler → 客户端
 ```
 1. 客户端发送原始字节数据
    ↓
-2. JsonToMessageDecoder/StringToMessageDecoder接收ByteBuf
+2. JsonToMessageDecoder/StringToMessageDecoder/ProtobufToMessageConverter接收ByteBuf
    ↓
 3. 解析字节数据为Message对象
    ↓
@@ -292,25 +322,43 @@ SslHandler → 客户端
    ↓
 3. MessageDispatcherHandler接收消息
    ↓
-4. 根据消息类型查找对应的MessageHandler
+4. 根据消息类型查找对应的MessageProcessor
    ↓
-5. 调用MessageHandler.handle()方法
+5. 调用MessageProcessor.handle()方法
    ↓
 6. 根据处理器类型执行不同的处理流程：
    |
-   ├─ CommandHandler: 
+   ├─ CommandProcessor: 
    |  ↓
-   |  执行processCommand()方法
+   |  执行doHandle()方法
    |  ↓
    |  处理完成（可选手动响应）
    |
-   └─ RequestHandler:
+   └─ RequestProcessor:
       ↓
-      执行processRequest()方法
+      执行doProcessRequest()方法
       ↓
       返回响应对象
       ↓
       自动将响应发送给客户端
+```
+
+### 5. Protobuf消息处理流程
+
+```
+1. 客户端发送Protobuf消息
+   ↓
+2. ProtobufDecoder解析为MessageEnvelope
+   ↓
+3. ProtobufToMessageConverter提取oneof字段的有效载荷
+   ↓
+4. 根据有效载荷的simpleName获取mark标识
+   ↓
+5. MessageMapperContainer根据mark查找对应的ProtobufMessageMapper
+   ↓
+6. 调用ProtobufMessageMapper.map()方法转换为领域消息
+   ↓
+7. 将转换后的消息传递给MessageDispatcherHandler
 ```
 
 ## 生命周期管理
@@ -322,7 +370,7 @@ SslHandler → 客户端
    ↓
 2. 加载NettyAutoConfiguration
    ↓
-3. MessageHandlerRegistry扫描并注册MessageHandlers
+3. MessageProcessorRegistryCenter扫描并注册MessageProcessors
    ↓
 4. 创建NettyServer和ChannelInitializer
    ↓
@@ -338,13 +386,17 @@ SslHandler → 客户端
 ```
 1. Spring容器初始化Beans
    ↓
-2. 调用MessageHandlerRegistry.afterPropertiesSet()
+2. 调用MessageProcessorRegistryCenter.afterPropertiesSet()
    ↓
-3. 按类型分别注册CommandHandlers和RequestHandlers
+3. 按类型分别注册CommandProcessors和RequestProcessors
    ↓
-4. 注册直接实现MessageHandler的处理器
+4. 注册直接实现MessageProcessor的处理器
    ↓
-5. 记录注册和统计信息
+5. 调用MessageMapperContainer.afterPropertiesSet()
+   ↓
+6. 注册ProtobufMessageMappers按mark分组
+   ↓
+7. 记录注册和统计信息
 ```
 
 ### 3. 连接建立
@@ -374,28 +426,44 @@ SslHandler → 客户端
    ↓
 3. MessageDispatcherHandler接收消息
    ↓
-4. 查找对应的MessageHandler
+4. 查找对应的MessageProcessor
    ↓
-5. 调用MessageHandler.handle()
+5. 调用MessageProcessor.handle()
    ↓
 6. 根据处理器类型：
    |
-   ├─ CommandHandler: 
+   ├─ CommandProcessor: 
    |  ↓
-   |  执行processCommand()方法
+   |  执行doHandle()方法
    |  ↓
    |  处理完成（可选手动响应）
    |
-   └─ RequestHandler:
+   └─ RequestProcessor:
       ↓
-      执行processRequest()方法
+      执行doProcessRequest()方法
       ↓
       返回响应对象
       ↓
       自动将响应发送给客户端
 ```
 
-### 5. 连接终止
+### 5. Protobuf消息处理
+
+```
+1. 客户端发送Protobuf消息
+   ↓
+2. 消息通过Pipeline到达ProtobufToMessageConverter
+   ↓
+3. 提取有效载荷并获取simpleName作为mark
+   ↓
+4. MessageMapperContainer.performExactlyOnce()查找对应映射器
+   ↓
+5. 调用ProtobufMessageMapper.map()转换为领域消息
+   ↓
+6. 将转换后的消息传递给后续处理器
+```
+
+### 6. 连接终止
 
 ```
 1. 客户端断开连接
@@ -417,7 +485,7 @@ SslHandler → 客户端
 - 消息接口只定义消息属性，不包含业务逻辑
 
 ### 2. 开闭原则
-- 通过MessageHandler接口扩展业务处理器
+- 通过MessageProcessor接口扩展业务处理器
 - 通过配置控制功能
 - 支持新消息类型而无需修改框架代码
 
@@ -429,7 +497,7 @@ SslHandler → 客户端
 ### 4. 最小暴露原则
 - 只暴露必要的API（NettyMessageService）
 - 内部实现类放在internal包中
-- 用户只需实现Message和MessageHandler
+- 用户只需实现Message和MessageProcessor
 
 ### 5. 类型安全
 - 使用泛型确保类型安全
@@ -439,6 +507,7 @@ SslHandler → 客户端
 ## 扩展点
 
 ### 1. 自定义消息
+
 ```java
 public class CustomMessage extends AbstractMessage {
     private String customField;
@@ -451,7 +520,7 @@ public class CustomMessage extends AbstractMessage {
 #### 命令模式处理器
 ```java
 @Component
-public class ChatMessageHandler extends AbstractCommandHandler<ChatMessage> {
+public class ChatMessageHandler extends AbstractCommandProcessor<ChatMessage> {
     @Override
     protected void doHandle(ChannelHandlerContext ctx, ChatMessage message) {
         // 处理聊天消息
@@ -470,7 +539,7 @@ public class ChatMessageHandler extends AbstractCommandHandler<ChatMessage> {
 #### 请求-响应模式处理器
 ```java
 @Component
-public class LoginMessageHandler extends AbstractRequestHandler<LoginMessage, ResponseMessage> {
+public class LoginMessageHandler extends AbstractRequestProcessor<LoginMessage, ResponseMessage> {
     @Override
     protected ResponseMessage doProcessRequest(ChannelHandlerContext ctx, LoginMessage message) {
         // 验证登录信息
@@ -491,7 +560,33 @@ public class LoginMessageHandler extends AbstractRequestHandler<LoginMessage, Re
 }
 ```
 
+#### Protobuf消息映射器
+```java
+@Component
+public class CustomProtobufMapper extends AbstractProtobufMessageMapper<CustomProto.CustomMessage, CustomDomainMessage> {
+    
+    @Override
+    public CustomDomainMessage map(CustomProto.CustomMessage protobuf) {
+        // 将Protobuf消息转换为领域对象
+        return new CustomDomainMessage(protobuf.getField());
+    }
+
+    @Override
+    public boolean match(CustomProto.CustomMessage message) {
+        // 判断是否应该处理此消息
+        return true;
+    }
+    
+    @Override
+    public String mark() {
+        // 返回处理器标识，通常使用输入类型名
+        return this.inBoundMessageType.getSimpleName();
+    }
+}
+```
+
 ### 3. 自定义配置
+
 ```java
 @ConfigurationProperties(prefix = "netty.custom")
 public class CustomProperties {
@@ -500,6 +595,7 @@ public class CustomProperties {
 ```
 
 ### 4. 自定义协议配置器
+
 ```java
 @Component
 public class CustomProtocolPipelineConfigurator extends AbstractProtocolPipelineConfigurator {
@@ -544,6 +640,11 @@ public class CustomProtocolPipelineConfigurator extends AbstractProtocolPipeline
 - 避免反射调用，直接接口调用
 - 支持异步处理
 
+### 5. Protobuf处理优化
+- 使用Protobuf的高效序列化
+- 预编译消息类避免运行时反射
+- 缓存消息类型映射关系
+
 ## 安全考虑
 
 ### 1. TLS/SSL加密
@@ -576,12 +677,15 @@ org.dw.netty/
 ├── message/                # 消息相关
 │   ├── Message.java
 │   ├── AbstractMessage.java
-│   ├── CommandHandler.java
-│   ├── RequestHandler.java
-│   └── MessageHandlerRegistry.java
+│   ├── MessageProcessor.java
+│   ├── CommandProcessor.java
+│   ├── RequestProcessor.java
+│   ├── AbstractCommandProcessor.java
+│   ├── AbstractRequestProcessor.java
+│   ├── ProtobufMessageMapper.java
+│   ├── AbstractProtobufMessageMapper.java
+│   └── MessageProcessorRegistryCenter.java
 ├── handler/                # 处理器相关
-│   ├── AbstractCommandHandler.java
-│   ├── AbstractRequestHandler.java
 │   ├── MessageDispatcherHandler.java
 │   ├── GlobalExceptionHandler.java
 │   ├── ConnectionIdHandler.java
@@ -589,7 +693,13 @@ org.dw.netty/
 │   ├── JsonToMessageDecoder.java
 │   ├── MessageToJsonEncoder.java
 │   ├── StringToMessageDecoder.java
-│   └── MessageToStringEncoder.java
+│   ├── MessageToStringEncoder.java
+│   ├── BinaryMessageDecoder.java
+│   ├── BinaryMessageEncoder.java
+│   ├── XmlToMessageDecoder.java
+│   ├── MessageToXmlEncoder.java
+│   ├── ProtobufToMessageConverter.java
+│   └── MessageMapperContainer.java
 ├── channel/                # 通道相关
 │   ├── NettyServerChannelInitializer.java
 │   ├── ProtocolPipelineConfigurator.java
@@ -637,13 +747,14 @@ org.dw.netty/
 ### 处理器实现
 
 1. **选择合适的处理器类型**
-   - 单向命令：继承AbstractCommandHandler
-   - 请求-响应：继承AbstractRequestHandler
+   - 单向命令：继承AbstractCommandProcessor
+   - 请求-响应：继承AbstractRequestProcessor
+   - Protobuf消息：继承AbstractProtobufMessageMapper
 
 2. **专注于业务逻辑**
    ```java
    @Component
-   public class LoginHandler extends AbstractRequestHandler<LoginRequest, LoginResponse> {
+   public class LoginHandler extends AbstractRequestProcessor<LoginRequest, LoginResponse> {
        @Autowired
        private UserService userService;
        
@@ -651,6 +762,30 @@ org.dw.netty/
        protected LoginResponse doProcessRequest(ChannelHandlerContext ctx, LoginRequest request) {
            // 专注于业务逻辑，无需关心网络细节
            return userService.login(request);
+       }
+   }
+   ```
+
+### Protobuf映射器实现
+
+1. **使用AbstractProtobufMessageMapper简化实现**
+   ```java
+   @Component
+   public class SensorDataMapper extends AbstractProtobufMessageMapper<MessageProto.SensorData, SensorDataMessage> {
+       
+       @Override
+       public SensorDataMessage map(MessageProto.SensorData protobuf) {
+           return new SensorDataMessage(protobuf.getValue());
+       }
+
+       @Override
+       public boolean match(MessageProto.SensorData message) {
+           return true;
+       }
+       
+       @Override
+       public String mark() {
+           return this.inBoundMessageType.getSimpleName();
        }
    }
    ```
@@ -681,6 +816,7 @@ org.dw.netty/
 1. **选择预定义协议配置器**
    - JSON协议：使用JsonOverLengthFieldConfigurator
    - 字符串协议：使用StringOverDelimiterConfigurator
+   - Protobuf协议：内置支持
 
 2. **自定义协议配置器**
    ```java
@@ -711,4 +847,4 @@ netty:
     message-content: true
   metrics:
     enabled: true
-``` 
+```

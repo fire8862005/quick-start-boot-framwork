@@ -62,13 +62,11 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
 
 ```json
 {
-  "messageType": "login",
+  "messageType": "login-request",
   "messageId": "login-12345678",
   "timestamp": 1625123456789,
   "username": "user1",
   "password": "password123",
-  "clientType": "java",
-  "clientVersion": "1.0.0",
   "deviceId": "device-java-12345678"
 }
 ```
@@ -81,8 +79,7 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
   "messageId": "chat-12345678",
   "timestamp": 1625123456789,
   "username": "user1",
-  "content": "你好，这是一条测试消息",
-  "chatType": "public"
+  "content": "你好，这是一条测试消息"
 }
 ```
 
@@ -95,8 +92,56 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
   "timestamp": 1625123456789,
   "username": "user1",
   "content": "你好，这是一条私聊测试消息",
-  "targetUser": "user2",
-  "chatType": "private"
+  "targetUser": "user2"
+}
+```
+
+## 框架架构说明
+
+### 消息处理器类型
+
+框架提供了多种消息处理器：
+
+1. **CommandProcessor**：命令处理器，只接收处理消息，不自动回复
+   - 实现方式：继承[AbstractCommandProcessor](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/message/AbstractCommandProcessor.java#L23-L48)
+   - 适用于：通知、事件处理等不需要响应的场景
+
+2. **RequestProcessor**：请求处理器，接收处理并自动回复消息
+   - 实现方式：继承[AbstractRequestProcessor](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/message/AbstractRequestProcessor.java#L24-L50)
+   - 适用于：需要响应的请求-响应模式
+
+3. **ProtobufMessageMapper**：Protobuf消息映射器，将Protobuf消息转换为领域对象
+   - 实现方式：继承[AbstractProtobufMessageMapper](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/protocol/support/AbstractProtobufMessageMapper.java#L25-L66)
+   - 适用于：处理Protobuf协议消息
+
+### 消息类型注册
+
+所有业务消息都需实现[Message](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/message/Message.java#L15-L22)接口，该接口使用Jackson的多态类型处理机制：
+
+```java
+@JsonTypeInfo(
+    use = Id.NAME,                // 使用逻辑名称作为类型标识符
+    include = As.PROPERTY,        // 作为常规属性包含类型信息
+    property = "messageType"      // 类型信息的属性名
+)
+public interface Message {
+    String getId();
+    long getTimestamp();
+}
+```
+
+### 消息处理器注册
+
+消息处理器通过Spring的@Component注解自动注册到框架中：
+
+```java
+@Component
+public class LoginHandler extends AbstractRequestProcessor<LoginRequest, LoginResponse> {
+    @Override
+    protected LoginResponse doProcessRequest(ChannelHandlerContext ctx, LoginRequest request) {
+        // 处理登录请求
+        return new LoginResponse(request.getMessageId(), "登录成功", true);
+    }
 }
 ```
 
@@ -147,9 +192,9 @@ protocol.sample:
 
 如果您发现消息中的`messageId`和`timestamp`没有正确设置，可能是因为：
 
-1. 您的消息类没有继承`AbstractMessage`类
+1. 您的消息类没有实现`Message`接口
 2. 您手动创建了消息对象但忘记设置这些字段
 
 解决方案：
-- 确保所有消息类都继承自`AbstractMessage`
-- 消息构造后不需要手动设置messageId和timestamp，因为父类构造函数会自动设置这些值 
+- 确保所有消息类都实现`Message`接口并正确重写getId()和getTimestamp()方法
+- 消息构造后不需要手动设置messageId和timestamp，因为框架会自动处理这些值
