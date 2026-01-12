@@ -17,7 +17,7 @@ public class JsonDetectionStrategy extends AbstractProtocolDetectionStrategy {
 
     @Override
     public int getOrder() {
-        return 30; // 较高优先级，但低于HTTP
+        return 20; // 较高优先级，但低于HTTP
     }
 
     @Override

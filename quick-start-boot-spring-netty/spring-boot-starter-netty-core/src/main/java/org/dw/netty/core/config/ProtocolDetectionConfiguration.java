@@ -4,6 +4,7 @@ import org.dw.netty.common.protocol.ProtocolDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.HttpDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.JsonDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.ProtobufDetectionStrategy;
+import org.dw.netty.core.protocol.strategy.RawBinaryDetectionStrategy;
 import org.dw.netty.core.protocol.strategy.StringDetectionStrategy;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
@@ -78,5 +79,19 @@ public class ProtocolDetectionConfiguration {
     @ConditionalOnMissingBean(name = "protobufDetectionStrategy")
     public ProtocolDetectionStrategy protobufDetectionStrategy() {
         return new ProtobufDetectionStrategy();
+    }
+
+    /**
+     * rawBinary协议检测策略
+     * <p>
+     * 检测传入的数据是否符合rawBinary协议格式。
+     * 优先级最高，确保rawBinary请求能被正确识别。
+     *
+     * @return rawBinary协议检测策略
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "rawBinaryDetectionStrategy")
+    public ProtocolDetectionStrategy rawBinaryDetectionStrategy() {
+        return new RawBinaryDetectionStrategy();
     }
 } 

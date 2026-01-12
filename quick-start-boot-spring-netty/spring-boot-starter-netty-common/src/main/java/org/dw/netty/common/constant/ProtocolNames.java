@@ -65,14 +65,72 @@ public class ProtocolNames {
     /**
      * 二进制协议
      * <p>
-     * 高效的原始二进制数据协议
+     * 适用场景：嵌入式设备、IoT、低带宽/高频率通信（如传感器上报）
+     * <p>
+     * 为什么需要：
+     * <ul>
+     *   <li>Protobuf 虽高效，但仍有元信息开销（tag + wire type）</li>
+     *   <li>某些场景只需传输 double 或 int 数组，无需字段名</li>
+     *   <li>极致性能要求（如金融行情、工业控制）</li>
+     * </ul>
+     * <p>
+     * 实现建议：
+     * <ul>
+     *   <li>提供 RawBinaryEncoder / RawBinaryDecoder</li>
+     *   <li>支持固定格式（如 [timestamp:8B][value:8B]）</li>
+     *   <li>可配合 LengthFieldBasedFrameDecoder 使用</li>
+     * </ul>
      */
-    public static final String BINARY = "binary";
-    
+    public static final String RAW_BINARY = "binary";
+
+    /**
+     * MessagePack协议
+     * <p>
+     * 适用场景：需要比 JSON 更紧凑、比 Protobuf 更灵活的跨语言结构化数据
+     * <p>
+     * 优势：
+     * <ul>
+     *   <li>二进制 JSON，体积比 JSON 小 30%～50%</li>
+     *   <li>无 schema 约束，动态结构友好</li>
+     *   <li>支持所有主流语言（Python/JS/Go/Rust 等生态好）</li>
+     * </ul>
+     * <p>
+     * 与现有协议关系：
+     * <ul>
+     *   <li>是 JSON 的"二进制升级版"</li>
+     *   <li>比 Protobuf 更适合动态数据（如日志、配置变更）</li>
+     * </ul>
+     * <p>
+     * Netty 支持：有成熟库 {@code msgpack-core}
+     */
+    public static final String MSGPACK = "msgpack";
+
+    /**
+     * Avro协议
+     * <p>
+     * 适用场景：大数据管道（Kafka/Pulsar）、Schema 演化强需求
+     * <p>
+     * 优势：
+     * <ul>
+     *   <li>Schema 与数据分离，支持向前/向后兼容</li>
+     *   <li>与 Kafka 生态深度集成</li>
+     *   <li>压缩率优于 JSON，接近 Protobuf</li>
+     * </ul>
+     * <p>
+     * 何时选 Avro 而非 Protobuf：
+     * <ul>
+     *   <li>需要频繁修改字段（如增加可选字段）</li>
+     *   <li>消费端无法及时更新代码（如第三方系统）</li>
+     * </ul>
+     * <p>
+     * 与 Kafka 或 Flink 集成：用于大数据处理场景
+     */
+    public static final String AVRO = "avro";
+
     /**
      * 私有构造函数，防止实例化
      */
     private ProtocolNames() {
         throw new UnsupportedOperationException("Constants class should not be instantiated");
     }
-} 
+}

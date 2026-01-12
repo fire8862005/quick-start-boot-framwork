@@ -14,7 +14,7 @@ public class ProtobufDetectionStrategy extends AbstractProtocolDetectionStrategy
 
     @Override
     public int getOrder() {
-        return 5;
+        return 30;
     }
 
     @Override

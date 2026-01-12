@@ -4,12 +4,15 @@ import org.dw.netty.common.codec.JsonToMessageDecoder;
 import org.dw.netty.common.codec.MessageToJsonEncoder;
 import org.dw.netty.common.codec.MessageToStringEncoder;
 import org.dw.netty.common.codec.ProtobufMagicEncoder;
+import org.dw.netty.common.codec.RawBinaryDecoder;
+import org.dw.netty.common.codec.RawBinaryEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
+import org.dw.netty.core.handle.in.RawBinaryMessageHandler;
 import org.dw.netty.core.message.MessageProto;
 import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
 import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
@@ -239,6 +242,38 @@ public class ProtocolConfiguratorConfiguration {
             public void configureOutboundHandlers(ChannelPipeline pipeline,
                                                   ProtocolConfiguratorFactory.HandlerHelper helper) {
                 helper.addHandler(pipeline, "protobufEncoder", new ProtobufMagicEncoder());
+            }
+        });
+    }
+
+    /**
+     * 创建binary协议配置器
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "rawBinaryProtocolConfigurator")
+    public ProtocolPipelineConfigurator rawBinaryProtocolConfigurator(
+            ProtocolConfiguratorFactory factory) {
+
+        return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
+            @Override
+            public String getProtocolName() {
+                return ProtocolNames.RAW_BINARY;
+            }
+
+            @Override
+            public void configureInboundHandlers(ChannelPipeline pipeline,
+                                                 ProtocolConfiguratorFactory.HandlerHelper helper) {
+                // 使用自定义 Decoder（不依赖 LengthFieldBasedFrameDecoder）
+                helper.addHandler(pipeline, "rawBinaryDecoder", new RawBinaryDecoder());
+
+                // 可选：添加业务 Handler，将 byte[] 转为领域对象
+                helper.addHandler(pipeline, "rawBinaryMessageHandler", new RawBinaryMessageHandler());
+            }
+
+            @Override
+            public void configureOutboundHandlers(ChannelPipeline pipeline,
+                                                  ProtocolConfiguratorFactory.HandlerHelper helper) {
+                helper.addHandler(pipeline, "rawBinaryEncoder", new RawBinaryEncoder());
             }
         });
     }
