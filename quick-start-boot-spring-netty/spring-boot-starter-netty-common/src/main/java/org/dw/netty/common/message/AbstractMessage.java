@@ -60,4 +60,8 @@ public abstract class AbstractMessage implements Message {
     public Class<? extends Message> getMessageType() {
         return this.getClass();
     }
+
+    public String getTraceId() {
+        return null;
+    }
 }

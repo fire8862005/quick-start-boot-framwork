@@ -23,6 +23,14 @@ import com.fasterxml.jackson.annotation.JsonTypeInfo.Id;
     property = "messageType"      // 类型信息的属性名
 )
 public interface Message {
+
+    /**
+     * 获取链路追踪 ID
+     *
+     * @return 链路追踪唯一标识符
+     */
+    String getTraceId();
+
     /**
      * 获取消息ID
      * 

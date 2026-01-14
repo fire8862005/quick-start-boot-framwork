@@ -4,6 +4,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.core.management.DistributedConnectionManager;
 
 import io.netty.channel.ChannelHandler.Sharable;
@@ -98,19 +99,26 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
         
         // 将连接ID存储在通道属性中
         ctx.channel().attr(ChannelAttributes.CONNECTION_ID).set(connectionId);
-        
-        // 如果配置了连接管理器，则注册连接
-        if (connectionManager != null) {
-            connectionManager.registerConnection(connectionId, ctx.channel());
-        }
-
-        log.info("【连接建立】: {}, 远程地址={}, Pipeline: {}",
-                connectionId,
-                ctx.channel().remoteAddress(),
-                ctx.pipeline().names());
-        
+        MdcUtils.withConnectionContext(ctx, () -> {
+            // 如果配置了连接管理器，则注册连接
+            if (connectionManager != null) {
+                connectionManager.registerConnection(connectionId, ctx.channel());
+            }
+            log.debug("【连接建立】: 远程地址={}, Pipeline: {}",
+                    ctx.channel().remoteAddress(),
+                    ctx.pipeline().names());
+        });
         // 继续处理管道中的下一个处理器
         ctx.fireChannelActive();
+    }
+
+    @Override
+    public void channelRead(ChannelHandlerContext ctx, Object msg) {
+        // 即使为 null（极端情况），也继续执行
+        MdcUtils.withConnectionContext(ctx, () -> {
+            // ← 下游所有 handler 自动继承 MDC
+            ctx.fireChannelRead(msg);
+        });
     }
 
     /**
@@ -120,19 +128,18 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
      */
     @Override
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-        // 获取连接ID
-        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-        
-        // 如果配置了连接管理器，则注销连接
-        if (connectionManager != null && connectionId != null) {
-            connectionManager.unregisterConnection(connectionId);
-        }
-
-        log.info("【连接断开】: {}, 远程地址={}, Pipeline: {}",
-                connectionId,
-                ctx.channel().remoteAddress(),
-                ctx.pipeline().names());
-        
+        MdcUtils.withConnectionContext(ctx, () -> {
+            // 获取连接ID
+            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            // 如果配置了连接管理器，则注销连接
+            if (connectionManager != null && connectionId != null) {
+                connectionManager.unregisterConnection(connectionId);
+            }
+            log.debug("【连接断开】: 远程地址={}, Pipeline: {}",
+                    ctx.channel().remoteAddress(),
+                    ctx.pipeline().names());
+        });
+        ctx.channel().attr(ChannelAttributes.TRACE_ID).set(null);
         // 继续处理管道中的下一个处理器
         ctx.fireChannelInactive();
     }
@@ -158,8 +165,9 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
      */
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
-        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-        log.error("连接ID处理器异常: {}, 异常: {}", connectionId, cause.getMessage(), cause);
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【连接异常】: 连接ID处理器异常: {}", cause.getMessage(), cause);
+        });
         ctx.fireExceptionCaught(cause);
     }
     

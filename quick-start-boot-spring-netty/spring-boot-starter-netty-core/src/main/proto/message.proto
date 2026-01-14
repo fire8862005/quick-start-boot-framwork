@@ -4,8 +4,9 @@ option java_package = "org.dw.netty.core.message";
 option java_outer_classname = "MessageProto";
 
 message MessageEnvelope {
-  string id = 1;
-  int64 timestamp = 2;
+  string id = 1;                // 消息唯一ID（用于去重、幂等）
+  string trace_id = 2;          // 全链路追踪ID（W3C 格式）
+  int64 timestamp = 3;          // 消息时间戳
 
   oneof payload {
     SensorData sensor_data = 10;

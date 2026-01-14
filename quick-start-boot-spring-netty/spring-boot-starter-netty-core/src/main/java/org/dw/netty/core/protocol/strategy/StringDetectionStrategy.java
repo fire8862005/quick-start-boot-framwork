@@ -19,7 +19,7 @@ public class StringDetectionStrategy extends AbstractProtocolDetectionStrategy {
 
     @Override
     public int getOrder() {
-        return 50; // 中等优先级
+        return 50; // 优先级最低
     }
 
     @Override

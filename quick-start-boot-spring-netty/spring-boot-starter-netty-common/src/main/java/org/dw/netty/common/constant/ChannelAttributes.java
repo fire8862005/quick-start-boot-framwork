@@ -33,6 +33,12 @@ public final class ChannelAttributes {
             AttributeKey.valueOf("connectionId");
 
     /**
+     * 分布式链路ID属性键
+     */
+    public static final AttributeKey<String> TRACE_ID =
+            AttributeKey.valueOf("traceId");
+
+    /**
      * 协议类型属性键
      * <p>
      * 用于在Channel的属性中存储检测到的协议类型，

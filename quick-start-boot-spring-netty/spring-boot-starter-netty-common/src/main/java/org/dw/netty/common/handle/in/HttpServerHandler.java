@@ -1,7 +1,7 @@
 package org.dw.netty.common.handle.in;
 
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -48,15 +48,9 @@ public class HttpServerHandler extends SimpleChannelInboundHandler<FullHttpReque
      */
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest msg) {
-        try {
-            // 处理HTTP请求
-            log.info("收到HTTP请求: 方法={}, URI={}", msg.method(), msg.uri());
-            buildResponse(ctx, msg);
-        } catch (Exception e) {
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            log.error("HTTP请求处理器异常: [连接={}], 异常: {}", connectionId, e.getMessage(), e);
-            ctx.fireExceptionCaught(e);
-        }
+        // 处理HTTP请求
+        log.info("收到HTTP请求: 方法={}, URI={}", msg.method(), msg.uri());
+        buildResponse(ctx, msg);
     }
 
     /**
@@ -103,5 +97,19 @@ public class HttpServerHandler extends SimpleChannelInboundHandler<FullHttpReque
      */
     private String buildResponseContent() {
         return "Welcome to Netty HTTP Server! ->" + System.currentTimeMillis();
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withContext(ctx, () -> {
+            log.error("【连接异常】: HTTP请求处理器异常: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 } 

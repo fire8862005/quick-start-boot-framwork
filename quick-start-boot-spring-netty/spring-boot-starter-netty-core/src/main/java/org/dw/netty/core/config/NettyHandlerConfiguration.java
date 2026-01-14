@@ -7,11 +7,16 @@ import org.dw.netty.common.handle.ThrottleHandler;
 import org.dw.netty.common.handle.in.GlobalExceptionHandler;
 import org.dw.netty.common.handle.in.HealthCheckHandler;
 import org.dw.netty.common.handle.in.HttpServerHandler;
+import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
 import org.dw.netty.common.handle.in.IdleStateEventHandler;
 import org.dw.netty.common.handle.in.InboundLoggingHandler;
+import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
+import org.dw.netty.common.handle.in.StringTraceIdExtractor;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.core.handle.in.BusinessMessageHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
 import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
 import org.dw.netty.core.management.DistributedConnectionManager;
 import org.dw.netty.core.protocol.support.MessageMapperContainer;
@@ -131,6 +136,46 @@ public class NettyHandlerConfiguration {
     @ConditionalOnProperty(name = "netty.logging.enabled", havingValue = "true", matchIfMissing = true)
     public InboundLoggingHandler inboundLoggingHandler(NettyProperties nettyProperties) {
         return new InboundLoggingHandler(nettyProperties);
+    }
+
+    /**
+     * 创建http traceId处理器
+     */
+    @Bean
+    public HttpTraceIdExtractor httpTraceIdExtractor() {
+        return new HttpTraceIdExtractor();
+    }
+
+    /**
+     * 创建protobuf traceId处理器
+     */
+    @Bean
+    public ProtobufTraceIdExtractor protobufTraceIdExtractor() {
+        return new ProtobufTraceIdExtractor();
+    }
+
+    /**
+     * 创建json traceId处理器
+     */
+    @Bean
+    public JsonTraceIdExtractor jsonTraceIdExtractor() {
+        return new JsonTraceIdExtractor();
+    }
+
+    /**
+     * 创建string traceId处理器
+     */
+    @Bean
+    public StringTraceIdExtractor stringTraceIdExtractor() {
+        return new StringTraceIdExtractor();
+    }
+
+    /**
+     * 创建Message业务处理器
+     */
+    @Bean
+    public BusinessMessageHandler businessMessageHandler() {
+        return new BusinessMessageHandler();
     }
 
     /**

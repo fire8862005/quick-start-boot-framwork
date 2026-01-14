@@ -1,5 +1,5 @@
 server:
-  port: 8080
+  port: 8090
 
 spring:
   application:
@@ -132,10 +132,3 @@ netty.protocol.sample:
 logging:
   level:
     org.dw.netty: DEBUG
-#    org:
-#      springframework:
-#        beans:
-#          factory:
-#            support: DEBUG
-#        boot:
-#          autoconfigure: DEBUG

@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.Message;
+import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
@@ -45,21 +46,30 @@ public class MessageToStringEncoder extends MessageToMessageEncoder<Message> {
      */
     @Override
     protected void encode(ChannelHandlerContext ctx, Message msg, List<Object> out) throws Exception {
-        try {
-            // 获取连接ID
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            // 获取消息内容
-            String result = objectMapper.writeValueAsString(msg);
-            if (log.isDebugEnabled()) {
-                log.debug("完整序列化消息: [连接={}, 消息ID={}, 类型={}]",
-                        connectionId, msg.getId(), msg.getMessageType().getSimpleName());
-            }
-            // 添加到输出列表
-            out.add(result);
-        } catch (Exception e) {
-            // 记录异常并传递给下一个处理器
-            log.error("字符串编码失败: [{}]", e.getMessage(), e);
-            ctx.fireExceptionCaught(e);
+
+        // 获取连接ID
+        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        // 获取消息内容
+        String result = objectMapper.writeValueAsString(msg);
+        if (log.isDebugEnabled()) {
+            log.debug("完整序列化消息: [连接={}, 消息ID={}, 类型={}]",
+                    connectionId, msg.getId(), msg.getMessageType().getSimpleName());
         }
+        // 添加到输出列表
+        out.add(result);
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【编码器异常】: 字符串编码失败: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 }

@@ -2,6 +2,7 @@ package org.dw.netty.core.handle.in;
 
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.Message;
+import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.core.message.MessageProcessorRegistryCenter;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -40,28 +41,35 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Messag
      */
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, Message msg) throws Exception {
-        try {
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            Class<?> messageType = msg.getMessageType();
-            log.debug("【分发器】收到消息: [连接={}, 类型={}, 消息ID={}, 消息内容={}]",
-                    connectionId, 
-                    messageType.getSimpleName(), 
-                    msg.getId()
-                    ,msg.getContent());
-            
-            // 使用MessageHandlerRegistry处理消息分发
-            boolean handled = handlerRegistry.handleMessage(ctx, msg);
-            
-            if (!handled) {
-                log.warn("【分发器】未找到消息类型 {} 的处理器", messageType.getSimpleName());
-                // 如果没有找到处理器，可以选择继续传递消息或者丢弃
-                // ctx.fireChannelRead(msg);
-            }
-        } catch (Exception e) {
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            log.error("【分发器】消息分发处理器异常: [连接={}], 异常: {}",
-                    connectionId, e.getMessage(), e);
-            ctx.fireExceptionCaught(e);
+        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        Class<?> messageType = msg.getMessageType();
+        log.debug("【分发器】收到消息: [连接={}, 类型={}, 消息ID={}, 消息内容={}]",
+                connectionId,
+                messageType.getSimpleName(),
+                msg.getId()
+                ,msg.getContent());
+
+        // 使用MessageHandlerRegistry处理消息分发
+        boolean handled = handlerRegistry.handleMessage(ctx, msg);
+
+        if (!handled) {
+            log.warn("【分发器】未找到消息类型 {} 的处理器", messageType.getSimpleName());
+            // 如果没有找到处理器，可以选择继续传递消息或者丢弃
+            // ctx.fireChannelRead(msg);
         }
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withContext(ctx, () -> {
+            log.error("【连接异常】: 消息分发处理器异常: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 } 

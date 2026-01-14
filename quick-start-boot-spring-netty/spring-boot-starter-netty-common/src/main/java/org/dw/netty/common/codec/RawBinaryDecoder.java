@@ -2,15 +2,21 @@ package org.dw.netty.common.codec;
 
 import java.util.List;
 
+import org.dw.netty.common.support.MdcUtils;
+
 import io.netty.buffer.ByteBuf;
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageDecoder;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 将 Raw Binary 帧解码为 byte[]
  * 输入帧格式: [Magic:2B][Length:4B][Payload:N]
  * 输出: byte[]
  */
+@Slf4j
+@ChannelHandler.Sharable
 public class RawBinaryDecoder extends ByteToMessageDecoder {
 
     private static final byte MAGIC_0 = (byte) 0xB1;
@@ -42,5 +48,19 @@ public class RawBinaryDecoder extends ByteToMessageDecoder {
         byte[] payload = new byte[length];
         in.readBytes(payload);
         out.add(payload); // 输出 byte[]
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【解码器异常】: RawBinary解码失败: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 }

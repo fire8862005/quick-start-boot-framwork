@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.HeartbeatMessage;
 import org.dw.netty.common.support.HeartbeatUtils;
+import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.common.support.NettyProperties;
 
 import io.netty.buffer.ByteBuf;
@@ -81,20 +82,23 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
     @Override
     public void userEventTriggered(ChannelHandlerContext ctx, Object evt) {
         if (evt instanceof IdleStateEvent idleEvent) {
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            
-            // 获取当前通道的空闲计数器
-            AtomicInteger counter = idleCounters.computeIfAbsent(ctx.channel(), ch -> new AtomicInteger(0));
-            int count = counter.incrementAndGet();
-            
-            // 根据空闲类型进行处理
-            if (idleEvent.state() == IdleState.READER_IDLE) {
-                handleReaderIdle(ctx, connectionId, count);
-            } else if (idleEvent.state() == IdleState.WRITER_IDLE) {
-                handleWriterIdle(ctx, connectionId, count);
-            } else if (idleEvent.state() == IdleState.ALL_IDLE) {
-                handleAllIdle(ctx, connectionId, count);
-            }
+            MdcUtils.withConnectionContext(ctx, () -> {
+                String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+
+                // 获取当前通道的空闲计数器
+                AtomicInteger counter = idleCounters.computeIfAbsent(ctx.channel(), ch -> new AtomicInteger(0));
+                int count = counter.incrementAndGet();
+
+                // 根据空闲类型进行处理
+                if (idleEvent.state() == IdleState.READER_IDLE) {
+                    handleReaderIdle(ctx, connectionId, count);
+                } else if (idleEvent.state() == IdleState.WRITER_IDLE) {
+                    handleWriterIdle(ctx, connectionId, count);
+                } else if (idleEvent.state() == IdleState.ALL_IDLE) {
+                    handleAllIdle(ctx, connectionId, count);
+                }
+            });
+
         } else {
             // 传递其他类型的事件
             ctx.fireUserEventTriggered(evt);
@@ -175,7 +179,9 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
      */
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        log.error("空闲状态处理器异常: {}", cause.getMessage(), cause);
-        ctx.close();
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【连接异常】: 空闲状态处理器异常: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 } 

@@ -2,10 +2,13 @@ package org.dw.netty.common.codec;
 
 import com.google.protobuf.Message;
 
+import org.dw.netty.common.support.MdcUtils;
+
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.MessageToByteEncoder;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * 将 Protobuf Message 编码为带魔数和长度域的二进制帧。
@@ -19,6 +22,7 @@ import io.netty.handler.codec.MessageToByteEncoder;
  * Magic: 0xCAFE (大端)
  * Length: payload.length (大端，4字节)
  */
+@Slf4j
 @ChannelHandler.Sharable
 public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
 
@@ -40,5 +44,19 @@ public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
 
         // 写入 Protobuf 数据
         out.writeBytes(payload);
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【解码器异常】: protobuf解码失败: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 }

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dw.netty.common.config.NettyJacksonConfiguration;
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.Message;
+import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
@@ -36,22 +37,29 @@ public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
 
     @Override
     protected void decode(ChannelHandlerContext ctx, String in, List<Object> out) throws Exception {
-        try {
-            // ByteBufInputStream 是一个零拷贝的 InputStream
-            // InputStream inputStream = new ByteBufInputStream(in);
-            // Message message = objectMapper.readValue(inputStream, Message.class);
-            // out.add(message);
-            log.debug("【解码器】收到原始JSON字符串: {}", in);
-            Message message = objectMapper.readValue(in, Message.class);
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={}, 消息内容={}]",
-                    connectionId, message.getMessageType().getSimpleName(), message.getId(), message.getContent());
-            out.add(message);
-            
-        } catch (Exception e) {
-            log.error("JSON 帧解码为消息对象失败", e);
-            // 失败，将异常传播到全局异常处理器
-            ctx.fireExceptionCaught(e);
-        }
+        // ByteBufInputStream 是一个零拷贝的 InputStream
+        // InputStream inputStream = new ByteBufInputStream(in);
+        // Message message = objectMapper.readValue(inputStream, Message.class);
+        // out.add(message);
+        log.debug("【解码器】收到原始JSON字符串: {}", in);
+        Message message = objectMapper.readValue(in, Message.class);
+        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={},]",
+                connectionId, message.getMessageType().getSimpleName(), message.getId());
+        out.add(message);
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【解码器异常】: JSON解码为消息对象失败: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 } 

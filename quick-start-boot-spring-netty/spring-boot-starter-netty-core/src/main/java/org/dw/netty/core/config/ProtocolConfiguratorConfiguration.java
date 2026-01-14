@@ -9,9 +9,14 @@ import org.dw.netty.common.codec.RawBinaryEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.handle.in.HttpServerHandler;
+import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
+import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
+import org.dw.netty.common.handle.in.StringTraceIdExtractor;
 import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.core.handle.in.BusinessMessageHandler;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
+import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
 import org.dw.netty.core.handle.in.RawBinaryMessageHandler;
 import org.dw.netty.core.message.MessageProto;
 import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
@@ -96,6 +101,7 @@ public class ProtocolConfiguratorConfiguration {
     @ConditionalOnMissingBean(name = "httpProtocolConfigurator")
     public ProtocolPipelineConfigurator httpProtocolConfigurator(
             ProtocolConfiguratorFactory factory,
+            HttpTraceIdExtractor httpTraceIdExtractor,
             HttpServerHandler httpServerHandler) {
 
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
@@ -114,7 +120,10 @@ public class ProtocolConfiguratorConfiguration {
                 // 最大内容长度设置为1MB，可以根据需要调整
                 helper.addHandler(pipeline, "httpAggregator", new HttpObjectAggregator(1024 * 1024));
 
-                // 3. HTTP消息业务处理器
+                // 3. HTTP tracId处理器
+                helper.addHandler(pipeline, "httpTraceIdExtractor", httpTraceIdExtractor);
+
+                // 4. HTTP消息业务处理器
                 helper.addHandler(pipeline, "httpServerHandler", httpServerHandler);
             }
 
@@ -135,6 +144,8 @@ public class ProtocolConfiguratorConfiguration {
     @ConditionalOnMissingBean(name = "stringProtocolConfigurator")
     public ProtocolPipelineConfigurator stringProtocolConfigurator(ProtocolConfiguratorFactory factory,
                                                                    StringToMessageDecoder stringToMessageDecoder,
+                                                                   StringTraceIdExtractor stringTraceIdExtractor,
+                                                                   BusinessMessageHandler businessMessageHandler,
                                                                    MessageToStringEncoder messageToStringEncoder,
                                                                    StringEncoder stringEncoder) {
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
@@ -152,6 +163,10 @@ public class ProtocolConfiguratorConfiguration {
                         new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
                 // 3. 消息转换器
                 helper.addHandler(pipeline, "stringToMessageDecoder", stringToMessageDecoder);
+                // 4. 消息链路日志记录
+                helper.addHandler(pipeline, "stringTraceIdExtractor", stringTraceIdExtractor);
+                // 5. 业务处理
+                helper.addHandler(pipeline, "businessMessageHandler", businessMessageHandler);
             }
 
             @Override
@@ -173,7 +188,9 @@ public class ProtocolConfiguratorConfiguration {
     public ProtocolPipelineConfigurator jsonProtocolConfigurator(ProtocolConfiguratorFactory factory,
                                                                  JsonToMessageDecoder jsonToMessageDecoder,
                                                                  StringDecoder stringDecoder,
-                                                                 MessageToJsonEncoder messageToJsonEncoder) {
+                                                                 JsonTraceIdExtractor jsonTraceIdExtractor,
+                                                                 MessageToJsonEncoder messageToJsonEncoder,
+                                                                 BusinessMessageHandler businessMessageHandler) {
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
 
             private final LengthFieldPrepender lengthFieldPrepender = new LengthFieldPrepender(4);
@@ -195,6 +212,10 @@ public class ProtocolConfiguratorConfiguration {
 
                 // 3. 消息转换器(String → Message) - 为每个Channel转换消息实例
                 helper.addHandler(pipeline, "jsonToMessageDecoder", jsonToMessageDecoder);
+                // 4. 消息链路日志记录
+                helper.addHandler(pipeline, "jsonTraceIdExtractor", jsonTraceIdExtractor);
+                // 5. 业务处理
+                helper.addHandler(pipeline, "businessMessageHandler", businessMessageHandler);
             }
 
             @Override
@@ -220,6 +241,7 @@ public class ProtocolConfiguratorConfiguration {
     @ConditionalOnMissingBean(name = "protobufProtocolConfigurator")
     public ProtocolPipelineConfigurator protobufProtocolConfigurator(
             ProtocolConfiguratorFactory factory,
+            ProtobufTraceIdExtractor traceIdExtractor,
             ProtobufToMessageConverter converter) {
 
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
@@ -235,6 +257,7 @@ public class ProtocolConfiguratorConfiguration {
                         new LengthFieldBasedFrameDecoder(1024 * 1024, 2, 4, 0, 6));
                 helper.addHandler(pipeline, "protobufDecoder",
                         new ProtobufDecoder(MessageProto.MessageEnvelope.getDefaultInstance()));
+                helper.addHandler(pipeline, "protobufTraceIdExtractor", traceIdExtractor);
                 helper.addHandler(pipeline, "protobufConverter", converter);
             }
 

@@ -3,6 +3,7 @@ package org.dw.netty.common.codec;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.netty.common.message.Message;
+import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandler.Sharable;
@@ -33,13 +34,22 @@ public class MessageToJsonEncoder extends MessageToByteEncoder<Message> {
         if (msg == null) {
             return; // 或抛异常
         }
-        try {
-            byte[] bytes = objectMapper.writeValueAsBytes(msg);
-            log.debug("【客户端编码】准备发送消息: id={}, content={}", msg.getId(), msg.getContent());
-            out.writeBytes(bytes);
-        } catch (Exception e) {
-            log.error("Failed to encode message: {}", msg, e);
-            throw e; // 让 Netty 触发 exceptionCaught
-        }
+        byte[] bytes = objectMapper.writeValueAsBytes(msg);
+        log.debug("【客户端编码】准备发送消息: id={}", msg.getId());
+        out.writeBytes(bytes);
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【编码器异常】: JSON编码为字节数组失败: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 } 

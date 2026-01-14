@@ -2,6 +2,7 @@ package org.dw.netty.common.handle.in;
 
 
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.common.support.NettyProperties;
 
 import io.netty.buffer.ByteBuf;
@@ -65,34 +66,28 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
      */
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, FullHttpRequest msg) {
-        try {
-            // 如果健康检查功能未启用或消息不是HTTP请求，则传递给下一个处理器
-            if (!nettyProperties.isHealthCheckEnabled()) {
-                log.debug("非HTTP请求或健康检查未启用，跳过处理");
-                ctx.fireChannelRead(msg);
-                return;
-            }
-
-            // 处理HTTP请求
-            log.info("收到HTTP请求: 方法={}, URI={}", msg.method(), msg.uri());
-            // 检查是否为健康检查请求
-            if (isHealthCheckRequest(msg)) {
-                // 记录健康检查请求
-                String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-                log.debug("接收到HTTP健康检查请求: [连接={}, 路径={}]", connectionId, msg.uri());
-
-                // 处理健康检查请求
-                handleHealthCheck(ctx, msg);
-                return;
-            }
-
-            // 不是健康检查请求，继续处理
-            ctx.fireChannelRead(msg.retain());
-        } catch (Exception e) {
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            log.error("HTTP健康检查处理器异常: [连接={}], 异常: {}", connectionId, e.getMessage(), e);
-            ctx.fireExceptionCaught(e);
+        // 如果健康检查功能未启用或消息不是HTTP请求，则传递给下一个处理器
+        if (!nettyProperties.isHealthCheckEnabled()) {
+            log.debug("非HTTP请求或健康检查未启用，跳过处理");
+            ctx.fireChannelRead(msg);
+            return;
         }
+
+        // 处理HTTP请求
+        log.info("收到HTTP请求: 方法={}, URI={}", msg.method(), msg.uri());
+        // 检查是否为健康检查请求
+        if (isHealthCheckRequest(msg)) {
+            // 记录健康检查请求
+            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            log.debug("接收到HTTP健康检查请求: [连接={}, 路径={}]", connectionId, msg.uri());
+
+            // 处理健康检查请求
+            handleHealthCheck(ctx, msg);
+            return;
+        }
+
+        // 不是健康检查请求，继续处理
+        ctx.fireChannelRead(msg.retain());
     }
 
     /**
@@ -156,5 +151,19 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
      */
     private String buildHealthStatus() {
         return "{\"status\":\"UP\", \"timestamp\":" + System.currentTimeMillis() + "}";
+    }
+
+    /**
+     * 异常处理
+     *
+     * @param ctx 通道处理上下文
+     * @param cause 异常原因
+     */
+    @Override
+    public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+        MdcUtils.withConnectionContext(ctx, () -> {
+            log.error("【连接异常】: 健康检查处理器异常: {}", cause.getMessage(), cause);
+        });
+        ctx.fireExceptionCaught(cause);
     }
 } 

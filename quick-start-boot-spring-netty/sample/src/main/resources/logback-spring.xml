@@ -7,7 +7,7 @@
     <!-- 控制台输出 -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>[%X{traceId:-NONE}] %d{ISO8601} [%thread] %-5level %logger{36} - %msg%n</pattern>
+            <pattern>[conn=%X{connectionId:-N/A}] [trace=%X{traceId:-N/A}] %d{ISO8601} [%thread] %-5level %logger{36} - %msg%n</pattern>
         </encoder>
     </appender>
 
@@ -21,6 +21,7 @@
             <totalSizeCap>10GB</totalSizeCap>
         </rollingPolicy>
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeMdc>true</includeMdc>
             <customFields>{"app":"${APP_NAME}","env":"${spring.profiles.active}"}</customFields>
         </encoder>
     </appender>
@@ -45,7 +46,7 @@
             <maxHistory>30</maxHistory>
         </rollingPolicy>
         <encoder>
-            <pattern>%d{ISO8601} [%thread] %-5level %logger - %msg%n%ex{full}</pattern>
+            <pattern>[conn=%X{connectionId:-N/A}] [trace=%X{traceId:-N/A}] %d{ISO8601} [%thread] %-5level %logger - %msg%n%ex{full}</pattern>
         </encoder>
     </appender>
 
