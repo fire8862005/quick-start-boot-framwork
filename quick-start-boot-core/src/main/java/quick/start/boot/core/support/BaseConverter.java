@@ -6,8 +6,10 @@ import org.mapstruct.MappingTarget;
 
 import quick.start.boot.core.struct.BaseDTO;
 import quick.start.boot.core.struct.BaseEntity;
+import quick.start.boot.core.struct.BaseVO;
+import quick.start.boot.core.utils.ObjectUtil;
 
-public interface BaseConverter<E extends BaseEntity<E>, D extends BaseDTO> {
+public interface BaseConverter<E extends BaseEntity<E>, D extends BaseDTO, V extends BaseVO> {
 
     /**
      * 克隆实体对象
@@ -42,6 +44,13 @@ public interface BaseConverter<E extends BaseEntity<E>, D extends BaseDTO> {
     E dtoToEntity( D dto);
 
     /**
+     * 将数据传输对象转换为VO对象
+     *
+     * @param dto 数据传输对象
+     * @return 返回实体对象
+     */
+    V dtoToVO( D dto);
+    /**
      * 根据数据传输对象更新实体对象，更新时会忽略id属性
      *
      * @param dto 数据传输对象
@@ -49,4 +58,8 @@ public interface BaseConverter<E extends BaseEntity<E>, D extends BaseDTO> {
      */
     @Mapping(target = "id", ignore = true)
     void updateEntityFromDto( D dto, @MappingTarget E entity);
+
+    default E mergeNoNullVal(E origin, E _new) {
+        return ObjectUtil.mergeNoNullVal(origin, _new);
+    }
 }

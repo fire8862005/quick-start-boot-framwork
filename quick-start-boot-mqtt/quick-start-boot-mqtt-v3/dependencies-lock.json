@@ -224,6 +224,14 @@
     "optional" : false,
     "integrity" : "sha512:Uccvmsp3JvPDhwleZr6Fpt+Xx0sAolQ0uJGIwbjqtuK1Wsz3ub1BJDDSK9CTJN7AduMAs9H6OfzK1HHw8qPaFg=="
   }, {
+    "groupId" : "commons-io",
+    "artifactId" : "commons-io",
+    "version" : "2.20.0",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:/qCOFQRzZzsGCOruOuHLTnODQDnbgNO3WHENa686WECgh4pOtkc5rpuyHMxxSMhSD+hzYWo/bVzbQwXeq90BXA=="
+  }, {
     "groupId" : "commons-logging",
     "artifactId" : "commons-logging",
     "version" : "1.2",
@@ -392,6 +400,14 @@
     "optional" : false,
     "integrity" : "sha512:Yadcqp+a0U6Pg3wpbcoS35qhz78ebNJag0SunUpGjuJZRMhn3IJIe5JHOD0GlaQltVeGIPxuETLdJM68TW6vzw=="
   }, {
+    "groupId" : "net.logstash.logback",
+    "artifactId" : "logstash-logback-encoder",
+    "version" : "8.1",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:ccc+920fFWKlS6Lw/oM19eWkk43HiWvLWKvYorRm6MRmQDYdY+pHWl03sSM0M1/T4oJ+2lT9F7A4QCfZVc3sew=="
+  }, {
     "groupId" : "net.minidev",
     "artifactId" : "accessors-smart",
     "version" : "2.5.2",
@@ -410,19 +426,19 @@
   }, {
     "groupId" : "org.apache.commons",
     "artifactId" : "commons-collections4",
-    "version" : "4.4",
+    "version" : "4.5.0",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:WTnJkx65VXyu47Rf4d2c5Uyr3E5hgu1/qsd+GoZt0MtgK/pOzi8zFtdpkTNmEGvSthvzu1+q0fp9gIEkwG3sDw=="
+    "integrity" : "sha512:7kPFE6ydy9fdI7XLtOpfZaLhDN+7QD0IC4fneLO0UGIxVSIpfEHspRSpqUYiitdlDwpXLVt47/uCYN2AhBMZiA=="
   }, {
     "groupId" : "org.apache.commons",
     "artifactId" : "commons-lang3",
-    "version" : "3.17.0",
+    "version" : "3.18.0",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:39X/f+f4UrnKq8geWgDiBhb5hAUIXwWbZNwhIf61+myzJ+EaPS+VTAeYEcMfb9SE6Q+TLUUHh5b7+n2/Hx61qg=="
+    "integrity" : "sha512:wsnUl/wb5BEFD0ARskB3ZLeKoJjrQpJa+KGX6r28JbUH8J+4mIBem+1IFfNSNqUI7lsJbjbzY99NQHIy1Q/IMg=="
   }, {
     "groupId" : "org.apache.commons",
     "artifactId" : "commons-text",
@@ -447,6 +463,30 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:jKJ/o01Kim5XyfV4yFdppoVlnTTdAKhV1l8i68k2FV6sHHaqS/T0OeMC6aIC+cCFbfAeVDJZvZ0mdatZwgtvmw=="
+  }, {
+    "groupId" : "org.apache.tomcat.embed",
+    "artifactId" : "tomcat-embed-core",
+    "version" : "10.1.40",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:TFbhewE7qSlHuJFs8y7rgHbzcCB7eHi/DtHriS168AWRk4cnmR8ydE8EY8Cls1py/l3ZODsRAC6aJNlxUbPtcw=="
+  }, {
+    "groupId" : "org.apache.tomcat.embed",
+    "artifactId" : "tomcat-embed-el",
+    "version" : "10.1.40",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:qXY1d96harhZyZKrsn0AYOlmSklKIRxhhtXjxoHC2jS2jlGFchdsr8pld2QqYg+pG5zeQUCgY1LoIg4+fqf6Iw=="
+  }, {
+    "groupId" : "org.apache.tomcat.embed",
+    "artifactId" : "tomcat-embed-websocket",
+    "version" : "10.1.40",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:753+tGd+UqJxw69KQGvWCaTzU2d6Xz8799/U+LFXPK5xn1kys4kbViWoe0SRBm2GvHHmm0vat97rV+bkZOyL1A=="
   }, {
     "groupId" : "org.apiguardian",
     "artifactId" : "apiguardian-api",
@@ -481,12 +521,12 @@
     "integrity" : "sha512:lV86ZsqXXXztrUcFt8NoXmr/n+E9PRIAoxw4b+a1mEaTMNxa874GCijoywoNgL5oTC8r9b8k+pZp9s0AC4iRmw=="
   }, {
     "groupId" : "org.dw",
-    "artifactId" : "annotationProcessor",
-    "version" : "1.0-SNAPSHOT",
+    "artifactId" : "quick-start-boot-annotation-processor",
+    "version" : "1.0.0",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:h4xf+rBYf8aOk/nzTbIYTlkbh9h2MiOjcC/UUnHpTw0AOhq0bAcEml/gkmubXwAzTTqq7kYsidaGlrncrpBx9g=="
+    "integrity" : "sha512:xWm07PXn3TnbIe7VMEzdFSkO7uEC6cw1WTV48qPI/rNOIpD5hHhURG1P+t4ERpZbSt7Ahmc5S3ws1FE1dFeAaA=="
   }, {
     "groupId" : "org.dw",
     "artifactId" : "quick-start-boot-core",
@@ -494,7 +534,7 @@
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:joEiLwSAT2Dhiwruxf/a/HXXrmP4WOQ5aVKYaZUANFcifKNOGNFaeJGg/bd70KUU3FmyNHCJ5BCNQYBDvD3v5g=="
+    "integrity" : "sha512:3lnRjioHtu3YtR+GEFMIquyQp9Pja/db64vgEZlPgEOMcK/UVbjf7QSFQrSnUZD3Y4Q1jvH9JxpgXhQvePmQng=="
   }, {
     "groupId" : "org.dw",
     "artifactId" : "quick-start-boot-json",
@@ -502,7 +542,7 @@
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:2dqK+Ed8B48GzTZPTHEtamiOGmUSiFOqP+XtlNO/d/NtYoxwwHjkU9KFeIoK/r0jp3JdFECD6lfcbHiYnfNuvg=="
+    "integrity" : "sha512:r3Pby5ecX0BDfR2P6gKGTQCUxhkqmY+vuIdi9CNeoelmbADoJ1wL22mblby8djYLhXv4z+M05TiR6ZKjxMA4EQ=="
   }, {
     "groupId" : "org.dw",
     "artifactId" : "quick-start-boot-mqtt-core",
@@ -510,7 +550,7 @@
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:aJvsab1/FS3Oa5yvz4WKXCXC5aKt4awZeaJuzFF59lGh+c/XgEPAymEs2vqsIqPB1j33VFIdvlfuoLMxuXmeTA=="
+    "integrity" : "sha512:3f7/1RsuKaB1LKKUAadDlwg01D75muPstnRqRQCDSUuXiYbPXXVICIeqSpFMmbo2UAbG4aDRQvpFcXCXA5Zpag=="
   }, {
     "groupId" : "org.eclipse.paho",
     "artifactId" : "org.eclipse.paho.client.mqttv3",
@@ -599,6 +639,14 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:b1DoeP6+ZNFnYR5I22Uiva0gRAq0+XJD/AC8ynDUAOpu4+//CQZHmrgBe8xtBJIS1cK6uxfbERQCkABpNZ62WA=="
+  }, {
+    "groupId" : "org.mapstruct",
+    "artifactId" : "mapstruct",
+    "version" : "1.6.3",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:4FHUkFjJdOpWeVu5eODa+Cy+xypAEmEd12vJs4dPmR3Z4R5CCmKJMN6pdlT0vT5c5QTFDCu0P4Auxo4zR9W2IA=="
   }, {
     "groupId" : "org.mockito",
     "artifactId" : "mockito-core",
@@ -753,6 +801,22 @@
     "integrity" : "sha512:nXA/tLDa7cAsy3PDtGiKwqQ0IvytNwi4xWYINTSWc5eRuuFhURgnQcfE0YW9l3psz5Pa/niWYB4FA3l4HojzqQ=="
   }, {
     "groupId" : "org.springframework.boot",
+    "artifactId" : "spring-boot-starter-tomcat",
+    "version" : "3.4.5",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:SHl439zToEAaDE74UJBGOkdmyeeMYta5s9rc4+1ccifM/E1bWaI8D6rpJwxaqIi4YfWMljGbrbFG+hIC2rQJGw=="
+  }, {
+    "groupId" : "org.springframework.boot",
+    "artifactId" : "spring-boot-starter-web",
+    "version" : "3.4.5",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:ghjhgNdR4wWgUEzqpF+h2IN1s5L2gJUXziiuob8/+pQujhaYQRafra8HccgjDbIAvkL4KxTbibIzfj4lX5Tq0Q=="
+  }, {
+    "groupId" : "org.springframework.boot",
     "artifactId" : "spring-boot-starter",
     "version" : "3.4.5",
     "scope" : "compile",
@@ -807,30 +871,6 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:VWBDbatJBiJfNqS4EUNhhbJQgi1vZfnLgyYGDo8b4GjfiQBObG/en/TaghTBICPBS1Vi2fSvugOLxaTgpNigzg=="
-  }, {
-    "groupId" : "org.springframework.integration",
-    "artifactId" : "spring-integration-core",
-    "version" : "6.4.4",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:zkRMRAvKJ9a6oQlT+tGkGIFZUmwBgLcRBVA0GT8WLroOcF5cOCVJffS6Y+KRpMWuoQ4n+xCp9cLVeBPMwpQK/A=="
-  }, {
-    "groupId" : "org.springframework.integration",
-    "artifactId" : "spring-integration-mqtt",
-    "version" : "6.4.4",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:0e2rmfcNRk+koyn5NfRNalei8YgKXhycBKpNYwUr6OeWq6VIGMsBxesyuP9dd4bOX3DFPy7MLYcnNQbcCmVhiA=="
-  }, {
-    "groupId" : "org.springframework.retry",
-    "artifactId" : "spring-retry",
-    "version" : "2.0.11",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:LxgrvK7BTax2Pqueh6/TUV2OmWHHjzVnz4UuVTw05ewZwhOwWpzlbzAKXxV+KySrBh+zcVLmsHc0EzOVgwlCPQ=="
   }, {
     "groupId" : "org.springframework",
     "artifactId" : "spring-aop",
@@ -889,14 +929,6 @@
     "integrity" : "sha512:JNicXBVBw4NBFnLQBLYVChy9D7Xzld0CiV07GPtzdzlgxcl+IbUSvGq8+xvMPIWSd9wWyVimvIppUzuRfyDwsw=="
   }, {
     "groupId" : "org.springframework",
-    "artifactId" : "spring-messaging",
-    "version" : "6.2.6",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:B+gyGRNC5qEgqJWdFUhLlrzIw3cDlS74V2l1laJGTReyPzGdT/01QTUJ58HOyFRlytq/7rec3wzXegfg9KE7LQ=="
-  }, {
-    "groupId" : "org.springframework",
     "artifactId" : "spring-oxm",
     "version" : "6.2.6",
     "scope" : "compile",
@@ -927,6 +959,14 @@
     "type" : "jar",
     "optional" : false,
     "integrity" : "sha512:SwSKir0ULRMmouJ5sUIuv/ilkzHXvoTAzpHeJ0uYIum6FptcNgXlsy9+P2vpHEPTxwDUYaOfflSkTYRcSecaGg=="
+  }, {
+    "groupId" : "org.springframework",
+    "artifactId" : "spring-webmvc",
+    "version" : "6.2.6",
+    "scope" : "compile",
+    "type" : "jar",
+    "optional" : false,
+    "integrity" : "sha512:CVFnv2XRUkxEo35RgzRGwfTWGuGpd8UT2LFvAgbUk6cBLv9JnGaMGjPoTmC7Zm4vd9FZ+s08BtQ0U1BYMpwipQ=="
   }, {
     "groupId" : "org.xmlunit",
     "artifactId" : "xmlunit-core",

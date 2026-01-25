@@ -162,7 +162,7 @@ public interface BaseRepository<T, ID extends Serializable> {
      * @param params 查询参数，以键值对形式存储
      * @return 查询结果列表
      */
-    List<T> complexQueryByList(Map<String, Object> params);
+    List<T> complexQueryList(Map<String, Object> params);
 
     /**
      * 复杂查询方法，支持多条件动态查询
@@ -170,7 +170,7 @@ public interface BaseRepository<T, ID extends Serializable> {
      * @param params 查询参数，以键值对形式存储
      * @return 查询结果列表
      */
-    Page<T> complexQueryByPage(Map<String, Object> params);
+    Page<T> complexQueryPage(Map<String, Object> params);
 
     /**
      * 获取实际的实体类class

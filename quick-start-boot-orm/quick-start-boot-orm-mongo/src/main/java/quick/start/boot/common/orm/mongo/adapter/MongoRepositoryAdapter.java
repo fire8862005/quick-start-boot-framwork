@@ -158,7 +158,7 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
     }
 
     @Override
-    public Page<T> complexQueryByPage(Map<String, Object> params) {
+    public Page<T> complexQueryPage(Map<String, Object> params) {
         if (!params.containsKey("pageNumber") || !params.containsKey("pageSize")) {
             throw new RuntimeException("分页参数设置错误。");
         }
@@ -172,7 +172,7 @@ public class MongoRepositoryAdapter<T, ID extends Serializable> implements BaseR
     }
 
     @Override
-    public List<T> complexQueryByList(Map<String, Object> params) {
+    public List<T> complexQueryList(Map<String, Object> params) {
         if (params.containsKey("pageNumber") || params.containsKey("pageSize")) {
             throw new RuntimeException("分页参数设置错误。");
         }

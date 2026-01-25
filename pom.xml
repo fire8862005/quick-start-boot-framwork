@@ -24,7 +24,7 @@
         <module>quick-start-boot-sensitive</module>
         <module>quick-start-boot-json</module>
         <module>quick-start-boot-mqtt</module>
-        <module>quick-start-boot-auth</module>
+        <module>quick-start-boot-acl</module>
         <module>quick-start-boot-spring-netty</module>
         <module>quick-start-boot-spring-integration-mqtt</module>
         <module>quick-start-boot-cache</module>
@@ -35,7 +35,7 @@
 
         <quick-start-boot-json.version>1.0.0</quick-start-boot-json.version>
         <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
-        <quick-start-boot-auth.version>1.0.0</quick-start-boot-auth.version>
+        <quick-start-boot-acl.version>1.0.0</quick-start-boot-acl.version>
 
         <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
         <!-- quick-start-boot-orm -->
@@ -105,11 +105,11 @@
                 <artifactId>quick-start-boot-sensitive</artifactId>
                 <version>${quick-start-boot-sensitive.version}</version>
             </dependency>
-            <!-- quick-start-boot-auth -->
+            <!-- quick-start-boot-acl -->
             <dependency>
                 <groupId>org.dw</groupId>
-                <artifactId>quick-start-boot-auth</artifactId>
-                <version>${quick-start-boot-auth.version}</version>
+                <artifactId>quick-start-boot-acl</artifactId>
+                <version>${quick-start-boot-acl.version}</version>
             </dependency>
 
             <!-- quick-start-boot-mqtt-core -->
