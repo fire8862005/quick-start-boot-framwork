@@ -30,8 +30,9 @@ services:
     container_name: dekaf-standalone
     restart: always
     environment:
-      DEKAF_PULSAR_WEB_URL: "http://pulsar:8080"
-      DEKAF_PULSAR_BROKER_URL: "pulsar://pulsar:6650"
+      DEKAF_PULSAR_WEB_URL: "http://10.10.50.23:8080"  # 替换为你的远程Pulsar Web URL
+      DEKAF_PULSAR_BROKER_URL: "pulsar://10.10.50.23:6650"  # 替换为你的远程Pulsar Broker URL
+      DEKAF_PUBLIC_BASE_URL: "http://127.0.0.1:8090"
     volumes:
       - "D:/wslDistroStorage/Docker/Data/dekaf/data/library:/dekaf/data/library"
     ports:
