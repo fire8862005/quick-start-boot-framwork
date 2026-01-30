@@ -143,7 +143,7 @@ public class UnifiedTransactionProcessorAspect {
         // 发布事件
         eventPublisher.publishEvent(event);
         
-        log.error("Transaction failure event published for method: {}, exception: {}", 
+        log.warn("Transaction failure event published for method: {}, exception: {}",
                  joinPoint.getSignature().getName(), ex.getMessage());
     }
     
