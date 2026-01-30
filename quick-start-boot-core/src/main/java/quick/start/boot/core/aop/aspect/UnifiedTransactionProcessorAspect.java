@@ -61,6 +61,16 @@ public class UnifiedTransactionProcessorAspect {
         Map<String, Object> extraParams = extractExtraParams(processor.argsExtract(), joinPoint, result, null);
         
         // 发布成功事件
+        // 【分布式一致性风险提示】：
+        // 当前采用 Spring ApplicationEvent (JVM 进程内内存事件)。在分布式或集群部署环境下，
+        // 若当前节点宕机或重启，尚未执行的后续处理器逻辑将丢失，无法保证事务的最终一致性。
+        //
+        // 【建议分布式解决方案】：
+        // 1. MQ 模式：集成 Pulsar/RabbitMQ。注意：为保证 DB 事务与 MQ 发送的原子性，建议配合“本地消息表”使用（即方案 2）。
+        // 2. 事务外匣模式 (Transactional Outbox)：
+        //    - 核心思路：将“业务操作”与“待处理任务”存入同一本地事务的“消息表”中。
+        //    - 执行保障：由 XXL-JOB 轮询该表并调用处理器，或将表记录发送至 MQ。
+        //    - 确认机制：处理器或者MQ 发送成功后，再更新该表状态。
         UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
             TransactionStatus.SUCCESS,
@@ -98,6 +108,16 @@ public class UnifiedTransactionProcessorAspect {
         Map<String, Object> extraParams = extractExtraParams(processor.argsExtract(), joinPoint, null, ex);
         
         // 发布失败事件
+        // 【分布式一致性风险提示】：
+        // 当前采用 Spring ApplicationEvent (JVM 进程内内存事件)。在分布式或集群部署环境下，
+        // 若当前节点宕机或重启，尚未执行的后续处理器逻辑将丢失，无法保证事务的最终一致性。
+        //
+        // 【建议分布式解决方案】：
+        // 1. MQ 模式：集成 Pulsar/RabbitMQ。注意：为保证 DB 事务与 MQ 发送的原子性，建议配合“本地消息表”使用（即方案 2）。
+        // 2. 事务外匣模式 (Transactional Outbox)：
+        //    - 核心思路：将“业务操作”与“待处理任务”存入同一本地事务的“消息表”中。
+        //    - 执行保障：由 XXL-JOB 轮询该表并调用处理器，或将表记录发送至 MQ。
+        //    - 确认机制：处理器或者MQ 发送成功后，再更新该表状态。
         UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
             TransactionStatus.FAILURE,
@@ -110,7 +130,7 @@ public class UnifiedTransactionProcessorAspect {
             processor.async(),
             processor.businessType()
         );
-        
+        // 发布事件
         eventPublisher.publishEvent(event);
         
         log.error("Transaction failure event published for method: {}, exception: {}", 
