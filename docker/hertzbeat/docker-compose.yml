@@ -75,10 +75,10 @@ services:
       victoria-metrics:
         condition: service_healthy
     volumes:
-      - ./conf/application.yml:/opt/hertzbeat/config/application.yml
-      - ./conf/sureness.yml:/opt/hertzbeat/config/sureness.yml
-      - ./logs:/opt/hertzbeat/logs
-      - ./ext-lib:/opt/hertzbeat/ext-lib
+#      - ./conf/application.yml:/opt/hertzbeat/config/application.yml
+#      - ./conf/sureness.yml:/opt/hertzbeat/config/sureness.yml
+#      - ./logs:/opt/hertzbeat/logs
+#      - ./ext-lib:/opt/hertzbeat/ext-lib
       - "D:/wslDistroStorage/Docker/Data/hertzbeat/conf/application.yml:/opt/hertzbeat/config/application.yml"
       - "D:/wslDistroStorage/Docker/Data/hertzbeat/conf/sureness.yml:/opt/hertzbeat/config/sureness.yml"
       - "D:/wslDistroStorage/Docker/Data/hertzbeat/logs:/opt/hertzbeat/logs"
