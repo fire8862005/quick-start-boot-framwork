@@ -66,11 +66,16 @@ public class UnifiedTransactionProcessorAspect {
         // 若当前节点宕机或重启，尚未执行的后续处理器逻辑将丢失，无法保证事务的最终一致性。
         //
         // 【建议分布式解决方案】：
-        // 1. MQ 模式：集成 Pulsar/RabbitMQ。注意：为保证 DB 事务与 MQ 发送的原子性，建议配合“本地消息表”使用（即方案 2）。
+        // 1. MQ 模式：集成 Pulsar/RabbitMQ。
+        //    - 原子性保障：为确保 DB 事务与 MQ 发送的原子性，必须配合“本地消息表”使用（方案 2），
+        //      或者将 MQ 发送逻辑置于 TransactionSynchronization 的 AFTER_COMMIT 钩子函数中（依然
+        //         //      在 @AfterReturning 中发布 Spring Event，但在监听器中使用
+        //         //      @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)）。
         // 2. 事务外匣模式 (Transactional Outbox)：
-        //    - 核心思路：将“业务操作”与“待处理任务”存入同一本地事务的“消息表”中。
-        //    - 执行保障：由 XXL-JOB 轮询该表并调用处理器，或将表记录发送至 MQ。
-        //    - 确认机制：处理器或者MQ 发送成功后，再更新该表状态。
+        //    - 核心思路：利用数据库 ACID 特性，将“业务操作”与“待处理任务记录”存入同一本地事务的消息表中（
+        //         //    在同一个 @Transactional 事务中，既操作业务表，又往一张 local_message_table 插入一条记录。）。
+        //    - 任务补偿与分发：由分布式调度工具（如 XXL-JOB）定期扫描消息表。由于其仅能扫出“已提交”的数据，
+        //      天然保证了业务事务已成功。随后由调度器调用处理器执行或发送至 MQ。
         UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
             TransactionStatus.SUCCESS,
@@ -113,11 +118,16 @@ public class UnifiedTransactionProcessorAspect {
         // 若当前节点宕机或重启，尚未执行的后续处理器逻辑将丢失，无法保证事务的最终一致性。
         //
         // 【建议分布式解决方案】：
-        // 1. MQ 模式：集成 Pulsar/RabbitMQ。注意：为保证 DB 事务与 MQ 发送的原子性，建议配合“本地消息表”使用（即方案 2）。
+        // 1. MQ 模式：集成 Pulsar/RabbitMQ。
+        //    - 原子性保障：为确保 DB 事务与 MQ 发送的原子性，必须配合“本地消息表”使用（方案 2），
+        //      或者将 MQ 发送逻辑置于 TransactionSynchronization 的 AFTER_COMMIT 钩子函数中（依然
+        //      在 @AfterReturning 中发布 Spring Event，但在监听器中使用
+        //      @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)）。
         // 2. 事务外匣模式 (Transactional Outbox)：
-        //    - 核心思路：将“业务操作”与“待处理任务”存入同一本地事务的“消息表”中。
-        //    - 执行保障：由 XXL-JOB 轮询该表并调用处理器，或将表记录发送至 MQ。
-        //    - 确认机制：处理器或者MQ 发送成功后，再更新该表状态。
+        //    - 核心思路：利用数据库 ACID 特性，将“业务操作”与“待处理任务记录”存入同一本地事务的消息表中（
+        //    在同一个 @Transactional 事务中，既操作业务表，又往一张 local_message_table 插入一条记录。）。
+        //    - 任务补偿与分发：由分布式调度工具（如 XXL-JOB）定期扫描消息表。由于其仅能扫出“已提交”的数据，
+        //      天然保证了业务事务已成功。随后由调度器调用处理器执行或发送至 MQ。
         UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
             TransactionStatus.FAILURE,
