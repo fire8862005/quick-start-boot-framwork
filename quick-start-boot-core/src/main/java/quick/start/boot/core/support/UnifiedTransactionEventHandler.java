@@ -4,24 +4,93 @@ import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.util.ReflectionUtils;
 import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.aop.annotation.TransactionalProcessor;
 import quick.start.boot.core.enums.TransactionStatus;
 
 @Slf4j
 @Component
-public class UnifiedTransactionEventHandler {
+public class UnifiedTransactionEventHandler implements SmartInitializingSingleton {
     
     @Resource
     private ApplicationContext applicationContext;
     
+    @Autowired(required = false)
+    private TaskExecutor taskExecutor;
+    
+    private final Map<String, Method> methodCache = new ConcurrentHashMap<>();
+    
+    @Override
+    public void afterSingletonsInstantiated() {
+        log.info("Starting validation for @TransactionalProcessor configurations...");
+        String[] beanNames = applicationContext.getBeanDefinitionNames();
+        for (String beanName : beanNames) {
+            Object bean = applicationContext.getBean(beanName);
+            // 扫描所有方法
+            ReflectionUtils.doWithMethods(bean.getClass(), method -> {
+                TransactionalProcessor processor = method.getAnnotation(TransactionalProcessor.class);
+                if (processor != null) {
+                    validateProcessor(processor, method.getName(), bean.getClass().getSimpleName());
+                }
+            });
+        }
+        log.info("@TransactionalProcessor configurations validation completed.");
+    }
+
+    private void validateProcessor(TransactionalProcessor processor, String methodName, String className) {
+        // 校验成功处理器
+        validateHandler(processor.successHandler(), processor.successHandlerClass(), 
+                        processor.successMethod(), "success", methodName, className);
+        
+        // 校验失败处理器
+        validateHandler(processor.failureHandler(), processor.failureHandlerClass(), 
+                        processor.failureMethod(), "failure", methodName, className);
+    }
+
+    private void validateHandler(String beanName, Class<?> beanClass, String methodName, 
+                                 String type, String sourceMethod, String sourceClass) {
+        String targetBean = beanName;
+        if (beanClass != null && beanClass != void.class) {
+            String[] names = applicationContext.getBeanNamesForType(beanClass);
+            if (names.length == 0) {
+                throw new IllegalStateException(String.format(
+                    "Invalid @TransactionalProcessor on %s.%s: No bean found for %s handler class %s",
+                    sourceClass, sourceMethod, type, beanClass.getName()));
+            }
+            targetBean = names[0];
+        }
+
+        if (StringUtils.hasText(targetBean)) {
+            if (!applicationContext.containsBean(targetBean)) {
+                throw new IllegalStateException(String.format(
+                    "Invalid @TransactionalProcessor on %s.%s: %s handler bean '%s' not found",
+                    sourceClass, sourceMethod, type, targetBean));
+            }
+            
+            Object handler = applicationContext.getBean(targetBean);
+            try {
+                findHandlerMethod(handler, methodName);
+            } catch (Exception e) {
+                throw new IllegalStateException(String.format(
+                    "Invalid @TransactionalProcessor on %s.%s: %s handler method '%s' not found in bean '%s'",
+                    sourceClass, sourceMethod, type, methodName, targetBean));
+            }
+        }
+    }
+
     /**
      * 处理事务成功事件（事务提交后执行）
      */
@@ -62,13 +131,17 @@ public class UnifiedTransactionEventHandler {
             Runnable task = () -> invokeHandlerMethod(handler, method, event);
             
             if (event.isAsync()) {
-                // 异步执行
-                CompletableFuture.runAsync(task)
-                    .exceptionally(throwable -> {
-                        log.error("Async {} handler execution failed for transaction: {}", 
-                                 handlerType, event.getTransactionId(), throwable);
-                        return null;
-                    });
+                // 异步执行，优先使用注入的线程池
+                if (taskExecutor != null) {
+                    taskExecutor.execute(task);
+                } else {
+                    CompletableFuture.runAsync(task)
+                        .exceptionally(throwable -> {
+                            log.error("Async {} handler execution failed for transaction: {}", 
+                                     handlerType, event.getTransactionId(), throwable);
+                            return null;
+                        });
+                }
             } else {
                 // 同步执行
                 task.run();
@@ -84,11 +157,14 @@ public class UnifiedTransactionEventHandler {
     }
     
     private Method findHandlerMethod(Object handler, String methodName) {
-        return Arrays.stream(handler.getClass().getMethods())
+        String cacheKey = handler.getClass().getName() + "#" + methodName;
+        return methodCache.computeIfAbsent(cacheKey, key -> 
+            Arrays.stream(handler.getClass().getMethods())
                 .filter(method -> method.getName().equals(methodName))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException(
-                    "Handler method not found: " + methodName + " in bean: " + handler.getClass().getSimpleName()));
+                    "Handler method not found: " + methodName + " in bean: " + handler.getClass().getSimpleName()))
+        );
     }
     
     private void invokeHandlerMethod(Object handler, Method method, UnifiedTransactionEvent event) {

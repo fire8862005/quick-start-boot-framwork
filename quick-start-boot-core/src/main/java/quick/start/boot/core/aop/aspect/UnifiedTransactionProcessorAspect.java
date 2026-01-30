@@ -1,19 +1,26 @@
 package quick.start.boot.core.aop.aspect;
 
+import java.lang.reflect.Method;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.AfterThrowing;
 import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.reflect.MethodSignature;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.expression.MethodBasedEvaluationContext;
+import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.expression.EvaluationContext;
+import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
-import org.springframework.expression.spel.support.StandardEvaluationContext;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -31,9 +38,14 @@ import quick.start.boot.core.support.UnifiedTransactionEvent;
 public class UnifiedTransactionProcessorAspect {
 
     @Resource
+    private ApplicationContext applicationContext;
+
+    @Resource
     private ApplicationEventPublisher eventPublisher;
     
     private final ExpressionParser expressionParser = new SpelExpressionParser();
+    private final Map<String, Expression> expressionCache = new ConcurrentHashMap<>();
+    private final ParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
     
     /**
      * 成功返回处理
@@ -52,7 +64,7 @@ public class UnifiedTransactionProcessorAspect {
         UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
             TransactionStatus.SUCCESS,
-            processor.successHandler(),
+            resolveHandlerBean(processor.successHandler(), processor.successHandlerClass()),
             processor.successMethod(),
             methodArgs,
             result,
@@ -89,7 +101,7 @@ public class UnifiedTransactionProcessorAspect {
         UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
             TransactionStatus.FAILURE,
-            processor.failureHandler(),
+            resolveHandlerBean(processor.failureHandler(), processor.failureHandlerClass()),
             processor.failureMethod(),
             methodArgs,
             null,
@@ -103,6 +115,17 @@ public class UnifiedTransactionProcessorAspect {
         
         log.error("Transaction failure event published for method: {}, exception: {}", 
                  joinPoint.getSignature().getName(), ex.getMessage());
+    }
+    
+    private String resolveHandlerBean(String handlerName, Class<?> handlerClass) {
+        if (handlerClass != null && handlerClass != void.class) {
+            String[] beanNames = applicationContext.getBeanNamesForType(handlerClass);
+            if (beanNames.length > 0) {
+                return beanNames[0];
+            }
+            log.warn("No bean found for class: {}", handlerClass.getName());
+        }
+        return handlerName;
     }
     
     private boolean shouldProcessSuccess(TransactionalProcessor processor) {
@@ -139,14 +162,20 @@ public class UnifiedTransactionProcessorAspect {
         
         if (StringUtils.hasText(argsExtract)) {
             try {
-                EvaluationContext context = new StandardEvaluationContext();
-                context.setVariable("args", joinPoint.getArgs());
-                context.setVariable("method", joinPoint.getSignature().getName());
-                context.setVariable("target", joinPoint.getTarget());
+                MethodSignature signature = (MethodSignature) joinPoint.getSignature();
+                Method method = signature.getMethod();
+                
+                // 使用 MethodBasedEvaluationContext 以支持通过参数名访问变量
+                EvaluationContext context = new MethodBasedEvaluationContext(
+                    joinPoint.getTarget(), method, joinPoint.getArgs(), parameterNameDiscoverer);
+                
                 context.setVariable("result", result);
                 context.setVariable("exception", ex);
                 
-                Object spelResult = expressionParser.parseExpression(argsExtract).getValue(context);
+                // 缓存编译后的表达式以提高性能
+                Expression expression = expressionCache.computeIfAbsent(argsExtract, expressionParser::parseExpression);
+                Object spelResult = expression.getValue(context);
+                
                 if (spelResult instanceof Map) {
                     params.putAll((Map<? extends String, ?>) spelResult);
                 } else {

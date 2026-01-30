@@ -19,6 +19,11 @@ public @interface TransactionalProcessor {
      * 成功处理器Bean名称
      */
     String successHandler() default "";
+
+    /**
+     * 成功处理器Class（强类型支持，优先于successHandler使用）
+     */
+    Class<?> successHandlerClass() default void.class;
     
     /**
      * 成功处理方法名称
@@ -29,6 +34,11 @@ public @interface TransactionalProcessor {
      * 失败处理器Bean名称
      */
     String failureHandler() default "";
+
+    /**
+     * 失败处理器Class（强类型支持，优先于failureHandler使用）
+     */
+    Class<?> failureHandlerClass() default void.class;
     
     /**
      * 失败处理方法名称
