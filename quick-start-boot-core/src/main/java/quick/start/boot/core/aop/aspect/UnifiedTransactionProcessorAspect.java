@@ -159,8 +159,7 @@ public class UnifiedTransactionProcessorAspect {
     }
     
     private boolean shouldProcessSuccess(TransactionalProcessor processor) {
-        return processor.mode() == BusinessMode.BOTH ||
-               processor.mode() == BusinessMode.SUCCESS_ONLY;
+        return processor.mode() != BusinessMode.FAILURE_ONLY;
     }
     
     private boolean shouldProcessFailure(TransactionalProcessor processor, Exception ex) {
