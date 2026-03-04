@@ -1,18 +1,28 @@
 @echo off
-set SCRIPT_DIR=%~dp0
-set SCRIPT_NAME=Backup-CustomImages.ps1
+set ROOT_DIR=%~dp0
+set INTERNAL_DIR=%ROOT_DIR%_internal
+set SCRIPT_PATH=%INTERNAL_DIR%\backup_custom_images.py
+
+REM ============================================================
+REM User entry (safe): backup Docker images
+REM Steps:
+REM 1) Read projects[*].images_to_backup from _internal\config.json
+REM 2) Export local images to .tar files in backup_dir
+REM 3) Copy compose files into backup directory
+REM Note: this script is non-destructive (no reset/delete operations)
+REM ============================================================
 
 echo [+] Starting Docker image backup...
+cd /d "%ROOT_DIR%"
 
-REM 确保在脚本所在目录执行（避免路径问题）
-cd /d "%SCRIPT_DIR%"
-
-REM 使用 pwsh 执行，并传递 -NoProfile 提升速度、-ExecutionPolicy Bypass 避免策略干扰
-pwsh -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_NAME%"
+py -3 "%SCRIPT_PATH%"
+if %errorlevel% neq 0 (
+    python "%SCRIPT_PATH%"
+)
 
 if %errorlevel% neq 0 (
     echo.
-    echo [ERROR] Backup failed! Check config.json and ensure Docker Desktop is running.
+    echo [ERROR] Backup failed! Check _internal\config.json, Python and Docker Desktop status.
 ) else (
     echo.
     echo [OK] Backup completed successfully!
