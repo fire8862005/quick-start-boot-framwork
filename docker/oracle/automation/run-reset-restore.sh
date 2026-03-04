@@ -17,6 +17,29 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INTERNAL_DIR="$SCRIPT_DIR/_internal"
 SCRIPT_PATH="$INTERNAL_DIR/reset_and_restore.sh"
 
+print_help() {
+  cat <<'EOF'
+Usage:
+  run-reset-restore.sh [--backup-first] [--help]
+
+Description:
+  Reset Oracle schemas/tablespaces and restore latest Data Pump backup.
+
+Options:
+  --backup-first  Export current state before reset/restore.
+  -h, --help      Show this help message and exit.
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      print_help
+      exit 0
+      ;;
+  esac
+done
+
 if [[ ! -f "$SCRIPT_PATH" ]]; then
   echo "[ERROR] Missing internal script: $SCRIPT_PATH" >&2
   exit 1

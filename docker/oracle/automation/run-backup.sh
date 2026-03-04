@@ -16,6 +16,28 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INTERNAL_DIR="$SCRIPT_DIR/_internal"
 SCRIPT_PATH="$INTERNAL_DIR/export_oracle_pdb.sh"
 
+print_help() {
+  cat <<'EOF'
+Usage:
+  run-backup.sh [--help]
+
+Description:
+  Export Oracle PDB schemas with Data Pump and save backup archives.
+
+Options:
+  -h, --help    Show this help message and exit.
+EOF
+}
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      print_help
+      exit 0
+      ;;
+  esac
+done
+
 if [[ ! -f "$SCRIPT_PATH" ]]; then
   echo "[ERROR] Missing internal script: $SCRIPT_PATH" >&2
   exit 1
