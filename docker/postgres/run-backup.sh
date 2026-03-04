@@ -22,17 +22,25 @@ Usage:
 
 Description:
   Backup configured PostgreSQL databases into dump files.
+  Database scope is read from _internal/config.env -> DB_NAMES.
+  (DB_NAMES is the PostgreSQL dialect equivalent of Oracle SCHEMAS_LIST scope.)
+  Optional schema-level scope is read from DB_SCHEMAS_MAP.
 
 Options:
-  -h, --help    Show this help message and exit.
+  -h, --help     Show this help message and exit.
 EOF
 }
 
-for arg in "$@"; do
-  case "$arg" in
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     -h|--help)
       print_help
       exit 0
+      ;;
+    *)
+      echo "[ERROR] Unsupported argument: $1" >&2
+      print_help
+      exit 1
       ;;
   esac
 done
@@ -43,5 +51,5 @@ if [[ ! -f "$SCRIPT_PATH" ]]; then
 fi
 
 echo "[INFO] Starting PostgreSQL backup..."
-bash "$SCRIPT_PATH" "$@"
+bash "$SCRIPT_PATH"
 echo "[OK] PostgreSQL backup finished."

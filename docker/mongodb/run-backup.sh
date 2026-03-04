@@ -22,17 +22,25 @@ Usage:
 
 Description:
   Backup configured MongoDB databases into compressed archives.
+  Database scope is read from _internal/config.env -> DB_NAMES.
+  (DB_NAMES is the MongoDB dialect equivalent of Oracle SCHEMAS_LIST scope.)
+  Optional collection-level scope is read from DB_COLLECTIONS_MAP.
 
 Options:
-  -h, --help    Show this help message and exit.
+  -h, --help     Show this help message and exit.
 EOF
 }
 
-for arg in "$@"; do
-  case "$arg" in
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     -h|--help)
       print_help
       exit 0
+      ;;
+    *)
+      echo "[ERROR] Unsupported argument: $1" >&2
+      print_help
+      exit 1
       ;;
   esac
 done
@@ -43,5 +51,5 @@ if [[ ! -f "$SCRIPT_PATH" ]]; then
 fi
 
 echo "[INFO] Starting MongoDB backup..."
-bash "$SCRIPT_PATH" "$@"
+bash "$SCRIPT_PATH"
 echo "[OK] MongoDB backup finished."
