@@ -18,12 +18,15 @@ import org.springframework.util.StringUtils;
 
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
+import quick.start.boot.core.aop.annotation.ExceptionCompensate;
 import quick.start.boot.core.aop.annotation.TransactionalProcessor;
 import quick.start.boot.core.enums.TransactionStatus;
 
 @Slf4j
 @Component
 public class UnifiedTransactionEventHandler implements SmartInitializingSingleton {
+
+    private static final String EXCEPTION_COMPENSATE_COMPAT_MODE = "__exception_compensate_compat__";
     
     @Resource
     private ApplicationContext applicationContext;
@@ -35,40 +38,60 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
     
     @Override
     public void afterSingletonsInstantiated() {
-        log.info("Starting validation for @TransactionalProcessor configurations...");
+        log.info("Starting validation for @TransactionalProcessor/@ExceptionCompensate configurations...");
         String[] beanNames = applicationContext.getBeanDefinitionNames();
         for (String beanName : beanNames) {
             Object bean = applicationContext.getBean(beanName);
             // 扫描所有方法
             ReflectionUtils.doWithMethods(bean.getClass(), method -> {
                 TransactionalProcessor processor = method.getAnnotation(TransactionalProcessor.class);
+                ExceptionCompensate compensate = method.getAnnotation(ExceptionCompensate.class);
+                if (processor != null && compensate != null) {
+                    log.warn("Both @TransactionalProcessor and @ExceptionCompensate found on {}.{}. " +
+                                    "This can trigger duplicate failure handlers.",
+                            bean.getClass().getSimpleName(), method.getName());
+                }
                 if (processor != null) {
                     validateProcessor(processor, method.getName(), bean.getClass().getSimpleName());
                 }
+                if (compensate != null) {
+                    validateExceptionCompensate(compensate, method.getName(), bean.getClass().getSimpleName());
+                }
             });
         }
-        log.info("@TransactionalProcessor configurations validation completed.");
+        log.info("@TransactionalProcessor/@ExceptionCompensate configurations validation completed.");
     }
 
     private void validateProcessor(TransactionalProcessor processor, String methodName, String className) {
         // 校验成功处理器
         validateHandler(processor.successHandler(), processor.successHandlerClass(), 
-                        processor.successMethod(), "success", methodName, className);
+                        processor.successMethod(), "success", methodName, className, "@TransactionalProcessor");
         
         // 校验失败处理器
         validateHandler(processor.failureHandler(), processor.failureHandlerClass(), 
-                        processor.failureMethod(), "failure", methodName, className);
+                        processor.failureMethod(), "failure", methodName, className, "@TransactionalProcessor");
+    }
+
+    private void validateExceptionCompensate(ExceptionCompensate compensate, String methodName, String className) {
+        if (!StringUtils.hasText(compensate.compensator())) {
+            log.warn("No compensator configured for @ExceptionCompensate on {}.{}",
+                    className, methodName);
+            return;
+        }
+
+        validateHandler(compensate.compensator(), void.class,
+                compensate.compensateMethod(), "failure", methodName, className, "@ExceptionCompensate");
     }
 
     private void validateHandler(String beanName, Class<?> beanClass, String methodName, 
-                                 String type, String sourceMethod, String sourceClass) {
+                                 String type, String sourceMethod, String sourceClass, String annotationName) {
         String targetBean = beanName;
         if (beanClass != null && beanClass != void.class) {
             String[] names = applicationContext.getBeanNamesForType(beanClass);
             if (names.length == 0) {
                 throw new IllegalStateException(String.format(
-                    "Invalid @TransactionalProcessor on %s.%s: No bean found for %s handler class %s",
-                    sourceClass, sourceMethod, type, beanClass.getName()));
+                    "Invalid %s on %s.%s: No bean found for %s handler class %s",
+                    annotationName, sourceClass, sourceMethod, type, beanClass.getName()));
             }
             targetBean = names[0];
         }
@@ -76,8 +99,8 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
         if (StringUtils.hasText(targetBean)) {
             if (!applicationContext.containsBean(targetBean)) {
                 throw new IllegalStateException(String.format(
-                    "Invalid @TransactionalProcessor on %s.%s: %s handler bean '%s' not found",
-                    sourceClass, sourceMethod, type, targetBean));
+                    "Invalid %s on %s.%s: %s handler bean '%s' not found",
+                    annotationName, sourceClass, sourceMethod, type, targetBean));
             }
             
             Object handler = applicationContext.getBean(targetBean);
@@ -85,8 +108,8 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
                 findHandlerMethod(handler, methodName);
             } catch (Exception e) {
                 throw new IllegalStateException(String.format(
-                    "Invalid @TransactionalProcessor on %s.%s: %s handler method '%s' not found in bean '%s'",
-                    sourceClass, sourceMethod, type, methodName, targetBean));
+                    "Invalid %s on %s.%s: %s handler method '%s' not found in bean '%s'",
+                    annotationName, sourceClass, sourceMethod, type, methodName, targetBean));
             }
         }
     }
@@ -204,6 +227,11 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
             return event.getResult();
         }
         if (String.class.equals(parameterType)) {
+            if (EXCEPTION_COMPENSATE_COMPAT_MODE.equals(event.getBusinessType())
+                    && event.getExtraParams() != null
+                    && event.getExtraParams().containsKey("methodName")) {
+                return event.getExtraParams().get("methodName");
+            }
             return event.getTransactionId();
         }
         

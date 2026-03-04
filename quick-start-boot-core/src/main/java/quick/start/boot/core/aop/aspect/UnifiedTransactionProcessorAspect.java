@@ -159,7 +159,18 @@ public class UnifiedTransactionProcessorAspect {
     }
     
     private boolean shouldProcessSuccess(TransactionalProcessor processor) {
-        return processor.mode() != BusinessMode.FAILURE_ONLY;
+        if (processor.mode() == BusinessMode.FAILURE_ONLY) {
+            return false;
+        }
+
+        // 易用性优化：仅配置失败处理器时，默认按 FAILURE_ONLY 行为处理
+        if (processor.mode() == BusinessMode.BOTH
+                && !hasSuccessHandler(processor)
+                && hasFailureHandler(processor)) {
+            return false;
+        }
+
+        return true;
     }
     
     private boolean shouldProcessFailure(TransactionalProcessor processor, Exception ex) {
@@ -169,6 +180,16 @@ public class UnifiedTransactionProcessorAspect {
         
         // 检查错误码是否匹配（如果是ServiceException）
         return isErrorCodeMatch(ex, processor.errorCodes());
+    }
+
+    private boolean hasSuccessHandler(TransactionalProcessor processor) {
+        return StringUtils.hasText(processor.successHandler())
+                || (processor.successHandlerClass() != null && processor.successHandlerClass() != void.class);
+    }
+
+    private boolean hasFailureHandler(TransactionalProcessor processor) {
+        return StringUtils.hasText(processor.failureHandler())
+                || (processor.failureHandlerClass() != null && processor.failureHandlerClass() != void.class);
     }
     
     private boolean isExceptionMatch(Exception thrownException, Class<? extends Exception>[] expectedExceptions) {

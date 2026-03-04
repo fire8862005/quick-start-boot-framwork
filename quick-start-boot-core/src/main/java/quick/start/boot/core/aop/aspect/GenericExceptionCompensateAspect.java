@@ -19,12 +19,15 @@ import org.springframework.util.StringUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.aop.annotation.ExceptionCompensate;
-import quick.start.boot.core.support.GenericExceptionCompensateEvent;
+import quick.start.boot.core.enums.TransactionStatus;
+import quick.start.boot.core.support.UnifiedTransactionEvent;
 
 @Slf4j
 @Aspect
 @Component
 public class GenericExceptionCompensateAspect {
+
+    private static final String EXCEPTION_COMPENSATE_COMPAT_MODE = "__exception_compensate_compat__";
     
     @Resource
     private ApplicationEventPublisher eventPublisher;
@@ -48,15 +51,18 @@ public class GenericExceptionCompensateAspect {
         Map<String, Object> extraParams = extractExtraParams(exceptionCompensate.argsExtract(),
                                                            joinPoint, ex);
         
-        // 发布异常补偿事件
-        GenericExceptionCompensateEvent event = new GenericExceptionCompensateEvent(
+        // 将 @ExceptionCompensate 映射到统一事务失败分支
+        UnifiedTransactionEvent event = new UnifiedTransactionEvent(
             joinPoint.getTarget(),
+            TransactionStatus.FAILURE,
             exceptionCompensate.compensator(),
             exceptionCompensate.compensateMethod(),
             methodArgs,
+            null,
             ex,
             extraParams,
-            exceptionCompensate.async()
+            exceptionCompensate.async(),
+            EXCEPTION_COMPENSATE_COMPAT_MODE
         );
         
         eventPublisher.publishEvent(event);
