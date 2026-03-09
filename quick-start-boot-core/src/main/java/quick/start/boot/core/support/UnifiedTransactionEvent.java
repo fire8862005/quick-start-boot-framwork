@@ -6,6 +6,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.context.ApplicationEvent;
 
 import lombok.Getter;
+import quick.start.boot.core.constant.UnifiedTransactionConstants;
 import quick.start.boot.core.enums.TransactionStatus;
 
 /**
@@ -39,7 +40,10 @@ public class UnifiedTransactionEvent extends ApplicationEvent {
         this.extraParams = extraParams;
         this.async = async;
         this.businessType = businessType;
-        this.transactionId = "tx_" + System.currentTimeMillis() + "_" + ThreadLocalRandom.current().nextInt(1000);
+        this.transactionId = UnifiedTransactionConstants.TRANSACTION_ID_PREFIX
+                + System.currentTimeMillis()
+                + "_"
+                + ThreadLocalRandom.current().nextInt(1000);
     }
 
 }

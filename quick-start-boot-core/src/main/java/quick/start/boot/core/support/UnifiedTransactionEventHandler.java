@@ -20,13 +20,12 @@ import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.aop.annotation.ExceptionCompensate;
 import quick.start.boot.core.aop.annotation.TransactionalProcessor;
+import quick.start.boot.core.constant.UnifiedTransactionConstants;
 import quick.start.boot.core.enums.TransactionStatus;
 
 @Slf4j
 @Component
 public class UnifiedTransactionEventHandler implements SmartInitializingSingleton {
-
-    private static final String EXCEPTION_COMPENSATE_COMPAT_MODE = "__exception_compensate_compat__";
     
     @Resource
     private ApplicationContext applicationContext;
@@ -65,11 +64,13 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
     private void validateProcessor(TransactionalProcessor processor, String methodName, String className) {
         // 校验成功处理器
         validateHandler(processor.successHandler(), processor.successHandlerClass(), 
-                        processor.successMethod(), "success", methodName, className, "@TransactionalProcessor");
+                        processor.successMethod(), UnifiedTransactionConstants.HANDLER_TYPE_SUCCESS,
+                        methodName, className, "@TransactionalProcessor");
         
         // 校验失败处理器
         validateHandler(processor.failureHandler(), processor.failureHandlerClass(), 
-                        processor.failureMethod(), "failure", methodName, className, "@TransactionalProcessor");
+                        processor.failureMethod(), UnifiedTransactionConstants.HANDLER_TYPE_FAILURE,
+                        methodName, className, "@TransactionalProcessor");
     }
 
     private void validateExceptionCompensate(ExceptionCompensate compensate, String methodName, String className) {
@@ -80,7 +81,8 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
         }
 
         validateHandler(compensate.compensator(), void.class,
-                compensate.compensateMethod(), "failure", methodName, className, "@ExceptionCompensate");
+                compensate.compensateMethod(), UnifiedTransactionConstants.HANDLER_TYPE_FAILURE,
+                methodName, className, "@ExceptionCompensate");
     }
 
     private void validateHandler(String beanName, Class<?> beanClass, String methodName, 
@@ -123,7 +125,7 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
             return;
         }
         
-        executeHandler(event, "success");
+        executeHandler(event, UnifiedTransactionConstants.HANDLER_TYPE_SUCCESS);
     }
     
     /**
@@ -135,7 +137,7 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
             return;
         }
         
-        executeHandler(event, "failure");
+        executeHandler(event, UnifiedTransactionConstants.HANDLER_TYPE_FAILURE);
     }
     
     private void executeHandler(UnifiedTransactionEvent event, String handlerType) {
@@ -227,10 +229,10 @@ public class UnifiedTransactionEventHandler implements SmartInitializingSingleto
             return event.getResult();
         }
         if (String.class.equals(parameterType)) {
-            if (EXCEPTION_COMPENSATE_COMPAT_MODE.equals(event.getBusinessType())
+            if (UnifiedTransactionConstants.EXCEPTION_COMPENSATE_COMPAT_MODE.equals(event.getBusinessType())
                     && event.getExtraParams() != null
-                    && event.getExtraParams().containsKey("methodName")) {
-                return event.getExtraParams().get("methodName");
+                    && event.getExtraParams().containsKey(UnifiedTransactionConstants.EXTRA_PARAM_METHOD_NAME)) {
+                return event.getExtraParams().get(UnifiedTransactionConstants.EXTRA_PARAM_METHOD_NAME);
             }
             return event.getTransactionId();
         }

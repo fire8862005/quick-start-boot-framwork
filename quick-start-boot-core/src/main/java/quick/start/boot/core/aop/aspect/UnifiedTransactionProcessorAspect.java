@@ -27,6 +27,7 @@ import org.springframework.util.StringUtils;
 import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.aop.annotation.TransactionalProcessor;
+import quick.start.boot.core.constant.UnifiedTransactionConstants;
 import quick.start.boot.core.enums.BusinessMode;
 import quick.start.boot.core.enums.TransactionStatus;
 import quick.start.boot.core.exception.BaseException;
@@ -229,7 +230,7 @@ public class UnifiedTransactionProcessorAspect {
                 if (spelResult instanceof Map) {
                     params.putAll((Map<? extends String, ?>) spelResult);
                 } else {
-                    params.put("extracted", spelResult);
+                    params.put(UnifiedTransactionConstants.EXTRA_PARAM_EXTRACTED, spelResult);
                 }
             } catch (Exception e) {
                 log.warn("Failed to extract params with SpEL: {}", argsExtract, e);
@@ -237,17 +238,17 @@ public class UnifiedTransactionProcessorAspect {
         }
         
         // 添加默认参数
-        params.putIfAbsent("methodName", joinPoint.getSignature().getName());
-        params.putIfAbsent("className", joinPoint.getTarget().getClass().getSimpleName());
-        params.putIfAbsent("timestamp", LocalDateTime.now());
+        params.putIfAbsent(UnifiedTransactionConstants.EXTRA_PARAM_METHOD_NAME, joinPoint.getSignature().getName());
+        params.putIfAbsent(UnifiedTransactionConstants.EXTRA_PARAM_CLASS_NAME, joinPoint.getTarget().getClass().getSimpleName());
+        params.putIfAbsent(UnifiedTransactionConstants.EXTRA_PARAM_TIMESTAMP, LocalDateTime.now());
         
         if (ex != null) {
-            params.putIfAbsent("exceptionMessage", ex.getMessage());
-            params.putIfAbsent("exceptionType", ex.getClass().getSimpleName());
+            params.putIfAbsent(UnifiedTransactionConstants.EXTRA_PARAM_EXCEPTION_MESSAGE, ex.getMessage());
+            params.putIfAbsent(UnifiedTransactionConstants.EXTRA_PARAM_EXCEPTION_TYPE, ex.getClass().getSimpleName());
         }
         
         if (result != null) {
-            params.putIfAbsent("resultType", result.getClass().getSimpleName());
+            params.putIfAbsent(UnifiedTransactionConstants.EXTRA_PARAM_RESULT_TYPE, result.getClass().getSimpleName());
         }
         
         return params;

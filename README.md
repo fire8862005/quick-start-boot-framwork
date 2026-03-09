@@ -1,40 +1,85 @@
 # quick-start-boot-framwork
 
-#### 介绍
+## 项目简介
 
-{**以下是 Gitee 平台说明，您可以替换此简介**
-Gitee 是 OSCHINA 推出的基于 Git 的代码托管平台（同时支持 SVN）。专为开发者提供稳定、高效、安全的云端软件开发协作平台
-无论是个人、团队、或是企业，都能够用 Gitee
-实现代码托管、项目管理、协作开发。企业项目请看 [https://gitee.com/enterprises](https://gitee.com/enterprises)}
+这是一个基于 Maven 的多模块快速启动框架仓库，当前主要模块包括：
 
-#### 软件架构
+- `quick-start-boot-core`
+- `quick-start-boot-orm`
+- `quick-start-boot-annotation-processor`
+- `quick-start-boot-sensitive`
+- `quick-start-boot-json`
+- `quick-start-boot-mqtt`
+- `quick-start-boot-acl`
+- `quick-start-boot-spring-netty`
+- `quick-start-boot-spring-integration-mqtt`
+- `quick-start-boot-cache`
+- `quick-start-boot-sample-order`
 
-软件架构说明
+## 编码检查门禁
 
-#### 安装教程
+为避免仓库再次出现 UTF-8、BOM、乱码字符或 mojibake 问题，当前仓库统一使用 `scripts/encoding_guard.py` 作为编码检查门禁。
 
-1. xxxx
-2. xxxx
-3. xxxx
+### 检查内容
 
-#### 使用说明
+- 非法 UTF-8
+- UTF-8 BOM
+- 替换字符 `U+FFFD`
+- 常见乱码标记序列
+- 可选的连续问号占位符风险
 
-1. xxxx
-2. xxxx
-3. xxxx
+### 安装 Git 提交门禁
 
-#### 参与贡献
+执行以下命令安装 Git 钩子：
 
-1. Fork 本仓库
-2. 新建 Feat_xxx 分支
-3. 提交代码
-4. 新建 Pull Request
+```powershell
+python .\scripts\install_git_hooks.py
+```
 
-#### 特技
+也可以手动执行：
 
-1. 使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2. Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3. 你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4. [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5. Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6. Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+```powershell
+git config core.hooksPath .githooks
+```
+
+安装后，每次 `git commit` 前都会自动执行：
+
+```powershell
+python .\scripts\encoding_guard.py --staged
+```
+
+### 代理改码后的固定动作
+
+仓库代理（包括 Codex）每次完成一批代码修改后，都必须主动执行一次针对本次变更文件的编码检查，再向你反馈结果。
+
+示例：
+
+```powershell
+python .\scripts\encoding_guard.py path\to\changed-file.java path\to\another-file.md
+```
+
+### 手动检查
+
+全仓扫描：
+
+```powershell
+python .\scripts\encoding_guard.py --preset active-source
+```
+
+按目录扫描：
+
+```powershell
+python .\scripts\encoding_guard.py --recursive quick-start-boot-core\src scripts
+```
+
+启用更严格的连续问号检查：
+
+```powershell
+python .\scripts\encoding_guard.py --preset active-source --check-question-runs
+```
+
+## 开发约定
+
+- 仓库内新增或修改的说明文档统一使用中文。
+- 后续新增或修改的代码注释统一使用中文。
+- 说明优先同步到 `README.md`，非必要不再新增独立说明文档。
