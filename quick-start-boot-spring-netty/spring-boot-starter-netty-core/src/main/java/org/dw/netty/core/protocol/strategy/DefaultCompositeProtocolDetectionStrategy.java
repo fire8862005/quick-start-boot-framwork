@@ -4,72 +4,52 @@ import java.util.List;
 
 import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.protocol.ProtocolDetectionStrategy;
-import org.dw.netty.core.protocol.ProtocolDetectionRegistryCenter;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import org.dw.netty.core.protocol.ProtocolDetectionRegistry;
 
 import io.netty.buffer.ByteBuf;
 import lombok.extern.slf4j.Slf4j;
 
-/**
- * 默认组合协议检测策略实现
- * <p>
- * 按优先级顺序尝试所有注册的协议检测策略。
- * 该类从ProtocolDetectionRegistry获取所有已注册的策略，
- * 并按照优先级顺序尝试执行检测。
- *
- * @author praying
- * @date 2024/08/15
- */
 @Slf4j
-@Component
 public class DefaultCompositeProtocolDetectionStrategy implements CompositeProtocolDetectionStrategy {
 
-    private final ProtocolDetectionRegistryCenter registry;
-    
-    /**
-     * 构造函数，注入ProtocolDetectionRegistry
-     * 
-     * @param registry 协议检测策略注册中心
-     */
-    @Autowired
-    public DefaultCompositeProtocolDetectionStrategy(ProtocolDetectionRegistryCenter registry) {
+    private final ProtocolDetectionRegistry registry;
+
+    public DefaultCompositeProtocolDetectionStrategy(ProtocolDetectionRegistry registry) {
         this.registry = registry;
     }
-    
+
     @Override
     public String detectProtocol(ByteBuf buffer) {
         List<ProtocolDetectionStrategy> strategies = registry.getStrategies();
-        
         if (strategies.isEmpty()) {
-            log.warn("没有可用的协议检测策略，无法检测协议");
+            log.warn("No protocol detection strategies registered");
             return null;
         }
-        
-        // 按顺序尝试每个策略
+
         for (ProtocolDetectionStrategy strategy : strategies) {
             try {
                 String protocol = strategy.detectProtocol(buffer);
                 if (protocol != null) {
-                    log.debug("使用 {} 检测到协议: {}", strategy.getName(), protocol);
+                    log.debug("Detected protocol {} via {}", protocol, strategy.getName());
                     return protocol;
                 }
-            } catch (Exception e) {
-                log.warn("协议检测策略 {} 执行失败: {}", strategy.getName(), e.getMessage());
+            } catch (Exception exception) {
+                log.warn("Protocol detection strategy {} failed: {}",
+                        strategy.getName(), exception.getMessage());
             }
         }
-        
-        log.debug("所有策略都无法检测到协议");
+
+        log.debug("No protocol detected by registered strategies");
         return null;
     }
-    
+
     @Override
     public String getName() {
-        return "默认组合协议检测策略";
+        return "default-composite-protocol-detection";
     }
-    
+
     @Override
     public int getOrder() {
-        return 0; // 最高优先级
+        return 0;
     }
-} 
+}

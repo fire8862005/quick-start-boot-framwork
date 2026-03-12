@@ -3,7 +3,7 @@ package org.dw.netty.actuator.health;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.dw.netty.core.management.DistributedConnectionManager;
+import org.dw.netty.core.management.ConnectionMessagingService;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
 
@@ -23,8 +23,8 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class NettyConnectionHealthIndicator implements HealthIndicator {
 
-    private final DistributedConnectionManager connectionManager;
-    
+    private final ConnectionMessagingService connectionMessagingService;
+
     // 配置连接数阈值
     private static final int WARNING_THRESHOLD = 100;
     private static final int CRITICAL_THRESHOLD = 1000;
@@ -32,12 +32,11 @@ public class NettyConnectionHealthIndicator implements HealthIndicator {
     @Override
     public Health health() {
         try {
-            int connectionCount = connectionManager.getAllConnectionIdsCount();
+            int connectionCount = connectionMessagingService.getAllConnectionCount();
             Map<String, Object> details = new HashMap<>();
-            
+
             details.put("totalConnections", connectionCount);
-            
-            // 根据连接数判断健康状态
+
             if (connectionCount > CRITICAL_THRESHOLD) {
                 return Health.down()
                         .withDetails(details)
@@ -63,4 +62,4 @@ public class NettyConnectionHealthIndicator implements HealthIndicator {
                     .build();
         }
     }
-} 
+}

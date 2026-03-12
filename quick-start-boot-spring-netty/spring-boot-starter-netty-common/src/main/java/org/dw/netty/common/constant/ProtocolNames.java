@@ -1,12 +1,14 @@
 package org.dw.netty.common.constant;
 
+import java.util.Set;
+
 /**
  * 协议名称常量类
  * <p>
- * 提供了框架支持的所有协议的标准命名。
+ * 提供框架使用的协议标识常量。
  * 使用常量而非硬编码字符串可以提高代码的可维护性。
  * <p>
- * 注意：实现自定义协议时，建议在此类中添加协议名称常量。
+ * 注意：本类同时包含“正式支持协议”和“预留协议”常量。
  *
  * @author praying
  * @date 2024/06/25
@@ -28,7 +30,7 @@ public class ProtocolNames {
     public static final String STRING_V1 = "string-v1";
     
     /**
-     * 基于魔术字节的协议
+     * 预留协议：基于魔术字节的协议
      * <p>
      * 消息格式：[魔术字节(2字节)][消息类型(1字节)][长度字段(4字节)][数据]
      */
@@ -42,7 +44,7 @@ public class ProtocolNames {
     public static final String HTTP = "http";
     
     /**
-     * 示例自定义协议
+     * 预留协议：示例自定义协议
      * <p>
      * 在示例中使用，实际项目中可以替换为具体协议名称
      */
@@ -56,7 +58,7 @@ public class ProtocolNames {
     public static final String PROTOBUF = "protobuf";
     
     /**
-     * XML协议
+     * 预留协议：XML协议
      * <p>
      * 可读性强的标记语言协议
      */
@@ -84,7 +86,7 @@ public class ProtocolNames {
     public static final String RAW_BINARY = "binary";
 
     /**
-     * MessagePack协议
+     * 预留协议：MessagePack协议
      * <p>
      * 适用场景：需要比 JSON 更紧凑、比 Protobuf 更灵活的跨语言结构化数据
      * <p>
@@ -106,7 +108,7 @@ public class ProtocolNames {
     public static final String MSGPACK = "msgpack";
 
     /**
-     * Avro协议
+     * 预留协议：Avro协议
      * <p>
      * 适用场景：大数据管道（Kafka/Pulsar）、Schema 演化强需求
      * <p>
@@ -126,6 +128,44 @@ public class ProtocolNames {
      * 与 Kafka 或 Flink 集成：用于大数据处理场景
      */
     public static final String AVRO = "avro";
+
+    /**
+     * 当前正式支持的协议集合。
+     * <p>
+     * 只有补齐协议配置器、编解码器和最小测试的协议，才应进入此集合。
+     */
+    public static final Set<String> STABLE_PROTOCOLS = Set.of(
+            HTTP,
+            STRING_V1,
+            JSON_V1,
+            PROTOBUF,
+            RAW_BINARY);
+
+    /**
+     * 当前仅保留常量声明的预留协议集合。
+     * <p>
+     * 这些协议尚未形成完整闭环，不能视为正式支持能力。
+     */
+    public static final Set<String> RESERVED_PROTOCOLS = Set.of(
+            MAGIC_BYTE,
+            CUSTOM,
+            XML,
+            MSGPACK,
+            AVRO);
+
+    /**
+     * 判断是否为当前正式支持协议。
+     */
+    public static boolean isStableProtocol(String protocolName) {
+        return STABLE_PROTOCOLS.contains(protocolName);
+    }
+
+    /**
+     * 判断是否为当前预留协议。
+     */
+    public static boolean isReservedProtocol(String protocolName) {
+        return RESERVED_PROTOCOLS.contains(protocolName);
+    }
 
     /**
      * 私有构造函数，防止实例化

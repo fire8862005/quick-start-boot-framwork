@@ -6,11 +6,12 @@ import org.dw.netty.common.codec.JsonToMessageDecoder;
 import org.dw.netty.common.codec.MessageToJsonEncoder;
 import org.dw.netty.common.codec.MessageToStringEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
+import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
+import org.dw.netty.common.constant.ProtocolNames;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import io.netty.handler.codec.json.JsonObjectDecoder;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.handler.codec.string.StringEncoder;
 import io.netty.util.CharsetUtil;
@@ -37,6 +38,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
     public StringEncoder stringEncoder() {
         return new StringEncoder(CharsetUtil.UTF_8);
     }
@@ -46,6 +48,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
     public StringDecoder stringDecoder() {
         return new StringDecoder(CharsetUtil.UTF_8);
     }
@@ -55,6 +58,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
     public JsonToMessageDecoder jsonToMessageDecoder(ObjectMapper objectMapper) {
         return new JsonToMessageDecoder(objectMapper);
     }
@@ -64,6 +68,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
     public MessageToJsonEncoder messageToJsonEncoder(ObjectMapper objectMapper) {
         return new MessageToJsonEncoder(objectMapper);
     }
@@ -73,6 +78,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
     public MessageToStringEncoder messageToStringEncoder(ObjectMapper objectMapper) {
         return new MessageToStringEncoder(objectMapper);
     }
@@ -82,18 +88,9 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
     public StringToMessageDecoder stringToMessageDecoder() {
         return new StringToMessageDecoder();
     }
-
-    /**
-     * 创建Json到消息解码器
-     */
-    @Bean
-    @ConditionalOnMissingBean
-    public JsonObjectDecoder jsonObjectDecoder() {
-        return new JsonObjectDecoder();
-    }
-
 
 } 

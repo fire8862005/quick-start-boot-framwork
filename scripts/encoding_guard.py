@@ -6,7 +6,7 @@ Checks:
 2) UTF-8 BOM
 3) Unicode replacement character U+FFFD
 4) Common mojibake marker sequences
-5) Suspicious question-mark placeholder runs (optional)
+5) Suspicious question-mark placeholder runs
 """
 
 from __future__ import annotations
@@ -73,6 +73,7 @@ MOJIBAKE_MARKERS = [
 ]
 
 QUESTION_RUN_RE = re.compile(r'\?{3,}')
+
 
 
 def normalize_path(value: str | Path) -> str:
@@ -195,6 +196,7 @@ def staged_paths() -> list[str]:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description='Check UTF-8/BOM/mojibake risks')
+    parser.set_defaults(check_question_runs=True)
     parser.add_argument('paths', nargs='*', help='files or directories to inspect')
     parser.add_argument(
         '--preset',
@@ -205,8 +207,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument('--rewrite-utf8', action='store_true', help='rewrite BOM files as UTF-8 without BOM')
     parser.add_argument(
         '--check-question-runs',
+        dest='check_question_runs',
         action='store_true',
-        help='also fail on suspicious question-mark placeholder runs like ??? or ????',
+        help='fail on suspicious repeated question-mark placeholders (enabled by default)',
+    )
+    parser.add_argument(
+        '--skip-question-runs',
+        dest='check_question_runs',
+        action='store_false',
+        help='skip suspicious repeated question-mark placeholder checks',
     )
     parser.add_argument(
         '--exclude',

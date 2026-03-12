@@ -1,7 +1,7 @@
 package org.dw.netty.core.handle;
 
 import org.dw.netty.common.support.NettyProperties;
-import org.dw.netty.core.management.DistributedConnectionManager;
+import org.dw.netty.core.management.ConnectionMessagingService;
 
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
@@ -33,8 +33,11 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
     private final Counter bytesRead;
     private final Counter bytesWritten;
 
-    public DuplexMetricsHandler(NettyProperties nettyProperties, MeterRegistry meterRegistry, DistributedConnectionManager connectionManager) {
-        Gauge.builder("netty.connections.total", connectionManager, DistributedConnectionManager::getAllConnectionIdsCount)
+    public DuplexMetricsHandler(
+            NettyProperties nettyProperties,
+            MeterRegistry meterRegistry,
+            ConnectionMessagingService connectionMessagingService) {
+        Gauge.builder("netty.connections.total", connectionMessagingService, ConnectionMessagingService::getAllConnectionCount)
                 .description("The number of total Netty connections")
                 .register(meterRegistry);
 
@@ -52,7 +55,6 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
         try {
             if (!metricsProperties.isEnabled()) {
-                // 如果监控功能禁用，直接传递消息
                 super.channelRead(ctx, msg);
                 return;
             }
@@ -62,7 +64,6 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
             super.channelRead(ctx, msg);
         } catch (Exception e) {
             log.error("监控指标收集异常 (channelRead): {}", e.getMessage(), e);
-            // 将异常传播到 GlobalExceptionHandler 进行统一处理
             ctx.fireExceptionCaught(e);
         }
     }
@@ -71,7 +72,6 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) {
         try {
             if (!metricsProperties.isEnabled()) {
-                // 如果监控功能禁用，直接传递消息
                 super.write(ctx, msg, promise);
                 return;
             }
@@ -81,8 +81,7 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
             super.write(ctx, msg, promise);
         } catch (Exception e) {
             log.error("监控指标收集异常 (write): {}", e.getMessage(), e);
-            // 将异常传播到 GlobalExceptionHandler 进行统一处理
             ctx.fireExceptionCaught(e);
         }
     }
-} 
+}

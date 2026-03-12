@@ -11,8 +11,21 @@ message MessageEnvelope {
   oneof payload {
     SensorData sensor_data = 10;
     Heartbeat heartbeat = 11;
+    ErrorResponse error = 12;
   }
 }
 
 message SensorData { double value = 1; }
-message Heartbeat { bool alive = 1; }
+message Heartbeat {
+  bool alive = 1;
+  string client_id = 2;
+  string version = 3;
+  string status = 4;
+}
+message ErrorResponse {
+  string code = 1;
+  string message = 2;
+  string exception_id = 3;
+  string request_id = 4;
+  string request_type = 5;
+}

@@ -7,6 +7,7 @@ import org.dw.netty.common.codec.ProtobufMagicEncoder;
 import org.dw.netty.common.codec.RawBinaryDecoder;
 import org.dw.netty.common.codec.RawBinaryEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
+import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
@@ -14,7 +15,6 @@ import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
 import org.dw.netty.common.handle.in.StringTraceIdExtractor;
 import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
-import org.dw.netty.core.handle.in.BusinessMessageHandler;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
 import org.dw.netty.core.handle.in.RawBinaryMessageHandler;
@@ -23,8 +23,10 @@ import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
 import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
 import org.dw.netty.core.protocol.ProtocolDetectionDispatcher;
 import org.dw.netty.core.protocol.ProtocolDetectionHandlerFactory;
+import org.dw.netty.core.protocol.ProtocolMessageExchangePattern;
 import org.dw.netty.core.protocol.ProtocolPipelineConfigurator;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -65,6 +67,7 @@ public class ProtocolConfiguratorConfiguration {
      * @return 协议检测处理器工厂
      */
     @Bean
+    @ConditionalOnProperty(prefix = "netty.selector", name = "enabled", havingValue = "true")
     public ProtocolDetectionHandlerFactory protocolDetectionHandlerFactory(
             NettyProperties nettyProperties,
             CompositeProtocolDetectionStrategy compositeProtocolDetectionStrategy,
@@ -95,10 +98,11 @@ public class ProtocolConfiguratorConfiguration {
     }
 
     /**
-     * 创建HTTP协议配置器
+     * 创建 HTTP 管理协议配置器
      */
     @Bean
     @ConditionalOnMissingBean(name = "httpProtocolConfigurator")
+    @ConditionalOnNettyProtocol(ProtocolNames.HTTP)
     public ProtocolPipelineConfigurator httpProtocolConfigurator(
             ProtocolConfiguratorFactory factory,
             HttpTraceIdExtractor httpTraceIdExtractor,
@@ -108,6 +112,11 @@ public class ProtocolConfiguratorConfiguration {
             @Override
             public String getProtocolName() {
                 return ProtocolNames.HTTP;
+            }
+
+            @Override
+            public ProtocolMessageExchangePattern getMessageExchangePattern() {
+                return ProtocolMessageExchangePattern.NATIVE;
             }
 
             @Override
@@ -123,7 +132,7 @@ public class ProtocolConfiguratorConfiguration {
                 // 3. HTTP tracId处理器
                 helper.addHandler(pipeline, "httpTraceIdExtractor", httpTraceIdExtractor);
 
-                // 4. HTTP消息业务处理器
+                // 4. HTTP管理处理器（兜底返回管理响应，不进入统一业务消息模型）
                 helper.addHandler(pipeline, "httpServerHandler", httpServerHandler);
             }
 
@@ -142,10 +151,10 @@ public class ProtocolConfiguratorConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(name = "stringProtocolConfigurator")
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
     public ProtocolPipelineConfigurator stringProtocolConfigurator(ProtocolConfiguratorFactory factory,
                                                                    StringToMessageDecoder stringToMessageDecoder,
                                                                    StringTraceIdExtractor stringTraceIdExtractor,
-                                                                   BusinessMessageHandler businessMessageHandler,
                                                                    MessageToStringEncoder messageToStringEncoder,
                                                                    StringEncoder stringEncoder) {
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
@@ -165,8 +174,6 @@ public class ProtocolConfiguratorConfiguration {
                 helper.addHandler(pipeline, "stringToMessageDecoder", stringToMessageDecoder);
                 // 4. 消息链路日志记录
                 helper.addHandler(pipeline, "stringTraceIdExtractor", stringTraceIdExtractor);
-                // 5. 业务处理
-                helper.addHandler(pipeline, "businessMessageHandler", businessMessageHandler);
             }
 
             @Override
@@ -185,12 +192,12 @@ public class ProtocolConfiguratorConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(name = "jsonProtocolConfigurator")
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
     public ProtocolPipelineConfigurator jsonProtocolConfigurator(ProtocolConfiguratorFactory factory,
                                                                  JsonToMessageDecoder jsonToMessageDecoder,
                                                                  StringDecoder stringDecoder,
                                                                  JsonTraceIdExtractor jsonTraceIdExtractor,
-                                                                 MessageToJsonEncoder messageToJsonEncoder,
-                                                                 BusinessMessageHandler businessMessageHandler) {
+                                                                 MessageToJsonEncoder messageToJsonEncoder) {
         return factory.create(new ProtocolConfiguratorFactory.ProtocolConfigurator() {
 
             private final LengthFieldPrepender lengthFieldPrepender = new LengthFieldPrepender(4);
@@ -214,8 +221,6 @@ public class ProtocolConfiguratorConfiguration {
                 helper.addHandler(pipeline, "jsonToMessageDecoder", jsonToMessageDecoder);
                 // 4. 消息链路日志记录
                 helper.addHandler(pipeline, "jsonTraceIdExtractor", jsonTraceIdExtractor);
-                // 5. 业务处理
-                helper.addHandler(pipeline, "businessMessageHandler", businessMessageHandler);
             }
 
             @Override
@@ -239,6 +244,7 @@ public class ProtocolConfiguratorConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(name = "protobufProtocolConfigurator")
+    @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
     public ProtocolPipelineConfigurator protobufProtocolConfigurator(
             ProtocolConfiguratorFactory factory,
             ProtobufTraceIdExtractor traceIdExtractor,
@@ -274,6 +280,7 @@ public class ProtocolConfiguratorConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(name = "rawBinaryProtocolConfigurator")
+    @ConditionalOnNettyProtocol(ProtocolNames.RAW_BINARY)
     public ProtocolPipelineConfigurator rawBinaryProtocolConfigurator(
             ProtocolConfiguratorFactory factory) {
 
@@ -281,6 +288,11 @@ public class ProtocolConfiguratorConfiguration {
             @Override
             public String getProtocolName() {
                 return ProtocolNames.RAW_BINARY;
+            }
+
+            @Override
+            public ProtocolMessageExchangePattern getMessageExchangePattern() {
+                return ProtocolMessageExchangePattern.NATIVE;
             }
 
             @Override

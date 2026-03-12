@@ -2,25 +2,32 @@ package org.dw.netty.core.handle.in;
 
 import com.google.protobuf.GeneratedMessageV3;
 
+import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
+import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.core.message.MessageProto;
 import org.dw.netty.core.message.generated.MessageEnvelopePayloadExtractor;
-import org.dw.netty.core.protocol.support.MessageMapperContainer;
-import org.springframework.stereotype.Component;
+import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistry;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-@Component
+/**
+ * Protobuf 入站业务消息转换器。
+ * <p>
+ * 只负责把 `MessageEnvelope.payload` 中可业务化的负载映射为统一 `Message`。
+ * `MessageEnvelope` 自身仍属于协议传输层对象；协议级错误响应直接返回 `MessageEnvelope.error`。
+ */
+@ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
 @RequiredArgsConstructor
 @Slf4j
 public class ProtobufToMessageConverter 
     extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
 
-    private final MessageMapperContainer<GeneratedMessageV3, Message> mappers;
+    private final ProtobufMessageMapperRegistry mappers;
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, MessageProto.MessageEnvelope envelope) {

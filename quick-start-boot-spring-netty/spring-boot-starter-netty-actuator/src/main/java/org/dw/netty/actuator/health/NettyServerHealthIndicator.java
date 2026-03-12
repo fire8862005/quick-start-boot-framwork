@@ -1,7 +1,6 @@
 package org.dw.netty.actuator.health;
 
-
-import org.dw.netty.core.management.DistributedConnectionManager;
+import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.server.NettyServer;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
@@ -23,34 +22,31 @@ import lombok.extern.slf4j.Slf4j;
 public class NettyServerHealthIndicator implements HealthIndicator {
 
     private final NettyServer nettyServer;
-    private final DistributedConnectionManager connectionManager;
+    private final ConnectionMessagingService connectionMessagingService;
 
     @Override
     public Health health() {
         try {
             if (nettyServer.isRunning()) {
-                // 服务器正常运行
                 return Health.up()
                         .withDetail("status", "running")
-                        .withDetail("connections", connectionManager.getAllConnectionIdsCount())
+                        .withDetail("connections", connectionMessagingService.getAllConnectionCount())
                         .withDetail("port", nettyServer.getPort())
                         .withDetail("host", nettyServer.getHost())
                         .withDetail("startTime", nettyServer.getStartTime())
                         .withDetail("uptime", (System.currentTimeMillis() - nettyServer.getStartTime()) / 1000 + "s")
                         .build();
             } else {
-                // 服务器已停止
                 return Health.down()
                         .withDetail("status", "stopped")
-                        .withDetail("reason", "Netty server is not running")
+                        .withDetail("message", "Netty服务器未运行")
                         .build();
             }
         } catch (Exception e) {
             log.error("获取Netty服务器健康状态时出错", e);
             return Health.down()
-                    .withDetail("status", "error")
                     .withDetail("error", e.getMessage())
                     .build();
         }
     }
-} 
+}

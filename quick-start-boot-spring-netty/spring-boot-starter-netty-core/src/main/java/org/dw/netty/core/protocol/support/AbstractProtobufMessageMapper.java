@@ -32,6 +32,16 @@ public abstract class AbstractProtobufMessageMapper<R, S> implements ProtobufMes
 
     public AbstractProtobufMessageMapper() {
         this.inBoundMessageType = ClassUtil.getActualType(this, AbstractProtobufMessageMapper.class, "R");
-        this.outBoundMessageType = ClassUtil.getActualType(this, AbstractProtobufMessageMapper.class, "R");
+        this.outBoundMessageType = ClassUtil.getActualType(this, AbstractProtobufMessageMapper.class, "S");
+    }
+
+    @Override
+    public Class<R> getInBoundMessageType() {
+        return this.inBoundMessageType;
+    }
+
+    @Override
+    public Class<S> getOutBoundMessageType() {
+        return this.outBoundMessageType;
     }
 }

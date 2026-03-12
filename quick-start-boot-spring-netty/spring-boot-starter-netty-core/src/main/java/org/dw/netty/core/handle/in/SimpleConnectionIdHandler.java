@@ -5,7 +5,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.support.MdcUtils;
-import org.dw.netty.core.management.DistributedConnectionManager;
+import org.dw.netty.core.management.ConnectionAliasRegistry;
+import org.dw.netty.core.management.ConnectionRegistrationService;
 
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
@@ -13,13 +14,10 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 连接ID处理器
+ * 连接ID处理器。
  * <p>
- * 为每个新建立的连接分配一个全局唯一的连接ID，并将ID存储在通道属性中。
- * 支持分布式部署环境，生成的ID包含节点标识，确保在多节点环境中的唯一性。
- * 可选择性地将连接注册到分布式连接管理器中，实现跨节点的连接管理。
- * <p>
- * 连接ID的格式为: PREFIX-NODE_ID-SEQUENCE_NUMBER-RANDOM_SUFFIX
+ * 为每个新建立的连接分配一个全局唯一的真实连接ID，并将 ID 存储在通道属性中。
+ * 当连接关闭时，会同步清理该连接下挂载的业务别名映射。
  *
  * @author praying
  * @date 2024/08/28
@@ -29,140 +27,133 @@ import lombok.extern.slf4j.Slf4j;
 public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
 
     /**
-     * 连接ID前缀
+     * 连接ID前缀。
      */
     private static final String CONNECTION_ID_PREFIX = "conn";
-    
-    /**
-     * 连接序号计数器，用于生成递增序号
-     */
-    private final AtomicLong connectionSequence = new AtomicLong(1);
-    
-    /**
-     * 节点ID，用于在分布式环境中标识当前节点
-     */
-    private final String nodeId;
-    
-    /**
-     * 分布式连接管理器，可选
-     */
-    private final DistributedConnectionManager connectionManager;
 
     /**
-     * 构造函数 - 完整版，支持分布式连接管理
+     * 连接序号计数器。
+     */
+    private final AtomicLong connectionSequence = new AtomicLong(1);
+
+    /**
+     * 节点ID。
+     */
+    private final String nodeId;
+
+    /**
+     * 连接注册服务，可选。
+     */
+    private final ConnectionRegistrationService connectionRegistrationService;
+
+    /**
+     * 连接别名注册表，可选。
+     */
+    private final ConnectionAliasRegistry connectionAliasRegistry;
+
+    /**
+     * 构造函数 - 完整版。
      *
      * @param nodeId 节点ID
-     * @param connectionManager 连接管理器
+     * @param connectionRegistrationService 连接注册服务
+     * @param connectionAliasRegistry 连接别名注册表
      */
-    public SimpleConnectionIdHandler(String nodeId, DistributedConnectionManager connectionManager) {
+    public SimpleConnectionIdHandler(
+            String nodeId,
+            ConnectionRegistrationService connectionRegistrationService,
+            ConnectionAliasRegistry connectionAliasRegistry) {
         this.nodeId = nodeId != null ? nodeId : generateDefaultNodeId();
-        this.connectionManager = connectionManager;
-        log.info("初始化增强型连接ID处理器，节点ID: {}", this.nodeId);
+        this.connectionRegistrationService = connectionRegistrationService;
+        this.connectionAliasRegistry = connectionAliasRegistry;
+        log.info("初始化连接ID处理器，节点ID: {}", this.nodeId);
     }
-    
+
     /**
-     * 构造函数 - 简化版，仅使用节点ID
+     * 构造函数 - 带连接注册服务。
+     *
+     * @param nodeId 节点ID
+     * @param connectionRegistrationService 连接注册服务
+     */
+    public SimpleConnectionIdHandler(String nodeId, ConnectionRegistrationService connectionRegistrationService) {
+        this(nodeId, connectionRegistrationService, null);
+    }
+
+    /**
+     * 构造函数 - 仅带别名注册表。
+     *
+     * @param nodeId 节点ID
+     * @param connectionAliasRegistry 连接别名注册表
+     */
+    public SimpleConnectionIdHandler(String nodeId, ConnectionAliasRegistry connectionAliasRegistry) {
+        this(nodeId, null, connectionAliasRegistry);
+    }
+
+    /**
+     * 构造函数 - 简化版。
      *
      * @param nodeId 节点ID
      */
     public SimpleConnectionIdHandler(String nodeId) {
-        this(nodeId, null);
+        this(nodeId, null, null);
     }
-    
+
     /**
-     * 构造函数 - 最简版，自动生成节点ID
+     * 构造函数 - 最简版。
      */
     public SimpleConnectionIdHandler() {
-        this(null, null);
+        this(null, null, null);
     }
-    
-    /**
-     * 生成默认节点ID
-     * 
-     * @return 默认节点ID
-     */
+
     private String generateDefaultNodeId() {
         return "node-" + UUID.randomUUID().toString().substring(0, 8);
     }
 
-    /**
-     * 当通道激活（连接建立）时被调用
-     * <p>
-     * 生成唯一连接ID并存储在通道属性中
-     *
-     * @param ctx 通道处理上下文
-     */
     @Override
     public void channelActive(ChannelHandlerContext ctx) {
-        // 生成包含节点标识的唯一连接ID
         String connectionId = generateConnectionId();
-        
-        // 将连接ID存储在通道属性中
         ctx.channel().attr(ChannelAttributes.CONNECTION_ID).set(connectionId);
         MdcUtils.withConnectionContext(ctx, () -> {
-            // 如果配置了连接管理器，则注册连接
-            if (connectionManager != null) {
-                connectionManager.registerConnection(connectionId, ctx.channel());
+            if (connectionRegistrationService != null) {
+                connectionRegistrationService.registerConnection(connectionId, ctx.channel());
             }
-            log.debug("【连接建立】: 远程地址={}, Pipeline: {}",
+            log.debug("【连接建立】: connectionId={}, 远程地址={}, Pipeline={} ",
+                    connectionId,
                     ctx.channel().remoteAddress(),
                     ctx.pipeline().names());
         });
-        // 继续处理管道中的下一个处理器
         ctx.fireChannelActive();
     }
 
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) {
-        // 即使为 null（极端情况），也继续执行
-        MdcUtils.withConnectionContext(ctx, () -> {
-            // ← 下游所有 handler 自动继承 MDC
-            ctx.fireChannelRead(msg);
-        });
+        MdcUtils.withConnectionContext(ctx, () -> ctx.fireChannelRead(msg));
     }
 
-    /**
-     * 当通道非活动（连接关闭）时被调用
-     *
-     * @param ctx 通道处理上下文
-     */
     @Override
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
         MdcUtils.withConnectionContext(ctx, () -> {
-            // 获取连接ID
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            // 如果配置了连接管理器，则注销连接
-            if (connectionManager != null && connectionId != null) {
-                connectionManager.unregisterConnection(connectionId);
+            if (connectionId != null && connectionAliasRegistry != null) {
+                connectionAliasRegistry.unbindAll(connectionId);
             }
-            log.debug("【连接断开】: 远程地址={}, Pipeline: {}",
+            if (connectionRegistrationService != null && connectionId != null) {
+                connectionRegistrationService.unregisterConnection(connectionId);
+            }
+            log.debug("【连接断开】: connectionId={}, 远程地址={}, Pipeline={}",
+                    connectionId,
                     ctx.channel().remoteAddress(),
                     ctx.pipeline().names());
         });
         ctx.channel().attr(ChannelAttributes.TRACE_ID).set(null);
-        // 继续处理管道中的下一个处理器
         ctx.fireChannelInactive();
     }
 
-    /**
-     * 生成唯一连接ID
-     * <p>
-     * 使用前缀+节点ID+序号+随机后缀的格式，确保在分布式环境中的唯一性
-     *
-     * @return 唯一连接ID
-     */
     private String generateConnectionId() {
         long sequence = connectionSequence.getAndIncrement();
         String randomSuffix = UUID.randomUUID().toString().substring(0, 8);
         return String.format("%s-%s-%d-%s", CONNECTION_ID_PREFIX, nodeId, sequence, randomSuffix);
     }
 
-    /**
-     * 处理器异常处理
-     *
-     * @param ctx 通道处理上下文
-     * @param cause 异常原因
-     */
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) throws Exception {
         MdcUtils.withConnectionContext(ctx, () -> {
@@ -170,13 +161,13 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
         });
         ctx.fireExceptionCaught(cause);
     }
-    
+
     /**
-     * 获取当前节点ID
-     * 
+     * 获取当前节点ID。
+     *
      * @return 节点ID
      */
     public String getNodeId() {
         return nodeId;
     }
-} 
+}

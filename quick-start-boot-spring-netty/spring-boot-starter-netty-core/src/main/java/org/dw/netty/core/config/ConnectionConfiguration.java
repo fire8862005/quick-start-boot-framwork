@@ -1,25 +1,39 @@
 package org.dw.netty.core.config;
 
+import java.util.UUID;
+
 import org.dw.netty.common.support.NettyProperties;
-import org.dw.netty.core.management.DistributedConnectionManager;
-import org.dw.netty.core.management.LocalDistributedConnectionManager;
-import org.dw.netty.core.management.RedisDistributedConnectionManager;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.dw.netty.common.support.NettyProperties.ConnectionProperties.ConnectionMode;
+import org.dw.netty.common.support.NettyProperties.ConnectionProperties.StorageType;
+import org.dw.netty.core.management.ConnectionAliasRegistry;
+import org.dw.netty.core.management.ConnectionDirectory;
+import org.dw.netty.core.management.CrossNodeMessageRouter;
+import org.dw.netty.core.management.DefaultConnectionService;
+import org.dw.netty.core.management.InMemoryConnectionAliasRegistry;
+import org.dw.netty.core.management.InMemoryLocalChannelRegistry;
+import org.dw.netty.core.management.LocalChannelRegistry;
+import org.dw.netty.core.management.LocalConnectionDirectory;
+import org.dw.netty.core.management.NoopCrossNodeMessageRouter;
+import org.dw.netty.core.management.RedisConnectionAliasRegistry;
+import org.dw.netty.core.management.RedisConnectionDirectory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Primary;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 连接管理配置类
+ * 连接管理配置类。
  * <p>
- * 提供连接管理相关组件的配置，根据配置属性选择合适的实现。
+ * 当前连接层已拆分为：
+ * - `LocalChannelRegistry`：本地 `connectionId -> Channel`
+ * - `ConnectionDirectory`：连接目录查询
+ * - `ConnectionAliasRegistry`：业务别名绑定
+ * - `CrossNodeMessageRouter`：远端节点投递
+ * - `DefaultConnectionService`：供上层组合使用的注册与消息服务
  *
  * @author praying
  * @date 2024/08/28
@@ -29,71 +43,101 @@ import lombok.extern.slf4j.Slf4j;
 public class ConnectionConfiguration {
 
     /**
-     * 配置本地分布式连接管理器
-     * <p>
-     * 在以下情况使用:
-     * 1. 当连接管理模式为DISTRIBUTED且存储类型为LOCAL时
-     * 2. 当连接管理模式为DISTRIBUTED但没有指定存储类型时
-     * 3. 当需要分布式连接管理器但没有其他实现可用时
-     * 
-     * @param nettyProperties Netty配置属性
-     * @return 本地分布式连接管理器
+     * 解析并固定当前节点ID，避免各处各自生成造成不一致。
      */
-    @Bean
-    @Primary
-    @ConditionalOnProperty(name = {
-        "netty.connection.mode",
-        "netty.connection.storage-type"
-    }, havingValue = "DISTRIBUTED,LOCAL", matchIfMissing = true)
-    public DistributedConnectionManager localDistributedConnectionManager(NettyProperties nettyProperties) {
-        log.info("配置本地分布式连接管理器 (DISTRIBUTED模式, LOCAL存储)");
-        return new LocalDistributedConnectionManager(nettyProperties.getNodeId());
-    }
-    
-    /**
-     * 配置默认分布式连接管理器
-     * <p>
-     * 当连接管理模式为DISTRIBUTED但未指定存储类型时使用
-     * 
-     * @param nettyProperties Netty配置属性
-     * @return 本地分布式连接管理器
-     */
-    @Bean
-    @ConditionalOnMissingBean(DistributedConnectionManager.class)
-    @ConditionalOnProperty(name = "netty.connection.mode", havingValue = "DISTRIBUTED")
-    public DistributedConnectionManager defaultDistributedConnectionManager(NettyProperties nettyProperties) {
-        log.info("配置默认分布式连接管理器 (DISTRIBUTED模式, 未指定存储类型)");
-        return new LocalDistributedConnectionManager(nettyProperties.getNodeId());
-    }
-    
-    /**
-     * Redis分布式连接管理器配置
-     */
-    @Configuration
-    @ConditionalOnClass(StringRedisTemplate.class)
-    @ConditionalOnProperty(name = "netty.connection.mode", havingValue = "DISTRIBUTED")
-    static class RedisConnectionConfiguration {
-        
-        /**
-         * 配置Redis分布式连接管理器
-         * <p>
-         * 当以下条件同时满足时创建:
-         * 1. StringRedisTemplate Bean可用
-         * 2. 存储类型为REDIS
-         * 
-         * @param nettyProperties Netty配置属性
-         * @param redisTemplate Redis模板
-         * @return Redis分布式连接管理器
-         */
-        @Bean
-        @ConditionalOnBean(RedisTemplate.class)
-        @ConditionalOnProperty(name = "netty.connection.storage-type", havingValue = "REDIS")
-        public DistributedConnectionManager redisDistributedConnectionManager(
-                NettyProperties nettyProperties,
-                StringRedisTemplate redisTemplate) {
-            
-            log.info("配置Redis分布式连接管理器 (DISTRIBUTED模式, REDIS存储)");
-            return new RedisDistributedConnectionManager(redisTemplate, nettyProperties.getNodeId());
+    @Bean("nettyResolvedNodeId")
+    public String nettyResolvedNodeId(NettyProperties nettyProperties) {
+        String configuredNodeId = nettyProperties.getNodeId();
+        if (configuredNodeId != null && !configuredNodeId.isBlank()) {
+            return configuredNodeId;
         }
+
+        String resolvedNodeId = "node-" + UUID.randomUUID().toString().substring(0, 8);
+        nettyProperties.setNodeId(resolvedNodeId);
+        log.info("未显式配置 netty.node-id，自动生成节点ID: {}", resolvedNodeId);
+        return resolvedNodeId;
     }
-} 
+
+    /**
+     * 配置本地连接注册表。
+     */
+    @Bean
+    @ConditionalOnMissingBean(LocalChannelRegistry.class)
+    public LocalChannelRegistry localChannelRegistry() {
+        log.info("配置本地连接注册表");
+        return new InMemoryLocalChannelRegistry();
+    }
+
+    /**
+     * 配置连接目录。
+     */
+    @Bean
+    @ConditionalOnMissingBean(ConnectionDirectory.class)
+    public ConnectionDirectory connectionDirectory(
+            NettyProperties nettyProperties,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider,
+            @Qualifier("nettyResolvedNodeId") String nodeId) {
+
+        ConnectionMode connectionMode = nettyProperties.getConnection().getMode();
+        StorageType storageType = nettyProperties.getConnection().getStorageType();
+        if (connectionMode == ConnectionMode.DISTRIBUTED && storageType == StorageType.REDIS) {
+            StringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
+            if (redisTemplate != null) {
+                log.info("配置 Redis 连接目录");
+                return new RedisConnectionDirectory(redisTemplate);
+            }
+            log.warn("连接目录期望使用 Redis，但未找到 StringRedisTemplate，回退到本地目录实现");
+        }
+
+        log.info("配置本地连接目录");
+        return new LocalConnectionDirectory(nodeId);
+    }
+
+    /**
+     * 配置供上层直接使用的组合式连接服务。
+     */
+    @Bean
+    @ConditionalOnMissingBean(DefaultConnectionService.class)
+    public DefaultConnectionService defaultConnectionService(
+            @Qualifier("nettyResolvedNodeId") String nodeId,
+            LocalChannelRegistry localChannelRegistry,
+            ConnectionDirectory connectionDirectory,
+            CrossNodeMessageRouter crossNodeMessageRouter) {
+        log.info("配置组合式连接服务");
+        return new DefaultConnectionService(nodeId, localChannelRegistry, connectionDirectory, crossNodeMessageRouter);
+    }
+
+    /**
+     * 配置连接别名注册表。
+     */
+    @Bean
+    @ConditionalOnMissingBean(ConnectionAliasRegistry.class)
+    public ConnectionAliasRegistry connectionAliasRegistry(
+            NettyProperties nettyProperties,
+            ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
+
+        ConnectionMode connectionMode = nettyProperties.getConnection().getMode();
+        StorageType storageType = nettyProperties.getConnection().getStorageType();
+        if (connectionMode == ConnectionMode.DISTRIBUTED && storageType == StorageType.REDIS) {
+            StringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
+            if (redisTemplate != null) {
+                log.info("配置 Redis 连接别名注册表");
+                return new RedisConnectionAliasRegistry(redisTemplate);
+            }
+            log.warn("连接别名注册表期望使用 Redis，但未找到 StringRedisTemplate，回退到内存实现");
+        }
+
+        log.info("配置内存连接别名注册表");
+        return new InMemoryConnectionAliasRegistry();
+    }
+
+    /**
+     * 配置跨节点消息路由器。
+     */
+    @Bean
+    @ConditionalOnMissingBean(CrossNodeMessageRouter.class)
+    public CrossNodeMessageRouter crossNodeMessageRouter() {
+        log.info("配置默认跨节点消息路由器 (no-op)");
+        return new NoopCrossNodeMessageRouter();
+    }
+}

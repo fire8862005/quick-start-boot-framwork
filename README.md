@@ -26,7 +26,7 @@
 - UTF-8 BOM
 - 替换字符 `U+FFFD`
 - 常见乱码标记序列
-- 可选的连续问号占位符风险
+- 连续问号占位符风险（默认启用）
 
 ### 安装 Git 提交门禁
 
@@ -45,7 +45,7 @@ git config core.hooksPath .githooks
 安装后，每次 `git commit` 前都会自动执行：
 
 ```powershell
-python .\scripts\encoding_guard.py --staged
+python .\scripts\encoding_guard.py --staged --check-question-runs
 ```
 
 ### 代理改码后的固定动作
@@ -55,8 +55,13 @@ python .\scripts\encoding_guard.py --staged
 示例：
 
 ```powershell
-python .\scripts\encoding_guard.py path\to\changed-file.java path\to\another-file.md
+python .\scripts\encoding_guard.py --check-question-runs path\to\changed-file.java path\to\another-file.md
 ```
+
+### 避免中文被替换成问号
+
+- 禁止使用会让中文经过 PowerShell 标准输入或管道的改文件方式，例如 `@'中文'@ | python -`、`echo 中文 | ...`、`Get-Content ... | python -`。
+- 需要批量改文件时，只允许使用两种安全方式：直接运行已有 `.py` 脚本处理文件，或使用 Python 直接读写目标文件。
 
 ### 手动检查
 
@@ -72,7 +77,7 @@ python .\scripts\encoding_guard.py --preset active-source
 python .\scripts\encoding_guard.py --recursive quick-start-boot-core\src scripts
 ```
 
-启用更严格的连续问号检查：
+如需显式声明连续问号检查（默认已启用）：
 
 ```powershell
 python .\scripts\encoding_guard.py --preset active-source --check-question-runs

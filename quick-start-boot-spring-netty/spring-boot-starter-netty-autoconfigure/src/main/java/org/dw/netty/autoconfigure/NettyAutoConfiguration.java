@@ -8,27 +8,49 @@ import java.util.concurrent.ScheduledExecutorService;
 import javax.net.ssl.KeyManagerFactory;
 
 import org.dw.netty.actuator.health.config.NettyHealthConfiguration;
+import org.dw.netty.api.message.DefaultNettyMessageService;
+import org.dw.netty.api.message.NettyMessageService;
+import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.common.config.NettyCodecConfiguration;
 import org.dw.netty.common.config.NettyJacksonConfiguration;
+import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.common.handle.in.GlobalExceptionHandler;
+import org.dw.netty.common.handle.out.OutboundExceptionHandler;
+import org.dw.netty.common.handle.out.OutboundLoggingHandler;
+import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.config.ConnectionConfiguration;
-import org.dw.netty.core.config.LoadBalancerConfiguration;
 import org.dw.netty.core.config.NettyHandlerConfiguration;
 import org.dw.netty.core.config.NettyOutboundHandlerConfiguration;
 import org.dw.netty.core.config.NettyServerConfiguration;
 import org.dw.netty.core.config.ProtocolConfiguratorConfiguration;
 import org.dw.netty.core.config.ProtocolDetectionConfiguration;
-import org.dw.netty.core.message.MessageProcessorRegistryCenter;
+import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
+import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
+import org.dw.netty.core.management.ConnectionAliasRegistry;
+import org.dw.netty.core.management.ConnectionMessagingService;
+import org.dw.netty.core.management.ConnectionRegistrationService;
+import org.dw.netty.core.message.MessageDispatchService;
+import org.dw.netty.core.message.MessageProcessorRegistrar;
+import org.dw.netty.core.message.MessageProcessorRegistry;
+import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
+import org.dw.netty.core.protocol.ProtocolConfiguratorRegistrar;
+import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
+import org.dw.netty.core.protocol.ProtocolDetectionRegistrar;
+import org.dw.netty.core.protocol.ProtocolDetectionRegistry;
+import org.dw.netty.core.protocol.strategy.DefaultCompositeProtocolDetectionStrategy;
+import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistry;
 import org.dw.netty.core.server.NettyServer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.event.ContextRefreshedEvent;
@@ -37,6 +59,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 import io.netty.handler.ssl.SslContext;
 import io.netty.handler.ssl.SslContextBuilder;
+import io.netty.util.concurrent.EventExecutorGroup;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -48,8 +71,8 @@ import lombok.extern.slf4j.Slf4j;
  * 2. Jackson配置（序列化先于通信组件配置）
  * 3. 服务器基础组件（必要的连接、线程模型等）
  * 4. 处理器组件（入站和出站Handlers）
- * 5. 协议检测（可选的高级功能）
- * 6. 负载均衡配置（最后加载，避免循环依赖）
+ * 5. 协议检测（可选扩展）
+ * 6. 健康检查配置
  *
  * @author praying
  * @date 2024/3/17 21:28
@@ -94,15 +117,6 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
     @Autowired
     private ObjectProvider<NettyServer> nettyServerProvider;
     
-    /**
-     * 导入负载均衡配置
-     * 单独导入，确保在其他所有配置加载完成后再加载，避免循环依赖
-     */
-    @Configuration
-    @Import(LoadBalancerConfiguration.class)
-    public static class LoadBalancerImportConfiguration {
-        // 空配置类，仅用于控制导入顺序
-    }
 
     /**
      * 在Spring上下文刷新完成后启动Netty服务器
@@ -145,16 +159,126 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
         return SslContextBuilder.forServer(keyManagerFactory).build();
     }
     
-    /**
-     * 消息处理器注册表
+        /**
+     * 创建协议配置器注册表。
      * <p>
-     * 负责管理和发现所有的消息处理器，与MessageDispatcherHandler配合使用
-     * 遵循单一职责原则，Registry专注于处理器注册和管理
+     * starter 入口需要显式提供该基础设施 Bean，避免依赖业务工程额外组件扫描。
      */
     @Bean
     @ConditionalOnMissingBean
-    public MessageProcessorRegistryCenter messageHandlerRegistry() {
-        return new MessageProcessorRegistryCenter();
+    public ProtocolConfiguratorRegistry protocolConfiguratorRegistry() {
+        return new ProtocolConfiguratorRegistry();
+    }
+
+    /**
+     * 创建协议检测注册表。
+     * <p>
+     * 即使未开启动态探测，也保持协议基础设施 Bean 可注入，避免运行时缺少装配依赖。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ProtocolDetectionRegistry protocolDetectionRegistry() {
+        return new ProtocolDetectionRegistry();
+    }
+
+    /**
+     * 创建协议检测注册器。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ProtocolDetectionRegistrar protocolDetectionRegistrar(ProtocolDetectionRegistry protocolDetectionRegistry) {
+        return new ProtocolDetectionRegistrar(protocolDetectionRegistry);
+    }
+
+    /**
+     * 创建组合协议探测策略。
+     */
+    @Bean
+    @ConditionalOnMissingBean(CompositeProtocolDetectionStrategy.class)
+    public CompositeProtocolDetectionStrategy compositeProtocolDetectionStrategy(
+            ProtocolDetectionRegistry protocolDetectionRegistry) {
+        return new DefaultCompositeProtocolDetectionStrategy(protocolDetectionRegistry);
+    }
+
+    /**
+     * 创建协议配置器工厂。
+     * <p>
+     * 框架通过该工厂把协议特定编解码链与统一业务分发链拼装起来。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ProtocolConfiguratorFactory protocolConfiguratorFactory(
+            @Qualifier("businessGroup") EventExecutorGroup businessGroup,
+            MessageDispatcherHandler messageDispatcherHandler,
+            GlobalExceptionHandler globalExceptionHandler,
+            OutboundLoggingHandler outboundLoggingHandler,
+            OutboundExceptionHandler outboundExceptionHandler,
+            @Autowired(required = false) OutboundMessageInterceptorHandler outboundMessageInterceptorHandler) {
+        return new ProtocolConfiguratorFactory(
+                businessGroup,
+                messageDispatcherHandler,
+                globalExceptionHandler,
+                outboundLoggingHandler,
+                outboundExceptionHandler,
+                outboundMessageInterceptorHandler);
+    }
+
+    /**
+     * 创建 Protobuf 入站业务消息转换器。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
+    public ProtobufToMessageConverter protobufToMessageConverter(
+            ProtobufMessageMapperRegistry protobufMessageMapperRegistry) {
+        return new ProtobufToMessageConverter(protobufMessageMapperRegistry);
+    }
+
+    /**
+     * 消息处理器注册表。
+     * <p>
+     * 负责管理和发现所有的消息处理器，与 MessageDispatcherHandler 配合使用。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public MessageProcessorRegistry messageProcessorRegistry() {
+        return new MessageProcessorRegistry();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MessageProcessorRegistrar messageProcessorRegistrar(MessageProcessorRegistry messageProcessorRegistry) {
+        return new MessageProcessorRegistrar(messageProcessorRegistry);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MessageDispatchService messageDispatchService(MessageProcessorRegistry messageProcessorRegistry) {
+        return new MessageDispatchService(messageProcessorRegistry);
+    }
+
+    /**
+     * 创建 Netty 消息服务。
+     * <p>
+     * starter 入口显式装配统一消息服务，业务工程无需再扫描 API 模块中的实现类。
+     */
+    @Bean
+    @ConditionalOnMissingBean(NettyMessageService.class)
+    public NettyMessageService nettyMessageService(
+            ConnectionRegistrationService connectionRegistrationService,
+            ConnectionMessagingService connectionMessagingService,
+            ConnectionAliasRegistry connectionAliasRegistry) {
+        return new DefaultNettyMessageService(
+                connectionRegistrationService,
+                connectionMessagingService,
+                connectionAliasRegistry);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ProtocolConfiguratorRegistrar protocolConfiguratorRegistrar(
+            ProtocolConfiguratorRegistry protocolConfiguratorRegistry) {
+        return new ProtocolConfiguratorRegistrar(protocolConfiguratorRegistry);
     }
 
     /**

@@ -1,10 +1,8 @@
 package org.dw.netty.common.support;
 
-import java.util.List;
-
+import org.dw.netty.common.constant.ProtocolNames;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
-import org.springframework.stereotype.Component;
 
 import lombok.Data;
 
@@ -18,7 +16,6 @@ import lombok.Data;
  * @date 2024/03/19
  */
 @Data
-@Component
 @ConfigurationProperties(prefix = "netty")
 public class NettyProperties {
 
@@ -30,12 +27,10 @@ public class NettyProperties {
     /**
      * 静态协议名称
      * <p>
-     * 如果指定了有效的协议名称，将忽略动态协议检测，
-     * 所有连接都使用指定的协议。
-     * <p>
-     * 留空则使用动态协议检测或默认协议。
+     * 框架默认使用单协议模式，默认协议为 {@code string-v1}。
+     * 只有在显式启用协议探测时，才会进入动态协议识别链路。
      */
-    private String protocol;
+    private String protocol = ProtocolNames.STRING_V1;
     
     /**
      * 协议检测配置
@@ -74,12 +69,6 @@ public class NettyProperties {
     private ThrottleProperties throttle = new ThrottleProperties();
     
     /**
-     * 出站处理器配置
-     */
-    @NestedConfigurationProperty
-    private OutboundProperties outbound = new OutboundProperties();
-    
-    /**
      * TLS/SSL配置
      */
     @NestedConfigurationProperty
@@ -90,12 +79,6 @@ public class NettyProperties {
      */
     @NestedConfigurationProperty
     private JacksonProperties jackson = new JacksonProperties();
-
-    /**
-     * 负载均衡配置属性
-     */
-    @NestedConfigurationProperty
-    private LoadBalancerProperties loadBalancer = new LoadBalancerProperties();
 
     /**
      * 是否启用TLS/SSL
@@ -171,11 +154,6 @@ public class NettyProperties {
         private boolean tcpNodelay = true;
         
         /**
-         * 连接超时时间(毫秒)
-         */
-        private int connectTimeout = 30000;
-        
-        /**
          * 是否启用Epoll
          */
         private boolean epollEnabled = true;
@@ -187,15 +165,11 @@ public class NettyProperties {
     @Data
     public static class SelectorProperties {
         /**
-         * 是否启用协议选择器
+         * 是否启用协议选择器。
+         * 默认关闭，仅在需要多协议共端口探测时显式开启。
          */
-        private boolean enabled = true;
-        
-        /**
-         * 协议检测策略名称
-         */
-        private String strategy;
-        
+        private boolean enabled = false;
+
         /**
          * 最大协议检测字节数
          * 在处理器接收到这么多字节后，如果仍无法确定协议，则使用默认协议
@@ -230,82 +204,29 @@ public class NettyProperties {
     }
     
     /**
-     * 日志配置
+     * 日志配置。
+     * <p>
+     * 当前仅保留是否启用日志处理链这一运行时有效开关。
      */
     @Data
     public static class LoggingProperties {
         /**
-         * 是否启用日志
+         * 是否启用日志。
          */
         private boolean enabled = true;
-        
-        /**
-         * 日志级别
-         */
-        private String level = "DEBUG";
-        
-        /**
-         * 是否启用详细日志
-         */
-        private boolean detailedLogging = false;
-        
-        /**
-         * 请求日志级别
-         */
-        private String requestLogLevel = "INFO";
-        
-        /**
-         * 响应日志级别
-         */
-        private String responseLogLevel = "INFO";
     }
     
     /**
-     * 监控指标配置
+     * 监控指标配置。
+     * <p>
+     * 当前仅保留是否启用指标处理链这一运行时有效开关。
      */
     @Data
     public static class MetricsProperties {
         /**
-         * 是否启用指标收集
+         * 是否启用指标收集。
          */
         private boolean enabled = false;
-        
-        /**
-         * 报告频率(秒)
-         */
-        private int reportFrequency = 60;
-        
-        /**
-         * 是否启用JVM指标
-         */
-        private boolean jvmMetricsEnabled = true;
-        
-        /**
-         * 是否启用系统指标
-         */
-        private boolean systemMetricsEnabled = true;
-        
-        /**
-         * Prometheus指标配置
-         */
-        @NestedConfigurationProperty
-        private PrometheusProperties prometheus = new PrometheusProperties();
-        
-        /**
-         * Prometheus配置
-         */
-        @Data
-        public static class PrometheusProperties {
-            /**
-             * 是否启用Prometheus指标导出
-             */
-            private boolean enabled = false;
-            
-            /**
-             * Prometheus指标路径
-             */
-            private String path = "/actuator/prometheus";
-        }
     }
     
     /**
@@ -330,71 +251,15 @@ public class NettyProperties {
     }
     
     /**
-     * 出站处理器配置
-     */
-    @Data
-    public static class OutboundProperties {
-        /**
-         * 出站日志配置
-         */
-        private boolean loggingEnabled = true;
-        
-        /**
-         * 出站指标配置
-         */
-        private boolean metricsEnabled = true;
-        
-        /**
-         * 出站异常处理配置
-         */
-        private boolean exceptionEnabled = true;
-        
-        /**
-         * 出站拦截器配置
-         */
-        private boolean interceptorEnabled = true;
-    }
-    
-    /**
      * Jackson配置
      */
     @Data
     public static class JacksonProperties {
-        /**
-         * 是否为非final类启用默认类型处理
-         */
-        private boolean enableDefaultTyping = false;
-        
-        /**
-         * 类型属性名称
-         */
-        private String typePropertyName = "@class";
-        
-        /**
-         * 是否使用基于类名的类型识别 (否则使用名称映射)
-         */
-        private boolean useClassNameIdResolver = true;
         
         /**
          * 是否启用美化输出（格式化JSON）
          */
         private boolean prettyPrint = false;
-        
-        /**
-         * 允许进行多态类型处理的基础包前缀
-         * 出于安全考虑，只有这些包下的类才会被处理
-         */
-        private String basePackagePrefix = "org.dw.netty";
-        
-        /**
-         * 允许进行多态类型处理的其他子类型包
-         */
-        private List<String> allowedSubtypes = new java.util.ArrayList<>();
-        
-        /**
-         * 是否启用ObjectMapper自动发现注解的功能
-         */
-        private boolean enableDefaultFeatures = true;
         
         /**
          * 日期格式模式
@@ -478,10 +343,6 @@ public class NettyProperties {
          */
         private String keyStorePassword;
         
-        /**
-         * 密钥别名
-         */
-        private String keyAlias;
     }
 
     /**
@@ -496,7 +357,9 @@ public class NettyProperties {
     private ConnectionProperties connection = new ConnectionProperties();
 
     /**
-     * 连接管理配置属性
+     * 连接管理配置属性。
+     * <p>
+     * 当前仅保留运行时真实生效的模式与存储后端选择项。
      */
     @Data
     public static class ConnectionProperties {
@@ -513,22 +376,6 @@ public class NettyProperties {
          * - REDIS: 使用Redis作为分布式存储
          */
         private StorageType storageType = StorageType.LOCAL;
-
-        /**
-         * 连接ID前缀
-         */
-        private String idPrefix = "conn";
-
-        /**
-         * 是否启用连接统计
-         */
-        private boolean enableStatistics = true;
-
-        /**
-         * 连接统计周期（秒）
-         */
-
-        private int statisticsInterval = 60;
         /**
          * 连接管理模式枚举
          */
@@ -559,170 +406,4 @@ public class NettyProperties {
             REDIS
         }
     }
-
-    @Data
-    public static class LoadBalancerProperties {
-        /**
-         * 是否启用负载均衡
-         */
-        private boolean enabled = false;
-
-        /**
-         * 负载均衡策略
-         */
-        private Strategy strategy = Strategy.ROUND_ROBIN;
-
-        /**
-         * 集群节点列表
-         */
-        private List<Node> nodes;
-
-        /**
-         * 健康检查配置
-         */
-        private HealthCheck healthCheck = new HealthCheck();
-
-        /**
-         * 故障转移配置
-         */
-        private Failover failover = new Failover();
-
-        /**
-         * 负载均衡策略枚举
-         */
-        public enum Strategy {
-            /**
-             * 轮询策略
-             */
-            ROUND_ROBIN,
-            /**
-             * 随机策略
-             */
-            RANDOM,
-            /**
-             * 最少连接数策略
-             */
-            LEAST_CONNECTIONS,
-            /**
-             * 加权轮询策略
-             */
-            WEIGHTED_ROUND_ROBIN,
-            /**
-             * 一致性哈希策略
-             */
-            CONSISTENT_HASH,
-            /**
-             * 响应时间策略
-             */
-            RESPONSE_TIME
-        }
-
-        /**
-         * 集群节点配置
-         */
-        @Data
-        public static class Node {
-            /**
-             * 节点ID
-             */
-            private String id;
-
-            /**
-             * 节点地址
-             */
-            private String host;
-
-            /**
-             * 节点端口
-             */
-            private int port;
-
-            /**
-             * 节点权重
-             */
-            private int weight = 1;
-
-            /**
-             * 是否启用
-             */
-            private boolean enabled = true;
-
-            /**
-             * 最大连接数
-             */
-            private int maxConnections = 1000;
-
-            /**
-             * 健康检查URL
-             */
-            private String healthCheckUrl;
-
-            /**
-             * 节点标签
-             */
-            private List<String> tags;
-        }
-
-        /**
-         * 健康检查配置
-         */
-        @Data
-        public static class HealthCheck {
-            /**
-             * 是否启用健康检查
-             */
-            private boolean enabled = true;
-
-            /**
-             * 健康检查间隔（秒）
-             */
-            private int interval = 30;
-
-            /**
-             * 健康检查超时时间（秒）
-             */
-            private int timeout = 5;
-
-            /**
-             * 失败阈值
-             */
-            private int failureThreshold = 3;
-
-            /**
-             * 成功阈值
-             */
-            private int successThreshold = 2;
-
-            /**
-             * 健康检查路径
-             */
-            private String path = "/health";
-        }
-
-        /**
-         * 故障转移配置
-         */
-        @Data
-        public static class Failover {
-            /**
-             * 是否启用故障转移
-             */
-            private boolean enabled = true;
-
-            /**
-             * 故障转移策略
-             */
-            private Strategy strategy = Strategy.ROUND_ROBIN;
-
-            /**
-             * 最大重试次数
-             */
-            private int maxRetries = 3;
-
-            /**
-             * 重试间隔（毫秒）
-             */
-            private long retryInterval = 1000;
-        }
-    }
-} 
+}

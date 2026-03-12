@@ -3,11 +3,10 @@ server:
 
 spring:
   application:
-    name: netty-sample
+    name: netty-sample-chat
   profiles:
     active: dev
   data:
-    ### 配置Redis
     redis:
       database: 0
       host: localhost
@@ -16,6 +15,7 @@ spring:
 # Netty 配置
 netty:
   # 基本配置
+  protocol: json-v1
   server:
     host: localhost
     port: 9090
@@ -25,77 +25,40 @@ netty:
     so-keepalive: true
     tcp-nodelay: true
 
-#  message-scan-base-package: org.dw.netty.sample.message
   jackson:
     enable-message-subtype-scan: true
 
-  # 可选：使用静态协议
-#  protocol: json-v1
-  
-  # 协议选择器配置
+  # 协议选择器配置（默认关闭，如需动态探测可显式开启）
   selector:
-    enabled: true
-    strategy: sample
-  
+    enabled: false
+
   # 空闲检测配置
   idle-time:
-    reader: 30  # 读空闲超时（秒）- 从60秒增加到300秒
-    writer: 25  # 写空闲超时（秒）- 从30秒增加到180秒
-    all: 0      # 全空闲超时（秒），0表示禁用
-    max-idle-count: 5  # 最大允许的空闲次数，超过后将关闭连接
+    reader: 30
+    writer: 25
+    all: 0
+    max-idle-count: 5
 
   connection:
     mode: DISTRIBUTED
-  load-balancer:
-    enabled: true                # 是否启用负载均衡
-    strategy: ROUND_ROBIN        # 负载均衡策略
-    nodes: # 集群节点列表
-      - id: "node1"
-        host: localhost
-        port: 9090
-        weight: 1
-        max-connections: 1000
-        enabled: true
-        tags: [ "tag1", "tag2" ]
-      - id: "node2"
-        host: "192.168.1.101"
-        port: 9090
-        weight: 2
-        max-connections: 1000
-        enabled: true
-        tags: [ "tag1", "tag3" ]
-    health-check: # 健康检查配置
-      enabled: true
-      interval: 30               # 检查间隔（秒）
-      timeout: 5                 # 超时时间（秒）
-      failure-threshold: 3       # 失败阈值
-      success-threshold: 2       # 成功阈值
-      path: "/health"            # 健康检查路径
-    failover: # 故障转移配置
-      enabled: true
-      max-retries: 3             # 最大重试次数
-      retry-interval: 1000       # 重试间隔（毫秒）
 
   # 日志配置
   logging:
     enabled: true
-    level: DEBUG
-  
-  # 监控配置
+
+  # 指标配置
   metrics:
     enabled: true
-    prometheus:
-      enabled: true
-  
+
   # 健康检查配置
   health-check-enabled: true
   health-check-path: /health
-  
+
   # 流量限制配置
   throttle:
     enabled: false
-    read-limit: 1048576  # 1MB/s
-    write-limit: 1048576 # 1MB/s
+    read-limit: 1048576
+    write-limit: 1048576
 
 # 管理端点配置
 management:
@@ -120,15 +83,6 @@ sample:
   # 清理任务间隔（秒）
   cleanup-interval: 60
 
-# 自定义协议配置
-netty.protocol.sample:
-  minimum-bytes: 5
-  json-protocol-name: "JSON_V1"
-  string-protocol-name: "STRING_V1"
-  default-protocol-name: "JSON_V1"
-  use-default-protocol: true
-
-  # 日志配置
 logging:
   level:
     org.dw.netty: DEBUG

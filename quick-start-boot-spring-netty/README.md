@@ -49,7 +49,7 @@
 netty:
   server:
     port: 9090
-  protocol: json-v1  # 支持多种协议，如json-v1, string-v1, http, protobuf, xml, binary等
+  protocol: json-v1  # 当前闭环支持：json-v1、string-v1、http、protobuf、binary
 ```
 
 3. 启动应用
@@ -80,16 +80,16 @@ public class CustomProtocolConfigurator extends AbstractProtocolPipelineConfigur
     private final MyEncoder myEncoder;
 
     public CustomProtocolConfigurator(
-            MyDecoder myDecoder, 
+            MyDecoder myDecoder,
             MyEncoder myEncoder,
             MessageDispatcherHandler dispatcherHandler,
             GlobalExceptionHandler globalExceptionHandler,
             OutboundLoggingHandler outboundLoggingHandler,
-            OutboundMetricsHandler outboundMetricsHandler,
-            OutboundExceptionHandler outboundExceptionHandler) {
+            OutboundExceptionHandler outboundExceptionHandler,
+            OutboundMessageInterceptorHandler outboundMessageInterceptorHandler) {
         super(dispatcherHandler, globalExceptionHandler, outboundLoggingHandler,
-                outboundMetricsHandler, outboundExceptionHandler);
-                
+                outboundExceptionHandler, outboundMessageInterceptorHandler);
+
         this.myDecoder = myDecoder;
         this.myEncoder = myEncoder;
     }
@@ -130,13 +130,13 @@ public static final String CUSTOM_PROTOCOL = "custom-protocol";
 
 ```yaml
 netty:
-  # 方式1：使用静态协议
+  # 方式1：使用静态协议（默认推荐）
   protocol: custom-protocol
-  
-  # 方式2：使用动态协议选择
+
+  # 方式2：启用动态协议探测（可选扩展）
   selector:
     enabled: true
-    strategy: my-strategy
+    max-detection-bytes: 1024
 ```
 
 ### 详细文档
@@ -159,23 +159,60 @@ netty:
 
 ```yaml
 netty:
+  enabled: true
+  protocol: json-v1  # 当前闭环支持：json-v1、string-v1、http、protobuf、binary
   server:
-    enabled: true
     host: 0.0.0.0
     port: 9090
     boss-threads: 1
     worker-threads: 4
-    default-protocol: json-v1  # 支持多种协议，如json-v1, string-v1, http, protobuf, xml, binary等
-  
-  # 出站处理器配置
-  outbound:
-    logging:
-      enabled: true
-    metrics:
-      enabled: true
-    exception:
-      enabled: true
 ```
+
+### 当前配置收缩说明
+
+当前版本已从 `NettyProperties` 中移除一批未接入运行时或重复的配置项，后续请不要再依赖以下属性：
+
+- `netty.server.connect-timeout`
+- `netty.connection.id-prefix`
+- `netty.connection.enable-statistics`
+- `netty.connection.statistics-interval`
+- 6 个未落地的 Jackson 预留项：`enable-default-typing`、`type-property-name`、`use-class-name-id-resolver`、`base-package-prefix`、`allowed-subtypes`、`enable-default-features`
+
+当前保留的核心配置轴可概括为：
+
+- 服务端监听：`netty.server.*`（端口、线程、socket 参数）
+- 协议装配：`netty.protocol`、`netty.selector.*`
+- 传输基础能力：`netty.idle-time.*`、`netty.logging.*`、`netty.metrics.*`、`netty.throttle.*`、`netty.use-tls`、`netty.tls.*`
+- 连接模式：`netty.connection.mode`、`netty.connection.storage-type`
+- JSON 消息处理：`netty.jackson.*`、`netty.message-scan-base-package`
+
+### 当前配置分层基线
+
+#### 核心配置
+
+- `netty.enabled`
+- `netty.protocol`
+- `netty.server.host`
+- `netty.server.port`
+
+#### 进阶配置
+
+- `netty.server.boss-threads` / `worker-threads` / `so-backlog` / `so-keepalive` / `tcp-nodelay` / `epoll-enabled`
+- `netty.idle-time.*`
+- `netty.logging.*`
+- `netty.metrics.*`
+- `netty.health-check-enabled` / `netty.health-check-path`
+- `netty.business-threads`
+- `netty.jackson.*`
+- `netty.message-scan-base-package`
+
+#### 扩展配置
+
+- `netty.selector.*`：仅在多协议共端口探测场景下开启
+- `netty.connection.mode` / `netty.connection.storage-type`：仅在分布式连接管理场景下使用
+- `netty.use-tls` / `netty.tls.*`：仅在 TLS 链路场景下使用
+- `netty.load-balancer.*`：当前仅作为扩展模块配置保留，不进入核心默认链路
+- `netty.outbound.logging.enabled` / `exception.enabled` / `interceptor.enabled`：作为条件开关保留，不再纳入 `NettyProperties` 绑定模型
 
 ### 创建消息类
 
@@ -289,7 +326,7 @@ public class BinaryProtocolConfigurator extends AbstractProtocolPipelineConfigur
 
 ## 出站处理器详解
 
-框架提供了三种核心出站处理器，可通过配置启用或禁用：
+当前版本保留 3 个可用的出站扩展开关；它们通过条件属性生效，但不再绑定到 `NettyProperties` 中：
 
 ### 出站日志处理器 (OutboundLoggingHandler)
 
@@ -297,14 +334,6 @@ public class BinaryProtocolConfigurator extends AbstractProtocolPipelineConfigur
 
 ```yaml
 netty.outbound.logging.enabled: true  # 默认启用
-```
-
-### 出站指标处理器 (OutboundMetricsHandler)
-
-收集出站消息处理的性能指标，如消息数量、处理延迟等。
-
-```yaml
-netty.outbound.metrics.enabled: true  # 默认启用
 ```
 
 ### 出站异常处理器 (OutboundExceptionHandler)
@@ -317,7 +346,7 @@ netty.outbound.exception.enabled: true  # 默认启用
 
 ### 出站消息拦截器 (OutboundMessageInterceptor)
 
-框架提供了一种类似AOP的出站消息拦截机制，可以在消息发送前后进行自定义处理。
+框架提供了一种类似 AOP 的出站消息拦截机制，可以在消息发送前后进行自定义处理。
 
 ```yaml
 netty.outbound.interceptor.enabled: true  # 默认启用

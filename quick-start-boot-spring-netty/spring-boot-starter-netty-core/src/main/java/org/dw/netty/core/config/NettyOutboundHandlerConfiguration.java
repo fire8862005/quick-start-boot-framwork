@@ -7,6 +7,8 @@ import org.dw.netty.common.handle.out.OutboundLoggingHandler;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
 import org.dw.netty.core.message.OutboundMessageInterceptor;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -28,6 +30,7 @@ public class NettyOutboundHandlerConfiguration {
      * 可通过 netty.outbound.logging.enabled=false 禁用
      */
     @Bean
+    @ConditionalOnMissingBean(OutboundLoggingHandler.class)
     @ConditionalOnProperty(name = "netty.outbound.logging.enabled", havingValue = "true", matchIfMissing = true)
     public OutboundLoggingHandler outboundLoggingHandler(NettyProperties nettyProperties) {
         return new OutboundLoggingHandler(nettyProperties);
@@ -39,6 +42,7 @@ public class NettyOutboundHandlerConfiguration {
      * 可通过 netty.outbound.exception.enabled=false 禁用
      */
     @Bean
+    @ConditionalOnMissingBean(OutboundExceptionHandler.class)
     @ConditionalOnProperty(name = "netty.outbound.exception.enabled", havingValue = "true", matchIfMissing = true)
     public OutboundExceptionHandler outboundExceptionHandler() {
         return new OutboundExceptionHandler();
@@ -51,6 +55,8 @@ public class NettyOutboundHandlerConfiguration {
      * netty.outbound.interceptor.enabled=true（默认为true）时才创建
      */
     @Bean
+    @ConditionalOnMissingBean(OutboundMessageInterceptorHandler.class)
+    @ConditionalOnBean(OutboundMessageInterceptor.class)
     @ConditionalOnProperty(name = "netty.outbound.interceptor.enabled", havingValue = "true", matchIfMissing = true)
     public OutboundMessageInterceptorHandler outboundMessageInterceptorHandler(List<OutboundMessageInterceptor<?>> interceptors) {
         return new OutboundMessageInterceptorHandler(interceptors);

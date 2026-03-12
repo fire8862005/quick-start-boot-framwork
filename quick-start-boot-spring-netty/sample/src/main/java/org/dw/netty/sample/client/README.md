@@ -162,31 +162,21 @@ NettyServerChannelInitializer: 无法创建协议选择器，请确保配置了�
 ```
 
 解决方案：
-1. 确保在`application.yml`中正确配置了协议选择器：
+1. 如需启用动态协议探测，请在 `application.yml` 中显式开启可选扩展：
 ```yaml
 netty:
-  protocol:
-    selector-enabled: true
-    strategy: sample
+  selector:
+    enabled: true
+    max-detection-bytes: 1024
 ```
 
-2. 确保提供了至少一个`ProtocolDetectionStrategy`类型的Bean：
-   - 可以使用`DefaultProtocolConfiguration`中定义的默认策略
-   - 或者使用`SampleProtocolConfiguration`中定义的自定义策略，并设置`netty.protocol.strategy=sample`
+2. 确保提供了至少一个 `ProtocolDetectionStrategy` 类型的 Bean：
+   - 可以直接使用框架内置检测策略
+   - 也可以自行提供自定义 `ProtocolDetectionStrategy` 实现
 
-3. 确保注册了至少一个`ProtocolPipelineConfigurator`类型的Bean：
-   - 默认情况下，框架提供`JsonOverLengthFieldConfigurator`和`StringOverDelimiterConfigurator`
-   - 可以在`ProtocolSelectorConfig`中显式注册这些Bean
-
-4. 如果您使用的是自定义协议，确保正确配置了相应的配置项：
-```yaml
-protocol.sample:
-  minimum-bytes: 5
-  json-protocol-name: "JSON_V1"
-  string-protocol-name: "STRING_V1"
-  default-protocol-name: "JSON_V1"
-  use-default-protocol: true
-```
+3. 确保注册了至少一个 `ProtocolPipelineConfigurator` 类型的 Bean：
+   - 默认情况下，框架提供 `http`、`json-v1`、`string-v1`、`protobuf`、`binary` 的配置器
+   - 如果启用了自定义协议，请同步注册对应的 `ProtocolPipelineConfigurator`
 
 ### 消息ID和时间戳问题
 

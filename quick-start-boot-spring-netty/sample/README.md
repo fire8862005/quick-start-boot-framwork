@@ -190,64 +190,25 @@ netty:
     key-alias: netty-server
 ```
 
-### 协议检测配置
+### 协议配置
+
+默认推荐使用单协议模式，示例工程当前按 `json-v1` 启动：
 
 ```yaml
 netty:
-  # 协议配置
-  protocol:
-    selector-enabled: true  # 是否启用协议选择器
-    strategy: sample  # 可选值: magic-byte, content-based, sample
-  
-  # 自定义协议检测策略配置
-  protocol:
-    sample:
-      minimum-bytes: 5
-      json-protocol-name: "JSON_V1"
-      string-protocol-name: "STRING_V1"
-      default-protocol-name: "JSON_V1"
-      use-default-protocol: true
-  
-  # 基于魔术字节的策略配置示例
-  # protocol:
-  #   strategy: magic-byte
-  #   magic-byte:
-  #     mappings:
-  #       0x01: "JSON_V1"
-  #       0x02: "STRING_V1"
-  
-  # 基于内容特征的策略配置示例
-  # protocol:
-  #   strategy: content-based
-  #   content-based:
-  #     peek-bytes: 16
-  #     detect-json: true
-  #     default-to-string: true
+  protocol: json-v1
 ```
 
-### 负载均衡配置（可选）
+如需在同一端口上做动态协议探测，可显式开启可选扩展：
 
 ```yaml
 netty:
-  load-balancer:
+  selector:
     enabled: true
-    strategy: ROUND_ROBIN
-    nodes:
-      - id: "node1"
-        host: "192.168.1.100"
-        port: 8999
-        weight: 1
-        max-connections: 1000
-        enabled: true
-        tags: ["tag1", "tag2"]
-    health-check:
-      enabled: true
-      interval: 30
-      timeout: 5
-      failure-threshold: 3
-      success-threshold: 2
-      path: "/health"
+    max-detection-bytes: 1024
 ```
+
+> 框架主链路已移除内置负载均衡自动装配，示例工程不再提供 `netty.load-balancer.*` 默认配置。
 
 ## 🔍 高级特性
 
@@ -598,24 +559,16 @@ MIT License
 
 ## 协议检测机制示例
 
-本示例展示了如何使用自定义协议检测策略实现多协议支持。在`application.yml`中进行配置：
+本示例展示了如何通过可选协议探测扩展实现多协议接入。在 `application.yml` 中可按如下方式启用：
 
 ```yaml
-# 协议配置
 netty:
-  protocol:
-    selector-enabled: true
-    strategy: sample  # 可选值: magic-byte, content-based, sample
-  
-  # 自定义协议检测策略配置
-  protocol:
-    sample:
-      minimum-bytes: 5
-      json-protocol-name: "JSON_V1"
-      string-protocol-name: "STRING_V1"
-      default-protocol-name: "JSON_V1"
-      use-default-protocol: true
+  selector:
+    enabled: true
+    max-detection-bytes: 1024
 ```
+
+如需自定义探测逻辑，直接提供 `ProtocolDetectionStrategy` Bean 即可，不再依赖 `selector.strategy` 这类运行时无效配置项。
 
 自定义协议检测策略的实现示例：
 

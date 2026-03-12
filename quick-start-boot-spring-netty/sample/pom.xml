@@ -12,9 +12,9 @@
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>netty-sample</artifactId>
-    <name>Netty Sample</name>
-    <description>Netty Starter 示例项目</description>
+    <artifactId>netty-sample-chat</artifactId>
+    <name>Netty Sample Chat</name>
+    <description>Netty Starter 聊天示例项目</description>
 
     <dependencies>
         <!-- Spring Boot Starter Web -->

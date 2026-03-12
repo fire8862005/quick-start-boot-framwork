@@ -4,55 +4,82 @@ import java.util.List;
 import java.util.Map;
 
 import org.dw.netty.common.message.Message;
-import org.dw.netty.core.management.DistributedConnectionManager;
-import org.springframework.stereotype.Service;
+import org.dw.netty.core.management.ConnectionAliasRegistry;
+import org.dw.netty.core.management.ConnectionMessagingService;
+import org.dw.netty.core.management.ConnectionRegistrationService;
 
 import io.netty.channel.Channel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Netty消息服务实现类
+ * Netty消息服务实现类。
  * <p>
- * 实现消息发送和连接管理功能，负责消息的发送、广播和连接状态查询等操作。
- * 该实现依赖ConnectionManager进行底层的连接管理和消息传输。
+ * 负责消息发送、真实连接管理与业务别名解析。
  *
  * @author praying
  * @date 2024/06/26
  */
 @Slf4j
-@Service
 @RequiredArgsConstructor
 public class DefaultNettyMessageService implements NettyMessageService {
 
-    private final DistributedConnectionManager connectionManager;
+    private final ConnectionRegistrationService connectionRegistrationService;
+    private final ConnectionMessagingService connectionMessagingService;
+    private final ConnectionAliasRegistry connectionAliasRegistry;
 
     @Override
     public boolean registerConnection(String connectionId, Channel channel) {
-        return connectionManager.registerConnection(connectionId, channel);
+        return connectionRegistrationService.registerConnection(connectionId, channel);
     }
 
     @Override
     public boolean unregisterConnection(String connectionId) {
-        return connectionManager.unregisterConnection(connectionId);
+        connectionAliasRegistry.unbindAll(connectionId);
+        return connectionRegistrationService.unregisterConnection(connectionId);
+    }
+
+    @Override
+    public boolean bindConnectionAlias(String aliasNamespace, String alias, String connectionId) {
+        return connectionAliasRegistry.bindAlias(aliasNamespace, alias, connectionId);
+    }
+
+    @Override
+    public boolean unbindConnectionAlias(String aliasNamespace, String alias) {
+        return connectionAliasRegistry.unbindAlias(aliasNamespace, alias);
     }
 
     @Override
     public void sendMessage(String connectionId, Message message) {
         try {
-            connectionManager.sendMessage(connectionId, message);
+            connectionMessagingService.sendMessage(connectionId, message);
         } catch (Exception e) {
-            log.error("发送消息失败: connectionId={}, messageId={}",
-                    connectionId, message.getId(), e);
+            log.error("发送消息失败: target={}, messageId={}", connectionId, message.getId(), e);
+        }
+    }
+
+    @Override
+    public void sendMessageByAlias(String aliasNamespace, String alias, Message message) {
+        String resolvedConnectionId = connectionAliasRegistry.resolveConnectionId(aliasNamespace, alias);
+        if (resolvedConnectionId == null || resolvedConnectionId.isBlank()) {
+            log.warn("发送消息失败: 未找到别名映射, namespace={}, alias={}, messageId={}",
+                    aliasNamespace, alias, message.getId());
+            return;
+        }
+        try {
+            connectionMessagingService.sendMessage(resolvedConnectionId, message);
+        } catch (Exception e) {
+            log.error("按别名发送消息失败: namespace={}, alias={}, resolvedTarget={}, messageId={}",
+                    aliasNamespace, alias, resolvedConnectionId, message.getId(), e);
         }
     }
 
     @Override
     public void sendMessageToMultipleByIds(List<String> connectionIds, Message message) {
         try {
-            connectionManager.sendToMultipleByIds(connectionIds, message);
+            connectionMessagingService.sendToMultipleByIds(connectionIds, message);
         } catch (Exception e) {
-            log.error("批量发送消息失败: connections={}, messageId={}",
+            log.error("批量发送消息失败: targets={}, messageId={}",
                     connectionIds.size(), message.getId(), e);
         }
     }
@@ -60,7 +87,7 @@ public class DefaultNettyMessageService implements NettyMessageService {
     @Override
     public void broadcastMessage(Message message) {
         try {
-            connectionManager.broadcast(message);
+            connectionMessagingService.broadcast(message);
             log.debug("广播消息: messageId={}, messageType={}",
                     message.getId(), message.getMessageType().getSimpleName());
         } catch (Exception e) {
@@ -70,16 +97,16 @@ public class DefaultNettyMessageService implements NettyMessageService {
 
     @Override
     public List<String> getAllConnectionIds() {
-        return connectionManager.getAllConnectionIds();
+        return connectionMessagingService.getAllConnectionIds();
     }
 
     @Override
     public int getActiveConnectionCount() {
-        return connectionManager.getAllConnectionIdsCount();
+        return connectionMessagingService.getAllConnectionCount();
     }
 
     @Override
     public Map<String, Object> getConnectionStatistics() {
-        return connectionManager.getStatistics();
+        return connectionMessagingService.getConnectionStatistics();
     }
-} 
+}

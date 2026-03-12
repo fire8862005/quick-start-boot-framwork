@@ -2,7 +2,7 @@ package org.dw.netty.actuator.health.config;
 
 import org.dw.netty.actuator.health.NettyConnectionHealthIndicator;
 import org.dw.netty.actuator.health.NettyServerHealthIndicator;
-import org.dw.netty.core.management.DistributedConnectionManager;
+import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.server.NettyServer;
 import org.springframework.boot.actuate.autoconfigure.health.ConditionalOnEnabledHealthIndicator;
 import org.springframework.boot.actuate.health.HealthIndicator;
@@ -12,7 +12,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 
 /**
  * Netty健康检查自动配置类
@@ -31,7 +30,7 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(prefix = "netty", name = "health-check-enabled", havingValue = "true", matchIfMissing = true)
 @ConditionalOnClass(name = "org.springframework.boot.actuate.health.HealthIndicator")
 public class NettyHealthConfiguration {
-    
+
     /**
      * 配置Netty服务器健康指示器
      * 用于Spring Boot Actuator集成
@@ -39,19 +38,21 @@ public class NettyHealthConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "nettyServerHealthIndicator")
     @ConditionalOnEnabledHealthIndicator("netty")
-    public HealthIndicator nettyServerHealthIndicator(NettyServer nettyServer, DistributedConnectionManager connectionManager) {
-        return new NettyServerHealthIndicator(nettyServer, connectionManager);
+    public HealthIndicator nettyServerHealthIndicator(
+            NettyServer nettyServer,
+            ConnectionMessagingService connectionMessagingService) {
+        return new NettyServerHealthIndicator(nettyServer, connectionMessagingService);
     }
-    
+
     /**
      * 配置Netty连接健康指示器
      * 用于Spring Boot Actuator集成
      */
     @Bean
-    @ConditionalOnBean(DistributedConnectionManager.class)
+    @ConditionalOnBean(ConnectionMessagingService.class)
     @ConditionalOnMissingBean(name = "nettyConnectionHealthIndicator")
     @ConditionalOnEnabledHealthIndicator("nettyConnections")
-    public HealthIndicator nettyConnectionHealthIndicator(DistributedConnectionManager connectionManager) {
-        return new NettyConnectionHealthIndicator(connectionManager);
+    public HealthIndicator nettyConnectionHealthIndicator(ConnectionMessagingService connectionMessagingService) {
+        return new NettyConnectionHealthIndicator(connectionMessagingService);
     }
-} 
+}

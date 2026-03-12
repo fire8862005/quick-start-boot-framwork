@@ -4,14 +4,14 @@ package org.dw.netty.core.protocol;
 import org.dw.netty.common.handle.in.GlobalExceptionHandler;
 import org.dw.netty.common.handle.out.OutboundExceptionHandler;
 import org.dw.netty.common.handle.out.OutboundLoggingHandler;
-import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
+import io.netty.util.concurrent.EventExecutorGroup;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -28,10 +28,9 @@ import lombok.extern.slf4j.Slf4j;
  * @date 2024/07/25
  */
 @Slf4j
-@Component
 public class ProtocolConfiguratorFactory {
     
-    private final ProtocolConfiguratorRegistry configuratorRegistry;
+    private final EventExecutorGroup businessGroup;
     private final MessageDispatcherHandler dispatcherHandler;
     private final GlobalExceptionHandler globalExceptionHandler;
     private final OutboundLoggingHandler outboundLoggingHandler;
@@ -42,14 +41,13 @@ public class ProtocolConfiguratorFactory {
      * 构造函数
      */
     public ProtocolConfiguratorFactory(
-            ProtocolConfiguratorRegistry configuratorRegistry,
+            @Qualifier("businessGroup") EventExecutorGroup businessGroup,
             MessageDispatcherHandler dispatcherHandler,
             GlobalExceptionHandler globalExceptionHandler,
             OutboundLoggingHandler outboundLoggingHandler,
-            @Autowired(required = false) DuplexMetricsHandler outboundMetricsHandler,
             OutboundExceptionHandler outboundExceptionHandler,
             @Autowired(required = false) OutboundMessageInterceptorHandler outboundMessageInterceptorHandler) {
-        this.configuratorRegistry = configuratorRegistry;
+        this.businessGroup = businessGroup;
         this.dispatcherHandler = dispatcherHandler;
         this.globalExceptionHandler = globalExceptionHandler;
         this.outboundLoggingHandler = outboundLoggingHandler;
@@ -61,7 +59,7 @@ public class ProtocolConfiguratorFactory {
      * 创建协议配置器
      * <p>
      * 用户提供简化的协议配置器实现，工厂负责创建完整的配置器。
-     * 创建的配置器会自动注册到配置器注册中心。
+     * 创建后的配置器由统一注册器在 Bean 完成注册时归档。
      * 
      * @param configurator 用户实现的简化协议配置器
      * @return 完整的协议配置器
@@ -71,30 +69,15 @@ public class ProtocolConfiguratorFactory {
                 new DelegatingProtocolPipelineConfigurator(
                         configurator,
                         dispatcherHandler,
+                        businessGroup,
                         globalExceptionHandler,
                         outboundLoggingHandler,
                         outboundExceptionHandler,
                         outboundMessageInterceptorHandler);
         
-        // 直接注册配置器
-        registerConfigurator(configurator.getProtocolName(), delegatingConfigurator);
-        
         return delegatingConfigurator;
     }
     
-    /**
-     * 将配置器注册到注册中心
-     * 
-     * @param protocolName 协议名称
-     * @param configurator 协议配置器
-     */
-    private void registerConfigurator(String protocolName, ProtocolPipelineConfigurator configurator) {
-        try {
-            configuratorRegistry.registerConfigurator(protocolName, configurator);
-        } catch (Exception e) {
-            log.warn("无法注册配置器到注册中心: {}", e.getMessage());
-        }
-    }
     
     /**
      * 用户简化的协议配置器接口
@@ -129,6 +112,10 @@ public class ProtocolConfiguratorFactory {
          * @param helper 处理器添加助手
          */
         void configureOutboundHandlers(ChannelPipeline pipeline, HandlerHelper helper);
+
+        default ProtocolMessageExchangePattern getMessageExchangePattern() {
+            return ProtocolMessageExchangePattern.BUSINESS_MESSAGE;
+        }
     }
     
     /**
@@ -161,12 +148,13 @@ public class ProtocolConfiguratorFactory {
         public DelegatingProtocolPipelineConfigurator(
                 ProtocolConfigurator delegate,
                 MessageDispatcherHandler dispatcherHandler,
+                EventExecutorGroup businessGroup,
                 GlobalExceptionHandler globalExceptionHandler,
                 OutboundLoggingHandler outboundLoggingHandler,
                 OutboundExceptionHandler outboundExceptionHandler,
                 OutboundMessageInterceptorHandler outboundMessageInterceptorHandler) {
-            super(dispatcherHandler, globalExceptionHandler, outboundLoggingHandler,
-                    outboundExceptionHandler,outboundMessageInterceptorHandler);
+            super(dispatcherHandler, businessGroup, globalExceptionHandler, outboundLoggingHandler,
+                    outboundExceptionHandler, outboundMessageInterceptorHandler);
             this.delegate = delegate;
             this.helper = this::addHandler;
         }
@@ -183,6 +171,11 @@ public class ProtocolConfiguratorFactory {
         @Override
         public String getProtocolName() {
             return delegate.getProtocolName();
+        }
+
+        @Override
+        public ProtocolMessageExchangePattern getMessageExchangePattern() {
+            return delegate.getMessageExchangePattern();
         }
         
         @Override

@@ -38,7 +38,7 @@ public interface ProtobufMessageMapper<R, S> extends Ordered {
         return ClassUtil.getActualType(this, ProtobufMessageMapper.class, "R");
     }
 
-    default Class<R> getOutBoundMessageType() {
+    default Class<S> getOutBoundMessageType() {
         return ClassUtil.getActualType(this, ProtobufMessageMapper.class, "S");
     }
 }

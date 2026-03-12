@@ -10,7 +10,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def main() -> int:
-    command = [sys.executable, str(REPO_ROOT / 'scripts' / 'encoding_guard.py'), '--staged']
+    command = [sys.executable, str(REPO_ROOT / 'scripts' / 'encoding_guard.py'), '--staged', '--check-question-runs']
     result = subprocess.run(command, cwd=REPO_ROOT, check=False)
     return result.returncode
 

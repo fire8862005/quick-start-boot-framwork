@@ -3,6 +3,7 @@ package org.dw.netty.common.support;
 
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
+import io.netty.util.concurrent.EventExecutorGroup;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -20,6 +21,15 @@ public class PipelineUtil {
     public static void addHandler(ChannelPipeline pipeline, String name, ChannelHandler handler) {
         pipeline.addLast(name, handler);
         log.debug("【Pipeline】已添加处理器: {} -> {}", name, handler.getClass().getName());
+    }
+
+    public static void addHandler(ChannelPipeline pipeline, EventExecutorGroup executorGroup, String name, ChannelHandler handler) {
+        if (executorGroup == null) {
+            addHandler(pipeline, name, handler);
+            return;
+        }
+        pipeline.addLast(executorGroup, name, handler);
+        log.debug("【Pipeline】已添加线程池处理器: {} -> {}", name, handler.getClass().getName());
     }
 
     /**

@@ -8,8 +8,10 @@ import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.channel.NettyServerChannelInitializer;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
+import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
 import org.dw.netty.core.protocol.ProtocolDetectionHandlerFactory;
 import org.dw.netty.core.server.NettyServer;
+import org.dw.netty.core.transport.TransportChannelConfigurator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -25,6 +27,7 @@ import io.netty.channel.epoll.EpollServerSocketChannel;
 import io.netty.channel.nio.NioEventLoopGroup;
 import io.netty.channel.socket.ServerSocketChannel;
 import io.netty.channel.socket.nio.NioServerSocketChannel;
+import io.netty.handler.ssl.SslContext;
 import io.netty.util.concurrent.DefaultEventExecutorGroup;
 import io.netty.util.concurrent.EventExecutorGroup;
 import lombok.extern.slf4j.Slf4j;
@@ -46,27 +49,39 @@ public class NettyServerConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    public NettyServerChannelInitializer channelInitializer(
-            @Autowired(required = false) ProtocolDetectionHandlerFactory protocolDetectionHandlerFactory,
+    public TransportChannelConfigurator transportChannelConfigurator(
             NettyProperties nettyProperties,
-            @Qualifier("businessGroup") EventExecutorGroup businessGroup,
+            @Autowired(required = false) SslContext sslContext,
             SimpleConnectionIdHandler connectionIdHandler,
-            InboundLoggingHandler inboundLoggingHandler,
+            @Autowired(required = false) InboundLoggingHandler inboundLoggingHandler,
             @Autowired(required = false) DuplexMetricsHandler duplexMetricsHandler,
-            HealthCheckHandler healthCheckHandler,
-            IdleStateEventHandler idleStateEventHandler,
-            @Autowired(required = false) ThrottleHandler throttleHandler) {
-
-        return new NettyServerChannelInitializer(
-                protocolDetectionHandlerFactory,
+            @Autowired(required = false) HealthCheckHandler healthCheckHandler,
+            @Autowired(required = false) ThrottleHandler throttleHandler,
+            IdleStateEventHandler idleStateEventHandler) {
+        return new TransportChannelConfigurator(
                 nettyProperties,
-                businessGroup,
+                sslContext,
                 connectionIdHandler,
                 inboundLoggingHandler,
                 duplexMetricsHandler,
                 healthCheckHandler,
                 throttleHandler,
                 idleStateEventHandler);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public NettyServerChannelInitializer channelInitializer(
+            @Autowired(required = false) ProtocolDetectionHandlerFactory protocolDetectionHandlerFactory,
+            ProtocolConfiguratorRegistry protocolConfiguratorRegistry,
+            NettyProperties nettyProperties,
+            TransportChannelConfigurator transportChannelConfigurator) {
+
+        return new NettyServerChannelInitializer(
+                protocolDetectionHandlerFactory,
+                protocolConfiguratorRegistry,
+                nettyProperties,
+                transportChannelConfigurator);
     }
 
     /**
