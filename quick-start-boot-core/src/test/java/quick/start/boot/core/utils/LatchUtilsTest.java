@@ -1,201 +1,83 @@
 package quick.start.boot.core.utils;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-
-import quick.start.boot.core.utils.LatchUtils.TaskInfo;
 
 class LatchUtilsTest {
 
-    private Executor mockExecutor;
-    private Runnable mockRunnable;
-
-    @BeforeEach
-    void setUp() {
-        mockExecutor = mock(Executor.class);
-        mockRunnable = mock(Runnable.class);
-    }
-
-    @AfterEach
-    void tearDown() {
-        // 清理ThreadLocal状态，确保测试之间相互不影响
-        LatchUtils.class.getSuperclass(); // 占位符，实际清理在popTask中完成
-    }
-
-    /**
-     * 测试submitTask方法能否正确将任务添加到ThreadLocal中
-     */
     @Test
-    void testSubmitTask() {
-        // 当前ThreadLocal应该是空的
-        assertTrue(LatchUtilsTestHelper.getTaskList().isEmpty());
-
-        // 提交一个任务
-        LatchUtils.submitTask(mockExecutor, mockRunnable);
-
-        // 验证任务已经被添加
-        List<TaskInfo> tasks = LatchUtilsTestHelper.getTaskList();
-        assertEquals(1, tasks.size());
-        TaskInfo taskInfo = tasks.get(0);
-        assertEquals(mockExecutor, taskInfo.executor);
-        assertEquals(mockRunnable, taskInfo.runnable);
+    void shouldReturnTrueWhenNoTasksSubmitted() {
+        assertThat(LatchUtils.waitFor(1, TimeUnit.MILLISECONDS)).isTrue();
     }
 
-    /**
-     * 测试popTask方法能否正确获取并清空任务列表
-     */
     @Test
-    void testPopTask() {
-        // 预先提交一些任务
-        LatchUtils.submitTask(mockExecutor, mockRunnable);
-        LatchUtils.submitTask(mockExecutor, mockRunnable);
+    void shouldExecuteSubmittedTasksAndClearThreadLocal() {
+        AtomicInteger handledCount = new AtomicInteger();
+        Executor executor = Runnable::run;
 
-        // 调用popTask获取任务列表
-        List<TaskInfo> poppedTasks = LatchUtilsTestHelper.popTask();
+        LatchUtils.submitTask(executor, handledCount::incrementAndGet);
+        LatchUtils.submitTask(executor, handledCount::incrementAndGet);
 
-        // 验证返回了正确的任务数量
-        assertEquals(2, poppedTasks.size());
+        assertThat(LatchUtils.waitFor(1, TimeUnit.SECONDS)).isTrue();
+        assertThat(handledCount.get()).isEqualTo(2);
 
-        // 验证原来的ThreadLocal已经被清空
-        assertTrue(LatchUtilsTestHelper.getTaskList().isEmpty());
+        // waitFor 内部会清理 ThreadLocal；再次调用应走“无任务”分支直接返回 true
+        assertThat(LatchUtils.waitFor(1, TimeUnit.MILLISECONDS)).isTrue();
     }
 
-    /**
-     * 测试waitFor方法在没有任务时的情况
-     */
     @Test
-    void testWaitForWithNoTasks() {
-        // 不提交任何任务，直接调用waitFor
-        boolean result = LatchUtils.waitFor(1, TimeUnit.SECONDS);
+    void shouldReturnFalseWhenTimeoutBeforeTasksFinish() throws Exception {
+        ExecutorService executorService = Executors.newSingleThreadExecutor(runnable -> {
+            Thread thread = new Thread(runnable);
+            thread.setDaemon(true);
+            thread.setName("latch-utils-test");
+            return thread;
+        });
 
-        // 应该立即返回true
-        assertTrue(result);
-    }
+        AtomicInteger handledCount = new AtomicInteger();
+        AtomicInteger releaseSignal = new AtomicInteger();
 
-    /**
-     * 测试waitFor方法在正常执行任务的情况下
-     */
-    @Test
-    void testWaitForWithNormalExecution() throws InterruptedException {
-        // Mock CountDownLatch的行为
-        try (MockedStatic<CountDownLatch> mockedLatch = mockStatic(CountDownLatch.class)) {
-            CountDownLatch mockLatch = mock(CountDownLatch.class);
-            mockedLatch.when(() -> new CountDownLatch(anyInt())).thenReturn(mockLatch);
-            
-            // 设置await方法立即返回true（正常完成）
-            when(mockLatch.await(anyLong(), any(TimeUnit.class))).thenReturn(true);
+        try {
+            LatchUtils.submitTask(executorService, () -> {
+                while (releaseSignal.get() == 0) {
+                    Thread.onSpinWait();
+                }
+                handledCount.incrementAndGet();
+            });
 
-            // 提交一个任务
-            doAnswer(invocation -> {
-                Runnable runnable = invocation.getArgument(0);
-                runnable.run(); // 立即执行任务
-                return null;
-            }).when(mockExecutor).execute(any(Runnable.class));
+            boolean result = LatchUtils.waitFor(5, TimeUnit.MILLISECONDS);
+            assertThat(result).isFalse();
 
-            LatchUtils.submitTask(mockExecutor, mockRunnable);
-
-            // 调用waitFor
-            boolean result = LatchUtils.waitFor(1, TimeUnit.SECONDS);
-
-            // 验证结果为true
-            assertTrue(result);
-            
-            // 验证runnable被调用
-            verify(mockRunnable).run();
-            
-            // 验证countDown被调用
-            verify(mockLatch, times(1)).countDown();
+            releaseSignal.incrementAndGet();
+        } finally {
+            executorService.shutdown();
+            assertThat(executorService.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
         }
+
+        assertThat(handledCount.get()).isEqualTo(1);
     }
 
-    /**
-     * 测试waitFor方法在任务超时的情况下
-     */
     @Test
-    void testWaitForWithTimeout() throws InterruptedException {
-        // Mock CountDownLatch的行为
-        try (MockedStatic<CountDownLatch> mockedLatch = mockStatic(CountDownLatch.class)) {
-            CountDownLatch mockLatch = mock(CountDownLatch.class);
-            mockedLatch.when(() -> new CountDownLatch(anyInt())).thenReturn(mockLatch);
-            
-            // 设置await方法返回false（超时）
-            when(mockLatch.await(anyLong(), any(TimeUnit.class))).thenReturn(false);
+    void shouldReturnFalseWhenAwaitInterrupted() {
+        AtomicInteger handledCount = new AtomicInteger();
+        Executor executor = Runnable::run;
 
-            // 模拟任务需要延迟执行
-            doAnswer(invocation -> {
-                // 不执行任务，模拟任务尚未完成
-                return null;
-            }).when(mockExecutor).execute(any(Runnable.class));
+        LatchUtils.submitTask(executor, handledCount::incrementAndGet);
 
-            LatchUtils.submitTask(mockExecutor, mockRunnable);
-
-            // 调用waitFor
-            boolean result = LatchUtils.waitFor(1, TimeUnit.MILLISECONDS);
-
-            // 验证结果为false（超时）
-            assertFalse(result);
+        Thread.currentThread().interrupt();
+        try {
+            assertThat(LatchUtils.waitFor(1, TimeUnit.SECONDS)).isFalse();
+        } finally {
+            Thread.interrupted();
         }
-    }
 
-    /**
-     * 测试waitFor方法在await抛出异常的情况下
-     */
-    @Test
-    void testWaitForWithInterruptedException() throws InterruptedException {
-        // Mock CountDownLatch的行为
-        try (MockedStatic<CountDownLatch> mockedLatch = mockStatic(CountDownLatch.class)) {
-            CountDownLatch mockLatch = mock(CountDownLatch.class);
-            mockedLatch.when(() -> new CountDownLatch(anyInt())).thenReturn(mockLatch);
-            
-            // 设置await方法抛出异常
-            when(mockLatch.await(anyLong(), any(TimeUnit.class))).thenThrow(new InterruptedException("Test exception"));
-
-            // 模拟任务执行
-            doAnswer(invocation -> {
-                Runnable runnable = invocation.getArgument(0);
-                runnable.run();
-                return null;
-            }).when(mockExecutor).execute(any(Runnable.class));
-
-            LatchUtils.submitTask(mockExecutor, mockRunnable);
-
-            // 调用waitFor
-            boolean result = LatchUtils.waitFor(1, TimeUnit.SECONDS);
-
-            // 验证结果为false（异常情况）
-            assertFalse(result);
-        }
-    }
-}
-
-/**
- * 辅助测试类，用于访问LatchUtils的私有方法和状态
- */
-class LatchUtilsTestHelper {
-    
-    /**
-     * 访问LatchUtils的私有popTask方法
-     */
-    public static List<TaskInfo> popTask() {
-        return LatchUtils.popTask();
-    }
-    
-    /**
-     * 获取当前线程的TaskInfo列表（用于验证submitTask)
-     */
-    public static List<TaskInfo> getTaskList() {
-        return LatchUtils.THREADLOCAL.get();
+        assertThat(handledCount.get()).isEqualTo(1);
     }
 }

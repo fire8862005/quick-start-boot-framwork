@@ -4,7 +4,7 @@
 
 ## 主要特性
 
-- **灵活的协议支持**: 预置多种常用协议（JSON、String、HTTP、Protobuf、XML、Binary等），并支持自定义协议
+- **灵活的协议支持**: 当前闭环支持 JSON（json-v1）、String（string-v1）、HTTP（http）、Protobuf（protobuf）、Binary（binary）；其他协议需通过扩展点自行接入
 - **多种消息处理模式**:
   - CommandProcessor: 命令处理器，只接收处理消息，不自动回复
   - RequestProcessor: 请求处理器，接收处理并自动回复消息
@@ -24,7 +24,7 @@
 ### 功能特点
 
 - 深度集成Spring Boot，支持自动配置
-- 支持多种协议及其动态选择
+- 支持静态单协议接入；可选开启多协议共端口的动态协议探测
 - 灵活的管道配置
 - 完善的监控和日志记录
 - 自动化的生命周期管理
@@ -211,7 +211,7 @@ netty:
 - `netty.selector.*`：仅在多协议共端口探测场景下开启
 - `netty.connection.mode` / `netty.connection.storage-type`：仅在分布式连接管理场景下使用
 - `netty.use-tls` / `netty.tls.*`：仅在 TLS 链路场景下使用
-- `netty.load-balancer.*`：当前仅作为扩展模块配置保留，不进入核心默认链路
+- `netty.load-balancer.*`：已下线并移除，不再提供框架内置支持
 - `netty.outbound.logging.enabled` / `exception.enabled` / `interceptor.enabled`：作为条件开关保留，不再纳入 `NettyProperties` 绑定模型
 
 ### 创建消息类
@@ -415,7 +415,7 @@ public class LoginRequestValidator implements OutboundMessageInterceptor<LoginRe
 
 ## 示例项目
 
-完整示例项目见 [sample](./sample) 目录。
+完整示例项目见 [sample](./sample) 目录（Maven 构件名：`netty-sample-chat`）。
 
 # Jackson多态类型处理
 

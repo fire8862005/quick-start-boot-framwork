@@ -72,7 +72,9 @@ MOJIBAKE_MARKERS = [
     '\ufffd',
 ]
 
-QUESTION_RUN_RE = re.compile(r'\?{3,}')
+# 用于捕获“连续英文问号占位符”一类常见的乱码痕迹。
+# 由于仓库内正常内容几乎不应出现连续两个以上英文问号，这里按 >=2 做更严格的门禁。
+QUESTION_RUN_RE = re.compile(r'\?{2,}')
 
 
 
@@ -265,12 +267,17 @@ def main() -> int:
 
     exit_code = 0
     inspected = 0
+    skipped = 0
     missing = 0
     for path in iter_target_files(raw_paths, recursive=recursive, exclude_patterns=exclude_patterns):
         if not path.exists():
             print(f'[encoding_guard][missing] {display_path(path)}')
             exit_code = 1
             missing += 1
+            continue
+        if path.is_file() and not is_text_candidate(path):
+            print(f'[encoding_guard][skip] {display_path(path)}: non-text file')
+            skipped += 1
             continue
         try:
             issues = inspect_file(path, args.rewrite_utf8, check_question_runs)
@@ -286,7 +293,10 @@ def main() -> int:
         else:
             print(f'[encoding_guard][ok] {display_path(path)}')
 
-    print(f'[encoding_guard][summary] inspected={inspected} missing={missing} recursive={recursive} preset={preset_name}')
+    print(
+        f'[encoding_guard][summary] inspected={inspected} skipped={skipped} '
+        f'missing={missing} recursive={recursive} preset={preset_name}'
+    )
     return exit_code
 
 

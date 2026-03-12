@@ -1,29 +1,28 @@
-# Netty客户端示例
+# Netty 客户端示例（json-v1）
 
-本目录包含两个Netty客户端示例实现，用于演示如何通过Netty框架连接到服务器并发送登录消息。
+本目录包含两个客户端示例实现，用于演示如何与示例服务（`netty-sample-chat`）建立 TCP 连接并收发 `json-v1` 消息。
+
+## 协议说明
+
+服务端默认协议为 `json-v1`，帧格式为：**4 字节大端长度头 + UTF-8 JSON 负载**。
+因此无法用 telnet/nc 直接发送纯 JSON。
 
 ## 客户端实现
 
-### 1. NettyClient
+### 1) NettyClient
 
-`NettyClient.java` 是一个完整的基于Netty框架的客户端实现，它使用了Netty的异步IO模型和事件驱动机制。
+`NettyClient.java` 是一个基于 Netty 的客户端实现：
 
-特点：
-- 使用Netty框架的Bootstrap、Channel、ChannelPipeline等组件
-- 支持JSON消息的编解码
-- 支持心跳检测
-- 自动处理连接和断开
-- 提供简单的API用于发送登录消息和聊天消息
+- 使用 `LengthFieldBasedFrameDecoder` / `LengthFieldPrepender` 处理 `json-v1` 帧
+- 使用 `StringDecoder` / `StringEncoder` 收发 JSON 字符串
+- 提供简单 API 用于发送登录与聊天消息
 
-### 2. SimpleNettyClient
+### 2) SimpleNettyClient（交互式）
 
-`SimpleNettyClient.java` 是一个基于Java标准Socket API的简单客户端实现，更容易理解和使用。
+`SimpleNettyClient.java` 是一个基于 Java 标准 Socket API 的客户端实现：
 
-特点：
-- 使用Java标准的Socket、PrintWriter和BufferedReader
-- 简单的线程模型用于接收消息
-- 提供交互式命令行界面
-- 支持登录、群聊和私聊功能
+- 使用 `JsonV1FrameSupport` 读写 `json-v1` 帧
+- 提供交互式命令行，支持登录、群聊和私聊
 
 ## 使用方法
 
@@ -34,157 +33,76 @@ cd quick-start-boot-spring-netty/sample
 mvn compile
 ```
 
-### 运行NettyClient
+### 运行 NettyClient
 
 ```bash
 mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.NettyClient" -Dexec.args="localhost 9090"
 ```
 
-参数说明：
-- 第一个参数：服务器主机名或IP地址（默认：localhost）
-- 第二个参数：服务器端口（默认：9090）
-
-### 运行SimpleNettyClient（交互式）
+### 运行 SimpleNettyClient（交互式）
 
 ```bash
 mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -Dexec.args="localhost 9090"
 ```
 
 交互式命令：
+
 - `login <username> <password>` - 用户登录
 - `chat <content>` - 发送群聊消息
 - `private <target_user> <content>` - 发送私聊消息
 - `quit` - 退出
 
-## 消息格式
+## JSON 消息格式
 
-### 登录消息
+框架使用 Jackson 多态类型机制，类型字段为 `messageType`（必填）。
+`id` / `timestamp` 由 `AbstractMessage` 默认生成，外部客户端也可手工指定。
 
-```json
-{
-  "messageType": "login-request",
-  "messageId": "login-12345678",
-  "timestamp": 1625123456789,
-  "username": "user1",
-  "password": "password123",
-  "deviceId": "device-java-12345678"
-}
-```
-
-### 聊天消息
+### 登录消息（LoginMessage）
 
 ```json
 {
-  "messageType": "chat",
-  "messageId": "chat-12345678",
-  "timestamp": 1625123456789,
-  "username": "user1",
-  "content": "你好，这是一条测试消息"
+  "messageType": "login",
+  "username": "dw",
+  "password": "123",
+  "clientType": "java",
+  "clientVersion": "1.0.0",
+  "deviceId": "device-java-xxxx"
 }
 ```
 
-### 私聊消息
+### 聊天消息（ChatMessage）
+
+群聊：
 
 ```json
 {
   "messageType": "chat",
-  "messageId": "chat-12345678",
-  "timestamp": 1625123456789,
-  "username": "user1",
-  "content": "你好，这是一条私聊测试消息",
-  "targetUser": "user2"
+  "username": "dw",
+  "content": "hello"
 }
 ```
 
-## 框架架构说明
+私聊：
 
-### 消息处理器类型
-
-框架提供了多种消息处理器：
-
-1. **CommandProcessor**：命令处理器，只接收处理消息，不自动回复
-   - 实现方式：继承[AbstractCommandProcessor](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/message/AbstractCommandProcessor.java#L23-L48)
-   - 适用于：通知、事件处理等不需要响应的场景
-
-2. **RequestProcessor**：请求处理器，接收处理并自动回复消息
-   - 实现方式：继承[AbstractRequestProcessor](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/message/AbstractRequestProcessor.java#L24-L50)
-   - 适用于：需要响应的请求-响应模式
-
-3. **ProtobufMessageMapper**：Protobuf消息映射器，将Protobuf消息转换为领域对象
-   - 实现方式：继承[AbstractProtobufMessageMapper](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/protocol/support/AbstractProtobufMessageMapper.java#L25-L66)
-   - 适用于：处理Protobuf协议消息
-
-### 消息类型注册
-
-所有业务消息都需实现[Message](file:///D:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-spring-netty/spring-boot-starter-netty-core/src/main/java/org/dw/netty/core/message/Message.java#L15-L22)接口，该接口使用Jackson的多态类型处理机制：
-
-```java
-@JsonTypeInfo(
-    use = Id.NAME,                // 使用逻辑名称作为类型标识符
-    include = As.PROPERTY,        // 作为常规属性包含类型信息
-    property = "messageType"      // 类型信息的属性名
-)
-public interface Message {
-    String getId();
-    long getTimestamp();
+```json
+{
+  "messageType": "chat",
+  "username": "dw",
+  "content": "hello",
+  "chatType": "private",
+  "targetUser": "dw1"
 }
 ```
 
-### 消息处理器注册
+### 心跳消息（HeartbeatMessage）
 
-消息处理器通过Spring的@Component注解自动注册到框架中：
+`HeartbeatMessage` 当前未显式标注 `@JsonTypeName`，因此 `messageType` 默认使用类名小写 `heartbeatmessage`：
 
-```java
-@Component
-public class LoginHandler extends AbstractRequestProcessor<LoginRequest, LoginResponse> {
-    @Override
-    protected LoginResponse doProcessRequest(ChannelHandlerContext ctx, LoginRequest request) {
-        // 处理登录请求
-        return new LoginResponse(request.getMessageId(), "登录成功", true);
-    }
+```json
+{
+  "messageType": "heartbeatmessage",
+  "clientId": "client-001",
+  "version": "1.0.0",
+  "status": "alive"
 }
 ```
-
-## 注意事项
-
-1. 确保服务器已启动并监听正确的端口
-2. 使用的用户名和密码必须在服务器端存在（示例中的有效用户：user1/password123, user2/password456, admin/admin123）
-3. 登录成功后，服务器会将用户标记为在线状态，此时可以发送和接收消息
-4. 如果遇到连接问题，请检查服务器地址和端口是否正确
-
-## 常见问题和解决方案
-
-### 无法创建协议选择器错误
-
-错误信息：
-```
-NettyServerChannelInitializer: 无法创建协议选择器，请确保配置了正确的协议检测策略。错误: No qualifying bean of type 'org.dw.netty.channel.ProtocolSelector' available: expected at least 1 bean which qualifies as autowire candidate. Dependency annotations: {}​
-```
-
-解决方案：
-1. 如需启用动态协议探测，请在 `application.yml` 中显式开启可选扩展：
-```yaml
-netty:
-  selector:
-    enabled: true
-    max-detection-bytes: 1024
-```
-
-2. 确保提供了至少一个 `ProtocolDetectionStrategy` 类型的 Bean：
-   - 可以直接使用框架内置检测策略
-   - 也可以自行提供自定义 `ProtocolDetectionStrategy` 实现
-
-3. 确保注册了至少一个 `ProtocolPipelineConfigurator` 类型的 Bean：
-   - 默认情况下，框架提供 `http`、`json-v1`、`string-v1`、`protobuf`、`binary` 的配置器
-   - 如果启用了自定义协议，请同步注册对应的 `ProtocolPipelineConfigurator`
-
-### 消息ID和时间戳问题
-
-如果您发现消息中的`messageId`和`timestamp`没有正确设置，可能是因为：
-
-1. 您的消息类没有实现`Message`接口
-2. 您手动创建了消息对象但忘记设置这些字段
-
-解决方案：
-- 确保所有消息类都实现`Message`接口并正确重写getId()和getTimestamp()方法
-- 消息构造后不需要手动设置messageId和timestamp，因为框架会自动处理这些值
