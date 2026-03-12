@@ -141,7 +141,9 @@ netty:
 
 ### 详细文档
 
-更多详细信息，请参阅[完整文档](docs/README.md)。
+- 框架需求与重建规格：`docs/需求分析.md`
+- 重构进度与待办：`docs/todoList.md`
+- 可运行示例工程：`sample/`
 
 ## 快速开始
 
