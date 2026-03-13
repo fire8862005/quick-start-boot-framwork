@@ -190,6 +190,14 @@
             <plugin>
                 <groupId>org.xolstice.maven.plugins</groupId>
                 <artifactId>protobuf-maven-plugin</artifactId>
+                <configuration>
+                    <!--
+                      Windows 下默认的临时 proto 依赖目录层级较深，
+                      在 target/protoc-dependencies 清理阶段容易因路径过深或文件占用导致删除失败。
+                      统一改为更短的临时目录，降低构建尾部清理失败概率。
+                    -->
+                    <temporaryProtoFileDirectory>${project.build.directory}/proto-temp</temporaryProtoFileDirectory>
+                </configuration>
             </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
