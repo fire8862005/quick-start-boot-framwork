@@ -2,16 +2,19 @@ package org.dw.netty.core.message;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.message.AbstractMessage;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.Channel;
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.util.Attribute;
 
 class MessageDispatchServiceTest {
 
@@ -22,13 +25,12 @@ class MessageDispatchServiceTest {
         registry.register(processor);
 
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
-        ChannelHandlerContext ctx = mock(ChannelHandlerContext.class);
+        ChannelHandlerContext ctx = mockContext();
 
         boolean handled = dispatchService.dispatch(ctx, new CommandMessage());
 
         assertThat(handled).isTrue();
         assertThat(processor.invoked).isTrue();
-        verify(ctx, never()).channel();
     }
 
     @Test
@@ -38,9 +40,8 @@ class MessageDispatchServiceTest {
         registry.register(processor);
 
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
-        ChannelHandlerContext ctx = mock(ChannelHandlerContext.class);
-        Channel channel = mock(Channel.class);
-        when(ctx.channel()).thenReturn(channel);
+        ChannelHandlerContext ctx = mockContext();
+        Channel channel = ctx.channel();
 
         ResponseMessage response = new ResponseMessage();
         processor.response = response;
@@ -56,7 +57,7 @@ class MessageDispatchServiceTest {
     void shouldReturnFalseWhenNoProcessorRegistered() {
         MessageDispatchService dispatchService = new MessageDispatchService(new MessageProcessorRegistry());
 
-        boolean handled = dispatchService.dispatch(mock(ChannelHandlerContext.class), new CommandMessage());
+        boolean handled = dispatchService.dispatch(mockContext(), new CommandMessage());
 
         assertThat(handled).isFalse();
     }
@@ -68,12 +69,114 @@ class MessageDispatchServiceTest {
         registry.register(processor);
 
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
-        ChannelHandlerContext ctx = mock(ChannelHandlerContext.class);
+        ChannelHandlerContext ctx = mockContext();
 
         boolean handled = dispatchService.dispatch(ctx, new CommandMessage());
 
         assertThat(handled).isTrue();
         verify(ctx, times(1)).fireExceptionCaught(processor.exception);
+    }
+
+    @Test
+    void shouldDispatchReplacedMessageAfterInboundInterception() {
+        MessageProcessorRegistry registry = new MessageProcessorRegistry();
+        ReplacementCommandProcessor processor = new ReplacementCommandProcessor();
+        registry.register(processor);
+
+        InboundMessageInterceptorRegistry interceptorRegistry = new InboundMessageInterceptorRegistry();
+        interceptorRegistry.register(new InboundMessageInterceptorDelegate() {
+            @Override
+            public String name() {
+                return "replaceCommand";
+            }
+
+            @Override
+            public Class<? extends org.dw.netty.common.message.Message> messageType() {
+                return CommandMessage.class;
+            }
+
+            @Override
+            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.common.message.Message message) {
+                return true;
+            }
+
+            @Override
+            public org.dw.netty.common.message.Message intercept(ChannelHandlerContext ctx,
+                                                                 org.dw.netty.common.message.Message message) {
+                return new ReplacementMessage();
+            }
+
+            @Override
+            public InboundInterceptorFailurePolicy failurePolicy() {
+                return InboundInterceptorFailurePolicy.BLOCK;
+            }
+
+            @Override
+            public int getOrder() {
+                return 0;
+            }
+        });
+
+        MessageDispatchService dispatchService = new MessageDispatchService(
+                registry,
+                new InboundMessageInterceptionService(interceptorRegistry));
+
+        boolean handled = dispatchService.dispatch(mockContext(), new CommandMessage());
+
+        assertThat(handled).isTrue();
+        assertThat(processor.invoked.get()).isTrue();
+    }
+
+    @Test
+    void shouldFireExceptionCaughtWhenBlockingInboundInterceptorFails() {
+        MessageProcessorRegistry registry = new MessageProcessorRegistry();
+        TrackingCommandProcessor processor = new TrackingCommandProcessor();
+        registry.register(processor);
+
+        InboundMessageInterceptorRegistry interceptorRegistry = new InboundMessageInterceptorRegistry();
+        interceptorRegistry.register(new InboundMessageInterceptorDelegate() {
+            @Override
+            public String name() {
+                return "blockingInterceptor";
+            }
+
+            @Override
+            public Class<? extends org.dw.netty.common.message.Message> messageType() {
+                return CommandMessage.class;
+            }
+
+            @Override
+            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.common.message.Message message) {
+                return true;
+            }
+
+            @Override
+            public org.dw.netty.common.message.Message intercept(ChannelHandlerContext ctx,
+                                                                 org.dw.netty.common.message.Message message) {
+                throw new IllegalStateException("interceptor failed");
+            }
+
+            @Override
+            public InboundInterceptorFailurePolicy failurePolicy() {
+                return InboundInterceptorFailurePolicy.BLOCK;
+            }
+
+            @Override
+            public int getOrder() {
+                return 0;
+            }
+        });
+
+        MessageDispatchService dispatchService = new MessageDispatchService(
+                registry,
+                new InboundMessageInterceptionService(interceptorRegistry));
+        ChannelHandlerContext ctx = mockContext();
+
+        boolean handled = dispatchService.dispatch(ctx, new CommandMessage());
+
+        assertThat(handled).isTrue();
+        assertThat(processor.invoked).isFalse();
+        verify(ctx, times(1)).fireExceptionCaught(org.mockito.ArgumentMatchers.any(IllegalStateException.class));
     }
 
     private static final class CommandMessage extends AbstractMessage {
@@ -83,6 +186,9 @@ class MessageDispatchServiceTest {
     }
 
     private static final class ResponseMessage extends AbstractMessage {
+    }
+
+    private static final class ReplacementMessage extends AbstractMessage {
     }
 
     private static final class TrackingCommandProcessor implements CommandProcessor<CommandMessage> {
@@ -117,6 +223,21 @@ class MessageDispatchServiceTest {
         }
     }
 
+    private static final class ReplacementCommandProcessor implements CommandProcessor<ReplacementMessage> {
+
+        private final AtomicBoolean invoked = new AtomicBoolean(false);
+
+        @Override
+        public void processCommand(ChannelHandlerContext ctx, ReplacementMessage command) {
+            invoked.set(true);
+        }
+
+        @Override
+        public Class<ReplacementMessage> getMessageType() {
+            return ReplacementMessage.class;
+        }
+    }
+
     private static final class FailingCommandProcessor implements CommandProcessor<CommandMessage> {
 
         private final IllegalStateException exception = new IllegalStateException("processor failed");
@@ -130,5 +251,17 @@ class MessageDispatchServiceTest {
         public Class<CommandMessage> getMessageType() {
             return CommandMessage.class;
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private ChannelHandlerContext mockContext() {
+        ChannelHandlerContext ctx = mock(ChannelHandlerContext.class);
+        Channel channel = mock(Channel.class);
+        Attribute<String> messageIdAttribute = mock(Attribute.class);
+        Attribute<String> messageTypeAttribute = mock(Attribute.class);
+        when(ctx.channel()).thenReturn(channel);
+        when(channel.attr(ChannelAttributes.CURRENT_MESSAGE_ID)).thenReturn(messageIdAttribute);
+        when(channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE)).thenReturn(messageTypeAttribute);
+        return ctx;
     }
 }

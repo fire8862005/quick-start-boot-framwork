@@ -52,6 +52,34 @@ public class NettyRuntimeMetricsRecorder {
                 .increment();
     }
 
+    /**
+     * 记录入站统一预处理钩子执行次数。
+     */
+    public void recordInboundInterceptor(String protocol, String interceptor, String messageType) {
+        Counter.builder("netty.inbound.interceptor.total")
+                .tag("protocol", safeTag(protocol))
+                .tag("interceptor", safeTag(interceptor))
+                .tag("messageType", safeTag(messageType))
+                .register(meterRegistry)
+                .increment();
+    }
+
+    /**
+     * 记录入站统一预处理钩子失败次数。
+     */
+    public void recordInboundInterceptorFailure(String protocol,
+                                                String interceptor,
+                                                String messageType,
+                                                String failurePolicy) {
+        Counter.builder("netty.inbound.interceptor.failures.total")
+                .tag("protocol", safeTag(protocol))
+                .tag("interceptor", safeTag(interceptor))
+                .tag("messageType", safeTag(messageType))
+                .tag("failurePolicy", safeTag(failurePolicy))
+                .register(meterRegistry)
+                .increment();
+    }
+
     private String safeTag(String value) {
         return value == null || value.isBlank() ? "unknown" : value;
     }

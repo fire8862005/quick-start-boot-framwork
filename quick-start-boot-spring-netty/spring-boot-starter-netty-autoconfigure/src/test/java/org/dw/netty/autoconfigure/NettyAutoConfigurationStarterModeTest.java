@@ -4,11 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
 
 import org.dw.netty.api.message.NettyMessageService;
+import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
+import org.dw.netty.api.inbound.InboundMessageInterceptor;
 import org.dw.netty.common.message.AbstractMessage;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.core.message.InboundMessageInterceptionService;
+import org.dw.netty.core.message.InboundMessageInterceptorRegistry;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
@@ -55,9 +59,12 @@ class NettyAutoConfigurationStarterModeTest {
                     assertThat(context).hasSingleBean(MessageProcessorRegistry.class);
                     assertThat(context).hasSingleBean(MessageDispatchService.class);
                     assertThat(context).hasSingleBean(MessageDispatcherHandler.class);
+                    assertThat(context).hasSingleBean(InboundMessageInterceptorRegistry.class);
+                    assertThat(context).hasSingleBean(InboundMessageInterceptionService.class);
                     assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
                     assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
                     assertThat(context.getBean(MessageProcessorRegistry.class).size()).isZero();
+                    assertThat(context.getBean(InboundMessageInterceptorRegistry.class).size()).isZero();
                     assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols()).containsExactly("string");
                     verify(context.getBean(NettyServer.class)).start();
                 });
@@ -76,6 +83,8 @@ class NettyAutoConfigurationStarterModeTest {
                     assertThat(context).hasSingleBean(MessageProcessorRegistry.class);
                     assertThat(context).hasSingleBean(MessageDispatchService.class);
                     assertThat(context).hasSingleBean(MessageDispatcherHandler.class);
+                    assertThat(context).hasSingleBean(InboundMessageInterceptorRegistry.class);
+                    assertThat(context).hasSingleBean(InboundMessageInterceptionService.class);
                     assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
                     assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
                     assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size()).isZero();
@@ -122,10 +131,12 @@ class NettyAutoConfigurationStarterModeTest {
                 .run(context -> {
                     assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
                     assertThat(context).hasSingleBean(org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler.class);
+                    assertThat(context).hasSingleBean(InboundMessageInterceptorRegistry.class);
                     assertThat(context).hasBean("nettyServerHealthIndicator");
                     assertThat(context).hasBean("nettyConnectionHealthIndicator");
                     assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
                             .containsExactly("custom-test");
+                    assertThat(context.getBean(InboundMessageInterceptorRegistry.class).size()).isEqualTo(1);
                     assertThat(context.getBean(MessageProcessorRegistry.class).getProcessor(TestInboundMessage.class))
                             .isInstanceOf(ExtendedModeProcessor.class);
                     verify(context.getBean(NettyServer.class)).start();
@@ -170,6 +181,7 @@ class NettyAutoConfigurationStarterModeTest {
     static class ExtendedCustomModeConfiguration {
         @Bean ExtendedModeProcessor extendedModeProcessor() { return new ExtendedModeProcessor(); }
         @Bean TestOutboundInterceptor testOutboundInterceptor() { return new TestOutboundInterceptor(); }
+        @Bean TestInboundInterceptor testInboundInterceptor() { return new TestInboundInterceptor(); }
         @Bean(name = "customTestProtocolDefinition")
         ProtocolDefinition customTestProtocolDefinition() {
             return new AbstractProtocolDefinition("custom-test", ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true) {
@@ -210,5 +222,11 @@ class NettyAutoConfigurationStarterModeTest {
         @Override public Class<TestMappedMessage> getMessageType() { return TestMappedMessage.class; }
         @Override public boolean preProcess(ChannelHandlerContext ctx, TestMappedMessage message) { return true; }
         @Override public void postProcess(ChannelHandlerContext ctx, TestMappedMessage message, boolean success) {}
+    }
+
+    static class TestInboundInterceptor implements InboundMessageInterceptor<TestInboundMessage> {
+        @Override public Class<TestInboundMessage> getMessageType() { return TestInboundMessage.class; }
+        @Override public TestInboundMessage intercept(ChannelHandlerContext ctx, TestInboundMessage message) { return message; }
+        @Override public InboundInterceptorFailurePolicy failurePolicy() { return InboundInterceptorFailurePolicy.BLOCK; }
     }
 }

@@ -6,10 +6,13 @@ import static org.mockito.Mockito.verify;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
+import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
+import org.dw.netty.api.inbound.InboundMessageInterceptor;
 import org.dw.netty.common.message.AbstractMessage;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.core.message.InboundMessageInterceptorRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.core.message.OutboundMessageInterceptor;
 import org.dw.netty.core.protocol.support.ProtocolMessageMapper;
@@ -83,6 +86,22 @@ class NettyStarterExtensionPointExampleTest {
     }
 
     @Test
+    void shouldRegisterInboundInterceptorExtensionExample() {
+        contextRunner
+                .withUserConfiguration(InboundInterceptorExtensionConfiguration.class)
+                .withPropertyValues(
+                        "netty.protocol=string",
+                        "netty.metrics.enabled=false",
+                        "netty.health-check-enabled=false")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(InboundMessageInterceptorRegistry.class);
+                    assertThat(context.getBean(InboundMessageInterceptorRegistry.class).size()).isEqualTo(1);
+                    assertThat(context).hasSingleBean(CustomInboundInterceptor.class);
+                    verify(context.getBean(NettyServer.class)).start();
+                });
+    }
+
+    @Test
     void shouldRegisterOpsExtensionExamples() {
         contextRunner
                 .withUserConfiguration(OpsExtensionConfiguration.class)
@@ -135,6 +154,11 @@ class NettyStarterExtensionPointExampleTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    static class InboundInterceptorExtensionConfiguration {
+        @Bean CustomInboundInterceptor customInboundInterceptor() { return new CustomInboundInterceptor(); }
+    }
+
+    @Configuration(proxyBeanMethods = false)
     static class OpsExtensionConfiguration {
         @Bean(name = "customMeterRegistry") MeterRegistry customMeterRegistry() { return new SimpleMeterRegistry(); }
         @Bean(name = {"nettyServerHealthIndicator", "customServerHealthIndicator"})
@@ -155,5 +179,11 @@ class NettyStarterExtensionPointExampleTest {
         @Override public Class<TestOutboundMessage> getMessageType() { return TestOutboundMessage.class; }
         @Override public boolean preProcess(ChannelHandlerContext ctx, TestOutboundMessage message) { return true; }
         @Override public void postProcess(ChannelHandlerContext ctx, TestOutboundMessage message, boolean success) {}
+    }
+
+    static class CustomInboundInterceptor implements InboundMessageInterceptor<TestInboundMessage> {
+        @Override public Class<TestInboundMessage> getMessageType() { return TestInboundMessage.class; }
+        @Override public TestInboundMessage intercept(ChannelHandlerContext ctx, TestInboundMessage message) { return message; }
+        @Override public InboundInterceptorFailurePolicy failurePolicy() { return InboundInterceptorFailurePolicy.BLOCK; }
     }
 }

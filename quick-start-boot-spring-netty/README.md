@@ -37,6 +37,7 @@
   - `ProtocolMessageMapper`
   - `ProtocolMessageMapperRegistry`
 - **统一消息处理**
+  - `InboundMessageInterceptor`
   - `AbstractCommandProcessor`
   - `AbstractRequestProcessor`
   - `MessageProcessor`
@@ -205,10 +206,29 @@ public class CustomProtocolDefinition extends AbstractProtocolDefinition {
 
 如果协议对象不能直接进入统一消息分发模型，再补充 `ProtocolMessageMapper` 即可。
 
+### 6.4 全局统一接收预处理
+
+如果需要在统一 `Message` 形成后、按消息类型分发前执行统一逻辑，可实现：
+
+- `org.dw.netty.api.inbound.InboundMessageInterceptor`
+
+适用场景：
+
+- 统一入库
+- 统一审计
+- 统一第三方通知
+- 统一风控 / 幂等
+
+执行顺序固定为：
+
+- 先执行 `InboundMessageInterceptor`
+- 再执行 `AbstractCommandProcessor` / `AbstractRequestProcessor`
+
 ## 7. 公开 API 边界
 
 应用层推荐只依赖以下公开包：
 
+- `org.dw.netty.api.inbound.*`
 - `org.dw.netty.api.message.*`
 - `org.dw.netty.api.processor.*`
 - `org.dw.netty.api.outbound.*`
