@@ -1,6 +1,6 @@
 syntax = "proto3";
 
-option java_package = "org.dw.netty.core.message";
+option java_package = "org.dw.netty.api.protocol.protobuf";
 option java_outer_classname = "MessageProto";
 
 message MessageEnvelope {

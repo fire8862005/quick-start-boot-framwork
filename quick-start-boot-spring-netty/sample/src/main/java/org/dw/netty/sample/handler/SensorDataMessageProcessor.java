@@ -1,6 +1,6 @@
 package org.dw.netty.sample.handler;
 
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.sample.message.SensorDataMessage;
 import org.springframework.stereotype.Component;
 

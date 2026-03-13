@@ -1,7 +1,7 @@
 package org.dw.netty.sample.handler;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.context.NettyConnectionContext;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.sample.message.HeartbeatMessage;
 import org.dw.netty.sample.service.SampleHeartbeatApplicationService;
 import org.dw.netty.sample.service.SampleReplyDispatchService;
@@ -27,7 +27,7 @@ public class HeartbeatMessageProcessor extends AbstractCommandProcessor<Heartbea
 
     @Override
     protected void doHandle(ChannelHandlerContext ctx, HeartbeatMessage message) {
-        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        String connectionId = NettyConnectionContext.currentConnectionId(ctx);
         sampleReplyDispatchService.dispatch(ctx, sampleHeartbeatApplicationService.handleHeartbeat(message, connectionId));
     }
 }

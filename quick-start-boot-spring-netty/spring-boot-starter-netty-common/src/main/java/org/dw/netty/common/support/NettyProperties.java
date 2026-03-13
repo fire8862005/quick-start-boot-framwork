@@ -20,60 +20,76 @@ import lombok.Data;
 public class NettyProperties {
 
     /**
+     * =========================
+     * 核心配置
+     * =========================
+     */
+
+    /**
      * 是否启用Netty服务器
      */
     private boolean enabled = true;
-    
+
     /**
      * 静态协议名称
      * <p>
-     * 框架默认使用单协议模式，默认协议为 {@code string-v1}。
-     * 只有在显式启用协议探测时，才会进入动态协议识别链路。
+     * 框架默认使用单协议模式，默认协议为 {@code string}。
      */
-    private String protocol = ProtocolNames.STRING_V1;
-    
+    private String protocol = ProtocolNames.STRING;
+
     /**
-     * 协议检测配置
-     */
-    @NestedConfigurationProperty
-    private SelectorProperties selector = new SelectorProperties();
-    
-    /**
-     * 服务器配置
+     * 服务器配置。
      */
     @NestedConfigurationProperty
     private ServerProperties server = new ServerProperties();
-    
+
+    /**
+     * 连接管理配置。
+     */
+    private ConnectionProperties connection = new ConnectionProperties();
+
+    /**
+     * 节点ID，用于在分布式环境中标识当前节点。
+     * <p>
+     * 如果不指定则自动生成。
+     */
+    private String nodeId;
+
+    /**
+     * =========================
+     * 可选扩展配置
+     * =========================
+     */
+
     /**
      * 空闲时间检测配置
      */
     @NestedConfigurationProperty
     private IdleTimeProperties idleTime = new IdleTimeProperties();
-    
+
     /**
      * 日志配置
      */
     @NestedConfigurationProperty
     private LoggingProperties logging = new LoggingProperties();
-    
-    /**
-     * 监控指标配置
-     */
-    @NestedConfigurationProperty
-    private MetricsProperties metrics = new MetricsProperties();
-    
+
     /**
      * 流量控制配置
      */
     @NestedConfigurationProperty
     private ThrottleProperties throttle = new ThrottleProperties();
-    
+
     /**
      * TLS/SSL配置
      */
     @NestedConfigurationProperty
     private Tls tls = new Tls();
-    
+
+    /**
+     * 是否启用TLS/SSL
+     */
+    private boolean useTls = false;
+
     /**
      * Jackson配置
      */
@@ -81,33 +97,40 @@ public class NettyProperties {
     private JacksonProperties jackson = new JacksonProperties();
 
     /**
-     * 是否启用TLS/SSL
-     */
-    private boolean useTls = false;
-    
-    /**
-     * 是否启用健康检查
-     */
-    private boolean healthCheckEnabled = true;
-    
-    /**
-     * 健康检查路径
-     */
-    private String healthCheckPath = "/health";
-    
-    /**
      * 业务线程池线程数
      * <p>
      * 0表示使用默认值(CPU核心数*2)
      */
     private int businessThreads = 0;
-    
+
     /**
      * 消息扫描基础包路径
      * <p>
      * 用于扫描Message接口的实现类
      */
     private String messageScanBasePackage;
+
+    /**
+     * =========================
+     * 运维配置
+     * =========================
+     */
+
+    /**
+     * 监控指标配置
+     */
+    @NestedConfigurationProperty
+    private MetricsProperties metrics = new MetricsProperties();
+
+    /**
+     * 是否启用健康检查
+     */
+    private boolean healthCheckEnabled = true;
+
+    /**
+     * 健康检查路径
+     */
+    private String healthCheckPath = "/health";
 
     /**
      * 服务器配置
@@ -157,24 +180,6 @@ public class NettyProperties {
          * 是否启用Epoll
          */
         private boolean epollEnabled = true;
-    }
-    
-    /**
-     * 协议选择器配置
-     */
-    @Data
-    public static class SelectorProperties {
-        /**
-         * 是否启用协议选择器。
-         * 默认关闭，仅在需要多协议共端口探测时显式开启。
-         */
-        private boolean enabled = false;
-
-        /**
-         * 最大协议检测字节数
-         * 在处理器接收到这么多字节后，如果仍无法确定协议，则使用默认协议
-         */
-        private int maxDetectionBytes = 1024;
     }
     
     /**
@@ -344,17 +349,6 @@ public class NettyProperties {
         private String keyStorePassword;
         
     }
-
-    /**
-     * 节点ID，用于在分布式环境中标识当前节点
-     * 如果不指定则自动生成
-     */
-    private String nodeId;
-
-    /**
-     * 连接管理配置
-     */
-    private ConnectionProperties connection = new ConnectionProperties();
 
     /**
      * 连接管理配置属性。

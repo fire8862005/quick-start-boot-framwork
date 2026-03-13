@@ -8,7 +8,11 @@ import org.dw.netty.common.message.Message;
 /**
  * 连接消息服务。
  * <p>
- * 组合本地连接注册表、连接目录与跨节点路由，对上层暴露统一的消息投递与连接统计能力。
+ * 这是框架内部基础设施服务，组合本地连接注册表、连接目录与跨节点路由，
+ * 对内部上层暴露统一的消息投递与连接统计能力。
+ * <p>
+ * 该接口保留 `*Service` 命名，但不作为业务应用推荐直接依赖的入口；
+ * 业务应用统一通过 `NettyMessageService` 使用公开消息投递能力。
  */
 public interface ConnectionMessagingService {
 

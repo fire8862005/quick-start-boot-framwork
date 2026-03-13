@@ -1,7 +1,7 @@
 package org.dw.netty.core.handle.in;
 
 import org.dw.netty.common.handle.AbstractTraceContextHandler;
-import org.dw.netty.core.message.MessageProto;
+import org.dw.netty.api.protocol.protobuf.MessageProto;
 
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;

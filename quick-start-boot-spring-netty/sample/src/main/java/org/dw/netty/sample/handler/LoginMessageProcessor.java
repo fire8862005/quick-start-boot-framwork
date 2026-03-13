@@ -1,7 +1,7 @@
 package org.dw.netty.sample.handler;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.core.message.AbstractRequestProcessor;
+import org.dw.netty.api.context.NettyConnectionContext;
+import org.dw.netty.api.processor.AbstractRequestProcessor;
 import org.dw.netty.sample.message.LoginMessage;
 import org.dw.netty.sample.message.ResponseMessage;
 import org.dw.netty.sample.service.SampleLoginApplicationService;
@@ -26,7 +26,7 @@ public class LoginMessageProcessor extends AbstractRequestProcessor<LoginMessage
 
     @Override
     protected ResponseMessage doProcessRequest(ChannelHandlerContext ctx, LoginMessage message) {
-        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        String connectionId = NettyConnectionContext.currentConnectionId(ctx);
         return sampleLoginApplicationService.handleLogin(message, connectionId);
     }
 }

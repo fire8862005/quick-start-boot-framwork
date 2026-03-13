@@ -2,7 +2,7 @@ package org.dw.netty.sample.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.dw.netty.core.message.MessageProto;
+import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.sample.message.HeartbeatMessage;
 import org.junit.jupiter.api.Test;
 

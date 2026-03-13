@@ -1,6 +1,6 @@
 package org.dw.netty.sample.message;
 
-import org.dw.netty.common.message.AbstractMessage;
+import org.dw.netty.api.message.AbstractMessage;
 
 import lombok.Getter;
 import lombok.Setter;

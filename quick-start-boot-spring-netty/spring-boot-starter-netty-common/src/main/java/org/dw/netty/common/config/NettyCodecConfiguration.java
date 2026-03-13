@@ -38,7 +38,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public StringEncoder stringEncoder() {
         return new StringEncoder(CharsetUtil.UTF_8);
     }
@@ -48,7 +48,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON)
     public StringDecoder stringDecoder() {
         return new StringDecoder(CharsetUtil.UTF_8);
     }
@@ -58,7 +58,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON)
     public JsonToMessageDecoder jsonToMessageDecoder(ObjectMapper objectMapper) {
         return new JsonToMessageDecoder(objectMapper);
     }
@@ -68,7 +68,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON)
     public MessageToJsonEncoder messageToJsonEncoder(ObjectMapper objectMapper) {
         return new MessageToJsonEncoder(objectMapper);
     }
@@ -78,7 +78,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public MessageToStringEncoder messageToStringEncoder(ObjectMapper objectMapper) {
         return new MessageToStringEncoder(objectMapper);
     }
@@ -88,7 +88,7 @@ public class NettyCodecConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public StringToMessageDecoder stringToMessageDecoder() {
         return new StringToMessageDecoder();
     }

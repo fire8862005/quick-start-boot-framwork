@@ -354,12 +354,12 @@ public class NettyJacksonConfiguration {
         Set<BeanDefinition> components = provider.findCandidateComponents("org.dw.netty");
         log.debug("[findAllMessageSubtypes] 在org.dw.netty包中找到{}个Message实现类候选", components.size());
 
-        // 如果有应用程序包路径配置，也扫描应用程序包
+        // 如果有应用包路径配置，也扫描应用包
         if (StringUtils.hasText(nettyProperties.getMessageScanBasePackage())) {
             String basePackage = nettyProperties.getMessageScanBasePackage();
             Set<BeanDefinition> userComponents = provider.findCandidateComponents(basePackage);
             components.addAll(userComponents);
-            log.debug("[findAllMessageSubtypes] 在用户配置包{}中找到{}个Message实现类候选", basePackage, userComponents.size());
+            log.debug("[findAllMessageSubtypes] 在应用配置包{}中找到{}个Message实现类候选", basePackage, userComponents.size());
         }
 
         // 处理所有找到的组件

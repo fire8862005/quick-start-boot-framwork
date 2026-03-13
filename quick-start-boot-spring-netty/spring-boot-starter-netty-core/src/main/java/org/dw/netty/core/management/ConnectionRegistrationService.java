@@ -5,7 +5,10 @@ import io.netty.channel.Channel;
 /**
  * 连接注册服务。
  * <p>
- * 只负责连接建立与断开时的本地注册、目录登记，不承担消息投递职责。
+ * 这是框架内部基础设施服务，只负责连接建立与断开时的本地注册、目录登记，
+ * 不承担消息投递职责，也不作为业务应用推荐直接依赖的入口。
+ * <p>
+ * 业务应用统一通过 `NettyMessageService` 使用公开连接能力。
  */
 public interface ConnectionRegistrationService {
 

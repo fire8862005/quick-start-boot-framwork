@@ -9,14 +9,14 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.sample.client.support.JsonV1FrameSupport;
+import org.dw.netty.sample.client.support.JsonFrameSupport;
 import org.dw.netty.sample.message.ChatMessage;
 import org.dw.netty.sample.message.LoginMessage;
 
 /**
  * 简单 Socket 客户端示例。
  * <p>
- * 使用 Java 标准 Socket API 按 `json-v1` 协议收发消息。
+ * 使用 Java 标准 Socket API 按 `json` 协议收发消息。
  */
 public class SimpleNettyClient {
 
@@ -75,7 +75,7 @@ public class SimpleNettyClient {
         Thread receiveThread = new Thread(() -> {
             try {
                 while (connected && inputStream != null) {
-                    String message = JsonV1FrameSupport.readFrameAsString(inputStream);
+                    String message = JsonFrameSupport.readFrameAsString(inputStream);
                     System.out.println("收到消息: " + message);
                 }
             } catch (EOFException ignored) {
@@ -104,7 +104,7 @@ public class SimpleNettyClient {
         loginMessage.setClientVersion("1.0.0");
         loginMessage.setDeviceId("simple-device-" + UUID.randomUUID().toString().substring(0, 8));
 
-        JsonV1FrameSupport.writeFrame(outputStream, objectMapper.writeValueAsBytes(loginMessage));
+        JsonFrameSupport.writeFrame(outputStream, objectMapper.writeValueAsBytes(loginMessage));
         System.out.println("已发送登录消息: " + loginMessage);
     }
 
@@ -124,7 +124,7 @@ public class SimpleNettyClient {
             chatMessage.setChatType("private");
         }
 
-        JsonV1FrameSupport.writeFrame(outputStream, objectMapper.writeValueAsBytes(chatMessage));
+        JsonFrameSupport.writeFrame(outputStream, objectMapper.writeValueAsBytes(chatMessage));
         System.out.println("已发送聊天消息: " + chatMessage);
     }
 

@@ -17,17 +17,11 @@ public class OnNettyProtocolCondition implements Condition {
         if (attributes == null) {
             return false;
         }
-        boolean includeSelector = (boolean) attributes.getOrDefault("includeSelector", Boolean.TRUE);
-        boolean selectorEnabled = Boolean.parseBoolean(
-                context.getEnvironment().getProperty("netty.selector.enabled", "false"));
-        if (includeSelector && selectorEnabled) {
-            return true;
-        }
         Object rawProtocols = attributes.get("value");
         if (!(rawProtocols instanceof String[] protocols) || protocols.length == 0) {
             return false;
         }
-        String protocol = context.getEnvironment().getProperty("netty.protocol", ProtocolNames.STRING_V1);
+        String protocol = context.getEnvironment().getProperty("netty.protocol", ProtocolNames.STRING);
         return Arrays.stream(protocols)
                 .filter(Objects::nonNull)
                 .anyMatch(protocol::equals);

@@ -67,17 +67,17 @@ public class IdleStateEventHandler extends ChannelInboundHandlerAdapter {
                 return;
             }
         }
-        // 非心跳包，交给业务 handler
+        // 非心跳包，继续传递给后续处理链
         ctx.fireChannelRead(msg);
     }
 
     /**
-     * 处理用户事件
+     * 处理 Netty 用户事件
      * <p>
-     * 特别处理IdleStateEvent事件，处理连接的空闲状态
+     * 特别处理 IdleStateEvent，处理连接的空闲状态
      *
      * @param ctx 通道处理上下文
-     * @param evt 用户事件对象
+     * @param evt Netty 用户事件对象
      */
     @Override
     public void userEventTriggered(ChannelHandlerContext ctx, Object evt) {

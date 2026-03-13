@@ -6,9 +6,9 @@ import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.MdcUtils;
-import org.dw.netty.core.message.MessageProto;
-import org.dw.netty.core.message.generated.MessageEnvelopePayloadExtractor;
-import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistry;
+import org.dw.netty.api.protocol.protobuf.MessageProto;
+import org.dw.netty.api.protocol.protobuf.generated.MessageEnvelopePayloadExtractor;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -27,7 +27,7 @@ import lombok.extern.slf4j.Slf4j;
 public class ProtobufToMessageConverter 
     extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
 
-    private final ProtobufMessageMapperRegistry mappers;
+    private final ProtocolMessageMapperRegistry mappers;
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, MessageProto.MessageEnvelope envelope) {
@@ -40,7 +40,7 @@ public class ProtobufToMessageConverter
             log.warn(msg);
             throw new IllegalArgumentException(msg);
         }
-        Message msg =mappers.performExactlyOnce(payload.getClass().getSimpleName(), payload);
+        Message msg = mappers.performExactlyOnce(ProtocolNames.PROTOBUF, payload.getClass().getSimpleName(), payload);
         ctx.fireChannelRead(msg);
     }
 

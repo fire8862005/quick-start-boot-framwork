@@ -3,8 +3,8 @@ package org.dw.netty.core.management;
 /**
  * 连接别名注册表。
  * <p>
- * 负责维护“业务别名命名空间 + 别名值”到真实 connectionId 的映射关系。
- * 具体业务语义（例如用户名、clientId、sessionId）应由上层业务自行定义，
+ * 这是框架内部基础设施，负责维护“业务别名命名空间 + 别名值”到真实 connectionId 的映射关系。
+ * 具体别名维度与取值规则应由上层业务自行定义，
  * 框架层只提供通用别名索引能力。
  */
 public interface ConnectionAliasRegistry {

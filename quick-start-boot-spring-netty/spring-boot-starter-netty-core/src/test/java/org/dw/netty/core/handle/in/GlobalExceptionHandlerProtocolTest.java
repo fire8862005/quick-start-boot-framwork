@@ -6,28 +6,30 @@ import java.nio.charset.StandardCharsets;
 
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.constant.ProtocolNames;
-import org.dw.netty.common.handle.in.GlobalExceptionHandler;
-import org.dw.netty.core.message.MessageProto;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ProtocolRuntimeContext;
+import org.dw.netty.core.protocol.defaults.AbstractBinaryProtocolDefinition;
+import org.dw.netty.core.protocol.defaults.AbstractHttpProtocolDefinition;
+import org.dw.netty.core.protocol.defaults.AbstractJsonProtocolDefinition;
+import org.dw.netty.core.protocol.defaults.AbstractProtobufProtocolDefinition;
+import org.dw.netty.core.protocol.defaults.AbstractStringProtocolDefinition;
 import org.junit.jupiter.api.Test;
 
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.http.FullHttpResponse;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import quick.start.boot.core.exception.BaseException;
 
-/**
- * `GlobalExceptionHandler` 协议级错误响应测试。
- */
 class GlobalExceptionHandlerProtocolTest {
-
-    private final GlobalExceptionHandler globalExceptionHandler =
-            new GlobalExceptionHandler(new NettyProtocolExceptionResponseBuilder());
 
     @Test
     void 应返回合法Json协议错误帧() {
-        EmbeddedChannel channel = new EmbeddedChannel(globalExceptionHandler);
-        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.JSON_V1);
+        ProtocolDefinitionRegistry registry = registryWithDefaults();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(registry);
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.JSON);
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_ID).set("req-json-1");
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set("LoginRequest");
 
@@ -50,8 +52,10 @@ class GlobalExceptionHandlerProtocolTest {
 
     @Test
     void 应返回合法字符串协议错误帧() {
-        EmbeddedChannel channel = new EmbeddedChannel(globalExceptionHandler);
-        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.STRING_V1);
+        ProtocolDefinitionRegistry registry = registryWithDefaults();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(registry);
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.STRING);
 
         channel.pipeline().fireExceptionCaught(new DecoderException("bad string payload"));
 
@@ -66,7 +70,9 @@ class GlobalExceptionHandlerProtocolTest {
 
     @Test
     void 应返回合法Http错误响应() {
-        EmbeddedChannel channel = new EmbeddedChannel(globalExceptionHandler);
+        ProtocolDefinitionRegistry registry = registryWithDefaults();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(registry);
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
         channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.HTTP);
 
         channel.pipeline().fireExceptionCaught(new BaseException("BAD_REQUEST", "非法请求"));
@@ -81,7 +87,9 @@ class GlobalExceptionHandlerProtocolTest {
 
     @Test
     void 应返回合法Protobuf错误帧() throws Exception {
-        EmbeddedChannel channel = new EmbeddedChannel(globalExceptionHandler);
+        ProtocolDefinitionRegistry registry = registryWithDefaults();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(registry);
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
         channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.PROTOBUF);
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_ID).set("req-pb-1");
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set("Heartbeat");
@@ -96,7 +104,7 @@ class GlobalExceptionHandlerProtocolTest {
         byte[] payload = new byte[payloadLength];
         outbound.readBytes(payload);
 
-        MessageProto.MessageEnvelope envelope = MessageProto.MessageEnvelope.parseFrom(payload);
+        org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope envelope = org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope.parseFrom(payload);
         assertThat(envelope.hasError()).isTrue();
         assertThat(envelope.getError().getCode()).isEqualTo("PB_ERROR");
         assertThat(envelope.getError().getRequestId()).isEqualTo("req-pb-1");
@@ -106,9 +114,11 @@ class GlobalExceptionHandlerProtocolTest {
     }
 
     @Test
-    void 应返回合法RawBinary错误帧() {
-        EmbeddedChannel channel = new EmbeddedChannel(globalExceptionHandler);
-        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.RAW_BINARY);
+    void 应返回合法Binary错误帧() {
+        ProtocolDefinitionRegistry registry = registryWithDefaults();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(registry);
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.BINARY);
 
         channel.pipeline().fireExceptionCaught(new BaseException("RAW_ERROR", "二进制协议错误"));
 
@@ -124,5 +134,52 @@ class GlobalExceptionHandlerProtocolTest {
         assertThat(response).contains("\"errorCode\":\"RAW_ERROR\"");
         outbound.release();
         channel.finishAndReleaseAll();
+    }
+
+    @Test
+    void 应记录异常指标() {
+        ProtocolDefinitionRegistry registry = registryWithDefaults();
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(
+                registry,
+                new NettyRuntimeMetricsRecorder(meterRegistry));
+        EmbeddedChannel channel = new EmbeddedChannel(handler);
+        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.STRING);
+
+        channel.pipeline().fireExceptionCaught(new DecoderException("bad string payload"));
+
+        assertThat(meterRegistry.get("netty.exceptions.total")
+                .tag("protocol", ProtocolNames.STRING)
+                .tag("category", NettyExceptionCategory.CODEC.name())
+                .tag("action", NettyExceptionHandlingAction.WRITE_PROTOCOL_ERROR.name())
+                .counter()
+                .count()).isEqualTo(1.0);
+
+        channel.finishAndReleaseAll();
+    }
+
+    private ProtocolDefinitionRegistry registryWithDefaults() {
+        ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
+        registry.registerDefinition(new AbstractHttpProtocolDefinition() {
+            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+        });
+        registry.registerDefinition(new AbstractJsonProtocolDefinition() {
+            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+        });
+        registry.registerDefinition(new AbstractStringProtocolDefinition() {
+            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+        });
+        registry.registerDefinition(new AbstractProtobufProtocolDefinition() {
+            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+        });
+        registry.registerDefinition(new AbstractBinaryProtocolDefinition() {
+            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+        });
+        return registry;
     }
 }

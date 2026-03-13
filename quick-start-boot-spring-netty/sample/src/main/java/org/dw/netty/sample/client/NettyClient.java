@@ -31,7 +31,7 @@ import io.netty.util.CharsetUtil;
 /**
  * Netty 客户端示例。
  * <p>
- * 默认按 `json-v1` 协议收发消息。
+ * 默认按 `json` 协议收发消息。
  */
 public class NettyClient {
 

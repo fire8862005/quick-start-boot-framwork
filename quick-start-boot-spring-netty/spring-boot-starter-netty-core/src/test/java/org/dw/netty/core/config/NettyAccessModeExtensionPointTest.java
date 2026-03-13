@@ -7,11 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dw.netty.common.config.NettyCodecConfiguration;
 import org.dw.netty.common.message.AbstractMessage;
 import org.dw.netty.common.message.Message;
-import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
-import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
-import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
@@ -19,33 +16,32 @@ import org.dw.netty.core.message.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistrar;
 import org.dw.netty.core.message.MessageProcessorRegistry;
-import org.dw.netty.core.message.MessageProto;
+import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.core.message.OutboundMessageInterceptor;
-import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
-import org.dw.netty.core.protocol.ProtocolConfiguratorRegistrar;
-import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
-import org.dw.netty.core.protocol.ProtocolDetectionHandlerFactory;
+import org.dw.netty.core.protocol.AbstractProtocolDefinition;
+import org.dw.netty.core.protocol.ProtocolDefinition;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolMessageExchangePattern;
-import org.dw.netty.core.protocol.ProtocolPipelineConfigurator;
-import org.dw.netty.core.protocol.support.ProtobufMessageMapper;
-import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistry;
+import org.dw.netty.core.protocol.ProtocolRuntimeContext;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapper;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.channel.ChannelPipeline;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.util.concurrent.EventExecutorGroup;
 
-/**
- * 接入模式与扩展点测试。
- * <p>
- * 使用模式化上下文测试固化“最小接入 / 标准接入 / 扩展接入”三类 Bean 组合，
- * 同时验证消息处理器、协议配置器、出站拦截器、Protobuf 映射器等扩展点可被自动发现。
- */
 class NettyAccessModeExtensionPointTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
@@ -59,21 +55,20 @@ class NettyAccessModeExtensionPointTest {
     void shouldLoadMinimalAccessModeWithSingleMessageProcessor() {
         contextRunner
                 .withUserConfiguration(MinimalModeConfiguration.class)
-                .withPropertyValues(
-                        "netty.selector.enabled=false",
-                        "netty.protocol=string-v1")
+                .withPropertyValues("netty.protocol=string")
                 .run(context -> {
                     assertThat(context).hasSingleBean(MessageProcessorRegistry.class);
                     assertThat(context).hasSingleBean(MessageProcessorRegistrar.class);
                     assertThat(context).hasSingleBean(MessageDispatchService.class);
                     assertThat(context).hasSingleBean(MessageDispatcherHandler.class);
-                    assertThat(context).doesNotHaveBean(OutboundMessageInterceptorHandler.class);
-                    assertThat(context).doesNotHaveBean(ProtobufMessageMapperRegistry.class);
+                    assertThat(context).doesNotHaveBean(org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler.class);
+                    assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+                    assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size()).isZero();
                     assertThat(context.getBean(MessageProcessorRegistry.class).size()).isEqualTo(1);
                     assertThat(context.getBean(MessageProcessorRegistry.class).getProcessor(TestInboundMessage.class))
                             .isInstanceOf(MinimalModeProcessor.class);
-                    assertThat(context.getBean(ProtocolConfiguratorRegistry.class).getAvailableProtocols())
-                            .containsExactly("string-v1");
+                    assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                            .containsExactly("string");
                 });
     }
 
@@ -83,12 +78,11 @@ class NettyAccessModeExtensionPointTest {
                 .withUserConfiguration(StandardModeConfiguration.class)
                 .withBean(TestOutboundInterceptor.class, TestOutboundInterceptor::new)
                 .withPropertyValues(
-                        "netty.selector.enabled=false",
-                        "netty.protocol=string-v1",
+                        "netty.protocol=string",
                         "netty.connection.mode=DISTRIBUTED",
                         "netty.outbound.interceptor.enabled=true")
                 .run(context -> {
-                    assertThat(context).hasSingleBean(OutboundMessageInterceptorHandler.class);
+                    assertThat(context).hasSingleBean(org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler.class);
                     assertThat(context.getBean(MessageProcessorRegistry.class).size()).isEqualTo(1);
                     assertThat(context.getBean(MessageProcessorRegistry.class).getProcessor(TestInboundMessage.class))
                             .isInstanceOf(StandardModeProcessor.class);
@@ -96,25 +90,33 @@ class NettyAccessModeExtensionPointTest {
     }
 
     @Test
-    void shouldLoadExtendedAccessModeAndDiscoverCustomExtensionPoints() {
+    void shouldLoadCustomProtocolDefinitionAsExtendedMode() {
         contextRunner
-                .withUserConfiguration(ExtendedModeConfiguration.class)
+                .withUserConfiguration(ExtendedCustomProtocolConfiguration.class)
                 .withBean(TestOutboundInterceptor.class, TestOutboundInterceptor::new)
                 .withPropertyValues(
-                        "netty.selector.enabled=true",
-                        "netty.protocol=protobuf",
+                        "netty.protocol=custom-test",
                         "netty.outbound.interceptor.enabled=true")
                 .run(context -> {
-                    assertThat(context).hasSingleBean(ProtocolDetectionHandlerFactory.class);
-                    assertThat(context).hasSingleBean(ProtobufMessageMapperRegistry.class);
-                    assertThat(context).hasSingleBean(OutboundMessageInterceptorHandler.class);
-                    assertThat(context.getBean(ProtocolConfiguratorRegistry.class).getAvailableProtocols())
-                            .contains("custom-test", "protobuf", "string-v1", "json-v1", "http", "binary");
+                    assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
+                    assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                            .containsExactly("custom-test");
+                    assertThat(context).hasSingleBean(org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler.class);
                     assertThat(context.getBean(MessageProcessorRegistry.class).getProcessor(TestInboundMessage.class))
                             .isInstanceOf(ExtendedModeProcessor.class);
+                });
+    }
 
-                    Message mappedMessage = context.getBean(ProtobufMessageMapperRegistry.class)
-                            .performExactlyOnce("test-heartbeat", MessageProto.Heartbeat.getDefaultInstance());
+    @Test
+    void shouldLoadProtocolMessageMapperExtension() {
+        contextRunner
+                .withUserConfiguration(ExtendedProtobufConfiguration.class)
+                .withPropertyValues("netty.protocol=protobuf")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+                    assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size("protobuf")).isEqualTo(1);
+                    Message mappedMessage = context.getBean(ProtocolMessageMapperRegistry.class)
+                            .performExactlyOnce("protobuf", "test-heartbeat", MessageProto.Heartbeat.getDefaultInstance());
                     assertThat(mappedMessage).isInstanceOf(TestMappedMessage.class);
                 });
     }
@@ -124,18 +126,15 @@ class NettyAccessModeExtensionPointTest {
             NettyCodecConfiguration.class,
             NettyHandlerConfiguration.class,
             NettyOutboundHandlerConfiguration.class,
-            ProtocolDetectionConfiguration.class,
-            ProtocolConfiguratorConfiguration.class,
-            ProtocolConfiguratorFactory.class,
-            ProtocolConfiguratorRegistrar.class,
-            ProtocolConfiguratorRegistry.class,
-            ProtobufToMessageConverter.class
+            ProtocolDefinitionConfiguration.class
     })
     static class TestInfrastructureConfiguration {
 
         @Bean
-        NettyProperties nettyProperties() {
-            return new NettyProperties();
+        NettyProperties nettyProperties(Environment environment) {
+            return Binder.get(environment)
+                    .bind("netty", Bindable.of(NettyProperties.class))
+                    .orElseGet(NettyProperties::new);
         }
 
         @Bean
@@ -184,17 +183,20 @@ class NettyAccessModeExtensionPointTest {
         }
 
         @Bean
-        CompositeProtocolDetectionStrategy compositeProtocolDetectionStrategy() {
-            CompositeProtocolDetectionStrategy strategy = Mockito.mock(CompositeProtocolDetectionStrategy.class);
-            Mockito.when(strategy.getName()).thenReturn("test-composite");
-            Mockito.when(strategy.getOrder()).thenReturn(0);
-            return strategy;
+        ProtocolDefinitionRegistry protocolDefinitionRegistry() {
+            return new ProtocolDefinitionRegistry();
+        }
+
+        @Bean
+        ProtocolDefinitionRegistrar protocolDefinitionRegistrar(
+                ProtocolDefinitionRegistry protocolDefinitionRegistry,
+                NettyProperties nettyProperties) {
+            return new ProtocolDefinitionRegistrar(protocolDefinitionRegistry, nettyProperties);
         }
     }
 
     @Configuration(proxyBeanMethods = false)
     static class MinimalModeConfiguration {
-
         @Bean
         MinimalModeProcessor minimalModeProcessor() {
             return new MinimalModeProcessor();
@@ -203,7 +205,6 @@ class NettyAccessModeExtensionPointTest {
 
     @Configuration(proxyBeanMethods = false)
     static class StandardModeConfiguration {
-
         @Bean
         StandardModeProcessor standardModeProcessor() {
             return new StandardModeProcessor();
@@ -211,48 +212,54 @@ class NettyAccessModeExtensionPointTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class ExtendedModeConfiguration {
-
+    static class ExtendedCustomProtocolConfiguration {
         @Bean
         ExtendedModeProcessor extendedModeProcessor() {
             return new ExtendedModeProcessor();
         }
 
-        @Bean
-        ProtocolPipelineConfigurator customProtocolConfigurator() {
-            return new ProtocolPipelineConfigurator() {
+        @Bean(name = "customTestProtocolDefinition")
+        ProtocolDefinition customTestProtocolDefinition() {
+            return new AbstractProtocolDefinition("custom-test", ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true) {
                 @Override
-                public String getProtocolName() {
-                    return "custom-test";
+                protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 }
 
                 @Override
-                public ProtocolMessageExchangePattern getMessageExchangePattern() {
-                    return ProtocolMessageExchangePattern.BUSINESS_MESSAGE;
+                protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 }
 
                 @Override
-                public void configure(SocketChannel ch) {
+                public Object buildErrorResponse(ProtocolErrorContext context) {
+                    return null;
                 }
             };
         }
+    }
 
+    @Configuration(proxyBeanMethods = false)
+    static class ExtendedProtobufConfiguration {
         @Bean
-        ProtobufMessageMapper<MessageProto.Heartbeat, TestMappedMessage> testHeartbeatMapper() {
-            return new ProtobufMessageMapper<>() {
+        ProtocolMessageMapper<MessageProto.Heartbeat, TestMappedMessage> testHeartbeatMapper() {
+            return new ProtocolMessageMapper<>() {
                 @Override
-                public TestMappedMessage map(MessageProto.Heartbeat protobuf) {
-                    return new TestMappedMessage();
+                public String protocolName() {
+                    return "protobuf";
                 }
 
                 @Override
-                public boolean match(MessageProto.Heartbeat message) {
+                public String mapperKey() {
+                    return "test-heartbeat";
+                }
+
+                @Override
+                public boolean supports(MessageProto.Heartbeat inbound) {
                     return true;
                 }
 
                 @Override
-                public String mark() {
-                    return "test-heartbeat";
+                public TestMappedMessage map(MessageProto.Heartbeat inbound) {
+                    return new TestMappedMessage();
                 }
 
                 @Override
@@ -263,48 +270,30 @@ class NettyAccessModeExtensionPointTest {
         }
     }
 
-    /**
-     * 测试入站消息。
-     */
     static class TestInboundMessage extends AbstractMessage {
     }
 
-    /**
-     * 测试映射后的业务消息。
-     */
     static class TestMappedMessage extends AbstractMessage {
     }
 
-    /**
-     * 最小接入模式处理器。
-     */
     static class MinimalModeProcessor extends AbstractCommandProcessor<TestInboundMessage> {
         @Override
         protected void doHandle(ChannelHandlerContext ctx, TestInboundMessage message) {
         }
     }
 
-    /**
-     * 标准接入模式处理器。
-     */
     static class StandardModeProcessor extends AbstractCommandProcessor<TestInboundMessage> {
         @Override
         protected void doHandle(ChannelHandlerContext ctx, TestInboundMessage message) {
         }
     }
 
-    /**
-     * 扩展接入模式处理器。
-     */
     static class ExtendedModeProcessor extends AbstractCommandProcessor<TestInboundMessage> {
         @Override
         protected void doHandle(ChannelHandlerContext ctx, TestInboundMessage message) {
         }
     }
 
-    /**
-     * 测试出站消息拦截器。
-     */
     static class TestOutboundInterceptor implements OutboundMessageInterceptor<TestMappedMessage> {
         @Override
         public Class<TestMappedMessage> getMessageType() {

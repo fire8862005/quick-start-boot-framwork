@@ -5,7 +5,6 @@ import java.util.List;
 import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.buffer.ByteBuf;
-import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.handler.codec.ByteToMessageDecoder;
 import lombok.extern.slf4j.Slf4j;
@@ -16,7 +15,6 @@ import lombok.extern.slf4j.Slf4j;
  * 输出: byte[]
  */
 @Slf4j
-@ChannelHandler.Sharable
 public class RawBinaryDecoder extends ByteToMessageDecoder {
 
     private static final byte MAGIC_0 = (byte) 0xB1;

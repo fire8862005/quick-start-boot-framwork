@@ -11,9 +11,11 @@ import java.util.List;
 import java.util.Map;
 
 import org.dw.netty.common.message.StringMessage;
+import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.Channel;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /**
  * 默认连接服务测试。
@@ -119,6 +121,7 @@ class DefaultConnectionServiceTest {
         LocalChannelRegistry localChannelRegistry = mock(LocalChannelRegistry.class);
         ConnectionDirectory connectionDirectory = mock(ConnectionDirectory.class);
         CrossNodeMessageRouter crossNodeMessageRouter = mock(CrossNodeMessageRouter.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         when(localChannelRegistry.size()).thenReturn(2);
         when(localChannelRegistry.countActiveChannels()).thenReturn(1L);
         when(localChannelRegistry.getConnectionIds()).thenReturn(List.of("conn-1", "conn-2"));
@@ -129,7 +132,8 @@ class DefaultConnectionServiceTest {
                 "node-a",
                 localChannelRegistry,
                 connectionDirectory,
-                crossNodeMessageRouter);
+                crossNodeMessageRouter,
+                new NettyRuntimeMetricsRecorder(meterRegistry));
 
         Map<String, Object> statistics = connectionService.getConnectionStatistics();
 
@@ -139,5 +143,62 @@ class DefaultConnectionServiceTest {
         assertThat(statistics).containsEntry("totalConnections", 2);
         assertThat(statistics).containsEntry("totalNodes", 2);
         assertThat(statistics).containsEntry("connectionIds", List.of("conn-1", "conn-2"));
+        assertThat(meterRegistry.get("netty.connection.route.failures.total")
+                .tag("action", "directory_fallback")
+                .counter()
+                .count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void shouldRecordRouteFailureWhenRemoteSendReturnsFalse() {
+        LocalChannelRegistry localChannelRegistry = mock(LocalChannelRegistry.class);
+        ConnectionDirectory connectionDirectory = mock(ConnectionDirectory.class);
+        CrossNodeMessageRouter crossNodeMessageRouter = mock(CrossNodeMessageRouter.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        StringMessage message = new StringMessage("hello");
+        when(localChannelRegistry.getChannel("conn-2")).thenReturn(null);
+        when(connectionDirectory.getNodeId("conn-2")).thenReturn("node-b");
+        when(crossNodeMessageRouter.sendToRemote("conn-2", "node-b", message)).thenReturn(false);
+
+        DefaultConnectionService connectionService = new DefaultConnectionService(
+                "node-a",
+                localChannelRegistry,
+                connectionDirectory,
+                crossNodeMessageRouter,
+                new NettyRuntimeMetricsRecorder(meterRegistry));
+
+        boolean sent = connectionService.sendMessage("conn-2", message);
+
+        assertThat(sent).isFalse();
+        assertThat(meterRegistry.get("netty.connection.route.failures.total")
+                .tag("action", "remote_send_failed")
+                .counter()
+                .count()).isEqualTo(1.0);
+    }
+
+    @Test
+    void shouldRecordRouteFailureWhenConnectionCannotBeResolved() {
+        LocalChannelRegistry localChannelRegistry = mock(LocalChannelRegistry.class);
+        ConnectionDirectory connectionDirectory = mock(ConnectionDirectory.class);
+        CrossNodeMessageRouter crossNodeMessageRouter = mock(CrossNodeMessageRouter.class);
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        StringMessage message = new StringMessage("hello");
+        when(localChannelRegistry.getChannel("conn-3")).thenReturn(null);
+        when(connectionDirectory.getNodeId("conn-3")).thenReturn(null);
+
+        DefaultConnectionService connectionService = new DefaultConnectionService(
+                "node-a",
+                localChannelRegistry,
+                connectionDirectory,
+                crossNodeMessageRouter,
+                new NettyRuntimeMetricsRecorder(meterRegistry));
+
+        boolean sent = connectionService.sendMessage("conn-3", message);
+
+        assertThat(sent).isFalse();
+        assertThat(meterRegistry.get("netty.connection.route.failures.total")
+                .tag("action", "connection_not_found")
+                .counter()
+                .count()).isEqualTo(1.0);
     }
 }

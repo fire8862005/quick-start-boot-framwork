@@ -15,6 +15,4 @@ import org.springframework.context.annotation.Conditional;
 public @interface ConditionalOnNettyProtocol {
 
     String[] value();
-
-    boolean includeSelector() default true;
 }

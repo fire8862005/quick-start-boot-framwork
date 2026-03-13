@@ -1,219 +1,220 @@
-# quick-start-boot-spring-netty 重构待办清单
+# quick-start-boot-spring-netty 重构待办清单（2026-03-13 版）
 
-- 已将 `ProtocolDetectionRegistryCenter` 拆分为 `ProtocolDetectionRegistry` / `ProtocolDetectionRegistrar`，保留兼容门面，并补齐协议检测策略注册顺序测试。
-- 已将协议配置装配从 `ProtocolConfiguratorFactory` 中剥离，新增 `ProtocolConfiguratorRegistrar` 在 Bean 注册期统一归档 `ProtocolPipelineConfigurator`。
-- 已将 `MessageMapperContainer` 收敛为兼容门面，新增 `ProtobufMessageMapperRegistry` / `ProtobufMessageMapperRegistrar` 统一管理协议映射器。
-> 目标：按“框架归框架、业务归业务、接入友好、统一协议接入能力”的方向，对 `quick-start-boot-spring-netty` 做非兼容式解耦重构。
+> 本版清单以以下硬性原则为唯一执行基线；若旧设计、旧待办、旧文档与本基线冲突，以本文件为准。
 >
-> 原则：
-> - 不以兼容旧实现为优先
-> - 优先收缩框架边界，避免继续堆叠能力
-> - 框架只保留通用基础设施，业务全部外移
-> - 每一阶段完成后都要补最小可运行验证
+> **硬性原则：**
+> - 框架**彻底移除动态协议探测**，不再把“动态解析协议”视为核心能力。
+> - 框架与业务**彻底解耦**，框架不再内置或暗含任何业务模型、业务规则、业务流程。
+> - 框架保留“**统一协议运行时出口**”，可随时对接不同业务协议，但不负责在运行时自动猜测协议。
+> - 框架暴露的能力必须**统一、明确、易用**，避免多入口、兼容门面、职责重叠。
+> - 框架必须提供**完善、分层、可扩展的异常处理能力**。
 
-## 当前进展（2026-03-12）
+## 一、重构结论（正式定版）
 
-- 已新增模式化上下文测试，固化最小 / 标准 / 扩展三类接入模式的 Bean 组合，并验证消息处理器、协议配置器、出站拦截器、Protobuf 映射器扩展点可被自动发现。
-- 已同步 `需求分析.md`：对齐 starter 接入模式、扩展点、运行时主链路、连接组合服务、Sample HTTP API 与运维扩展规则，避免文档继续引用旧实现。
-- 已补齐指标扩展点验证：`MetricsConfiguration` 现支持业务侧覆盖 `MeterRegistry`，并通过自动化测试固化默认注册表与自定义注册表的装配边界。
-- 已补齐健康检查扩展点验证：`NettyHealthConfiguration` 现通过自动化测试固化默认健康指示器、业务侧同名覆盖以及总开关 / 分项开关的装配边界。
-- 已补齐 starter 聚合入口装配：`NettyAutoConfiguration` 现显式提供协议注册表 / 探测注册表 / 组合探测策略 / 协议工厂等基础设施 Bean，并通过自动化测试固化最小 / 标准 / 扩展三类接入模式在 starter 入口的真实装配边界。
-- 已补齐正式支持协议最小示例测试：在 starter 层通过自动化测试验证 `string-v1`、`json-v1`、`protobuf`、`binary`、`http` 五种正式支持协议的最小配置均可独立启动。
-- 已补齐 starter 扩展点最小示例测试：在聚合入口通过自动化测试验证消息处理器、Protobuf 映射器、出站拦截器以及监控/健康扩展点都可按最小方式接入。
-- 已直接下线内置负载均衡：删除相关配置模型、自动装配与实现代码，不再保留框架内置选点/节点管理/健康检查逻辑。
-- 已确认源码主路径中不再残留负载均衡代码引用；README 相关口径延后到最终统一重构时处理。
-- 已移除负载均衡中未实现的 `CONSISTENT_HASH` / `RESPONSE_TIME` 策略枚举，收紧为与当前实现一致的 4 种策略。
-- 已将 `http` 明确收口为管理 / 探活协议：健康检查外的 HTTP 请求返回管理型兜底响应，不再默认承载统一业务消息。
-- 已在 `ProtocolNames` 中区分“正式支持协议 / 预留协议”，并在静态协议装配时对预留协议给出明确失败提示。
-- 已输出按“核心 / 进阶 / 扩展”分层的配置基线，并同步清理需求分析中的旧配置说明，README 延后统一重构。
-- 已清理 `NettyProperties` 中第一批无效/重复配置：移除未接入运行时的 `outbound`、`server.connectTimeout`、6 个未落地 Jackson 预留项，以及未生效的 `connection.idPrefix` / `enableStatistics` / `statisticsInterval`。
-- 已从主自动装配中移除负载均衡导入，负载均衡不再进入核心默认链路。
-- 已将协议探测改为显式开关，默认关闭；未开启时直接走静态协议装配。
-- 已把 `selector.strategy` 从运行时配置模型中移除，并同步调整示例配置。
-- 已清理 Sample 默认配置中的 `netty.load-balancer.*`，并改为 `json-v1` 单协议启动基线。
-- 已完成连接层首批职责拆分：提取 `LocalChannelRegistry` 与 `ConnectionDirectory`，现有 `DistributedConnectionManager` 改为组合式实现。
-- 已补齐连接别名绑定层：新增 `ConnectionAliasRegistry`，并将用户名 / sessionId / clientId 与真实连接ID解耦。
-- 已修正 Sample 登录成功响应 `sessionId` 不一致问题，并在心跳处理时显式绑定 `clientId`。
-- 已提炼 `CrossNodeMessageRouter` 抽象，Redis 连接管理器已改为委托路由器处理远端单播 / 广播；当前默认实现为 no-op。
-- 已新增 `ConnectionRegistrationService` / `ConnectionMessagingService` 组合层，框架内部上层已改为直接依赖组合服务；`DistributedConnectionManager` 退化为兼容门面。
-- 已完成协议级异常响应收口：`GlobalExceptionHandler` 不再输出裸 JSON，而是按 `http` / `json-v1` / `string-v1` / `protobuf` / `binary` 返回合法错误报文，并补齐最小自动化测试。
-- 已收紧出站 handler 自动装配：`netty.outbound.*` 与条件装配口径统一，`OutboundMessageInterceptorHandler` 仅在存在拦截器 Bean 时才创建；`connection.idPrefix` 作为已下线无效配置项正式结案。
-- 已移除占位 `BusinessMessageHandler`，字符串 / JSON 协议统一直接进入 `MessageDispatcherHandler`；同时将业务分发入口显式挂载到 `businessGroup`，避免继续占用 I/O 线程。
-- 已修正 `AbstractProtobufMessageMapper` 泛型解析错误，补齐 `Heartbeat` 的 Protobuf 映射，并明确 `MessageEnvelope` 仅承担传输层 envelope、业务提升由 `ProtobufMessageMapper` 负责。
-- 已修正 Sample 直连发送接口语义冲突，两个 Java 客户端已统一按 `json-v1` 协议收发消息，示例登录账号也与服务端内置凭据对齐。
-- 已将 `RequestValidationInterceptor` 与主登录链统一到 `LoginMessage`，删除冗余 `LoginRequest` 示例模型。
-- [x] 已收紧协议相关自动装配：静态单协议模式下仅注册当前协议所需的配置器、编解码器与 Trace/Protobuf 支撑 Bean；显式开启 selector 后才一次性装配全套协议组件。
-- [x] 已补充线程模型说明与最小突发并发验证：新增 `MessageDispatcherThreadModelTest`，验证前置入站处理仍在 I/O 线程推进、统一业务分发入口在 `businessGroup` 线程执行。
-- [x] 已将示例别名语义下沉到 Sample：框架连接别名改为通用“命名空间 + 别名”模型，不再内置 `username/clientId/sessionId`；Sample 自定义 `SampleConnectionAliasNamespaces` 承担登录、聊天、心跳会话语义。
-- [x] 已下线 `MessageProcessorRegistryCenter` / `ProtocolDetectionRegistryCenter` / `MessageMapperContainer` 等兼容门面，starter 主入口统一装配真实注册中心与注册器。
-- [x] 已下线 `DistributedConnectionManager` 及其本地 / Redis 兼容实现，连接层只保留组合式注册、投递、目录、别名与跨节点路由能力。
-- [x] 已收紧 starter 自动装配与 sample 组件扫描边界：`DefaultNettyMessageService` 改由自动配置提供，sample 不再扫描整个 `org.dw.netty`。
-- [x] 已完成 `NettyProperties` 第二轮清理：删除未生效的日志细分、指标细分、Prometheus 子配置和 TLS `keyAlias`，并删除未使用占位类 `DummyChannelHandler`。
-- [x] 已将 Sample 在线会话、用户名别名绑定与统一查询入口全部收口到 `SampleSessionService`，彻底下线重复的 `UserService` 门面。
-- [x] 已将 Sample 对框架 API 的消息投递入口统一收口到 `SampleSessionService`：按用户名、`clientId`、广播三类发送路径共用一套基础能力。
-- [x] 已把 `ChatService` 收缩为纯聊天语义服务，只保留在线校验、私聊和群聊分发，不再直接承载通用消息发送职责。
-- [x] 已将 `SampleFacadeService` 进一步拆分为 `SampleQueryService` / `SampleCommandService`，控制层查询与命令编排分离，不再依赖单一大门面。
-- [x] 已将示例账号认证与客户端状态彻底拆分为 `SampleAccountService` / `SampleClientStateService`；账号认证、客户端状态、在线会话三类业务模型已独立演进。
-- [x] 已继续清理 Sample 误导性命名与死代码：`SampleConfig` 重命名为 `SampleWebMvcConfig`，删除无效占位类与重复兼容门面，相关注释同步收口到真实职责。
-- [x] 已收紧 Sample HTTP 命令接口成功语义：私聊目标离线、强制下线目标不在线时返回明确失败，并补齐命令服务与控制层异常测试。
-- [x] 已对齐 Sample HTTP 命令侧与 Netty 入站聊天规则：私聊 / 广播均要求发送者在线，并补齐控制层异常场景与 HTTP 冒烟验证。
-- [x] 已继续收缩 ChatService 职责：在线状态查询与只读汇总统一下沉到 SampleSessionService，聊天服务仅保留消息投递语义。
-- [x] 已将 Sample 示例模块命名收口为聊天场景：Maven 构件名与运行时应用名调整为 `netty-sample-chat`，目录暂保留 `sample/` 以避免当前阶段路径大范围漂移。
-- [ ] README / `需求分析.md` 暂未跟随本轮代码继续同步，待代码重构收尾后统一整理。
+### 1.1 项目定位
 
-## 二、边界收缩
+`quick-start-boot-spring-netty` 的目标定位正式收敛为：
 
-### 2.1 移除不属于核心定位的能力
+- **服务端协议运行时框架**
+- **单协议静态装配优先**
+- **业务无关的通用基础设施**
+- **可扩展的协议接入能力**
 
-- [x] 从核心主链路移除内置负载均衡模块
-- [x] 从默认配置中移除 `netty.load-balancer.*`
-- [x] 将负载均衡能力改为独立扩展模块，或直接暂时下线
-- [x] 清理与负载均衡相关的自动装配、需求文档、示例配置（README 延后统一重构）
+本项目**不再定位**为：
 
-### 2.2 收缩协议能力范围
+- 多协议共端口自动探测网关
+- 边缘协议接入网关 / Ingress / Service Mesh 替代品
+- 内置业务模型和业务流程的“半框架半业务”混合体
 
-- [x] 将未实现协议统一标记为预留协议
-- [x] 从需求文档 / 默认说明中移除未落地协议的“正式支持”表述（README 延后统一重构）
-- [x] 仅保留当前真实闭环的协议：`http`、`string-v1`、`json-v1`、`protobuf`、`binary`
-- [x] 明确 `http` 属于管理/探活类协议，不强行进入统一业务消息模型
+### 1.2 当前已确认保留的核心能力
 
-### 2.3 精简配置项
+- 连接生命周期管理
+- 传输层能力：日志、空闲检测、TLS、流控
+- 静态协议装配与协议级编解码
+- 协议到统一业务消息的映射能力
+- 统一消息分发与请求/响应处理模型
+- 连接目录、别名绑定、跨节点路由等通用连接基础设施
+- 运维能力：健康检查、指标、监控扩展点
+- 统一异常模型与协议级错误响应
 
-- [x] 梳理所有 `NettyProperties` 配置项，按“核心 / 进阶 / 扩展”分层
-- [x] 删除无效配置项，如未被运行时使用的配置
-- [x] 删除命名不一致、语义重复或无法生效的配置项
-- [x] 输出一版精简后的配置清单，作为后续实现基线
+### 1.3 当前明确移出的能力
 
-## 三、框架层重新分层
+- 动态协议探测 / 首包猜测 / 同端口自动识别协议
+- 框架内置负载均衡
+- 框架内置业务消息、业务认证、业务状态管理、业务 HTTP 接口
 
-### 3.1 传输层重构
+## 二、与旧版待办相比的调整
 
-- [x] 提炼独立的传输层职责：连接生命周期、基础日志、空闲检测、TLS、流控
-- [x] 明确传输层只处理 `Channel`、`ByteBuf`、连接事件
-- [x] 将与业务无关的 Netty handler 统一归类到传输层
+- 旧版“**动态协议探测改为独立扩展开关，默认关闭**”不再是最终目标，现升级为：**彻底删除动态协议探测能力**。
+- 旧版“**扩展接入模式：启用 Protobuf、动态协议探测、跨节点路由等**”不再成立，后续“扩展接入模式”仅保留静态协议扩展、消息映射扩展、连接扩展、运维扩展。
+- 旧版凡是围绕 `selector`、`ProtocolDetection*`、`*DetectionStrategy` 的“保留/兼容/扩展开关”思路，全部废止。
+- 旧版凡是默认把 Sample 作为框架默认行为演示入口的表述，全部收口为“**独立示例业务**”。
 
-### 3.2 协议层重构
+## 三、当前有效进展（保留）
 
-- [x] 定义协议层标准抽象：协议识别、协议编解码、协议错误响应、协议映射
-- [x] 拆分“协议帧”和“业务消息”两个概念，避免混用
-- [x] 引入协议级错误响应构建器
-- [x] 明确哪些协议输出 `Message`，哪些协议保留原生响应对象
-- [x] 将动态协议探测能力改为独立扩展开关，默认关闭
+以下已完成事项仍然有效，并作为后续重构基础：
 
-### 3.3 业务消息层重构
+- [x] 已直接下线内置负载均衡，删除相关配置模型、自动装配与实现代码。
+- [x] 已将 `http` 收口为管理 / 探活协议，不再默认承载统一业务消息。
+- [x] 已在 `ProtocolNames` 中区分正式支持协议与预留协议，并对预留协议静态装配给出明确失败提示。
+- [x] 已彻底删除动态协议探测相关配置、装配与测试基线，不再保留任何过渡开关。
+- [x] 已清理 `NettyProperties` 中多批无效、重复、未生效配置。
+- [x] 已拆分连接层职责：`LocalChannelRegistry`、`ConnectionDirectory`、`ConnectionAliasRegistry`、`CrossNodeMessageRouter`、组合式连接服务。
+- [x] 已完成协议级异常响应第一轮收口：按 `http` / `json` / `string` / `protobuf` / `binary` 返回合法错误响应。
+- [x] 已将 Sample 示例模块业务化，框架与示例业务的边界较旧版明显收缩。
+- [x] 已完成 P0 第一批代码收口：删除 `selector` 配置模型、`ProtocolDetection*` / `*DetectionStrategy` 探测链路、相关自动装配与测试基线；`NettyServerChannelInitializer` 已改为纯静态协议装配，并补齐静态协议失败测试。
+- [x] 已完成 P2 / P4 首批统一收口：为协议接入补充 `ProtocolMetadata` 元数据出口，并将协议异常响应改为基于 `ProtocolDefinition 内的协议错误响应出口` 的统一 SPI，内置协议与 Protobuf 扩展均通过同一异常出口接入。
+- [x] 已补齐内置协议覆盖注册期校验：应用层若要覆盖 `http` / `string` / `json` / `protobuf` / `binary`，必须继承对应专用覆盖基类，不能再用普通 `ProtocolDefinition` 直接占用内置协议名。
+- [x] 已将 Sample 主源码 imports 收口到 `org.dw.netty.api.*` 公开 SPI，并新增自动化测试阻止再次直接依赖 `org.dw.netty.common.*` / `org.dw.netty.core.*`。
+- [x] 已新增 Sample `custom` profile 可运行自定义协议示例：通过公开 `ProtocolDefinition` / `ProtocolMessageMapper` / 处理器 SPI 跑通最小闭环，并补齐冒烟测试。
+- [x] 已补齐运行时异常与失败指标：新增异常分类/处理动作枚举，并对 `GlobalExceptionHandler`、协议消息映射失败、连接路由失败补充统一指标计数与自动化测试。
+- [x] 已补齐异常矩阵第一批关键场景：`json` 非法消息体、未知 `messageType`、消息处理器抛异常、连接路由失败均已通过自动化测试固化。
+- [x] 已补齐异常矩阵第二批关键场景：`binary` 非法首包、`protobuf` 缺失有效载荷、出站下游写失败均已通过自动化测试固化。
 
-- [x] 保留 `Message` 作为统一业务消息抽象
-- [x] 明确 `Message` 只表示业务消息，不表示底层网络帧
-- [x] 保留 `CommandProcessor` / `RequestProcessor` 两类处理模型
-- [x] 重写消息注册中心，使职责更单一、命名更清晰
-- [x] 统一消息类型注册和冲突检测策略
+## 四、目标架构（重构完成态）
 
-### 3.4 连接层重构
+### 4.1 传输层
 
-- [x] 废弃当前一体化 `DistributedConnectionManager` 设计
-- [x] 拆分本地连接注册：`LocalChannelRegistry`
-- [x] 拆分别名绑定：用户名 / clientId / sessionId 与连接映射
-- [x] 拆分连接目录：`ConnectionDirectory`
-- [x] 拆分跨节点路由：`CrossNodeMessageRouter`
-- [x] 由上层应用服务组合这些能力，而不是继续耦合在一个接口内
+仅负责：
 
-## 四、核心实现修正
+- `Channel` 生命周期
+- 连接事件
+- TLS
+- 空闲检测
+- 流控
+- 基础链路日志
 
-### 4.1 协议与异常处理修正
+**禁止传输层承担：**
 
-- [x] 修正 `GlobalExceptionHandler` 直接输出裸 JSON 的问题
-- [x] 按协议分别返回合法错误响应
-- [x] 补齐各协议的异常测试样例
+- 协议自动识别
+- 业务消息解释
+- 业务状态修改
 
-### 4.2 配置与自动装配修正
+### 4.2 协议层
 
-- [x] 修正出站配置项命名与自动装配条件不一致的问题
-- [x] 修正 `connection.idPrefix` 配置未生效的问题
-- [x] 清理未真正参与决策的 `selector.strategy`
-- [x] 保证自动装配只装载真实需要的组件
+仅负责：
 
-### 4.3 线程模型修正
+- 根据**静态指定协议**装配 pipeline
+- 协议编解码
+- 协议帧与业务消息之间的映射
+- 协议级异常响应构建
 
-- [x] 明确业务 handler 是否需要卸载到业务线程池
-- [x] 若需要，则显式通过 `businessGroup` 挂载业务 handler
-- [x] 补充线程模型说明，并以最小突发并发自动化测试验证业务分发已卸载到 `businessGroup`
+**协议层统一出口**应收敛为一套明确 SPI：
 
-### 4.4 Protobuf 支撑修正
+- `ProtocolDefinition`：协议定义唯一入口，统一承载协议元数据、pipeline 装配、协议级错误响应
+- `ProtocolRuntimeContext`：协议装配时可用的统一运行时上下文
+- `ProtocolErrorContext`：协议级异常响应统一上下文
+- `ProtocolMessageMapper`：协议对象到统一业务消息的可选映射 SPI
+- `ProtocolMetadata`：协议名、交换模式、是否进入统一业务消息模型
 
-- [x] 修正 `AbstractProtobufMessageMapper` 泛型解析错误
-- [x] 补齐 `Heartbeat` 的 Protobuf 映射或删除无用 proto 定义
-- [x] 明确 Protobuf envelope 与业务消息映射边界
+> 命名可在实现阶段进一步微调，但必须保证职责单一、出口统一，不再出现多套功能等价的兼容门面。
 
-## 五、示例工程重构
+### 4.3 业务接入层
 
-### 5.1 Sample 与框架解耦
+框架只暴露通用扩展点，不携带任何业务模型：
 
-- [x] 把 Sample 中所有业务规则明确下沉为“示例业务”，不再混入框架能力判断
-- [x] 将 Sample 的登录、聊天、心跳、用户状态管理视为业务示例，而非框架默认模型
-- [x] 将 Sample 示例模块命名收口为聊天场景：构件与运行时命名使用 `netty-sample-chat`，目录暂保持 `sample/`
+- 消息处理器扩展点
+- 协议映射器扩展点
+- 连接事件扩展点
+- 出站拦截器扩展点
+- 运维扩展点
 
-### 5.2 Sample 代码问题修正
+业务侧自己实现：
 
-- [x] 修正 `SampleController.sendMessage()` 的发送者 / 目标用户语义冲突
-- [x] 修正客户端与服务端协议不一致问题
-- [x] 修正示例账号与认证数据不一致问题
-- [x] 修正登录成功响应中 `sessionId` 与真实会话不一致问题
-- [x] 修正心跳回包依赖 `clientId` 但默认未绑定的问题
-- [x] 统一 `LoginMessage` / `LoginRequest` 的角色，避免双模型并存
-- [x] 统一 Sample 在线会话入口，删除重复 `UserService` 门面
-- [x] 统一 Sample 消息投递入口，按用户名 / `clientId` / 广播复用 `SampleSessionService`
-- [x] 将 HTTP 控制层编排拆分为查询 / 命令服务，减少单一大门面耦合
-- [x] 收紧 Sample HTTP 命令接口成功语义，避免私聊发送 / 强制下线在目标离线时仍返回成功
-- [x] 对齐 Sample HTTP 命令侧与 Netty 入站聊天规则：私聊 / 广播均要求发送者在线
-- [x] 进一步收缩 ChatService，只保留私聊发送 / 广播语义，在线状态查询统一收口到 SampleSessionService
+- 业务消息定义
+- 业务认证鉴权
+- 业务状态管理
+- 业务接口
+- 业务规则
 
-## 六、接入体验优化
+### 4.4 运维与异常层
 
-### 6.1 框架接入方式
+必须统一提供：
 
-- [x] 输出“最小接入模式”：只配置端口、协议、一个消息处理器即可启动
-- [x] 输出“标准接入模式”：带监控、健康检查、连接映射、消息扫描
-- [x] 输出“扩展接入模式”：启用 Protobuf、动态协议探测、跨节点路由等
+- 框架异常分类
+- 协议异常分类
+- 业务异常透传/包装策略
+- 可观测日志与指标埋点规范
+- 默认异常处理器 + 业务可覆盖扩展点
 
-### 6.2 扩展点设计
+## 五、执行清单（从现在开始以此为准）
 
-- [x] 明确协议扩展点
-- [x] 明确消息处理器扩展点
-- [x] 明确消息映射器扩展点
-- [x] 明确出站拦截器扩展点
-- [x] 明确运维与监控扩展点
+### 5.1 P0：彻底删除动态协议探测
 
-### 6.3 文档与示例同步
+- [x] 删除 `NettyProperties.SelectorProperties` 及 `netty.selector.*` 配置模型。
+- [x] 删除 `OnNettyProtocolCondition` 中对 `selector.enabled` 的兼容判断，改为纯静态协议条件装配。
+- [x] 删除 `ProtocolDetectionConfiguration`。
+- [x] 删除 `ProtocolDetectionDispatcher`。
+- [x] 删除 `ProtocolDetectionHandlerFactory`。
+- [x] 删除 `ProtocolDetectionRegistry` / `ProtocolDetectionRegistrar` / `ProtocolDetectionRegistryCenter` 及相关兼容门面。
+- [x] 删除 `CompositeProtocolDetectionStrategy` 默认装配与相关自动配置代码。
+- [x] 删除 `HttpDetectionStrategy` / `JsonDetectionStrategy` / `StringDetectionStrategy` / `ProtobufDetectionStrategy` / `RawBinaryDetectionStrategy`。
+- [x] 删除 `NettyServerChannelInitializer` 中的动态探测分支，只保留静态协议装配主路径。
+- [x] 删除所有围绕 `selector.enabled`、`maxDetectionBytes` 的文档描述。
+- [x] 删除所有围绕 `selector.enabled`、`maxDetectionBytes` 的测试与示例配置。
+- [x] 为“静态协议装配失败”补一组明确的启动期失败测试。
 
-- [ ] 将最终接入方式、配置说明、扩展点说明同步回模块文档
-- [x] 为每种正式支持协议提供最小示例
-- [x] 为每个扩展点提供一个最小示例
+### 5.2 P1：框架与业务彻底解耦
 
-## 七、验证与收尾
+- [x] 复核框架主源码，删除所有业务语义命名、业务默认实现、业务示例残留引用。
+- [x] 保证框架模块不依赖 Sample 业务模型、Sample 业务服务、Sample 业务配置。
+- [x] 将 Sample 保持为独立示例业务，仅通过公开扩展点接入框架。
+- [x] 清理框架中仍带“登录、聊天、用户、会话业务语义”的注释、文档和命名。
+- [x] 补一组“空业务接入”最小上下文测试，验证框架在无 Sample 业务时也可独立启动。
 
-### 7.1 测试
+### 5.3 P2：统一协议接入出口
 
-- [x] 为单协议主链路补充最小自动化测试
-- [x] 为消息分发、请求响应、连接管理补充测试
-- [x] 为协议异常响应补充测试
-- [x] 为 Protobuf 映射补充测试
-- [x] 为 Sample 最小链路补充冒烟测试
+- [x] 梳理现有协议扩展点，删除职责重叠的门面、工厂、兼容层。
+- [x] 固化“一个协议 = 一套静态装配 + 一套可选消息映射 + 一套异常响应”的标准模型。
+- [x] 收敛协议注册入口，保证业务接入时只需要面对一套协议注册方式。
+- [x] 为 `http`、`json`、`string`、`protobuf`、`binary` 五种正式支持协议分别核对是否符合统一模型。
+- [x] 为后续自定义协议提供一个最小、明确、单路径的接入模板。
 
-### 7.2 文档收尾
+### 5.4 P3：统一、明确、易用的公开能力
 
-- [ ] 确保 `需求分析.md` 与 `todoList.md` 一致
-- [ ] 确保 README 中只描述真实支持能力
-- [ ] 确保所有“预留能力”都被明确标识，不再混作已完成能力
+- [x] 收敛对外公开 Bean / Service / SPI，移除命名含糊、职责重叠、兼容过渡型接口。
+- [x] 将配置模型按“核心 / 可选扩展 / 运维”三层重新整理，避免出现历史遗留配置项。
+- [x] 定义“最小接入模式”：端口 + 静态协议 + 一个消息处理器即可启动。
+- [x] 定义“标准接入模式”：最小接入 + 连接管理 + 运维能力。
+- [x] 定义“扩展接入模式”：在标准模式基础上扩展自定义协议、统一消息映射、跨节点路由等。
+- [x] 为每一种接入模式补最小示例和自动化测试。
 
-## 八、推荐执行顺序
+### 5.5 P4：异常处理体系完善
 
-- [x] 第 1 步：先移除负载均衡与无效配置，收缩主路径
-- [x] 第 2 步：重构连接层，拆分一体化连接管理
-- [x] 第 3 步：重构协议层，明确协议边界与错误响应
-- [x] 第 4 步：重构消息层，稳定统一业务消息模型
-- [x] 第 5 步：重构 Sample，使其完全业务化、示例化
-- [ ] 第 6 步：补测试、补文档、形成最终接入规范
+- [x] 定义统一异常层次：启动期异常、协议装配异常、编解码异常、消息分发异常、连接路由异常、业务处理异常。
+- [x] 明确异常是在“启动失败”“连接关闭”“协议错误响应”“业务错误透传”四类出口中的哪一种处理。
+- [x] 收敛 `GlobalExceptionHandler` 与 `ProtocolDefinition` 协议错误响应出口之间的职责边界。
+- [x] 增加业务可覆盖的协议错误响应扩展点，但默认行为必须稳定、明确。
+- [x] 按正式支持协议补齐异常测试矩阵：非法首包、非法消息体、未知消息类型、处理器异常、下游发送失败。
+- [x] 补充日志与指标规范，保证异常链路可观测。
 
----
+### 5.6 P5：Sample 收尾（仅作为独立示例业务）
 
-后续重构默认以本清单为执行基准；如发生方向调整，优先更新本文件，再开始改代码。
+- [x] 复核 Sample 是否仍通过任何非公开、非推荐的框架内部类接入。
+- [x] 让 Sample 只依赖框架公开 SPI / API，不再依赖内部实现细节。
+- [x] 保持 Sample 作为聊天示例，不再暗示其为框架默认业务模型。
+- [x] 用 Sample 验证“自定义业务协议接入”的最小闭环，但不反向污染框架边界。
+- [x] 清理 Sample 客户端与测试中残留的 `json-v1` / `JsonV1*` 旧命名，统一收口为 `json` / `JsonFrame*`。
+
+### 5.7 P6：测试与收尾
+
+- [x] 重跑并补齐核心测试：静态协议启动、协议扩展、异常处理、连接管理、Sample 冒烟。
+- [x] 删除与动态协议探测相关的历史测试基线，避免错误地把已删除能力当作回归目标。
+- [x] 删除历史 `docs/需求分析.md`，避免继续维护与现状冲突的分析文档。
+- [x] 确保 `todoList.md`、框架 `README.md`、Sample `README.md` 最终一致。
+- [x] 确保 README 中不再出现“动态协议探测是核心能力”的描述。
+
+## 六、推荐执行顺序（新版）
+
+- [x] 第 1 步：先彻底删除动态协议探测相关代码、配置、测试。
+- [x] 第 2 步：收敛协议层出口，建立统一协议接入模型。
+- [x] 第 3 步：继续清理框架中的业务残留，彻底框架/业务解耦。
+- [x] 第 4 步：重构公开 API / SPI / 配置模型，形成清晰接入方式。
+- [x] 第 5 步：完善异常分层与异常测试矩阵。
+- [x] 第 6 步：统一收尾框架 `README.md`、Sample `README.md` 与客户端说明，并删除历史 `需求分析.md`。
+
+## 七、执行约束
+
+- 后续代码重构必须严格服从本清单，不再回到“动态协议探测作为核心能力”的旧方向。
+- 若某项旧实现与本清单冲突，优先修改旧实现，不为兼容旧实现牺牲新架构边界。
+- 若执行过程中需要调整方向，必须先更新本文件，再开始改代码。

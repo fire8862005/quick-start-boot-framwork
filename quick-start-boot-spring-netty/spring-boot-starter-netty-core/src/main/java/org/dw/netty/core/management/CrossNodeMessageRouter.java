@@ -7,7 +7,8 @@ import org.dw.netty.common.message.Message;
 /**
  * 跨节点消息路由器。
  * <p>
- * 只负责把消息从当前节点投递到远端节点，不承担本地连接管理与目录查询职责。
+ * 这是框架内部基础设施，只负责把消息从当前节点投递到远端节点，
+ * 不承担本地连接管理与目录查询职责。
  */
 public interface CrossNodeMessageRouter {
 

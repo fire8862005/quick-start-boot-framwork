@@ -5,7 +5,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.dw.netty.api.message.NettyMessageService;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.sample.support.SampleConnectionAliasNamespaces;
 import org.springframework.stereotype.Service;
 

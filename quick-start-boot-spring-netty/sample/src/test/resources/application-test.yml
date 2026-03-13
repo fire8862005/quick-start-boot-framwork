@@ -12,7 +12,7 @@ spring:
 # Netty 配置（测试环境）
 netty:
   enabled: true
-  protocol: json-v1
+  protocol: json
   server:
     host: 127.0.0.1
     port: 0

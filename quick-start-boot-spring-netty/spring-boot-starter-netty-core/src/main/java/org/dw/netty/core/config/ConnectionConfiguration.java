@@ -102,9 +102,16 @@ public class ConnectionConfiguration {
             @Qualifier("nettyResolvedNodeId") String nodeId,
             LocalChannelRegistry localChannelRegistry,
             ConnectionDirectory connectionDirectory,
-            CrossNodeMessageRouter crossNodeMessageRouter) {
+            CrossNodeMessageRouter crossNodeMessageRouter,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         log.info("配置组合式连接服务");
-        return new DefaultConnectionService(nodeId, localChannelRegistry, connectionDirectory, crossNodeMessageRouter);
+        return new DefaultConnectionService(
+                nodeId,
+                localChannelRegistry,
+                connectionDirectory,
+                crossNodeMessageRouter,
+                nettyRuntimeMetricsRecorder);
     }
 
     /**

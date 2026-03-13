@@ -5,7 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.dw.netty.common.handle.in.IdleStateEventHandler;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
-import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -42,8 +43,13 @@ class NettyServerConfigurationTransportTest {
         }
 
         @Bean
-        ProtocolConfiguratorRegistry protocolConfiguratorRegistry() {
-            return Mockito.mock(ProtocolConfiguratorRegistry.class);
+        ProtocolDefinitionRegistry protocolDefinitionRegistry() {
+            return Mockito.mock(ProtocolDefinitionRegistry.class);
+        }
+
+        @Bean
+        ProtocolRuntimeContext protocolRuntimeContext() {
+            return Mockito.mock(ProtocolRuntimeContext.class);
         }
 
         @Bean

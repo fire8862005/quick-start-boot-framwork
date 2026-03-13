@@ -13,7 +13,6 @@ import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
 import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
 import org.dw.netty.common.handle.in.StringTraceIdExtractor;
-import org.dw.netty.common.protocol.CompositeProtocolDetectionStrategy;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
@@ -21,18 +20,19 @@ import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.MessageDispatchService;
-import org.dw.netty.core.protocol.ProtocolConfiguratorFactory;
-import org.dw.netty.core.protocol.ProtocolConfiguratorRegistrar;
-import org.dw.netty.core.protocol.ProtocolConfiguratorRegistry;
-import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistry;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.env.Environment;
 
-import io.netty.handler.codec.json.JsonObjectDecoder;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.util.concurrent.EventExecutorGroup;
 
@@ -46,13 +46,13 @@ class ProtocolSpecificAutoConfigurationTest {
                     "netty.logging.enabled=false");
 
     @Test
-    void shouldLoadStringBeansByDefaultWhenSelectorDisabled() {
+    void shouldLoadStringDefinitionByDefault() {
         contextRunner.run(context -> {
-            assertThat(context).hasBean("stringProtocolConfigurator");
-            assertThat(context).doesNotHaveBean("httpProtocolConfigurator");
-            assertThat(context).doesNotHaveBean("jsonProtocolConfigurator");
-            assertThat(context).doesNotHaveBean("protobufProtocolConfigurator");
-            assertThat(context).doesNotHaveBean("rawBinaryProtocolConfigurator");
+            assertThat(context).hasBean("stringProtocolDefinition");
+            assertThat(context).doesNotHaveBean("httpProtocolDefinition");
+            assertThat(context).doesNotHaveBean("jsonProtocolDefinition");
+            assertThat(context).doesNotHaveBean("protobufProtocolDefinition");
+            assertThat(context).doesNotHaveBean("binaryProtocolDefinition");
             assertThat(context).hasSingleBean(StringToMessageDecoder.class);
             assertThat(context).hasSingleBean(MessageToStringEncoder.class);
             assertThat(context).hasSingleBean(StringTraceIdExtractor.class);
@@ -63,26 +63,24 @@ class ProtocolSpecificAutoConfigurationTest {
             assertThat(context).doesNotHaveBean(HttpServerHandler.class);
             assertThat(context).doesNotHaveBean(HttpTraceIdExtractor.class);
             assertThat(context).doesNotHaveBean(ProtobufTraceIdExtractor.class);
-            assertThat(context).doesNotHaveBean(ProtobufMessageMapperRegistry.class);
+            assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+            assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size()).isZero();
             assertThat(context).doesNotHaveBean(ProtobufToMessageConverter.class);
-            assertThat(context).doesNotHaveBean(JsonObjectDecoder.class);
-            assertThat(context.getBean(ProtocolConfiguratorRegistry.class).getAvailableProtocols())
-                    .containsExactly("string-v1");
+            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                    .containsExactly("string");
         });
     }
 
     @Test
     void shouldLoadOnlyJsonBeansForJsonProtocol() {
         contextRunner
-                .withPropertyValues(
-                        "netty.selector.enabled=false",
-                        "netty.protocol=json-v1")
+                .withPropertyValues("netty.protocol=json")
                 .run(context -> {
-                    assertThat(context).hasBean("jsonProtocolConfigurator");
-                    assertThat(context).doesNotHaveBean("stringProtocolConfigurator");
-                    assertThat(context).doesNotHaveBean("httpProtocolConfigurator");
-                    assertThat(context).doesNotHaveBean("protobufProtocolConfigurator");
-                    assertThat(context).doesNotHaveBean("rawBinaryProtocolConfigurator");
+                    assertThat(context).hasBean("jsonProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("stringProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("httpProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("protobufProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("binaryProtocolDefinition");
                     assertThat(context).hasSingleBean(StringDecoder.class);
                     assertThat(context).hasSingleBean(JsonToMessageDecoder.class);
                     assertThat(context).hasSingleBean(MessageToJsonEncoder.class);
@@ -91,37 +89,29 @@ class ProtocolSpecificAutoConfigurationTest {
                     assertThat(context).doesNotHaveBean(MessageToStringEncoder.class);
                     assertThat(context).doesNotHaveBean(StringTraceIdExtractor.class);
                     assertThat(context).doesNotHaveBean(HttpServerHandler.class);
+                    assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+                    assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size()).isZero();
                     assertThat(context).doesNotHaveBean(ProtobufToMessageConverter.class);
-                    assertThat(context.getBean(ProtocolConfiguratorRegistry.class).getAvailableProtocols())
-                            .containsExactly("json-v1");
+                    assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                            .containsExactly("json");
                 });
     }
 
     @Test
-    void shouldLoadAllProtocolBeansWhenSelectorEnabled() {
+    void shouldLoadOnlyProtobufBeansForProtobufProtocol() {
         contextRunner
-                .withPropertyValues("netty.selector.enabled=true")
+                .withPropertyValues("netty.protocol=protobuf")
                 .run(context -> {
-                    assertThat(context).hasBean("httpProtocolConfigurator");
-                    assertThat(context).hasBean("stringProtocolConfigurator");
-                    assertThat(context).hasBean("jsonProtocolConfigurator");
-                    assertThat(context).hasBean("protobufProtocolConfigurator");
-                    assertThat(context).hasBean("rawBinaryProtocolConfigurator");
-                    assertThat(context).hasSingleBean(HttpServerHandler.class);
-                    assertThat(context).hasSingleBean(HttpTraceIdExtractor.class);
-                    assertThat(context).hasSingleBean(StringToMessageDecoder.class);
-                    assertThat(context).hasSingleBean(MessageToStringEncoder.class);
-                    assertThat(context).hasSingleBean(StringTraceIdExtractor.class);
-                    assertThat(context).hasSingleBean(StringDecoder.class);
-                    assertThat(context).hasSingleBean(JsonToMessageDecoder.class);
-                    assertThat(context).hasSingleBean(MessageToJsonEncoder.class);
-                    assertThat(context).hasSingleBean(JsonTraceIdExtractor.class);
+                    assertThat(context).hasBean("protobufProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("stringProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("jsonProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("httpProtocolDefinition");
+                    assertThat(context).doesNotHaveBean("binaryProtocolDefinition");
                     assertThat(context).hasSingleBean(ProtobufTraceIdExtractor.class);
-                    assertThat(context).hasSingleBean(ProtobufMessageMapperRegistry.class);
+                    assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
                     assertThat(context).hasSingleBean(ProtobufToMessageConverter.class);
-                    assertThat(context).doesNotHaveBean(JsonObjectDecoder.class);
-                    assertThat(context.getBean(ProtocolConfiguratorRegistry.class).getAvailableProtocols())
-                            .containsExactly("binary", "http", "json-v1", "protobuf", "string-v1");
+                    assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                            .containsExactly("protobuf");
                 });
     }
 
@@ -130,17 +120,15 @@ class ProtocolSpecificAutoConfigurationTest {
             NettyCodecConfiguration.class,
             NettyHandlerConfiguration.class,
             NettyOutboundHandlerConfiguration.class,
-            ProtocolConfiguratorConfiguration.class,
-            ProtocolConfiguratorFactory.class,
-            ProtocolConfiguratorRegistrar.class,
-            ProtocolConfiguratorRegistry.class,
-            ProtobufToMessageConverter.class
+            ProtocolDefinitionConfiguration.class
     })
     static class TestConfiguration {
 
         @Bean
-        NettyProperties nettyProperties() {
-            return new NettyProperties();
+        NettyProperties nettyProperties(Environment environment) {
+            return Binder.get(environment)
+                    .bind("netty", Bindable.of(NettyProperties.class))
+                    .orElseGet(NettyProperties::new);
         }
 
         @Bean
@@ -179,10 +167,15 @@ class ProtocolSpecificAutoConfigurationTest {
         }
 
         @Bean
-        CompositeProtocolDetectionStrategy compositeProtocolDetectionStrategy() {
-            CompositeProtocolDetectionStrategy strategy = Mockito.mock(CompositeProtocolDetectionStrategy.class);
-            Mockito.when(strategy.getName()).thenReturn("test-composite");
-            return strategy;
+        ProtocolDefinitionRegistry protocolDefinitionRegistry() {
+            return new ProtocolDefinitionRegistry();
+        }
+
+        @Bean
+        ProtocolDefinitionRegistrar protocolDefinitionRegistrar(
+                ProtocolDefinitionRegistry protocolDefinitionRegistry,
+                NettyProperties nettyProperties) {
+            return new ProtocolDefinitionRegistrar(protocolDefinitionRegistry, nettyProperties);
         }
     }
 }

@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: netty-sample-custom
+
+netty:
+  protocol: sample-custom
+  server:
+    host: localhost
+    port: 9191
+  connection:
+    mode: SIMPLE
+  metrics:
+    enabled: false
+  health-check-enabled: false
+
+logging:
+  level:
+    org.dw.netty.sample.custom: DEBUG

@@ -152,6 +152,9 @@ public class NettyServer implements SmartLifecycle {
      * @return 端口号
      */
     public int getPort() {
+        if (serverChannel != null && serverChannel.localAddress() instanceof InetSocketAddress address) {
+            return address.getPort();
+        }
         return nettyProperties.getServer().getPort();
     }
     
@@ -161,6 +164,9 @@ public class NettyServer implements SmartLifecycle {
      * @return 主机地址
      */
     public String getHost() {
+        if (serverChannel != null && serverChannel.localAddress() instanceof InetSocketAddress address) {
+            return address.getHostString();
+        }
         return nettyProperties.getServer().getHost();
     }
     

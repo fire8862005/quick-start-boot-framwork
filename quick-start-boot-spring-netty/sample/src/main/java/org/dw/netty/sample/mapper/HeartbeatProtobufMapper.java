@@ -1,12 +1,21 @@
 package org.dw.netty.sample.mapper;
 
-import org.dw.netty.core.message.MessageProto;
-import org.dw.netty.core.protocol.support.AbstractProtobufMessageMapper;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.protobuf.MessageProto;
+import org.dw.netty.api.protocol.ProtocolMessageMapper;
 import org.dw.netty.sample.message.HeartbeatMessage;
 import org.springframework.stereotype.Component;
 
+/**
+ * Sample 默认 Protobuf 心跳映射器。
+ */
 @Component
-public class HeartbeatProtobufMapper extends AbstractProtobufMessageMapper<MessageProto.Heartbeat, HeartbeatMessage> {
+public class HeartbeatProtobufMapper implements ProtocolMessageMapper<MessageProto.Heartbeat, HeartbeatMessage> {
+
+    @Override
+    public String protocolName() {
+        return ProtocolNames.PROTOBUF;
+    }
 
     @Override
     public HeartbeatMessage map(MessageProto.Heartbeat protobuf) {
@@ -20,13 +29,13 @@ public class HeartbeatProtobufMapper extends AbstractProtobufMessageMapper<Messa
     }
 
     @Override
-    public boolean match(MessageProto.Heartbeat message) {
+    public boolean supports(MessageProto.Heartbeat message) {
         return true;
     }
 
     @Override
-    public String mark() {
-        return this.inBoundMessageType.getSimpleName();
+    public String mapperKey() {
+        return MessageProto.Heartbeat.getDescriptor().getName();
     }
 
     @Override

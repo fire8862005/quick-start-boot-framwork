@@ -3,6 +3,7 @@ package org.dw.netty.core.message;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -60,6 +61,21 @@ class MessageDispatchServiceTest {
         assertThat(handled).isFalse();
     }
 
+    @Test
+    void shouldFireExceptionCaughtWhenProcessorThrows() {
+        MessageProcessorRegistry registry = new MessageProcessorRegistry();
+        FailingCommandProcessor processor = new FailingCommandProcessor();
+        registry.register(processor);
+
+        MessageDispatchService dispatchService = new MessageDispatchService(registry);
+        ChannelHandlerContext ctx = mock(ChannelHandlerContext.class);
+
+        boolean handled = dispatchService.dispatch(ctx, new CommandMessage());
+
+        assertThat(handled).isTrue();
+        verify(ctx, times(1)).fireExceptionCaught(processor.exception);
+    }
+
     private static final class CommandMessage extends AbstractMessage {
     }
 
@@ -98,6 +114,21 @@ class MessageDispatchServiceTest {
         @Override
         public Class<RequestMessage> getMessageType() {
             return RequestMessage.class;
+        }
+    }
+
+    private static final class FailingCommandProcessor implements CommandProcessor<CommandMessage> {
+
+        private final IllegalStateException exception = new IllegalStateException("processor failed");
+
+        @Override
+        public void processCommand(ChannelHandlerContext ctx, CommandMessage command) {
+            throw exception;
+        }
+
+        @Override
+        public Class<CommandMessage> getMessageType() {
+            return CommandMessage.class;
         }
     }
 }

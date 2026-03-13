@@ -1,6 +1,6 @@
 package org.dw.netty.sample.interceptor;
 
-import org.dw.netty.core.message.OutboundMessageInterceptor;
+import org.dw.netty.api.outbound.OutboundMessageInterceptor;
 import org.dw.netty.sample.message.LoginMessage;
 import org.springframework.stereotype.Component;
 

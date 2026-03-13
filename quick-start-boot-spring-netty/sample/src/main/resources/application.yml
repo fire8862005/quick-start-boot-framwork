@@ -15,7 +15,7 @@ spring:
 # Netty 配置
 netty:
   # 基本配置
-  protocol: json-v1
+  protocol: json
   server:
     host: localhost
     port: 9090
@@ -27,10 +27,6 @@ netty:
 
   jackson:
     enable-message-subtype-scan: true
-
-  # 协议选择器配置（默认关闭，如需动态探测可显式开启）
-  selector:
-    enabled: false
 
   # 空闲检测配置
   idle-time:

@@ -1,63 +1,73 @@
-# Netty 客户端示例（json-v1）
+# Sample 客户端说明
 
-本目录包含两个客户端示例实现，用于演示如何与示例服务（`netty-sample-chat`）建立 TCP 连接并收发 `json-v1` 消息。
+本目录包含 3 个客户端示例：
 
-## 协议说明
+- `NettyClient`：面向默认 `json` 协议的 Netty 客户端
+- `SimpleNettyClient`：面向默认 `json` 协议的 Java Socket 交互式客户端
+- `CustomProtocolClient`：面向 `sample-custom` 协议的最小文本客户端
 
-服务端默认协议为 `json-v1`，帧格式为：**4 字节大端长度头 + UTF-8 JSON 负载**。
-因此无法用 telnet/nc 直接发送纯 JSON。
+## 1. 默认 JSON 协议客户端
 
-## 客户端实现
+### 协议说明
 
-### 1) NettyClient
+- 协议名：`json`
+- 帧格式：**4 字节大端长度头 + UTF-8 JSON 负载**
+- 默认服务端端口：`9090`
 
-`NettyClient.java` 是一个基于 Netty 的客户端实现：
-
-- 使用 `LengthFieldBasedFrameDecoder` / `LengthFieldPrepender` 处理 `json-v1` 帧
-- 使用 `StringDecoder` / `StringEncoder` 收发 JSON 字符串
-- 提供简单 API 用于发送登录与聊天消息
-
-### 2) SimpleNettyClient（交互式）
-
-`SimpleNettyClient.java` 是一个基于 Java 标准 Socket API 的客户端实现：
-
-- 使用 `JsonV1FrameSupport` 读写 `json-v1` 帧
-- 提供交互式命令行，支持登录、群聊和私聊
-
-## 使用方法
-
-### 编译
+### 运行 `NettyClient`
 
 ```bash
 cd quick-start-boot-spring-netty/sample
-mvn compile
-```
-
-### 运行 NettyClient
-
-```bash
 mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.NettyClient" -Dexec.args="localhost 9090"
 ```
 
-### 运行 SimpleNettyClient（交互式）
+### 运行 `SimpleNettyClient`
 
 ```bash
+cd quick-start-boot-spring-netty/sample
 mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -Dexec.args="localhost 9090"
 ```
 
-交互式命令：
+### 交互命令
 
-- `login <username> <password>` - 用户登录
-- `chat <content>` - 发送群聊消息
-- `private <target_user> <content>` - 发送私聊消息
-- `quit` - 退出
+- `login <username> <password>`：登录
+- `chat <content>`：发送群聊消息
+- `private <target_user> <content>`：发送私聊消息
+- `quit`：退出
 
-## JSON 消息格式
+### 帧工具类
 
-框架使用 Jackson 多态类型机制，类型字段为 `messageType`（必填）。
-`id` / `timestamp` 由 `AbstractMessage` 默认生成，外部客户端也可手工指定。
+默认 JSON 客户端统一使用：
 
-### 登录消息（LoginMessage）
+- `JsonFrameSupport`
+
+## 2. 自定义协议客户端
+
+### 协议说明
+
+- profile：`custom`
+- 协议名：`sample-custom`
+- 消息格式：`example|<priority>|<content>`，以换行结尾
+- 默认服务端端口：`9191`
+
+### 运行 `CustomProtocolClient`
+
+```bash
+cd quick-start-boot-spring-netty/sample
+mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.CustomProtocolClient" -Dexec.args="localhost 9191"
+```
+
+可选自定义消息体：
+
+```bash
+mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.CustomProtocolClient" -Dexec.args="localhost 9191 \"example|9|hello from cli\""
+```
+
+## 3. 默认 JSON 消息格式
+
+框架通过 Jackson 多态类型字段 `messageType` 区分消息类型。
+
+### 登录消息
 
 ```json
 {
@@ -70,9 +80,7 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
 }
 ```
 
-### 聊天消息（ChatMessage）
-
-群聊：
+### 聊天消息
 
 ```json
 {
@@ -82,7 +90,7 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
 }
 ```
 
-私聊：
+私聊消息：
 
 ```json
 {
@@ -91,18 +99,5 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
   "content": "hello",
   "chatType": "private",
   "targetUser": "dw1"
-}
-```
-
-### 心跳消息（HeartbeatMessage）
-
-`HeartbeatMessage` 当前未显式标注 `@JsonTypeName`，因此 `messageType` 默认使用类名小写 `heartbeatmessage`：
-
-```json
-{
-  "messageType": "heartbeatmessage",
-  "clientId": "client-001",
-  "version": "1.0.0",
-  "status": "alive"
 }
 ```

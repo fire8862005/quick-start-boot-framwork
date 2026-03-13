@@ -3,9 +3,10 @@ package org.dw.netty.core.management;
 import java.util.List;
 
 /**
- * 连接目录
+ * 连接目录。
  * <p>
- * 只负责 connectionId 与 nodeId 的目录维护，以及全局连接/节点查询。
+ * 这是框架内部基础设施，只负责 connectionId 与 nodeId 的目录维护，
+ * 以及全局连接/节点查询。
  */
 public interface ConnectionDirectory {
 

@@ -3,25 +3,27 @@ package org.dw.netty.core.config;
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.handle.ThrottleHandler;
-import org.dw.netty.common.handle.in.GlobalExceptionHandler;
 import org.dw.netty.common.handle.in.HealthCheckHandler;
 import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
 import org.dw.netty.common.handle.in.IdleStateEventHandler;
 import org.dw.netty.common.handle.in.InboundLoggingHandler;
 import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
-import org.dw.netty.common.handle.in.ProtocolExceptionResponseBuilder;
 import org.dw.netty.common.handle.in.StringTraceIdExtractor;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.core.handle.in.GlobalExceptionHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
-import org.dw.netty.core.handle.in.NettyProtocolExceptionResponseBuilder;
+import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
+import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
+import org.dw.netty.core.handle.in.RawBinaryToMessageConverter;
 import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.MessageDispatchService;
-import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistrar;
-import org.dw.netty.core.protocol.support.ProtobufMessageMapperRegistry;
+import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistrar;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -32,10 +34,7 @@ import org.springframework.context.annotation.Import;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Netty入站处理器自动配置类。
- *
- * @author praying
- * @date 2024/07/15
+ * Netty 入站处理器自动配置类。
  */
 @Slf4j
 @Configuration
@@ -44,9 +43,6 @@ import lombok.extern.slf4j.Slf4j;
 })
 public class NettyHandlerConfiguration {
 
-    /**
-     * 配置连接ID处理器（SIMPLE模式）。
-     */
     @Bean
     @ConditionalOnProperty(name = "netty.connection.mode", havingValue = "SIMPLE", matchIfMissing = true)
     public SimpleConnectionIdHandler defaultConnectionIdHandler(
@@ -57,9 +53,6 @@ public class NettyHandlerConfiguration {
         return new SimpleConnectionIdHandler(nodeId, connectionRegistrationService, connectionAliasRegistry);
     }
 
-    /**
-     * 配置增强型连接ID处理器（DISTRIBUTED模式）。
-     */
     @Bean
     @ConditionalOnProperty(name = "netty.connection.mode", havingValue = "DISTRIBUTED")
     @ConditionalOnBean(ConnectionRegistrationService.class)
@@ -73,13 +66,11 @@ public class NettyHandlerConfiguration {
     }
 
     @Bean
-    public ProtocolExceptionResponseBuilder protocolExceptionResponseBuilder() {
-        return new NettyProtocolExceptionResponseBuilder();
-    }
-
-    @Bean
-    public GlobalExceptionHandler globalExceptionHandler(ProtocolExceptionResponseBuilder protocolExceptionResponseBuilder) {
-        return new GlobalExceptionHandler(protocolExceptionResponseBuilder);
+    public GlobalExceptionHandler globalExceptionHandler(
+            ProtocolDefinitionRegistry protocolDefinitionRegistry,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new GlobalExceptionHandler(protocolDefinitionRegistry, nettyRuntimeMetricsRecorder);
     }
 
     @Bean
@@ -118,13 +109,13 @@ public class NettyHandlerConfiguration {
     }
 
     @Bean
-    @ConditionalOnNettyProtocol(ProtocolNames.JSON_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.JSON)
     public JsonTraceIdExtractor jsonTraceIdExtractor() {
         return new JsonTraceIdExtractor();
     }
 
     @Bean
-    @ConditionalOnNettyProtocol(ProtocolNames.STRING_V1)
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public StringTraceIdExtractor stringTraceIdExtractor() {
         return new StringTraceIdExtractor();
     }
@@ -139,17 +130,32 @@ public class NettyHandlerConfiguration {
     public ThrottleHandler throttleHandler(NettyProperties nettyProperties) {
         return new ThrottleHandler(nettyProperties);
     }
+
     @Bean
-    @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
-    public ProtobufMessageMapperRegistry protobufMessageMapperRegistry() {
-        return new ProtobufMessageMapperRegistry();
+    public ProtocolMessageMapperRegistry protocolMessageMapperRegistry(
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new ProtocolMessageMapperRegistry(nettyRuntimeMetricsRecorder);
+    }
+
+    @Bean
+    public ProtocolMessageMapperRegistrar protocolMessageMapperRegistrar(
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
+            NettyProperties nettyProperties) {
+        return new ProtocolMessageMapperRegistrar(protocolMessageMapperRegistry, nettyProperties);
     }
 
     @Bean
     @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
-    public ProtobufMessageMapperRegistrar protobufMessageMapperRegistrar(
-            ProtobufMessageMapperRegistry protobufMessageMapperRegistry) {
-        return new ProtobufMessageMapperRegistrar(protobufMessageMapperRegistry);
+    public ProtobufToMessageConverter protobufToMessageConverter(
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
+        return new ProtobufToMessageConverter(protocolMessageMapperRegistry);
     }
 
+    @Bean
+    @ConditionalOnNettyProtocol(ProtocolNames.BINARY)
+    public RawBinaryToMessageConverter rawBinaryToMessageConverter(
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
+        return new RawBinaryToMessageConverter(protocolMessageMapperRegistry);
+    }
 }
