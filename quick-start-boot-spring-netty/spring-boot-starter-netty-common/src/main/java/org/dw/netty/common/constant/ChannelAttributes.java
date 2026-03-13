@@ -21,7 +21,7 @@ public final class ChannelAttributes {
     /**
      * 缓冲数据属性键
      * <p>
-     * 用于在协议检测过程中临时存储通道上的数据。
+     * 用于在帧解码或消息转换过程中临时存储通道上的缓冲数据。
      */
     public static final AttributeKey<ByteBuf> BUFFERED_DATA = 
             AttributeKey.valueOf("BUFFERED_DATA");
@@ -41,8 +41,8 @@ public final class ChannelAttributes {
     /**
      * 协议类型属性键
      * <p>
-     * 用于在Channel的属性中存储检测到的协议类型，
-     * 方便后续处理器获取。
+     * 用于在 Channel 属性中记录当前静态装配的协议类型，
+     * 方便后续处理器获取运行时协议信息。
      */
     public static final AttributeKey<String> PROTOCOL_TYPE =
             AttributeKey.valueOf("PROTOCOL_TYPE");
