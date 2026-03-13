@@ -50,8 +50,8 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
 
     protected void configureOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
         addHandler(pipeline, "outboundExceptionHandler", context.outboundExceptionHandler());
-        addHandler(pipeline, "outboundLoggingHandler", context.outboundLoggingHandler());
         addProtocolSpecificOutboundHandlers(pipeline, context);
+        addHandler(pipeline, "outboundLoggingHandler", context.outboundLoggingHandler());
         if (context.outboundMessageInterceptorHandler() != null) {
             addHandler(pipeline, "outboundMessageInterceptorHandler", context.outboundMessageInterceptorHandler());
         }

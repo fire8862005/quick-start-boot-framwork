@@ -1,6 +1,8 @@
 package org.dw.netty.common.handle.out;
 
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.message.Message;
+import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.common.support.NettyProperties;
 
 import io.netty.channel.ChannelHandler.Sharable;
@@ -49,47 +51,54 @@ public class OutboundLoggingHandler extends ChannelOutboundHandlerAdapter {
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         try {
             if (!loggingProperties.isEnabled()) {
-                // 如果日志功能禁用，直接写入消息
                 ctx.write(msg, promise);
                 return;
             }
 
-            // 获取连接ID
-            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            
-            // 记录消息信息
-            if (log.isDebugEnabled()) {
-                log.debug("发送出站消息: [连接={}, 类型={}, 地址={}]", 
-                        connectionId, 
-                        msg.getClass().getSimpleName(),
-                        ctx.channel().remoteAddress());
+            if (!(msg instanceof Message message)) {
+                ctx.write(msg, promise);
+                return;
             }
-            
-            // 添加操作结果监听器
-            promise.addListener(future -> {
-                if (!future.isSuccess()) {
-                    log.error("出站消息发送失败: [连接={}, 类型={}], 原因: {}", 
-                            connectionId, 
-                            msg.getClass().getSimpleName(),
-                            future.cause() != null ? future.cause().getMessage() : "未知原因");
-                } else if (log.isTraceEnabled()) {
-                    log.trace("出站消息发送成功: [连接={}, 类型={}]", 
-                            connectionId, 
-                            msg.getClass().getSimpleName());
+
+            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            String messageType = message.getMessageType() == null
+                    ? message.getClass().getSimpleName()
+                    : message.getMessageType().getSimpleName();
+
+            MdcUtils.withContext(ctx, () -> {
+                if (log.isDebugEnabled()) {
+                    log.debug("发送出站业务消息: [连接={}, 类型={}, 地址={}, messageId={}]",
+                            connectionId,
+                            messageType,
+                            ctx.channel().remoteAddress(),
+                            message.getId());
                 }
             });
-            
-            // 继续处理管道中的下一个处理器
-            ctx.write(msg, promise);
+
+            promise.addListener(future -> MdcUtils.withContext(ctx, () -> {
+                if (!future.isSuccess()) {
+                    log.error("出站业务消息发送失败: [连接={}, 类型={}, messageId={}], 原因: {}",
+                            connectionId,
+                            messageType,
+                            message.getId(),
+                            future.cause() != null ? future.cause().getMessage() : "未知原因");
+                } else if (log.isTraceEnabled()) {
+                    log.trace("出站业务消息发送成功: [连接={}, 类型={}, messageId={}]",
+                            connectionId,
+                            messageType,
+                            message.getId());
+                }
+            }));
+
+            ctx.write(message, promise);
         } catch (Exception e) {
-            // 记录异常并传递给下一个处理器
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            log.error("出站日志处理器异常: [连接={}, 地址={}], 异常: {}", 
-                    connectionId, 
-                    ctx.channel().remoteAddress(), 
-                    e.getMessage(), 
-                    e);
+            MdcUtils.withContext(ctx, () -> log.error("出站日志处理器异常: [连接={}, 地址={}], 异常: {}",
+                    connectionId,
+                    ctx.channel().remoteAddress(),
+                    e.getMessage(),
+                    e));
             ctx.fireExceptionCaught(e);
         }
     }
-} 
+}

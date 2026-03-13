@@ -16,10 +16,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.dw.netty.common.message.StringMessage;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
+import io.netty.util.Attribute;
 import io.netty.util.concurrent.DefaultEventExecutorGroup;
 import io.netty.util.concurrent.EventExecutorGroup;
 
@@ -31,12 +33,14 @@ class MessageDispatcherThreadModelTest {
         String ioThreadName = Thread.currentThread().getName();
         Set<String> inboundThreads = ConcurrentHashMap.newKeySet();
         Set<String> businessThreads = ConcurrentHashMap.newKeySet();
+        Set<String> mdcConnectionIds = ConcurrentHashMap.newKeySet();
         CountDownLatch handledLatch = new CountDownLatch(messageCount);
         AtomicInteger threadIndex = new AtomicInteger(1);
 
         MessageDispatchService messageDispatchService = mock(MessageDispatchService.class);
         when(messageDispatchService.dispatch(any(ChannelHandlerContext.class), any(StringMessage.class))).thenAnswer(invocation -> {
             businessThreads.add(Thread.currentThread().getName());
+            mdcConnectionIds.add(MDC.get("connectionId"));
             handledLatch.countDown();
             return true;
         });
@@ -49,6 +53,8 @@ class MessageDispatcherThreadModelTest {
         });
 
         EmbeddedChannel channel = new EmbeddedChannel();
+        Attribute<String> connectionAttribute = channel.attr(org.dw.netty.common.constant.ChannelAttributes.CONNECTION_ID);
+        connectionAttribute.set("conn-test-1");
         channel.pipeline().addLast("inboundMarker", new ChannelInboundHandlerAdapter() {
             @Override
             public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
@@ -68,6 +74,7 @@ class MessageDispatcherThreadModelTest {
             assertThat(businessThreads).isNotEmpty();
             assertThat(businessThreads).allMatch(name -> name.startsWith("netty-business-test-"));
             assertThat(businessThreads).doesNotContain(ioThreadName);
+            assertThat(mdcConnectionIds).containsOnly("conn-test-1");
             verify(messageDispatchService, times(messageCount)).dispatch(any(ChannelHandlerContext.class), any(StringMessage.class));
         } finally {
             channel.finishAndReleaseAll();

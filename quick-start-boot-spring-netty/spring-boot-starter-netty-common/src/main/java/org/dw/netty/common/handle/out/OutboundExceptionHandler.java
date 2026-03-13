@@ -1,6 +1,7 @@
 package org.dw.netty.common.handle.out;
 
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;
@@ -33,34 +34,27 @@ public class OutboundExceptionHandler extends ChannelOutboundHandlerAdapter {
     @Override
     public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
         try {
-            // 添加写操作结果监听器
             promise.addListener(future -> {
                 if (!future.isSuccess()) {
                     String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-                    
-                    log.error("消息写入失败: [连接={}, 类型={}], 异常: {}", 
-                            connectionId, 
-                            msg.getClass().getSimpleName(), 
-                            future.cause() != null ? future.cause().getMessage() : "未知原因", 
-                            future.cause());
+                    MdcUtils.withContext(ctx, () -> log.error("消息写入失败: [连接={}, 类型={}], 异常: {}",
+                            connectionId,
+                            msg.getClass().getSimpleName(),
+                            future.cause() != null ? future.cause().getMessage() : "未知原因",
+                            future.cause()));
                 }
             });
-            
-            // 继续处理
+
             ctx.write(msg, promise);
         } catch (Exception e) {
-            // 获取连接ID
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-            
-            // 记录详细的异常信息
-            log.error("出站操作异常: [连接={}, 地址={}], 异常: {}", 
-                    connectionId, 
-                    ctx.channel().remoteAddress(), 
-                    e.getMessage(), 
-                    e);
-            
-            // 将异常传递给下一个处理器
+
+            MdcUtils.withContext(ctx, () -> log.error("出站操作异常: [连接={}, 地址={}], 异常: {}",
+                    connectionId,
+                    ctx.channel().remoteAddress(),
+                    e.getMessage(),
+                    e));
             ctx.fireExceptionCaught(e);
         }
     }
-} 
+}

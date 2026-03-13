@@ -115,8 +115,8 @@ public class ProtocolDefinitionConfiguration {
 
             @Override
             protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
-                addHandler(pipeline, "messageToJsonEncoder", messageToJsonEncoder);
                 addHandler(pipeline, "lengthFieldPrepender", lengthFieldPrepender);
+                addHandler(pipeline, "messageToJsonEncoder", messageToJsonEncoder);
             }
         };
     }

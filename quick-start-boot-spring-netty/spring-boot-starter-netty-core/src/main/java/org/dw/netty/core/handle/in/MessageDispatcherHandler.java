@@ -22,18 +22,20 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Messag
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, Message msg) {
-        String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-        Class<? extends Message> messageType = msg.getMessageType() == null ? msg.getClass() : msg.getMessageType();
-        log.debug("[dispatcher] received message [connection={}, type={}, id={}, content={}]",
-                connectionId,
-                messageType.getSimpleName(),
-                msg.getId(),
-                msg.getContent());
+        MdcUtils.withContext(ctx, () -> {
+            String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            Class<? extends Message> messageType = msg.getMessageType() == null ? msg.getClass() : msg.getMessageType();
+            log.debug("[dispatcher] received message [connection={}, type={}, id={}, content={}]",
+                    connectionId,
+                    messageType.getSimpleName(),
+                    msg.getId(),
+                    msg.getContent());
 
-        boolean handled = messageDispatchService.dispatch(ctx, msg);
-        if (!handled) {
-            log.warn("[dispatcher] no processor found for message type {}", messageType.getSimpleName());
-        }
+            boolean handled = messageDispatchService.dispatch(ctx, msg);
+            if (!handled) {
+                log.warn("[dispatcher] no processor found for message type {}", messageType.getSimpleName());
+            }
+        });
     }
 
     @Override

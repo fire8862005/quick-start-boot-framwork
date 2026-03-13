@@ -8,6 +8,8 @@ import org.dw.netty.common.constant.ChannelAttributes;
 import org.slf4j.MDC;
 
 import io.netty.channel.ChannelHandlerContext;
+import io.netty.util.Attribute;
+import io.netty.util.AttributeKey;
 
 public final class MdcUtils {
 
@@ -25,7 +27,7 @@ public final class MdcUtils {
      * @param action 要执行的操作（通常是日志记录或业务逻辑）
      */
     public static void withConnectionContext(ChannelHandlerContext ctx, Runnable action) {
-        String connId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        String connId = getAttributeValue(ctx, ChannelAttributes.CONNECTION_ID);
 
         List<AutoCloseable> closeables = new ArrayList<>();
         try {
@@ -52,7 +54,7 @@ public final class MdcUtils {
      * @param action 要执行的操作（通常是日志记录或业务逻辑）
      */
     public static void withTraceContext(ChannelHandlerContext ctx, Runnable action) {
-        String traceId = ctx.channel().attr(ChannelAttributes.TRACE_ID).get();
+        String traceId = getAttributeValue(ctx, ChannelAttributes.TRACE_ID);
 
         List<AutoCloseable> closeables = new ArrayList<>();
         try {
@@ -63,7 +65,6 @@ public final class MdcUtils {
             }
             action.run();
         } finally {
-            ctx.channel().attr(ChannelAttributes.TRACE_ID).set(null);
             closeables.forEach(c -> {
                 try {
                     c.close();
@@ -80,7 +81,7 @@ public final class MdcUtils {
      * 支持带返回值的版本（适用于需要返回结果的场景）
      */
     public static <T> T withConnectionContext(ChannelHandlerContext ctx, Supplier<T> supplier) {
-        String connId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        String connId = getAttributeValue(ctx, ChannelAttributes.CONNECTION_ID);
 
         List<AutoCloseable> closeables = new ArrayList<>(2);
         try {
@@ -102,7 +103,7 @@ public final class MdcUtils {
      * 支持带返回值的版本（适用于需要返回结果的场景）
      */
     public static <T> T withTraceContext(ChannelHandlerContext ctx, Supplier<T> supplier) {
-        String traceId = ctx.channel().attr(ChannelAttributes.TRACE_ID).get();
+        String traceId = getAttributeValue(ctx, ChannelAttributes.TRACE_ID);
 
         List<AutoCloseable> closeables = new ArrayList<>(2);
         try {
@@ -113,7 +114,6 @@ public final class MdcUtils {
             }
             return supplier.get();
         } finally {
-            ctx.channel().attr(ChannelAttributes.TRACE_ID).set(null);
             closeables.forEach(c -> {
                 try {
                     c.close();
@@ -132,8 +132,8 @@ public final class MdcUtils {
      * @param action 要执行的操作（通常是日志记录或业务逻辑）
      */
     public static void withContext(ChannelHandlerContext ctx, Runnable action) {
-        String connId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-        String traceId = ctx.channel().attr(ChannelAttributes.TRACE_ID).get();
+        String connId = getAttributeValue(ctx, ChannelAttributes.CONNECTION_ID);
+        String traceId = getAttributeValue(ctx, ChannelAttributes.TRACE_ID);
 
         List<AutoCloseable> closeables = new ArrayList<>();
         try {
@@ -160,8 +160,8 @@ public final class MdcUtils {
      * 支持带返回值的版本（适用于需要返回结果的场景）
      */
     public static <T> T withContext(ChannelHandlerContext ctx, Supplier<T> supplier) {
-        String connId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-        String traceId = ctx.channel().attr(ChannelAttributes.TRACE_ID).get();
+        String connId = getAttributeValue(ctx, ChannelAttributes.CONNECTION_ID);
+        String traceId = getAttributeValue(ctx, ChannelAttributes.TRACE_ID);
 
         List<AutoCloseable> closeables = new ArrayList<>(2);
         try {
@@ -185,6 +185,11 @@ public final class MdcUtils {
                 }
             });
         }
+    }
+
+    private static <T> T getAttributeValue(ChannelHandlerContext ctx, AttributeKey<T> key) {
+        Attribute<T> attribute = ctx.channel().attr(key);
+        return attribute == null ? null : attribute.get();
     }
 
 }

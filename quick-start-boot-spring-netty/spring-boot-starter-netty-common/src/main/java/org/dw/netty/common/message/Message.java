@@ -1,5 +1,6 @@
 package org.dw.netty.common.message;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeInfo.As;
 import com.fasterxml.jackson.annotation.JsonTypeInfo.Id;
@@ -57,8 +58,11 @@ public interface Message {
     /**
      * 获取消息类型
      *
+     * 该方法仅用于框架运行时识别消息处理器类型，不参与 JSON 负载序列化。
+     *
      * @return 消息类型，若不适用则返回 null
      */
+    @JsonIgnore
     default Class<? extends Message> getMessageType() {
         return null;
     }

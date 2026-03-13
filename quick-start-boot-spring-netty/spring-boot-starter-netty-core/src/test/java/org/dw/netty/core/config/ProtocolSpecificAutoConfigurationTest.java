@@ -13,15 +13,21 @@ import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
 import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
 import org.dw.netty.common.handle.in.StringTraceIdExtractor;
+import org.dw.netty.common.handle.out.OutboundExceptionHandler;
+import org.dw.netty.common.handle.out.OutboundLoggingHandler;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
+import org.dw.netty.core.handle.in.GlobalExceptionHandler;
+import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.protocol.ProtocolDefinition;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -33,6 +39,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.env.Environment;
 
+import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.util.concurrent.EventExecutorGroup;
 
@@ -94,6 +101,24 @@ class ProtocolSpecificAutoConfigurationTest {
                     assertThat(context).doesNotHaveBean(ProtobufToMessageConverter.class);
                     assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
                             .containsExactly("json");
+
+                    ProtocolDefinition definition = context.getBean("jsonProtocolDefinition", ProtocolDefinition.class);
+                    ProtocolRuntimeContext runtimeContext = new ProtocolRuntimeContext(
+                            null,
+                            new MessageDispatcherHandler(Mockito.mock(MessageDispatchService.class)),
+                            new GlobalExceptionHandler(new ProtocolDefinitionRegistry()),
+                            new OutboundLoggingHandler(new NettyProperties()),
+                            new OutboundExceptionHandler(),
+                            null,
+                            new ProtocolMessageMapperRegistry());
+                    NioSocketChannel channel = new NioSocketChannel();
+                    try {
+                        definition.configure(channel, runtimeContext);
+                        assertThat(channel.pipeline().names())
+                                .containsSubsequence("lengthFieldPrepender", "messageToJsonEncoder", "outboundLoggingHandler");
+                    } finally {
+                        channel.unsafe().closeForcibly();
+                    }
                 });
     }
 
