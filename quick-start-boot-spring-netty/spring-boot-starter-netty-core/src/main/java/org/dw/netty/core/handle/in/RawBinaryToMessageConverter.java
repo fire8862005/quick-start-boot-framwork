@@ -1,5 +1,7 @@
 package org.dw.netty.core.handle.in;
 
+import java.util.concurrent.TimeUnit;
+
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.MdcUtils;
@@ -21,13 +23,26 @@ import lombok.extern.slf4j.Slf4j;
 public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byte[]> {
 
     private final ProtocolMessageMapperRegistry mappers;
+    private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
+
+    public RawBinaryToMessageConverter(ProtocolMessageMapperRegistry mappers) {
+        this(mappers, null);
+    }
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, byte[] payload) {
+        long startNanos = System.nanoTime();
         if (payload == null) {
             throw new IllegalArgumentException("Raw binary payload cannot be null");
         }
         Message message = mappers.performExactlyOnce(ProtocolNames.BINARY, BuiltinProtocolMapperKeys.RAW_BINARY_PAYLOAD, payload);
+        if (nettyRuntimeMetricsRecorder != null) {
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
+                    ProtocolNames.BINARY,
+                    resolveMessageType(message),
+                    System.nanoTime() - startNanos,
+                    TimeUnit.NANOSECONDS);
+        }
         ctx.fireChannelRead(message);
     }
 
@@ -37,5 +52,10 @@ public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byt
             log.error("【连接异常】raw binary 消息处理器异常: {}", cause.getMessage(), cause);
         });
         ctx.fireExceptionCaught(cause);
+    }
+
+    private String resolveMessageType(Message message) {
+        Class<? extends Message> messageType = message.getMessageType();
+        return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
 }

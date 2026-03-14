@@ -43,6 +43,7 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
     protected void configureInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
         addProtocolSpecificInboundHandlers(pipeline, context);
         if (usesBusinessMessageDispatch()) {
+            addHandler(pipeline, "dispatchPreparationHandler", context.messageDispatchPreparationHandler());
             addHandler(pipeline, context.businessGroup(), "dispatcherHandler", context.messageDispatcherHandler());
         }
         addHandler(pipeline, "globalExceptionHandler", context.globalExceptionHandler());
@@ -52,6 +53,9 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
         addHandler(pipeline, "outboundExceptionHandler", context.outboundExceptionHandler());
         addProtocolSpecificOutboundHandlers(pipeline, context);
         addHandler(pipeline, "outboundLoggingHandler", context.outboundLoggingHandler());
+        if (context.outboundWriteMetricsHandler() != null) {
+            addHandler(pipeline, "outboundWriteMetricsHandler", context.outboundWriteMetricsHandler());
+        }
         if (context.outboundMessageInterceptorHandler() != null) {
             addHandler(pipeline, "outboundMessageInterceptorHandler", context.outboundMessageInterceptorHandler());
         }

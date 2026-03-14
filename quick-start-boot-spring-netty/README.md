@@ -56,6 +56,7 @@
 
 - `spring-boot-starter-netty`：Starter 入口
 - `spring-boot-starter-netty-autoconfigure`：自动装配
+- `spring-boot-starter-netty-benchmark`：并发基准与压测模块
 - `spring-boot-starter-netty-api`：公开 SPI / API
 - `spring-boot-starter-netty-common`：通用配置、编解码、条件装配
 - `spring-boot-starter-netty-core`：协议运行时、连接管理、消息分发
@@ -332,6 +333,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=custom
 
 - `sample/README.md`
 - `sample/src/main/java/org/dw/netty/sample/client/README.md`
+- `spring-boot-starter-netty-benchmark/README.md`
 
 ## 11. 开发与验证
 

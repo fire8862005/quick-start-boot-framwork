@@ -3,7 +3,9 @@ package org.dw.netty.core.protocol;
 import org.dw.netty.common.handle.out.OutboundExceptionHandler;
 import org.dw.netty.common.handle.out.OutboundLoggingHandler;
 import org.dw.netty.core.handle.in.GlobalExceptionHandler;
+import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.handle.out.OutboundWriteMetricsHandler;
 import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
 import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 
@@ -16,10 +18,12 @@ import io.netty.util.concurrent.EventExecutorGroup;
  */
 public record ProtocolRuntimeContext(
         EventExecutorGroup businessGroup,
+        MessageDispatchPreparationHandler messageDispatchPreparationHandler,
         MessageDispatcherHandler messageDispatcherHandler,
         GlobalExceptionHandler globalExceptionHandler,
         OutboundLoggingHandler outboundLoggingHandler,
         OutboundExceptionHandler outboundExceptionHandler,
+        OutboundWriteMetricsHandler outboundWriteMetricsHandler,
         OutboundMessageInterceptorHandler outboundMessageInterceptorHandler,
         ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
 }

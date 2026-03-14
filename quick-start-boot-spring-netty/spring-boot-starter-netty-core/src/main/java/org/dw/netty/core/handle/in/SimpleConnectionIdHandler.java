@@ -52,6 +52,11 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
     private final ConnectionAliasRegistry connectionAliasRegistry;
 
     /**
+     * 运行时指标记录器，可选。
+     */
+    private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
+
+    /**
      * 构造函数 - 完整版。
      *
      * @param nodeId 节点ID
@@ -61,10 +66,12 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
     public SimpleConnectionIdHandler(
             String nodeId,
             ConnectionRegistrationService connectionRegistrationService,
-            ConnectionAliasRegistry connectionAliasRegistry) {
+            ConnectionAliasRegistry connectionAliasRegistry,
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.nodeId = nodeId != null ? nodeId : generateDefaultNodeId();
         this.connectionRegistrationService = connectionRegistrationService;
         this.connectionAliasRegistry = connectionAliasRegistry;
+        this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
         log.info("初始化连接ID处理器，节点ID: {}", this.nodeId);
     }
 
@@ -75,7 +82,7 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
      * @param connectionRegistrationService 连接注册服务
      */
     public SimpleConnectionIdHandler(String nodeId, ConnectionRegistrationService connectionRegistrationService) {
-        this(nodeId, connectionRegistrationService, null);
+        this(nodeId, connectionRegistrationService, null, null);
     }
 
     /**
@@ -85,7 +92,7 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
      * @param connectionAliasRegistry 连接别名注册表
      */
     public SimpleConnectionIdHandler(String nodeId, ConnectionAliasRegistry connectionAliasRegistry) {
-        this(nodeId, null, connectionAliasRegistry);
+        this(nodeId, null, connectionAliasRegistry, null);
     }
 
     /**
@@ -94,14 +101,14 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
      * @param nodeId 节点ID
      */
     public SimpleConnectionIdHandler(String nodeId) {
-        this(nodeId, null, null);
+        this(nodeId, null, null, null);
     }
 
     /**
      * 构造函数 - 最简版。
      */
     public SimpleConnectionIdHandler() {
-        this(null, null, null);
+        this(null, null, null, null);
     }
 
     private String generateDefaultNodeId() {
@@ -113,6 +120,9 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
         String connectionId = generateConnectionId();
         ctx.channel().attr(ChannelAttributes.CONNECTION_ID).set(connectionId);
         MdcUtils.withConnectionContext(ctx, () -> {
+            if (nettyRuntimeMetricsRecorder != null) {
+                nettyRuntimeMetricsRecorder.recordConnectionAccepted();
+            }
             if (connectionRegistrationService != null) {
                 connectionRegistrationService.registerConnection(connectionId, ctx.channel());
             }
@@ -133,6 +143,9 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
     public void channelInactive(ChannelHandlerContext ctx) throws Exception {
         MdcUtils.withConnectionContext(ctx, () -> {
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+            if (nettyRuntimeMetricsRecorder != null) {
+                nettyRuntimeMetricsRecorder.recordConnectionClosed();
+            }
             if (connectionId != null && connectionAliasRegistry != null) {
                 connectionAliasRegistry.unbindAll(connectionId);
             }

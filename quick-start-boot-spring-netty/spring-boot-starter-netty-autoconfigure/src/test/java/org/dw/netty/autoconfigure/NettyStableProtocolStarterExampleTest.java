@@ -26,6 +26,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import io.netty.handler.codec.string.StringDecoder;
 import io.netty.util.concurrent.EventExecutorGroup;
 
 class NettyStableProtocolStarterExampleTest {
@@ -44,6 +45,7 @@ class NettyStableProtocolStarterExampleTest {
         contextRunner.withPropertyValues("netty.protocol=string").run(context -> {
             assertThat(context).hasBean("stringProtocolDefinition");
             assertThat(context).doesNotHaveBean("jsonProtocolDefinition");
+            assertThat(context).hasSingleBean(StringDecoder.class);
             assertThat(context).hasSingleBean(StringToMessageDecoder.class);
             assertThat(context).hasSingleBean(MessageToStringEncoder.class);
             assertThat(context).hasSingleBean(StringTraceIdExtractor.class);

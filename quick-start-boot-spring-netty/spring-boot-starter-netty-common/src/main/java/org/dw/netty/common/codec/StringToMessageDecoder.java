@@ -1,8 +1,11 @@
 package org.dw.netty.common.codec;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.common.metrics.NettyMetricsRecorder;
 import org.dw.netty.common.message.StringMessage;
 import org.dw.netty.common.support.MdcUtils;
 
@@ -23,6 +26,16 @@ import lombok.extern.slf4j.Slf4j;
 @Sharable
 public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
 
+    private final NettyMetricsRecorder nettyRuntimeMetricsRecorder;
+
+    public StringToMessageDecoder() {
+        this(null);
+    }
+
+    public StringToMessageDecoder(NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
+        this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
+    }
+
     /**
      * 解码方法
      * <p>
@@ -35,6 +48,7 @@ public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
      */
     @Override
     protected void decode(ChannelHandlerContext ctx, String msg, List<Object> out) throws Exception {
+        long startNanos = System.nanoTime();
         // 获取连接ID
         String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
 
@@ -44,6 +58,13 @@ public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
         if (log.isDebugEnabled()) {
             log.debug("解码字符串消息: [连接={}, 长度={}]",
                     connectionId, msg.length());
+        }
+        if (nettyRuntimeMetricsRecorder != null) {
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
+                    ProtocolNames.STRING,
+                    StringMessage.class.getSimpleName(),
+                    System.nanoTime() - startNanos,
+                    TimeUnit.NANOSECONDS);
         }
 
         // 添加到输出列表

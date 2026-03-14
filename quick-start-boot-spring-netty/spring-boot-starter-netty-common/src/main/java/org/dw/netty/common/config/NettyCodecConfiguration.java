@@ -8,11 +8,14 @@ import org.dw.netty.common.codec.MessageToStringEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.common.metrics.NettyMetricsRecorder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import io.netty.handler.codec.string.StringDecoder;
+import io.netty.handler.codec.string.LineEncoder;
+import io.netty.handler.codec.string.LineSeparator;
 import io.netty.handler.codec.string.StringEncoder;
 import io.netty.util.CharsetUtil;
 
@@ -44,12 +47,32 @@ public class NettyCodecConfiguration {
     }
 
     /**
+     * 创建按行输出的编码器。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING)
+    public LineEncoder lineEncoder() {
+        return new LineEncoder(LineSeparator.UNIX, CharsetUtil.UTF_8);
+    }
+
+    /**
      * 创建StringDecoder
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.JSON)
     public StringDecoder stringDecoder() {
+        return new StringDecoder(CharsetUtil.UTF_8);
+    }
+
+    /**
+     * 创建字符串协议专用的字符串解码器。
+     */
+    @Bean
+    @ConditionalOnMissingBean(name = "stringLineDecoder")
+    @ConditionalOnNettyProtocol(ProtocolNames.STRING)
+    public StringDecoder stringLineDecoder() {
         return new StringDecoder(CharsetUtil.UTF_8);
     }
     
@@ -59,8 +82,11 @@ public class NettyCodecConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.JSON)
-    public JsonToMessageDecoder jsonToMessageDecoder(ObjectMapper objectMapper) {
-        return new JsonToMessageDecoder(objectMapper);
+    public JsonToMessageDecoder jsonToMessageDecoder(
+            ObjectMapper objectMapper,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new JsonToMessageDecoder(objectMapper, nettyRuntimeMetricsRecorder);
     }
 
     /**
@@ -89,8 +115,10 @@ public class NettyCodecConfiguration {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.STRING)
-    public StringToMessageDecoder stringToMessageDecoder() {
-        return new StringToMessageDecoder();
+    public StringToMessageDecoder stringToMessageDecoder(
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new StringToMessageDecoder(nettyRuntimeMetricsRecorder);
     }
 
 } 

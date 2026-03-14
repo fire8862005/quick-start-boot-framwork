@@ -17,8 +17,10 @@ import org.dw.netty.core.config.NettyOutboundHandlerConfiguration;
 import org.dw.netty.core.config.NettyServerConfiguration;
 import org.dw.netty.core.config.ProtocolDefinitionConfiguration;
 import org.dw.netty.core.handle.in.GlobalExceptionHandler;
+import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
+import org.dw.netty.core.handle.out.OutboundWriteMetricsHandler;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
@@ -135,18 +137,22 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
     @ConditionalOnMissingBean
     public ProtocolRuntimeContext protocolRuntimeContext(
             @Qualifier("businessGroup") EventExecutorGroup businessGroup,
+            MessageDispatchPreparationHandler messageDispatchPreparationHandler,
             MessageDispatcherHandler messageDispatcherHandler,
             GlobalExceptionHandler globalExceptionHandler,
             org.dw.netty.common.handle.out.OutboundLoggingHandler outboundLoggingHandler,
             org.dw.netty.common.handle.out.OutboundExceptionHandler outboundExceptionHandler,
+            @Autowired(required = false) OutboundWriteMetricsHandler outboundWriteMetricsHandler,
             @Autowired(required = false) OutboundMessageInterceptorHandler outboundMessageInterceptorHandler,
             ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
         return new ProtocolRuntimeContext(
                 businessGroup,
+                messageDispatchPreparationHandler,
                 messageDispatcherHandler,
                 globalExceptionHandler,
                 outboundLoggingHandler,
                 outboundExceptionHandler,
+                outboundWriteMetricsHandler,
                 outboundMessageInterceptorHandler,
                 protocolMessageMapperRegistry);
     }
@@ -187,8 +193,13 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
     @Bean
     @ConditionalOnMissingBean
     public MessageDispatchService messageDispatchService(MessageProcessorRegistry messageProcessorRegistry,
-                                                         InboundMessageInterceptionService inboundMessageInterceptionService) {
-        return new MessageDispatchService(messageProcessorRegistry, inboundMessageInterceptionService);
+                                                         InboundMessageInterceptionService inboundMessageInterceptionService,
+                                                         @Autowired(required = false)
+                                                         org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new MessageDispatchService(
+                messageProcessorRegistry,
+                inboundMessageInterceptionService,
+                nettyRuntimeMetricsRecorder);
     }
 
     @Bean

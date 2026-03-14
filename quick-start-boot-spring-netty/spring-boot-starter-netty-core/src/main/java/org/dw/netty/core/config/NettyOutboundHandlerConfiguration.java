@@ -5,7 +5,9 @@ import java.util.List;
 import org.dw.netty.common.handle.out.OutboundExceptionHandler;
 import org.dw.netty.common.handle.out.OutboundLoggingHandler;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
+import org.dw.netty.core.handle.out.OutboundWriteMetricsHandler;
 import org.dw.netty.core.message.OutboundMessageInterceptor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -46,6 +48,17 @@ public class NettyOutboundHandlerConfiguration {
     @ConditionalOnProperty(name = "netty.outbound.exception.enabled", havingValue = "true", matchIfMissing = true)
     public OutboundExceptionHandler outboundExceptionHandler() {
         return new OutboundExceptionHandler();
+    }
+
+    /**
+     * 创建出站写耗时指标处理器。
+     */
+    @Bean
+    @ConditionalOnBean(NettyRuntimeMetricsRecorder.class)
+    @ConditionalOnMissingBean(OutboundWriteMetricsHandler.class)
+    @ConditionalOnProperty(name = "netty.metrics.enabled", havingValue = "true", matchIfMissing = true)
+    public OutboundWriteMetricsHandler outboundWriteMetricsHandler(NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new OutboundWriteMetricsHandler(nettyRuntimeMetricsRecorder);
     }
     
     /**

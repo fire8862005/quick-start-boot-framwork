@@ -12,6 +12,7 @@ import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
 import org.dw.netty.common.handle.in.StringTraceIdExtractor;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.GlobalExceptionHandler;
+import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
@@ -48,9 +49,15 @@ public class NettyHandlerConfiguration {
     public SimpleConnectionIdHandler defaultConnectionIdHandler(
             @Qualifier("nettyResolvedNodeId") String nodeId,
             ConnectionRegistrationService connectionRegistrationService,
-            ConnectionAliasRegistry connectionAliasRegistry) {
+            ConnectionAliasRegistry connectionAliasRegistry,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         log.info("配置连接ID处理器 (SIMPLE 模式)");
-        return new SimpleConnectionIdHandler(nodeId, connectionRegistrationService, connectionAliasRegistry);
+        return new SimpleConnectionIdHandler(
+                nodeId,
+                connectionRegistrationService,
+                connectionAliasRegistry,
+                nettyRuntimeMetricsRecorder);
     }
 
     @Bean
@@ -59,10 +66,16 @@ public class NettyHandlerConfiguration {
     public SimpleConnectionIdHandler distributedConnectionIdHandler(
             @Qualifier("nettyResolvedNodeId") String nodeId,
             ConnectionRegistrationService connectionRegistrationService,
-            ConnectionAliasRegistry connectionAliasRegistry) {
+            ConnectionAliasRegistry connectionAliasRegistry,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
 
         log.info("配置增强型连接ID处理器 (DISTRIBUTED 模式)");
-        return new SimpleConnectionIdHandler(nodeId, connectionRegistrationService, connectionAliasRegistry);
+        return new SimpleConnectionIdHandler(
+                nodeId,
+                connectionRegistrationService,
+                connectionAliasRegistry,
+                nettyRuntimeMetricsRecorder);
     }
 
     @Bean
@@ -121,8 +134,16 @@ public class NettyHandlerConfiguration {
     }
 
     @Bean
-    public MessageDispatcherHandler messageDispatcherHandler(MessageDispatchService messageDispatchService) {
-        return new MessageDispatcherHandler(messageDispatchService);
+    public MessageDispatcherHandler messageDispatcherHandler(
+            MessageDispatchService messageDispatchService,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new MessageDispatcherHandler(messageDispatchService, nettyRuntimeMetricsRecorder);
+    }
+
+    @Bean
+    public MessageDispatchPreparationHandler messageDispatchPreparationHandler() {
+        return new MessageDispatchPreparationHandler();
     }
 
     @Bean
@@ -148,14 +169,18 @@ public class NettyHandlerConfiguration {
     @Bean
     @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
     public ProtobufToMessageConverter protobufToMessageConverter(
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
-        return new ProtobufToMessageConverter(protocolMessageMapperRegistry);
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new ProtobufToMessageConverter(protocolMessageMapperRegistry, nettyRuntimeMetricsRecorder);
     }
 
     @Bean
     @ConditionalOnNettyProtocol(ProtocolNames.BINARY)
     public RawBinaryToMessageConverter rawBinaryToMessageConverter(
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
-        return new RawBinaryToMessageConverter(protocolMessageMapperRegistry);
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
+            @org.springframework.beans.factory.annotation.Autowired(required = false)
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        return new RawBinaryToMessageConverter(protocolMessageMapperRegistry, nettyRuntimeMetricsRecorder);
     }
 }

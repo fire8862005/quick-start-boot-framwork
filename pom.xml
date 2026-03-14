@@ -54,6 +54,7 @@
         <quick-start-boot-spring-integration-mqtt-v5.version>1.0.0</quick-start-boot-spring-integration-mqtt-v5.version>
         <!-- spring-boot-starter-netty -->
         <spring-boot-starter-netty.version>1.0.0</spring-boot-starter-netty.version>
+        <spring-boot-starter-netty-benchmark.version>1.0.0</spring-boot-starter-netty-benchmark.version>
         <spring-boot-starter-netty-common.version>1.0.0</spring-boot-starter-netty-common.version>
         <spring-boot-starter-netty-core.version>1.0.0</spring-boot-starter-netty-core.version>
         <spring-boot-starter-netty-api.version>1.0.0</spring-boot-starter-netty-api.version>
@@ -138,6 +139,12 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-mqtt-v5</artifactId>
                 <version>${quick-start-boot-mqtt-v5.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>spring-boot-starter-netty-benchmark</artifactId>
+                <version>${spring-boot-starter-netty-benchmark.version}</version>
             </dependency>
 
             <dependency>

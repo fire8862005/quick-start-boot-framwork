@@ -19,7 +19,9 @@ import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
 import org.dw.netty.core.handle.in.GlobalExceptionHandler;
+import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.handle.out.OutboundWriteMetricsHandler;
 import org.dw.netty.core.protocol.ProtocolDefinition;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
@@ -63,7 +65,7 @@ class ProtocolSpecificAutoConfigurationTest {
             assertThat(context).hasSingleBean(StringToMessageDecoder.class);
             assertThat(context).hasSingleBean(MessageToStringEncoder.class);
             assertThat(context).hasSingleBean(StringTraceIdExtractor.class);
-            assertThat(context).doesNotHaveBean(StringDecoder.class);
+            assertThat(context).hasSingleBean(StringDecoder.class);
             assertThat(context).doesNotHaveBean(JsonToMessageDecoder.class);
             assertThat(context).doesNotHaveBean(MessageToJsonEncoder.class);
             assertThat(context).doesNotHaveBean(JsonTraceIdExtractor.class);
@@ -105,10 +107,12 @@ class ProtocolSpecificAutoConfigurationTest {
                     ProtocolDefinition definition = context.getBean("jsonProtocolDefinition", ProtocolDefinition.class);
                     ProtocolRuntimeContext runtimeContext = new ProtocolRuntimeContext(
                             null,
+                            new MessageDispatchPreparationHandler(),
                             new MessageDispatcherHandler(Mockito.mock(MessageDispatchService.class)),
                             new GlobalExceptionHandler(new ProtocolDefinitionRegistry()),
                             new OutboundLoggingHandler(new NettyProperties()),
                             new OutboundExceptionHandler(),
+                            Mockito.mock(OutboundWriteMetricsHandler.class),
                             null,
                             new ProtocolMessageMapperRegistry());
                     NioSocketChannel channel = new NioSocketChannel();

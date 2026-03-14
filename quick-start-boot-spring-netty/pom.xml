@@ -18,6 +18,7 @@
     <!-- 子模块 -->
     <modules>
         <module>spring-boot-starter-netty-autoconfigure</module>
+        <module>spring-boot-starter-netty-benchmark</module>
         <module>spring-boot-starter-netty</module>
         <module>sample</module>
         <module>spring-boot-starter-netty-common</module>

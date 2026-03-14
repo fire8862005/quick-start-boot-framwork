@@ -2,6 +2,7 @@ package org.dw.netty.core.message;
 
 import org.dw.netty.common.message.Message;
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 
 import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
@@ -11,15 +12,23 @@ public class MessageDispatchService {
 
     private final MessageProcessorRegistry registry;
     private final InboundMessageInterceptionService inboundMessageInterceptionService;
+    private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public MessageDispatchService(MessageProcessorRegistry registry) {
-        this(registry, new InboundMessageInterceptionService(new InboundMessageInterceptorRegistry()));
+        this(registry, new InboundMessageInterceptionService(new InboundMessageInterceptorRegistry()), null);
     }
 
     public MessageDispatchService(MessageProcessorRegistry registry,
                                   InboundMessageInterceptionService inboundMessageInterceptionService) {
+        this(registry, inboundMessageInterceptionService, null);
+    }
+
+    public MessageDispatchService(MessageProcessorRegistry registry,
+                                  InboundMessageInterceptionService inboundMessageInterceptionService,
+                                  NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.registry = registry;
         this.inboundMessageInterceptionService = inboundMessageInterceptionService;
+        this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
     }
 
     public boolean dispatch(ChannelHandlerContext ctx, Message message) {
@@ -38,10 +47,13 @@ public class MessageDispatchService {
                 return false;
             }
 
+            long startNanos = System.nanoTime();
             processor.handle(ctx, interceptedMessage);
+            recordDispatchHandleDuration(ctx, messageType.getSimpleName(), startNanos);
             return true;
         } catch (Exception ex) {
             Class<? extends Message> messageType = resolveMessageType(message);
+            recordDispatchError(ctx, messageType.getSimpleName());
             log.error("Message dispatch failed for type {}: {}", messageType.getSimpleName(), ex.getMessage(), ex);
             ctx.fireExceptionCaught(ex);
             return true;
@@ -53,5 +65,25 @@ public class MessageDispatchService {
 
     private Class<? extends Message> resolveMessageType(Message message) {
         return message.getMessageType() == null ? message.getClass() : message.getMessageType();
+    }
+
+    private void recordDispatchHandleDuration(ChannelHandlerContext ctx, String messageType, long startNanos) {
+        if (nettyRuntimeMetricsRecorder == null) {
+            return;
+        }
+        String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
+        nettyRuntimeMetricsRecorder.recordDispatchHandleDuration(
+                protocol,
+                messageType,
+                System.nanoTime() - startNanos,
+                java.util.concurrent.TimeUnit.NANOSECONDS);
+    }
+
+    private void recordDispatchError(ChannelHandlerContext ctx, String messageType) {
+        if (nettyRuntimeMetricsRecorder == null) {
+            return;
+        }
+        String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
+        nettyRuntimeMetricsRecorder.recordDispatchError(protocol, messageType);
     }
 }

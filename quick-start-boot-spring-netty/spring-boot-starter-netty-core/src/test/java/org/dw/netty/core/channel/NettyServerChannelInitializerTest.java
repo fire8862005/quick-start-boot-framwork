@@ -16,6 +16,7 @@ import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
 import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.handle.in.GlobalExceptionHandler;
+import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.dw.netty.core.protocol.defaults.AbstractStringProtocolDefinition;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
@@ -37,6 +38,7 @@ class NettyServerChannelInitializerTest {
         ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
         when(runtimeContext.businessGroup()).thenReturn(mock(EventExecutorGroup.class));
+        when(runtimeContext.messageDispatchPreparationHandler()).thenReturn(mock(MessageDispatchPreparationHandler.class));
         when(runtimeContext.messageDispatcherHandler()).thenReturn(mock(MessageDispatcherHandler.class));
         when(runtimeContext.globalExceptionHandler()).thenReturn(mock(GlobalExceptionHandler.class));
         when(runtimeContext.outboundLoggingHandler()).thenReturn(mock(OutboundLoggingHandler.class));
@@ -65,6 +67,7 @@ class NettyServerChannelInitializerTest {
         ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
         when(runtimeContext.businessGroup()).thenReturn(mock(EventExecutorGroup.class));
+        when(runtimeContext.messageDispatchPreparationHandler()).thenReturn(mock(MessageDispatchPreparationHandler.class));
         when(runtimeContext.messageDispatcherHandler()).thenReturn(mock(MessageDispatcherHandler.class));
         when(runtimeContext.globalExceptionHandler()).thenReturn(mock(GlobalExceptionHandler.class));
         when(runtimeContext.outboundLoggingHandler()).thenReturn(mock(OutboundLoggingHandler.class));
@@ -106,6 +109,7 @@ class NettyServerChannelInitializerTest {
 
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
         when(runtimeContext.businessGroup()).thenReturn(mock(EventExecutorGroup.class));
+        when(runtimeContext.messageDispatchPreparationHandler()).thenReturn(mock(MessageDispatchPreparationHandler.class));
         when(runtimeContext.messageDispatcherHandler()).thenReturn(mock(MessageDispatcherHandler.class));
         when(runtimeContext.globalExceptionHandler()).thenReturn(mock(GlobalExceptionHandler.class));
         when(runtimeContext.outboundLoggingHandler()).thenReturn(mock(OutboundLoggingHandler.class));

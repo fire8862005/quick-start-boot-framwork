@@ -1,11 +1,14 @@
 package org.dw.netty.common.codec;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.netty.common.config.NettyJacksonConfiguration;
 import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.common.metrics.NettyMetricsRecorder;
 import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.MdcUtils;
 
@@ -34,9 +37,15 @@ import lombok.extern.slf4j.Slf4j;
 public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
 
     private final ObjectMapper objectMapper;
+    private final NettyMetricsRecorder nettyRuntimeMetricsRecorder;
+
+    public JsonToMessageDecoder(ObjectMapper objectMapper) {
+        this(objectMapper, null);
+    }
 
     @Override
     protected void decode(ChannelHandlerContext ctx, String in, List<Object> out) throws Exception {
+        long startNanos = System.nanoTime();
         // ByteBufInputStream 是一个零拷贝的 InputStream
         // InputStream inputStream = new ByteBufInputStream(in);
         // Message message = objectMapper.readValue(inputStream, Message.class);
@@ -46,6 +55,13 @@ public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
         String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
         log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={},]",
                 connectionId, message.getMessageType().getSimpleName(), message.getId());
+        if (nettyRuntimeMetricsRecorder != null) {
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
+                    ProtocolNames.JSON,
+                    resolveMessageType(message),
+                    System.nanoTime() - startNanos,
+                    TimeUnit.NANOSECONDS);
+        }
         out.add(message);
     }
 
@@ -61,5 +77,10 @@ public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
             log.error("【解码器异常】: JSON解码为消息对象失败: {}", cause.getMessage(), cause);
         });
         ctx.fireExceptionCaught(cause);
+    }
+
+    private String resolveMessageType(Message message) {
+        Class<? extends Message> messageType = message.getMessageType();
+        return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
 } 

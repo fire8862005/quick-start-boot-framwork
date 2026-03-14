@@ -1,6 +1,7 @@
 package org.dw.netty.core.handle.in;
 
 import com.google.protobuf.GeneratedMessageV3;
+import java.util.concurrent.TimeUnit;
 
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.common.constant.ProtocolNames;
@@ -28,9 +29,15 @@ public class ProtobufToMessageConverter
     extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
 
     private final ProtocolMessageMapperRegistry mappers;
+    private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
+
+    public ProtobufToMessageConverter(ProtocolMessageMapperRegistry mappers) {
+        this(mappers, null);
+    }
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, MessageProto.MessageEnvelope envelope) {
+        long startNanos = System.nanoTime();
         if (envelope == null) {
             throw new IllegalArgumentException("Envelope cannot be null");
         }
@@ -41,6 +48,13 @@ public class ProtobufToMessageConverter
             throw new IllegalArgumentException(msg);
         }
         Message msg = mappers.performExactlyOnce(ProtocolNames.PROTOBUF, payload.getClass().getSimpleName(), payload);
+        if (nettyRuntimeMetricsRecorder != null) {
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
+                    ProtocolNames.PROTOBUF,
+                    resolveMessageType(msg),
+                    System.nanoTime() - startNanos,
+                    TimeUnit.NANOSECONDS);
+        }
         ctx.fireChannelRead(msg);
     }
 
@@ -56,5 +70,10 @@ public class ProtobufToMessageConverter
             log.error("【连接异常】protobuf消息处理器异常: {}", cause.getMessage(), cause);
         });
         ctx.fireExceptionCaught(cause);
+    }
+
+    private String resolveMessageType(Message message) {
+        Class<? extends Message> messageType = message.getMessageType();
+        return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
 }

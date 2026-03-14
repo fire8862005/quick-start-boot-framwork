@@ -37,6 +37,7 @@ import io.netty.handler.codec.LengthFieldPrepender;
 import io.netty.handler.codec.http.HttpObjectAggregator;
 import io.netty.handler.codec.http.HttpServerCodec;
 import io.netty.handler.codec.protobuf.ProtobufDecoder;
+import io.netty.handler.codec.string.LineEncoder;
 import io.netty.handler.codec.string.StringDecoder;
 import io.netty.handler.codec.string.StringEncoder;
 
@@ -74,21 +75,23 @@ public class ProtocolDefinitionConfiguration {
     @ConditionalOnMissingBean(name = "stringProtocolDefinition")
     @ConditionalOnProperty(prefix = "netty", name = "protocol", havingValue = ProtocolNames.STRING, matchIfMissing = true)
     public ProtocolDefinition stringProtocolDefinition(
+            StringDecoder stringDecoder,
             StringToMessageDecoder stringToMessageDecoder,
             StringTraceIdExtractor stringTraceIdExtractor,
             MessageToStringEncoder messageToStringEncoder,
-            StringEncoder stringEncoder) {
+            LineEncoder lineEncoder) {
         return new AbstractStringProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 addHandler(pipeline, "frameDecoder", new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
+                addHandler(pipeline, "stringDecoder", stringDecoder);
                 addHandler(pipeline, "stringToMessageDecoder", stringToMessageDecoder);
                 addHandler(pipeline, "stringTraceIdExtractor", stringTraceIdExtractor);
             }
 
             @Override
             protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
-                addHandler(pipeline, "stringEncoder", stringEncoder);
+                addHandler(pipeline, "lineEncoder", lineEncoder);
                 addHandler(pipeline, "messageToStringEncoder", messageToStringEncoder);
             }
         };

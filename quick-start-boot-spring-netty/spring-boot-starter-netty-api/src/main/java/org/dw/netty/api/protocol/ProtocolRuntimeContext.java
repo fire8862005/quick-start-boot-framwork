@@ -23,6 +23,10 @@ public final class ProtocolRuntimeContext {
         return delegate.businessGroup();
     }
 
+    public org.dw.netty.core.handle.in.MessageDispatchPreparationHandler messageDispatchPreparationHandler() {
+        return delegate.messageDispatchPreparationHandler();
+    }
+
     public MessageDispatcherHandler messageDispatcherHandler() {
         return delegate.messageDispatcherHandler();
     }
@@ -37,6 +41,10 @@ public final class ProtocolRuntimeContext {
 
     public org.dw.netty.common.handle.out.OutboundExceptionHandler outboundExceptionHandler() {
         return delegate.outboundExceptionHandler();
+    }
+
+    public org.dw.netty.core.handle.out.OutboundWriteMetricsHandler outboundWriteMetricsHandler() {
+        return delegate.outboundWriteMetricsHandler();
     }
 
     public OutboundMessageInterceptorHandler outboundMessageInterceptorHandler() {
