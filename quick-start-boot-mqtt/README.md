@@ -11,9 +11,11 @@
 ## 模块结构
 
 - `quick-start-boot-mqtt-api`：公开契约、统一模型、统一出口接口
-- `quick-start-boot-mqtt-core`：协议注册、统一分发、默认拦截器、异常模型、自动装配
-- `quick-start-boot-mqtt-v3`：Paho MQTT v3 传输实现
-- `quick-start-boot-mqtt-v5`：Paho MQTT v5 传输实现
+- `quick-start-boot-mqtt-core`：协议注册、统一分发、默认拦截器、异常模型、自动装配、内部传输 SPI
+- `quick-start-boot-mqtt-transport-paho-v3`：Paho MQTT v3 传输适配模块
+- `quick-start-boot-mqtt-transport-paho-v5`：Paho MQTT v5 传输适配模块
+- `quick-start-boot-mqtt-transport-spring-integration-v3`：Spring Integration MQTT v3 传输适配模块
+- `quick-start-boot-mqtt-transport-spring-integration-v5`：Spring Integration MQTT v5 传输适配模块
 
 ## 说明约束
 
@@ -47,22 +49,42 @@
 
 ### 1. 选择底层协议版本
 
-#### 使用 MQTT v3
+#### 使用 Paho MQTT v3
 
 ```xml
 <dependency>
     <groupId>org.dw</groupId>
-    <artifactId>quick-start-boot-mqtt-v3</artifactId>
+    <artifactId>quick-start-boot-mqtt-transport-paho-v3</artifactId>
     <version>${project.version}</version>
 </dependency>
 ```
 
-#### 使用 MQTT v5
+#### 使用 Paho MQTT v5
 
 ```xml
 <dependency>
     <groupId>org.dw</groupId>
-    <artifactId>quick-start-boot-mqtt-v5</artifactId>
+    <artifactId>quick-start-boot-mqtt-transport-paho-v5</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+#### 使用 Spring Integration MQTT v3
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-mqtt-transport-spring-integration-v3</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+#### 使用 Spring Integration MQTT v5
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-mqtt-transport-spring-integration-v5</artifactId>
     <version>${project.version}</version>
 </dependency>
 ```
@@ -239,6 +261,8 @@ public class RawMqttPublisher {
 ```
 
 ## 默认能力
+
+`MqttTransportClient` 仍然保留为高级传输入口，但底层统一委托到传输适配器实现；业务侧推荐优先使用 `ProtocolGateway`。
 
 框架默认提供以下全局入站能力：
 

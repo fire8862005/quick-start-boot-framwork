@@ -3,17 +3,23 @@ package org.dw.mqtt.config;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.dw.mqtt.api.gateway.MqttTransportClient;
+import org.dw.mqtt.api.gateway.ProtocolGateway;
 import org.dw.mqtt.api.spi.BusinessProtocolAdapter;
 import org.dw.mqtt.api.spi.InboundInterceptor;
 import org.dw.mqtt.api.spi.ProtocolMessageHandler;
 import org.dw.mqtt.dispatch.DefaultInboundFailureHandler;
+import org.dw.mqtt.dispatch.DefaultProtocolGateway;
 import org.dw.mqtt.dispatch.InboundDispatchService;
 import org.dw.mqtt.dispatch.InboundFailureHandler;
+import org.dw.mqtt.dispatch.MqttTransportLifecycle;
 import org.dw.mqtt.dispatch.ProtocolAdapterRegistry;
 import org.dw.mqtt.dispatch.ProtocolMessageHandlerRegistry;
 import org.dw.mqtt.interceptor.LoggingInterceptor;
 import org.dw.mqtt.interceptor.PayloadValidationInterceptor;
 import org.dw.mqtt.interceptor.RateLimitInterceptor;
+import org.dw.mqtt.transport.DefaultMqttTransportClient;
+import org.dw.mqtt.transport.MqttTransportAdapter;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -83,5 +89,25 @@ public class MqttCoreAutoConfiguration {
                 protocolMessageHandlerRegistry,
                 interceptorList,
                 inboundFailureHandler);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MqttTransportClient mqttTransportClient(MqttTransportAdapter transportAdapter) {
+        return new DefaultMqttTransportClient(transportAdapter);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ProtocolGateway protocolGateway(ProtocolAdapterRegistry protocolAdapterRegistry,
+                                           MqttTransportClient mqttTransportClient) {
+        return new DefaultProtocolGateway(protocolAdapterRegistry, mqttTransportClient);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MqttTransportLifecycle mqttTransportLifecycle(MqttTransportClient mqttTransportClient,
+                                                         MqttModuleProperties properties) {
+        return new MqttTransportLifecycle(mqttTransportClient, properties);
     }
 }

@@ -17,8 +17,10 @@
     <modules>
         <module>quick-start-boot-mqtt-api</module>
         <module>quick-start-boot-mqtt-core</module>
-        <module>quick-start-boot-mqtt-v3</module>
-        <module>quick-start-boot-mqtt-v5</module>
+        <module>quick-start-boot-mqtt-transport-paho-v3</module>
+        <module>quick-start-boot-mqtt-transport-paho-v5</module>
+        <module>quick-start-boot-mqtt-transport-spring-integration-v3</module>
+        <module>quick-start-boot-mqtt-transport-spring-integration-v5</module>
     </modules>
 
 </project> 

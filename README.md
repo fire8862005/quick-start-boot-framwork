@@ -12,84 +12,102 @@
 - `quick-start-boot-mqtt`
 - `quick-start-boot-acl`
 - `quick-start-boot-spring-netty`
-- `quick-start-boot-spring-integration-mqtt`
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
 
-## Spring Integration MQTT 模块
+## MQTT 模块
 
-`quick-start-boot-spring-integration-mqtt` 已完成插件化重构，当前定位是：
+`quick-start-boot-mqtt` 已统一为单核心、多适配器结构，当前定位是：
 
-- Spring Integration 只负责 MQTT 传输层接入、订阅、发布和错误通道桥接
-- 业务协议通过 `BusinessProtocolAdapter<T>` 可插拔接入
-- 业务侧统一通过 `ProtocolGateway` 发送，通过 `ProtocolMessageHandler<T>` 处理入站消息
-- 框架内统一提供配置校验、异常模型、默认拦截器和入站失败事件
+- `quick-start-boot-mqtt-api` 与 `quick-start-boot-mqtt-core` 作为唯一公共契约与核心能力
+- 业务侧统一通过 `BusinessProtocolAdapter<T>`、`ProtocolMessageHandler<T>`、`ProtocolGateway` 扩展
+- 底层传输通过适配器模块接入，Spring Integration 不再作为独立框架产品存在
+- 框架统一提供配置校验、异常模型、默认拦截器、统一失败链路与生命周期管理
 
-### 模块结构
+### 传输适配模块
 
-- `quick-start-boot-spring-integration-mqtt-api`：公开契约、统一模型、统一发送出口
-- `quick-start-boot-spring-integration-mqtt-core`：协议注册、统一分发、异常模型、默认拦截器、生命周期管理
-- `quick-start-boot-spring-integration-mqtt-v3`：基于 Spring Integration + Paho MQTT v3 的传输实现与自动装配
-- `quick-start-boot-spring-integration-mqtt-v5`：基于 Spring Integration + Paho MQTT v5 的传输实现与自动装配
+- `quick-start-boot-mqtt-transport-paho-v3`
+- `quick-start-boot-mqtt-transport-paho-v5`
+- `quick-start-boot-mqtt-transport-spring-integration-v3`
+- `quick-start-boot-mqtt-transport-spring-integration-v5`
 
 ### 依赖方式
 
-使用 MQTT v3：
+使用 Paho MQTT v3：
 
 ```xml
 <dependency>
     <groupId>org.dw</groupId>
-    <artifactId>quick-start-boot-spring-integration-mqtt-v3</artifactId>
+    <artifactId>quick-start-boot-mqtt-transport-paho-v3</artifactId>
     <version>${project.version}</version>
 </dependency>
 ```
 
-使用 MQTT v5：
+使用 Paho MQTT v5：
 
 ```xml
 <dependency>
     <groupId>org.dw</groupId>
-    <artifactId>quick-start-boot-spring-integration-mqtt-v5</artifactId>
+    <artifactId>quick-start-boot-mqtt-transport-paho-v5</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+使用 Spring Integration MQTT v3：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-mqtt-transport-spring-integration-v3</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+使用 Spring Integration MQTT v5：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-mqtt-transport-spring-integration-v5</artifactId>
     <version>${project.version}</version>
 </dependency>
 ```
 
 ### 配置结构
 
-统一使用 `spring.integration.mqtt` 前缀：
+统一使用 `spring.mqtt` 前缀：
 
 ```yaml
 spring:
-  integration:
-    mqtt:
-      connection:
-        protocol-version: v3
-        uris:
-          - tcp://localhost:1883
-        username: demo
-        password: demo
-        clean-session: true
-        automatic-reconnect: true
-        connection-timeout: 30
-        keep-alive-interval: 60
-        max-reconnect-delay: 10000
-      inbound:
-        client-id: demo-inbound
-        auto-startup: true
-        subscriptions:
-          - topic: device/+/up
-            qos: 1
-        allowed-topic-patterns:
-          - device/+/up
-        max-payload-size: 1048576
-        max-messages-per-second: 1000
-      outbound:
-        client-id: demo-outbound
-        default-topic: device/reply
-        default-qos: 1
-        retained: false
-      protocol:
-        strict-matcher-validation: true
+  mqtt:
+    connection:
+      protocol-version: v3
+      uris:
+        - tcp://localhost:1883
+      username: demo
+      password: demo
+      clean-session: true
+      automatic-reconnect: true
+      connection-timeout: 30
+      keep-alive-interval: 60
+      max-reconnect-delay: 10000
+    inbound:
+      client-id: demo-inbound
+      auto-startup: true
+      subscriptions:
+        - topic: device/+/up
+          qos: 1
+      allowed-topic-patterns:
+        - device/+/up
+      max-payload-size: 1048576
+      max-messages-per-second: 1000
+    outbound:
+      client-id: demo-outbound
+      default-topic: device/reply
+      default-qos: 1
+      retained: false
+    protocol:
+      strict-matcher-validation: true
 ```
 
 ### 协议接入示例
@@ -103,10 +121,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-import org.dw.mqtt.spring.integration.api.model.MqttInboundEnvelope;
-import org.dw.mqtt.spring.integration.api.model.MqttOutboundEnvelope;
-import org.dw.mqtt.spring.integration.api.model.ProtocolSendRequest;
-import org.dw.mqtt.spring.integration.api.spi.BusinessProtocolAdapter;
+import org.dw.mqtt.api.model.MqttInboundEnvelope;
+import org.dw.mqtt.api.model.MqttOutboundEnvelope;
+import org.dw.mqtt.api.model.ProtocolSendRequest;
+import org.dw.mqtt.api.spi.BusinessProtocolAdapter;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -155,8 +173,8 @@ public class DeviceUpProtocolAdapter implements BusinessProtocolAdapter<DeviceUp
 ```java
 package demo.mqtt;
 
-import org.dw.mqtt.spring.integration.api.model.MqttInboundEnvelope;
-import org.dw.mqtt.spring.integration.api.spi.ProtocolMessageHandler;
+import org.dw.mqtt.api.model.MqttInboundEnvelope;
+import org.dw.mqtt.api.spi.ProtocolMessageHandler;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -179,8 +197,8 @@ public class DeviceUpMessageHandler implements ProtocolMessageHandler<DeviceUpMe
 ```java
 package demo.mqtt;
 
-import org.dw.mqtt.spring.integration.api.gateway.ProtocolGateway;
-import org.dw.mqtt.spring.integration.api.model.ProtocolSendRequest;
+import org.dw.mqtt.api.gateway.ProtocolGateway;
+import org.dw.mqtt.api.model.ProtocolSendRequest;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -227,7 +245,7 @@ public class DeviceMessagePublisher {
 
 - 已移除旧版 `quick.start.boot.core.config.MQTTProperties`
 - 已移除 `MyGateway`、`MqttConstant` 和基于 Spring Integration Header 的业务发送方式
-- 已移除 `spring-boot-starter-mqtt-v3` 与 `spring-boot-starter-mqtt-v3-autoconfigure` 双层结构
+- 已移除独立框架 `quick-start-boot-spring-integration-mqtt`
 - 业务侧必须迁移到 `ProtocolGateway`、`BusinessProtocolAdapter<T>`、`ProtocolMessageHandler<T>` 新接口
 
 ## 编码检查门禁
