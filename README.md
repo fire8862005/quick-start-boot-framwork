@@ -16,6 +16,220 @@
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
 
+## Spring Integration MQTT 模块
+
+`quick-start-boot-spring-integration-mqtt` 已完成插件化重构，当前定位是：
+
+- Spring Integration 只负责 MQTT 传输层接入、订阅、发布和错误通道桥接
+- 业务协议通过 `BusinessProtocolAdapter<T>` 可插拔接入
+- 业务侧统一通过 `ProtocolGateway` 发送，通过 `ProtocolMessageHandler<T>` 处理入站消息
+- 框架内统一提供配置校验、异常模型、默认拦截器和入站失败事件
+
+### 模块结构
+
+- `quick-start-boot-spring-integration-mqtt-api`：公开契约、统一模型、统一发送出口
+- `quick-start-boot-spring-integration-mqtt-core`：协议注册、统一分发、异常模型、默认拦截器、生命周期管理
+- `quick-start-boot-spring-integration-mqtt-v3`：基于 Spring Integration + Paho MQTT v3 的传输实现与自动装配
+- `quick-start-boot-spring-integration-mqtt-v5`：基于 Spring Integration + Paho MQTT v5 的传输实现与自动装配
+
+### 依赖方式
+
+使用 MQTT v3：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-spring-integration-mqtt-v3</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+使用 MQTT v5：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-spring-integration-mqtt-v5</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+### 配置结构
+
+统一使用 `spring.integration.mqtt` 前缀：
+
+```yaml
+spring:
+  integration:
+    mqtt:
+      connection:
+        protocol-version: v3
+        uris:
+          - tcp://localhost:1883
+        username: demo
+        password: demo
+        clean-session: true
+        automatic-reconnect: true
+        connection-timeout: 30
+        keep-alive-interval: 60
+        max-reconnect-delay: 10000
+      inbound:
+        client-id: demo-inbound
+        auto-startup: true
+        subscriptions:
+          - topic: device/+/up
+            qos: 1
+        allowed-topic-patterns:
+          - device/+/up
+        max-payload-size: 1048576
+        max-messages-per-second: 1000
+      outbound:
+        client-id: demo-outbound
+        default-topic: device/reply
+        default-qos: 1
+        retained: false
+      protocol:
+        strict-matcher-validation: true
+```
+
+### 协议接入示例
+
+定义业务协议适配器：
+
+```java
+package demo.mqtt;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+
+import org.dw.mqtt.spring.integration.api.model.MqttInboundEnvelope;
+import org.dw.mqtt.spring.integration.api.model.MqttOutboundEnvelope;
+import org.dw.mqtt.spring.integration.api.model.ProtocolSendRequest;
+import org.dw.mqtt.spring.integration.api.spi.BusinessProtocolAdapter;
+import org.springframework.stereotype.Component;
+
+@Component
+public class DeviceUpProtocolAdapter implements BusinessProtocolAdapter<DeviceUpMessage> {
+
+    @Override
+    public String protocolId() {
+        return "device-up";
+    }
+
+    @Override
+    public Class<DeviceUpMessage> payloadType() {
+        return DeviceUpMessage.class;
+    }
+
+    @Override
+    public List<String> inboundTopicPatterns() {
+        return List.of("device/+/up");
+    }
+
+    @Override
+    public boolean supports(MqttInboundEnvelope envelope) {
+        return envelope.topic().startsWith("device/") && envelope.topic().endsWith("/up");
+    }
+
+    @Override
+    public DeviceUpMessage decode(MqttInboundEnvelope envelope) {
+        String body = new String(envelope.payload(), StandardCharsets.UTF_8);
+        return new DeviceUpMessage(envelope.topic(), body);
+    }
+
+    @Override
+    public MqttOutboundEnvelope encode(ProtocolSendRequest<DeviceUpMessage> request) {
+        return new MqttOutboundEnvelope(
+                "device/reply",
+                request.payload().body().getBytes(StandardCharsets.UTF_8),
+                1,
+                false,
+                Map.of("protocolId", request.protocolId()));
+    }
+}
+```
+
+定义业务处理器：
+
+```java
+package demo.mqtt;
+
+import org.dw.mqtt.spring.integration.api.model.MqttInboundEnvelope;
+import org.dw.mqtt.spring.integration.api.spi.ProtocolMessageHandler;
+import org.springframework.stereotype.Component;
+
+@Component
+public class DeviceUpMessageHandler implements ProtocolMessageHandler<DeviceUpMessage> {
+
+    @Override
+    public Class<DeviceUpMessage> payloadType() {
+        return DeviceUpMessage.class;
+    }
+
+    @Override
+    public void handle(DeviceUpMessage payload, MqttInboundEnvelope envelope) {
+        System.out.println("收到设备上报：" + payload.body());
+    }
+}
+```
+
+统一发送业务消息：
+
+```java
+package demo.mqtt;
+
+import org.dw.mqtt.spring.integration.api.gateway.ProtocolGateway;
+import org.dw.mqtt.spring.integration.api.model.ProtocolSendRequest;
+import org.springframework.stereotype.Service;
+
+@Service
+public class DeviceMessagePublisher {
+
+    private final ProtocolGateway protocolGateway;
+
+    public DeviceMessagePublisher(ProtocolGateway protocolGateway) {
+        this.protocolGateway = protocolGateway;
+    }
+
+    public void publish(String body) {
+        protocolGateway.send(ProtocolSendRequest.of(
+                "device-up",
+                new DeviceUpMessage("device/reply", body)));
+    }
+}
+```
+
+当业务确实需要直接操作原始 topic/qos/retain 时，可以注入 `MqttTransportClient`。
+
+### 默认能力与异常模型
+
+默认启用以下全局入站能力：
+
+- `LoggingInterceptor`：记录基础接收日志
+- `PayloadValidationInterceptor`：校验主题白名单与最大载荷
+- `RateLimitInterceptor`：按配置限制入站吞吐
+
+统一异常基类为 `MqttException`，常见子类包括：
+
+- `MqttConfigurationException`
+- `MqttConnectionException`
+- `MqttPublishException`
+- `MqttSubscribeException`
+- `ProtocolDecodeException`
+- `ProtocolEncodeException`
+- `ProtocolRouteNotFoundException`
+- `BusinessHandlerException`
+
+所有异常统一携带 `errorCode`、`category`、`retryable`、`context`，入站未处理异常会发布 `MqttInboundFailureEvent`。
+
+### 迁移说明
+
+- 已移除旧版 `quick.start.boot.core.config.MQTTProperties`
+- 已移除 `MyGateway`、`MqttConstant` 和基于 Spring Integration Header 的业务发送方式
+- 已移除 `spring-boot-starter-mqtt-v3` 与 `spring-boot-starter-mqtt-v3-autoconfigure` 双层结构
+- 业务侧必须迁移到 `ProtocolGateway`、`BusinessProtocolAdapter<T>`、`ProtocolMessageHandler<T>` 新接口
+
 ## 编码检查门禁
 
 为避免仓库再次出现 UTF-8、BOM、乱码字符或 mojibake 问题，当前仓库统一使用 `scripts/encoding_guard.py` 作为编码检查门禁。

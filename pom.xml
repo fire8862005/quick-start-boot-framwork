@@ -49,9 +49,9 @@
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
         <quick-start-boot-mqtt-v3.version>1.0.0</quick-start-boot-mqtt-v3.version>
         <quick-start-boot-mqtt-v5.version>1.0.0</quick-start-boot-mqtt-v5.version>
-        <spring-boot-starter-mqtt-v3.version>1.0.0</spring-boot-starter-mqtt-v3.version>
+        <quick-start-boot-spring-integration-mqtt-api.version>1.0.0</quick-start-boot-spring-integration-mqtt-api.version>
         <quick-start-boot-spring-integration-mqtt-core.version>1.0.0</quick-start-boot-spring-integration-mqtt-core.version>
-        <quick-start-boot-spring-integration-mqtt-v3-1.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3-1.version>
+        <quick-start-boot-spring-integration-mqtt-v3.version>1.0.0</quick-start-boot-spring-integration-mqtt-v3.version>
         <quick-start-boot-spring-integration-mqtt-v5.version>1.0.0</quick-start-boot-spring-integration-mqtt-v5.version>
         <!-- spring-boot-starter-netty -->
         <spring-boot-starter-netty.version>1.0.0</spring-boot-starter-netty.version>
@@ -127,11 +127,29 @@
                 <version>${quick-start-boot-mqtt-core.version}</version>
             </dependency>
 
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-spring-integration-mqtt-api</artifactId>
+                <version>${quick-start-boot-spring-integration-mqtt-api.version}</version>
+            </dependency>
+
             <!-- quick-start-boot-mqtt-core -->
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-spring-integration-mqtt-core</artifactId>
                 <version>${quick-start-boot-spring-integration-mqtt-core.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-spring-integration-mqtt-v3</artifactId>
+                <version>${quick-start-boot-spring-integration-mqtt-v3.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-spring-integration-mqtt-v5</artifactId>
+                <version>${quick-start-boot-spring-integration-mqtt-v5.version}</version>
             </dependency>
 
             <!-- quick-start-boot-mqtt-v3 -->
