@@ -349,6 +349,23 @@ mvn -f quick-start-boot-spring-netty/pom.xml test
 python .\scripts\encoding_guard.py --preset active-source
 ```
 
+并发基准与压测：
+
+```bash
+cd quick-start-boot-spring-netty
+mvn -pl spring-boot-starter-netty-benchmark -am test -q -Dtest=FrameworkBenchmarkSmokeTest -Dsurefire.failIfNoSpecifiedTests=false
+
+mvn -pl spring-boot-starter-netty-benchmark -am compile exec:java \
+  -Dexec.mainClass="org.dw.netty.benchmark.load.FrameworkLoadBenchmarkCliMain" \
+  -Dbenchmark.protocol=json \
+  -Dbenchmark.mode=request \
+  -Dbenchmark.connections=16 \
+  -Dbenchmark.depth=4 \
+  -Dbenchmark.messageSize=4096 \
+  -Dbenchmark.workerThreads=32 \
+  -Dbenchmark.businessThreads=32
+```
+
 ## 12. 当前状态说明
 
 - 动态协议探测已经彻底移除，不再作为框架能力保留。

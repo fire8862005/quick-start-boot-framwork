@@ -210,6 +210,7 @@
 - [x] 修正 `string` 协议链路，使其具备完整的字符串解码与按行回包能力，确保并发验证场景成立。
 - [x] 新增 `spring-boot-starter-netty-benchmark` 模块，沉淀 JMH 微基准与真实链路压测入口。
 - [x] 补齐 `json + string` 的 benchmark 冒烟测试与统一报告输出能力。
+- [x] 形成第一版本地压测结论：16 核环境下 `json request-response 4KB` 场景，`w32 b32` 偏吞吐、`w32 b64` 偏尾延迟，`w64` 不是优先方向。
 
 ## 六、推荐执行顺序（新版）
 
