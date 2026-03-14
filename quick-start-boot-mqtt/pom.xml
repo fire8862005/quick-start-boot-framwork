@@ -15,6 +15,7 @@
     <description>MQTT 模块</description>
 
     <modules>
+        <module>quick-start-boot-mqtt-api</module>
         <module>quick-start-boot-mqtt-core</module>
         <module>quick-start-boot-mqtt-v3</module>
         <module>quick-start-boot-mqtt-v5</module>

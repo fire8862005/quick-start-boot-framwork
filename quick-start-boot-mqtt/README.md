@@ -1,29 +1,53 @@
 # Quick Start Boot MQTT
 
-MQTT 模块提供了对 MQTT 协议的支持，包括 v3.1.1 和 v5.0 两个版本。
+`quick-start-boot-mqtt` 已完成重构，新的定位是：
+
+- MQTT 只负责传输层连接、订阅、发布和异常治理
+- 业务协议通过 `BusinessProtocolAdapter` 可插拔接入
+- 业务侧统一通过 `ProtocolGateway` 发送，通过 `ProtocolMessageHandler` 处理入站消息
+
+旧版的 `handlerMark`、`MQTTMessageRouter`、`MQTTClientFactory`、`MQTTClient` 以及旧配置桥接均已移除，不再兼容。
 
 ## 模块结构
 
-- `quick-start-boot-mqtt-core`: 核心模块，包含接口和配置类
-- `quick-start-boot-mqtt-v3`: MQTT v3.1.1 实现模块
-- `quick-start-boot-mqtt-v5`: MQTT v5.0 实现模块
+- `quick-start-boot-mqtt-api`：公开契约、统一模型、统一出口接口
+- `quick-start-boot-mqtt-core`：协议注册、统一分发、默认拦截器、异常模型、自动装配
+- `quick-start-boot-mqtt-v3`：Paho MQTT v3 传输实现
+- `quick-start-boot-mqtt-v5`：Paho MQTT v5 传输实现
 
-## 特性
+## 说明约束
 
-- 支持 MQTT v3.1.1 和 v5.0 协议
-- 自动配置和依赖注入
-- 支持 SSL/TLS 加密连接
-- 支持消息持久化
-- 支持自动重连
-- 支持 QoS 0/1/2
-- 支持消息保留
-- 支持 JSON 数据转换
+- 模块内只保留这一份 `README.md`
+- 只支持新的 `spring.mqtt.connection`、`spring.mqtt.inbound`、`spring.mqtt.outbound`、`spring.mqtt.protocol` 配置结构
+- 不再兼容旧版 `quick.start.boot.core.config.MQTTProperties`
+- 不以兼容 `integration` 旧实现为目标，按当前协议插件化架构使用
+
+## 核心概念
+
+### 1. 统一业务出口
+
+- `ProtocolGateway`：业务发送推荐入口
+- `MqttTransportClient`：原始传输入口，适合少量需要直接操作 topic/qos/retain 的高级场景
+
+### 2. 统一接入 SPI
+
+- `BusinessProtocolAdapter<T>`：负责协议识别、入站解码、出站编码
+- `ProtocolMessageHandler<T>`：负责处理解码后的业务消息
+- `InboundInterceptor`：负责日志、限流、校验等跨协议能力
+
+### 3. 统一消息模型
+
+- `MqttInboundEnvelope`
+- `MqttOutboundEnvelope`
+- `ProtocolSendRequest<T>`
+- `PublishResult`
+- `SubscriptionSpec`
 
 ## 快速开始
 
-### 1. 添加依赖
+### 1. 选择底层协议版本
 
-#### MQTT v3.1.1
+#### 使用 MQTT v3
 
 ```xml
 <dependency>
@@ -33,7 +57,7 @@ MQTT 模块提供了对 MQTT 协议的支持，包括 v3.1.1 和 v5.0 两个版�
 </dependency>
 ```
 
-#### MQTT v5.0
+#### 使用 MQTT v5
 
 ```xml
 <dependency>
@@ -43,102 +67,211 @@ MQTT 模块提供了对 MQTT 协议的支持，包括 v3.1.1 和 v5.0 两个版�
 </dependency>
 ```
 
-### 2. 配置属性
+### 2. 配置连接与订阅
 
 ```yaml
-mqtt:
-  broker: tcp://localhost:1883
-  client-id: ${random.uuid}
-  username: user
-  password: password
-  connection-timeout: 30
-  keep-alive-interval: 60
-  automatic-reconnect: true
-  clean-session: true
-  max-reconnect-delay: 10000
-  ssl: false
-  ssl-cert-path: /path/to/cert
-  ssl-cert-password: password
+spring:
+  mqtt:
+    connection:
+      protocol-version: v3
+      uris:
+        - tcp://localhost:1883
+      username: demo
+      password: demo
+      clean-session: true
+      automatic-reconnect: true
+      connection-timeout: 30
+      keep-alive-interval: 60
+      max-reconnect-delay: 10000
+    inbound:
+      client-id: demo-inbound
+      auto-startup: true
+      subscriptions:
+        - topic: device/+/up
+          qos: 1
+      allowed-topic-patterns:
+        - device/+/up
+      max-payload-size: 1048576
+      max-messages-per-second: 1000
+    outbound:
+      client-id: demo-outbound
+      default-qos: 1
+      retained: false
+    protocol:
+      strict-matcher-validation: true
 ```
 
-### 3. 使用示例
+### 3. 定义业务协议适配器
 
 ```java
-@Autowired
-private MQTTClient mqttClient;
+package demo.mqtt;
 
-// 连接
-mqttClient.connect();
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 
-// 订阅主题
-mqttClient.subscribe("test/topic", (topic, message) -> {
-    System.out.println("Received message: " + message);
-});
+import org.dw.mqtt.api.model.MqttInboundEnvelope;
+import org.dw.mqtt.api.model.MqttOutboundEnvelope;
+import org.dw.mqtt.api.model.ProtocolSendRequest;
+import org.dw.mqtt.api.spi.BusinessProtocolAdapter;
+import org.springframework.stereotype.Component;
 
-// 发布消息
-mqttClient.publish("test/topic", "Hello MQTT");
-
-// 断开连接
-mqttClient.disconnect();
-```
-
-## 高级特性
-
-### 消息转换器
-
-默认使用 JSON 格式进行消息转换，您可以通过实现 `DataConverter` 接口来自定义转换方式：
-
-```java
 @Component
-public class CustomDataConverter implements DataConverter {
+public class DeviceUpProtocolAdapter implements BusinessProtocolAdapter<DeviceUpMessage> {
+
     @Override
-    public byte[] toBytes(Object data) {
-        // 自定义转换逻辑
+    public String protocolId() {
+        return "device-up";
     }
 
     @Override
-    public <T> T fromBytes(byte[] bytes, Class<T> type) {
-        // 自定义转换逻辑
+    public Class<DeviceUpMessage> payloadType() {
+        return DeviceUpMessage.class;
+    }
+
+    @Override
+    public List<String> inboundTopicPatterns() {
+        return List.of("device/+/up");
+    }
+
+    @Override
+    public boolean supports(MqttInboundEnvelope envelope) {
+        return envelope.topic().startsWith("device/") && envelope.topic().endsWith("/up");
+    }
+
+    @Override
+    public DeviceUpMessage decode(MqttInboundEnvelope envelope) {
+        String body = new String(envelope.payload(), StandardCharsets.UTF_8);
+        return new DeviceUpMessage(envelope.topic(), body);
+    }
+
+    @Override
+    public MqttOutboundEnvelope encode(ProtocolSendRequest<DeviceUpMessage> request) {
+        String topic = request.topicOverride() != null ? request.topicOverride() : "device/reply";
+        byte[] payload = request.payload().body().getBytes(StandardCharsets.UTF_8);
+        int qos = request.qosOverride() != null ? request.qosOverride() : 1;
+        boolean retained = request.retainedOverride() != null && request.retainedOverride();
+        return new MqttOutboundEnvelope(topic, payload, qos, retained, Map.of("protocolId", request.protocolId()));
     }
 }
 ```
 
-### 消息处理器
-
-通过实现 `MessageHandler` 接口来处理接收到的消息：
+### 4. 定义业务处理器
 
 ```java
+package demo.mqtt;
+
+import org.dw.mqtt.api.model.MqttInboundEnvelope;
+import org.dw.mqtt.api.spi.ProtocolMessageHandler;
+import org.springframework.stereotype.Component;
+
 @Component
-public class CustomMessageHandler implements MessageHandler {
+public class DeviceUpMessageHandler implements ProtocolMessageHandler<DeviceUpMessage> {
+
     @Override
-    public void handleMessage(String topic, byte[] payload) {
-        // 处理消息
+    public Class<DeviceUpMessage> payloadType() {
+        return DeviceUpMessage.class;
+    }
+
+    @Override
+    public void handle(DeviceUpMessage payload, MqttInboundEnvelope envelope) {
+        System.out.println("收到设备上报: " + payload.body());
     }
 }
 ```
 
-### SSL 支持
+### 5. 发送业务消息
 
-启用 SSL 连接：
+```java
+package demo.mqtt;
 
-```yaml
-mqtt:
-  ssl: true
-  ssl-cert-path: /path/to/cert
-  ssl-cert-password: password
+import org.dw.mqtt.api.gateway.ProtocolGateway;
+import org.dw.mqtt.api.model.ProtocolSendRequest;
+import org.springframework.stereotype.Service;
+
+@Service
+public class DeviceMessagePublisher {
+
+    private final ProtocolGateway protocolGateway;
+
+    public DeviceMessagePublisher(ProtocolGateway protocolGateway) {
+        this.protocolGateway = protocolGateway;
+    }
+
+    public void publish(String body) {
+        protocolGateway.send(ProtocolSendRequest.of(
+                "device-up",
+                new DeviceUpMessage("device/reply", body)));
+    }
+}
 ```
 
-## 注意事项
+## 原始传输能力
 
-1. MQTT v3.1.1 和 v5.0 不能同时使用
-2. 建议根据实际需求选择合适的版本
-3. 生产环境中建议启用 SSL
-4. 合理设置 `client-id` 以避免连接冲突
+当业务确实需要直接发布原始 MQTT 报文时，可以注入 `MqttTransportClient`：
 
-## 贡献
+```java
+package demo.mqtt;
 
-欢迎提交 Issue 和 Pull Request。
+import java.nio.charset.StandardCharsets;
 
-## 许可证
+import org.dw.mqtt.api.gateway.MqttTransportClient;
+import org.dw.mqtt.api.model.MqttOutboundEnvelope;
+import org.springframework.stereotype.Service;
 
-Apache License 2.0 
+@Service
+public class RawMqttPublisher {
+
+    private final MqttTransportClient mqttTransportClient;
+
+    public RawMqttPublisher(MqttTransportClient mqttTransportClient) {
+        this.mqttTransportClient = mqttTransportClient;
+    }
+
+    public void publishRaw() {
+        mqttTransportClient.publish(MqttOutboundEnvelope.of(
+                "raw/topic",
+                "hello".getBytes(StandardCharsets.UTF_8),
+                1,
+                false));
+    }
+}
+```
+
+## 默认能力
+
+框架默认提供以下全局入站能力：
+
+- `LoggingInterceptor`：记录基础接收日志
+- `PayloadValidationInterceptor`：校验主题白名单与最大载荷
+- `RateLimitInterceptor`：按 `spring.mqtt.inbound.max-messages-per-second` 限流
+
+如需扩展，只需新增 `InboundInterceptor` Bean。
+
+## 异常模型
+
+统一异常基类为 `MqttException`，常用子类包括：
+
+- `MqttConfigurationException`
+- `MqttConnectionException`
+- `MqttPublishException`
+- `MqttSubscribeException`
+- `ProtocolDecodeException`
+- `ProtocolEncodeException`
+- `ProtocolRouteNotFoundException`
+- `BusinessHandlerException`
+
+所有异常都包含：
+
+- `errorCode`
+- `category`
+- `retryable`
+- `context`
+
+## 重要约束
+
+- 同一个 `protocolId` 只能注册一个 `BusinessProtocolAdapter`
+- 同一个业务消息类型只能注册一个 `ProtocolMessageHandler`
+- 默认启用严格的主题模式冲突校验
+- 入站与出站不能使用同一个 `client-id`
+- 新版模块不再提供旧版路由常量与示例业务处理器

@@ -45,6 +45,7 @@
         <quick-start-boot-orm-jpa.version>1.0.0</quick-start-boot-orm-jpa.version>
         <quick-start-boot-orm-mongo.version>1.0.0</quick-start-boot-orm-mongo.version>
         <!-- quick-start-boot-mqtt -->
+        <quick-start-boot-mqtt-api.version>1.0.0</quick-start-boot-mqtt-api.version>
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
         <quick-start-boot-mqtt-v3.version>1.0.0</quick-start-boot-mqtt-v3.version>
         <quick-start-boot-mqtt-v5.version>1.0.0</quick-start-boot-mqtt-v5.version>
@@ -111,6 +112,12 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-acl</artifactId>
                 <version>${quick-start-boot-acl.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-mqtt-api</artifactId>
+                <version>${quick-start-boot-mqtt-api.version}</version>
             </dependency>
 
             <!-- quick-start-boot-mqtt-core -->
