@@ -7,6 +7,7 @@
 
 - **默认协议示例**：基于内置 `json` 协议的聊天示例
 - **自定义协议示例**：基于 `custom` profile 的 `sample-custom` 文本协议示例
+- **统一入站预处理示例**：基于 `InboundMessageInterceptor` 的统一审计示例
 
 ## 1. 运行矩阵
 
@@ -24,6 +25,7 @@
 - 协议名：`json`
 - 帧格式：**4 字节大端长度头 + UTF-8 JSON 负载**
 - 默认用于演示登录、群聊、私聊、心跳、HTTP 管理接口等示例业务链路
+- 默认同时内置 `SampleInboundAuditInterceptor`，演示如何在消息分发前统一做审计记录
 
 ### 2.2 启动服务
 
@@ -110,6 +112,7 @@ example|5|hello custom protocol
 sample/
 ├─ src/main/java/org/dw/netty/sample/
 │  ├─ controller/                      # HTTP 管理接口
+│  ├─ interceptor/                     # 示例入站/出站拦截器
 │  ├─ handler/                         # 示例消息处理器
 │  ├─ service/                         # 示例应用服务与查询/命令编排
 │  ├─ message/                         # 示例消息模型
@@ -128,6 +131,7 @@ Sample 当前遵循以下边界：
 - 主源码只依赖 `org.dw.netty.api.*` 公开 SPI / API
 - 不直接依赖 `org.dw.netty.common.*` / `org.dw.netty.core.*`
 - 聊天、登录、会话等语义只属于示例业务，不属于框架默认模型
+- 统一入站审计能力通过 `SampleInboundAuditInterceptor` 演示，按类型业务处理能力仍由各消息处理器负责
 
 ## 6. 测试
 
