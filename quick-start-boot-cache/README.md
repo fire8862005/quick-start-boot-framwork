@@ -585,11 +585,17 @@ quick:
 
 ## SPI 扩展点
 - `CacheKeyGenerator`：Key 规范默认 `{ns}:{entity}:{id}[:v{version}][#hash]`
-- `CacheSerializer`：默认 Jackson；可替换为 Kryo/ProtoBuf 等
+- `CacheSerializer`：默认 Jackson；默认实现会复用全局统一 `ObjectMapper`，可替换为 Kryo/ProtoBuf 等
 - `CacheBloomFilter`：默认 Guava；可替换 RedisBloom/自研
 - `CacheVersionStrategy`：`FIXED/TIMESTAMP/INCREMENT`（增量基于 Redisson 原子计数）
 - `CacheRateLimiter` / `CacheCircuitBreaker`：默认 Noop；存在 Resilience4j Bean 时自动接管；也可替换为中台
 - `TwoLevelCacheManager`：如需自定义 L1/L2 客户端与策略可覆盖该 Bean
+
+### JSON 序列化说明
+
+- 默认 `JacksonCacheSerializer` 直接复用框架统一 `ObjectMapper`
+- 如果业务已经引入 `quick-start-boot-json`，缓存序列化会自动继承其 JSON 配置
+- 不建议为了缓存场景再单独创建另一套 `ObjectMapper`
 
 ## 常见用法建议
 - Key 设计：尽量稳定、有语义。热点 Key 可配较短逻辑 TTL 与合适冷却周期，平滑刷新

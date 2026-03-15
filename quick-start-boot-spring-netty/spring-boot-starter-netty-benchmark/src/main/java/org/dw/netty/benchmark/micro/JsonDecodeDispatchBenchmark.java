@@ -5,7 +5,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.dw.netty.benchmark.app.JsonBenchmarkCommandMessage;
+import org.dw.netty.api.json.NettyJsonObjectMapperFactory;
 import org.dw.netty.core.message.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistry;
@@ -39,8 +41,7 @@ public class JsonDecodeDispatchBenchmark {
 
     @Setup(Level.Trial)
     public void setup() {
-        ObjectMapper objectMapper = new ObjectMapper();
-        objectMapper.registerSubtypes(JsonBenchmarkCommandMessage.class);
+        ObjectMapper objectMapper = NettyJsonObjectMapperFactory.createDefaultMapper();
         MessageProcessorRegistry registry = new MessageProcessorRegistry();
         registry.register(new AbstractCommandProcessor<JsonBenchmarkCommandMessage>() {
             @Override

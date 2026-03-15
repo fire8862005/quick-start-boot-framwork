@@ -40,6 +40,13 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.SimpleNettyClient" -D
 默认 JSON 客户端统一使用：
 
 - `JsonFrameSupport`
+- `NettyJsonObjectMapperFactory`
+
+说明：
+
+- `NettyClient` 与 `SimpleNettyClient` 已统一通过 `NettyJsonObjectMapperFactory` 构造 mapper
+- 这样可以保证客户端示例与服务端默认 JSON 行为保持一致
+- 不建议自行 `new ObjectMapper()`，否则可能绕过框架默认的时间格式和 Long 安全序列化规则
 
 ## 2. 自定义协议客户端
 

@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.dw.netty.api.json.NettyJsonObjectMapperFactory;
 import org.dw.netty.sample.message.ChatMessage;
 import org.dw.netty.sample.message.LoginMessage;
 import org.dw.netty.sample.message.ResponseMessage;
@@ -45,7 +46,7 @@ public class NettyClient {
     public NettyClient(String host, int port) {
         this.host = host;
         this.port = port;
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = NettyJsonObjectMapperFactory.createDefaultMapper();
     }
 
     public void connect() throws Exception {

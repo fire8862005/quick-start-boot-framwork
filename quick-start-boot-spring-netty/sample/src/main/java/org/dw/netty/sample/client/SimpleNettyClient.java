@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.dw.netty.api.json.NettyJsonObjectMapperFactory;
 import org.dw.netty.sample.client.support.JsonFrameSupport;
 import org.dw.netty.sample.message.ChatMessage;
 import org.dw.netty.sample.message.LoginMessage;
@@ -32,7 +33,7 @@ public class SimpleNettyClient {
     public SimpleNettyClient(String host, int port) {
         this.host = host;
         this.port = port;
-        this.objectMapper = new ObjectMapper();
+        this.objectMapper = NettyJsonObjectMapperFactory.createDefaultMapper();
     }
 
     public void connect() throws Exception {

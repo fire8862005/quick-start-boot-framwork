@@ -64,6 +64,14 @@
 - `spring-boot-starter-netty-client`：客户端相关支持
 - `sample`：独立示例业务工程
 
+### 4.1 JSON 基础设施边界
+
+- `spring-boot-starter-netty` 不再自带通用 Jackson 主配置
+- 通用 JSON 序列化、时间格式、Long 安全序列化等行为统一复用 `quick-start-boot-json`
+- Netty 仅负责通过公开扩展点注册 `Message` 多态子类型
+- 非 Spring 场景下，如果需要快速构造一份与框架默认行为一致的 mapper，可使用：
+  - `org.dw.netty.api.json.NettyJsonObjectMapperFactory`
+
 ## 5. 快速开始
 
 ### 5.1 添加依赖
@@ -75,6 +83,11 @@
     <version>${revision}</version>
 </dependency>
 ```
+
+说明：
+
+- 引入 `spring-boot-starter-netty` 后，会自动复用统一的 JSON 基础设施
+- 如需覆盖通用 JSON 行为，统一使用 `quick.start.boot.json.*` 配置，而不是在 Netty 模块内重复定义 `ObjectMapper`
 
 ### 5.2 最小配置
 
@@ -262,7 +275,30 @@ public class CustomProtocolDefinition extends AbstractProtocolDefinition {
 - `netty.throttle.*`
 - `netty.use-tls`
 - `netty.tls.*`
-- `netty.jackson.*`
+- `netty.jackson.enable-message-subtype-scan`
+- `netty.message-scan-base-package`
+
+### 8.2.1 JSON 配置说明
+
+- 通用 JSON 配置统一使用 `quick.start.boot.json.*`
+- `netty.jackson.*` 当前只保留 Netty 自身需要的 `Message` 子类型扫描开关
+- 推荐配置示例：
+
+```yaml
+quick:
+  start:
+    boot:
+      json:
+        local-date-time-format: yyyy-MM-dd HH:mm:ss
+        write-dates-as-timestamps: false
+        safe-number-to-string: true
+
+netty:
+  protocol: json
+  jackson:
+    enable-message-subtype-scan: true
+  message-scan-base-package: com.example.demo.message
+```
 
 ### 8.3 运维配置
 
@@ -334,6 +370,12 @@ mvn spring-boot:run -Dspring-boot.run.profiles=custom
 - `sample/README.md`
 - `sample/src/main/java/org/dw/netty/sample/client/README.md`
 - `spring-boot-starter-netty-benchmark/README.md`
+
+### 10.1 JSON 客户端说明
+
+- `sample` 与 `benchmark` 中的默认 JSON 客户端，已统一通过 `NettyJsonObjectMapperFactory` 构造 mapper
+- 不建议在业务或示例代码中直接 `new ObjectMapper()`
+- Spring 应用内如需直接操作 JSON，优先注入统一的 `ObjectMapper` 或 `JsonOperations`
 
 ## 11. 开发与验证
 

@@ -3,13 +3,15 @@ package org.dw.netty.sample.message;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+
+import org.dw.netty.api.json.NettyJsonObjectMapperFactory;
 import org.junit.jupiter.api.Test;
 
 class LoginMessageSerializationTest {
 
     @Test
     void shouldSerializeSingleLogicalMessageType() throws Exception {
-        ObjectMapper objectMapper = new ObjectMapper();
+        ObjectMapper objectMapper = NettyJsonObjectMapperFactory.createDefaultMapper();
         LoginMessage message = new LoginMessage("dw", "123");
 
         String json = objectMapper.writeValueAsString(message);

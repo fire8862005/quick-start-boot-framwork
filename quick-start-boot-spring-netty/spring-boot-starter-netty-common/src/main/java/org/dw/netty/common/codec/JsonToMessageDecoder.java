@@ -5,11 +5,11 @@ import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.common.config.NettyJacksonConfiguration;
 import org.dw.netty.common.constant.ChannelAttributes;
 import org.dw.netty.common.constant.ProtocolNames;
 import org.dw.netty.common.metrics.NettyMetricsRecorder;
 import org.dw.netty.common.message.Message;
+import org.dw.netty.common.json.NettyMessageJsonSubtypeConfiguration;
 import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.channel.ChannelHandler.Sharable;
@@ -24,7 +24,7 @@ import lombok.extern.slf4j.Slf4j;
  * <p>
  * 这是特定于 JSON 协议的入站处理器。它位于 {@link LengthFieldBasedFrameDecoder} 之后。
  * <p>
- * 由于 ObjectMapper 已通过 {@link NettyJacksonConfiguration} 配置为支持多态反序列化，
+ * 由于 ObjectMapper 已通过 {@link NettyMessageJsonSubtypeConfiguration} 补充了 Message 多态子类型注册，
  * 此解码器无需任何复杂的逻辑。它只需简单地调用 {@code objectMapper.readValue} 并指定基类 {@link Message}，
  * Jackson 会自动根据 JSON 中的 "messageType" 字段来实例化正确的子类。
  *

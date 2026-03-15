@@ -241,6 +241,67 @@ public class DeviceMessagePublisher {
 
 所有异常统一携带 `errorCode`、`category`、`retryable`、`context`，入站未处理异常会发布 `MqttInboundFailureEvent`。
 
+## JSON 模块
+
+`quick-start-boot-json` 已重构为统一 JSON 基础设施，当前结构为：
+
+- `quick-start-boot-json-api`：公开 JSON 入口、异常模型、多态扩展 SPI
+- `quick-start-boot-json-core`：默认 JSON 实现、通用模块与子类型注册执行器
+- `quick-start-boot-json-autoconfigure`：Spring Boot 自动装配与配置绑定
+- `quick-start-boot-json`：对外 starter 入口
+
+### 推荐使用方式
+
+- 业务侧统一注入 `JsonOperations`
+- 不再使用旧的 `JsonUtils`
+- 不再在业务代码中重复创建全局 `ObjectMapper`
+
+```java
+package demo.json;
+
+import org.springframework.stereotype.Service;
+
+import quick.start.boot.json.api.JsonOperations;
+
+@Service
+public class DemoJsonService {
+
+    private final JsonOperations jsonOperations;
+
+    public DemoJsonService(JsonOperations jsonOperations) {
+        this.jsonOperations = jsonOperations;
+    }
+
+    public String toJson(Object value) {
+        return jsonOperations.toJson(value);
+    }
+}
+```
+
+### 配置前缀
+
+统一使用 `quick.start.boot.json`：
+
+```yaml
+quick:
+  start:
+    boot:
+      json:
+        date-format: yyyy-MM-dd HH:mm:ss
+        local-date-time-format: yyyy-MM-dd HH:mm:ss
+        pretty-print: false
+        write-dates-as-timestamps: false
+        fail-on-unknown-properties: false
+        field-visibility: false
+        safe-number-to-string: true
+```
+
+### 扩展点
+
+- 需要注册 JSON 多态子类型时，声明 `JsonSubtypeRegistrar` Bean
+- 上层模块不应再直接接管全局 `ObjectMapper`
+- `spring-boot-starter-netty` 已改为通过公开扩展点注册 `Message` 多态类型
+
 ### 迁移说明
 
 - 已移除旧版 `quick.start.boot.core.config.MQTTProperties`

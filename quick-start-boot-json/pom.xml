@@ -3,6 +3,7 @@
          xmlns="http://maven.apache.org/POM/4.0.0"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
+    
     <parent>
         <groupId>org.dw</groupId>
         <artifactId>quick-start-boot-framwork</artifactId>
@@ -13,21 +14,14 @@
     <version>${quick-start-boot-json.version}</version>
 
     <dependencies>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-json-autoconfigure</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-json</artifactId>
         </dependency>
-
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-core</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>cn.hutool</groupId>
-            <artifactId>hutool-extra</artifactId>
-        </dependency>
-
     </dependencies>
 </project>

@@ -1,5 +1,11 @@
 # Netty Starter 使用示例
 
+> 说明：
+> 本目录示例主要用于演示框架扩展思路，其中部分代码片段为概念性示例。
+> 当前版本已经统一 JSON 基础设施，凡是涉及 JSON 处理的 Spring 场景，应优先复用统一的 `ObjectMapper`
+> 或 `JsonOperations`；非 Spring 场景推荐使用 `org.dw.netty.api.json.NettyJsonObjectMapperFactory`，
+> 不再建议直接 `new ObjectMapper()`。
+
 本示例展示了如何使用 Spring Boot Netty Starter 构建一个完整的 TCP 服务端应用。
 
 ## 📁 项目结构
@@ -250,7 +256,7 @@ public class StringMessageDecoder extends ByteToMessageDecoder {
         
         // 尝试解析为 ChatMessage
         try {
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = NettyJsonObjectMapperFactory.createDefaultMapper();
             ChatMessage chatMessage = mapper.readValue(message, ChatMessage.class);
             out.add(chatMessage);
         } catch (Exception e) {
@@ -312,7 +318,7 @@ public class NettyClientExample {
             
             // 发送聊天消息
             ChatMessage chatMessage = new ChatMessage("Client", "Hello everyone!", System.currentTimeMillis());
-            ObjectMapper mapper = new ObjectMapper();
+            ObjectMapper mapper = NettyJsonObjectMapperFactory.createDefaultMapper();
             String jsonMessage = mapper.writeValueAsString(chatMessage);
             channel.writeAndFlush(jsonMessage);
             
@@ -398,6 +404,7 @@ curl http://localhost:8080/actuator/health
 2. **编解码器顺序**：确保解码器在编码器之前
 3. **消息类型匹配**：确保处理器方法的参数类型与解码器输出类型匹配
 4. **TLS 证书**：确保证书文件存在且密码正确
+5. **JSON 入口不统一**：不要在示例代码中随意创建新的 `ObjectMapper`，否则会偏离框架默认 JSON 行为
 
 ## 📈 性能优化建议
 

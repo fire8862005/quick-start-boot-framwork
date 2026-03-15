@@ -9,8 +9,8 @@ import javax.net.ssl.KeyManagerFactory;
 
 import org.dw.netty.actuator.health.config.NettyHealthConfiguration;
 import org.dw.netty.common.config.NettyCodecConfiguration;
-import org.dw.netty.common.config.NettyJacksonConfiguration;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.common.json.NettyMessageJsonSubtypeConfiguration;
 import org.dw.netty.core.config.ConnectionConfiguration;
 import org.dw.netty.core.config.NettyHandlerConfiguration;
 import org.dw.netty.core.config.NettyOutboundHandlerConfiguration;
@@ -67,7 +67,7 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(prefix = "netty", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(NettyProperties.class)
 @Import({
-        NettyJacksonConfiguration.class,
+        NettyMessageJsonSubtypeConfiguration.class,
         NettyServerConfiguration.class,
         ConnectionConfiguration.class,
         NettyHandlerConfiguration.class,
