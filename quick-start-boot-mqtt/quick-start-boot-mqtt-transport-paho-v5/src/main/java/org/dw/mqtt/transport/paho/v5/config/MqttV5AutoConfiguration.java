@@ -31,7 +31,6 @@ public class MqttV5AutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(MqttTransportAdapter.class)
     public MqttTransportAdapter mqttTransportAdapter(MqttModuleProperties properties,
                                                      InboundDispatchService inboundDispatchService,
                                                      MqttExceptionTranslator exceptionTranslator) throws Exception {

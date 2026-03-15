@@ -33,6 +33,8 @@
 
 ### 依赖方式
 
+同一应用在同一协议版本下只能引入一个传输实现，请勿同时引入 Paho 与 Spring Integration 的同版本模块。
+
 使用 Paho MQTT v3：
 
 ```xml

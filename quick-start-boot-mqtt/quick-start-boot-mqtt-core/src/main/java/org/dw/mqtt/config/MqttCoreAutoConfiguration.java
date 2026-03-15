@@ -2,6 +2,7 @@ package org.dw.mqtt.config;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.dw.mqtt.api.gateway.MqttTransportClient;
 import org.dw.mqtt.api.gateway.ProtocolGateway;
@@ -15,6 +16,7 @@ import org.dw.mqtt.dispatch.InboundFailureHandler;
 import org.dw.mqtt.dispatch.MqttTransportLifecycle;
 import org.dw.mqtt.dispatch.ProtocolAdapterRegistry;
 import org.dw.mqtt.dispatch.ProtocolMessageHandlerRegistry;
+import org.dw.mqtt.exception.MqttConfigurationException;
 import org.dw.mqtt.interceptor.LoggingInterceptor;
 import org.dw.mqtt.interceptor.PayloadValidationInterceptor;
 import org.dw.mqtt.interceptor.RateLimitInterceptor;
@@ -93,8 +95,17 @@ public class MqttCoreAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttTransportClient mqttTransportClient(MqttTransportAdapter transportAdapter) {
-        return new DefaultMqttTransportClient(transportAdapter);
+    public MqttTransportClient mqttTransportClient(ObjectProvider<MqttTransportAdapter> transportAdapters) {
+        List<MqttTransportAdapter> adapters = transportAdapters.orderedStream().toList();
+        if (adapters.isEmpty()) {
+            throw new MqttConfigurationException("未检测到 MQTT 传输适配器，请至少引入一个传输实现模块");
+        }
+        if (adapters.size() > 1) {
+            throw new MqttConfigurationException("检测到多个 MQTT 传输适配器，请只保留一个传输实现模块",
+                    null,
+                    Map.of("transportAdapters", adapters.stream().map(adapter -> adapter.getClass().getName()).toList()));
+        }
+        return new DefaultMqttTransportClient(adapters.get(0));
     }
 
     @Bean

@@ -187,7 +187,6 @@ public class MqttV3AutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(MqttTransportAdapter.class)
     public MqttTransportAdapter mqttTransportAdapter(MqttModuleProperties properties,
                                                      ObjectProvider<MqttPahoMessageDrivenChannelAdapter> inboundAdapterProvider,
                                                      ObjectProvider<MqttPahoMessageHandler> outboundHandlerProvider,
