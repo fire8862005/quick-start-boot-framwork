@@ -12,18 +12,17 @@
     </parent>
 
     <packaging>pom</packaging>
-    <artifactId>quick-start-boot-cache-parent</artifactId>
-    <version>${quick-start-boot-cache.version}</version>
+    <artifactId>quick-start-boot-cache</artifactId>
     <name>quick-start-boot-cache</name>
     <description>缓存模块聚合工程</description>
 
     <modules>
-        <module>quick-start-boot-cache-api</module>
-        <module>quick-start-boot-cache-core</module>
-        <module>quick-start-boot-cache-store-caffeine</module>
-        <module>quick-start-boot-cache-store-redisson</module>
-        <module>quick-start-boot-cache-autoconfigure</module>
-        <module>quick-start-boot-cache-starter</module>
+        <module>api</module>
+        <module>core</module>
+        <module>store-caffeine</module>
+        <module>store-redisson</module>
+        <module>autoconfigure</module>
+        <module>starter</module>
     </modules>
 
     <dependencyManagement>
@@ -31,32 +30,32 @@
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-api</artifactId>
-                <version>${project.version}</version>
+                <version>${quick-start-boot-cache-api.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-core</artifactId>
-                <version>${project.version}</version>
+                <version>${quick-start-boot-cache-core.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-store-caffeine</artifactId>
-                <version>${project.version}</version>
+                <version>${quick-start-boot-cache-store-caffeine.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-store-redisson</artifactId>
-                <version>${project.version}</version>
+                <version>${quick-start-boot-cache-store-redisson.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-autoconfigure</artifactId>
-                <version>${project.version}</version>
+                <version>${quick-start-boot-cache-autoconfigure.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
-                <artifactId>quick-start-boot-cache</artifactId>
-                <version>${project.version}</version>
+                <artifactId>quick-start-boot-cache-starter</artifactId>
+                <version>${quick-start-boot-cache-starter.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

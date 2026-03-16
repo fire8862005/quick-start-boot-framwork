@@ -6,24 +6,15 @@
 
     <parent>
         <groupId>org.dw</groupId>
-        <artifactId>quick-start-boot-cache-parent</artifactId>
-        <version>${quick-start-boot-cache.version}</version>
+        <artifactId>quick-start-boot-cache</artifactId>
+        <version>${revision}</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>quick-start-boot-cache-store-caffeine</artifactId>
+    <artifactId>quick-start-boot-cache-api</artifactId>
+    <version>${quick-start-boot-cache-api.version}</version>
 
     <dependencies>
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-cache-api</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.github.ben-manes.caffeine</groupId>
-            <artifactId>caffeine</artifactId>
-        </dependency>
-
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

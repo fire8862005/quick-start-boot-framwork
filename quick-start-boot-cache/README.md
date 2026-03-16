@@ -27,18 +27,26 @@
 
 ## 模块结构
 
-- `quick-start-boot-cache-api`
+聚合模块内部使用短目录名，避免出现过深、重复的物理路径；对外 Maven 坐标仍然保持完整语义。
+
+- `api` 目录
+  - 对外 artifact：`quick-start-boot-cache-api`
   - 暴露公共契约：注解、编程式网关、键模型、策略模型、异常模型、扩展端口
-- `quick-start-boot-cache-core`
+- `core` 目录
+  - 对外 artifact：`quick-start-boot-cache-core`
   - 负责缓存编排：元数据解析、single-flight、读写协调、刷新租约、异常翻译
-- `quick-start-boot-cache-store-caffeine`
+- `store-caffeine` 目录
+  - 对外 artifact：`quick-start-boot-cache-store-caffeine`
   - 本地缓存实现，默认提供 Caffeine
-- `quick-start-boot-cache-store-redisson`
+- `store-redisson` 目录
+  - 对外 artifact：`quick-start-boot-cache-store-redisson`
   - 远程缓存实现，默认提供 Redis 存储、分布式锁、失效广播和版本服务
-- `quick-start-boot-cache-autoconfigure`
+- `autoconfigure` 目录
+  - 对外 artifact：`quick-start-boot-cache-autoconfigure`
   - 负责 Spring Boot 自动装配、AOP 切面、启动校验、事件和指标接线
-- `quick-start-boot-cache-starter`
-  - 业务真正依赖的 starter，发布坐标为 `org.dw:quick-start-boot-cache`
+- `starter` 目录
+  - 对外 artifact：`quick-start-boot-cache-starter`
+  - 对外 starter 入口，业务应用通常只需要依赖这一项
 
 ## 核心能力总览
 
@@ -65,7 +73,7 @@
 <!-- 业务应用通常只需要这一个 starter -->
 <dependency>
     <groupId>org.dw</groupId>
-    <artifactId>quick-start-boot-cache</artifactId>
+    <artifactId>quick-start-boot-cache-starter</artifactId>
 </dependency>
 ```
 

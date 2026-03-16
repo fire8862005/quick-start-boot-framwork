@@ -6,12 +6,13 @@
 
     <parent>
         <groupId>org.dw</groupId>
-        <artifactId>quick-start-boot-cache-parent</artifactId>
-        <version>${quick-start-boot-cache.version}</version>
+        <artifactId>quick-start-boot-cache</artifactId>
+        <version>${revision}</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>quick-start-boot-cache-core</artifactId>
+    <version>${quick-start-boot-cache-core.version}</version>
 
     <dependencies>
         <dependency>

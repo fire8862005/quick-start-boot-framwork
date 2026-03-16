@@ -6,18 +6,20 @@
 
     <parent>
         <groupId>org.dw</groupId>
-        <artifactId>quick-start-boot-cache-parent</artifactId>
-        <version>${quick-start-boot-cache.version}</version>
+        <artifactId>quick-start-boot-cache</artifactId>
+        <version>${revision}</version>
         <relativePath>../pom.xml</relativePath>
     </parent>
 
-    <artifactId>quick-start-boot-cache-api</artifactId>
+    <artifactId>quick-start-boot-cache-starter</artifactId>
+    <version>${quick-start-boot-cache-starter.version}</version>
+    <name>quick-start-boot-cache-starter</name>
+    <description>QuickCache 对外 starter</description>
 
     <dependencies>
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-cache-autoconfigure</artifactId>
         </dependency>
     </dependencies>
 </project>
