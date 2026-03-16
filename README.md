@@ -243,9 +243,16 @@ public class DeviceMessagePublisher {
 
 所有异常统一携带 `errorCode`、`category`、`retryable`、`context`，入站未处理异常会发布 `MqttInboundFailureEvent`。
 
-## JSON 模块
+## Jackson 模块
 
-`quick-start-boot-json` 现在采用聚合工程结构，形式与 `quick-start-boot-spring-netty`、`quick-start-boot-cache` 保持一致：
+`quick-start-boot-json` 当前定位不是“可切换实现的通用 JSON 抽象层”，而是**面向 Jackson 的统一封装层**。
+
+这样定义它的目的有两个：
+
+- 第一，让仓库内所有 Jackson 配置、序列化入口、异常语义和多态扩展点有统一收口，不再散落在各模块里各写一套。
+- 第二，让业务应用接入时只需要关心统一入口，不需要自己拼装 `ObjectMapper`、时间模块、大整数序列化规则和多态注册逻辑。
+
+当前它采用聚合工程结构，形式与 `quick-start-boot-spring-netty`、`quick-start-boot-cache` 保持一致：
 
 - 物理目录：`quick-start-boot-json/api`
   - 对外 `artifactId`：`quick-start-boot-json-api`
@@ -257,9 +264,19 @@ public class DeviceMessagePublisher {
   - 对外 `artifactId`：`quick-start-boot-json-starter`
 - 聚合目录 `quick-start-boot-json` 本身只负责组织子模块，不作为业务应用依赖入口
 
+这几个目录名为什么要收短：
+
+- 物理目录短，避免出现 `quick-start-boot-json/quick-start-boot-json-core/...` 这种重复路径
+- 对外 `artifactId` 仍然保持完整语义，业务接入和文档说明不会变模糊
+- 后续如果继续扩子模块，路径层级也更容易维护
+
 ### 推荐使用方式
 
-业务应用依赖：
+业务应用依赖方式如下：
+
+- 这里依赖的是 `quick-start-boot-json-starter`
+- 它会把 Jackson 基础依赖和本项目自己的自动装配一起带进来
+- 业务项目通常不需要单独再拼 `api/core/autoconfigure`
 
 ```xml
 <dependency>
@@ -273,6 +290,12 @@ public class DeviceMessagePublisher {
 - 不再使用旧的 `JsonUtils`
 - 不再在业务代码中重复创建全局 `ObjectMapper`
 
+下面这个示例为什么这样写：
+
+- `JsonOperations` 是对业务开放的统一 Jackson 入口
+- 业务服务只依赖这个接口，不需要知道底层 `ObjectMapper` 是怎么装配的
+- `toJson` 调用走的是项目统一配置，因此会自动继承时间格式、大整数安全序列化等规则
+
 ```java
 package demo.json;
 
@@ -283,12 +306,14 @@ import quick.start.boot.json.api.JsonOperations;
 @Service
 public class DemoJsonService {
 
+    // 统一注入 Jackson 封装入口，而不是在服务里自己 new ObjectMapper
     private final JsonOperations jsonOperations;
 
     public DemoJsonService(JsonOperations jsonOperations) {
         this.jsonOperations = jsonOperations;
     }
 
+    // 执行后会按框架统一规则完成序列化
     public String toJson(Object value) {
         return jsonOperations.toJson(value);
     }
@@ -298,6 +323,17 @@ public class DemoJsonService {
 ### 配置前缀
 
 统一使用 `quick.start.boot.json`：
+
+这段配置里最常用的几个参数含义如下：
+
+- `date-format`
+  - 影响传统 `Date` / `Calendar` 类型的输出格式
+- `local-date-time-format`
+  - 影响 `LocalDateTime` 的统一输出格式
+- `write-dates-as-timestamps`
+  - 控制日期是否按时间戳输出；大多数业务场景建议保持 `false`
+- `safe-number-to-string`
+  - 控制超出 JavaScript 安全整数范围的 Long / BigInteger 是否转字符串；前后端交互场景建议保持 `true`
 
 ```yaml
 quick:

@@ -64,7 +64,7 @@
 - `spring-boot-starter-netty-client`：客户端相关支持
 - `sample`：独立示例业务工程
 
-### 4.1 JSON 基础设施边界
+### 4.1 Jackson 统一封装边界
 
 - `spring-boot-starter-netty` 不再自带通用 Jackson 主配置
 - 通用 JSON 序列化、时间格式、Long 安全序列化等行为统一复用 `quick-start-boot-json-starter`
