@@ -22,9 +22,6 @@
         <module>quick-start-boot-core</module>
         <module>quick-start-boot-annotation-processor</module>
         <module>quick-start-boot-sensitive</module>
-        <module>quick-start-boot-json-api</module>
-        <module>quick-start-boot-json-core</module>
-        <module>quick-start-boot-json-autoconfigure</module>
         <module>quick-start-boot-json</module>
         <module>quick-start-boot-mqtt</module>
         <module>quick-start-boot-acl</module>
@@ -35,7 +32,7 @@
     <properties>
         <revision>1.0.1</revision>
 
-        <quick-start-boot-json.version>1.0.0</quick-start-boot-json.version>
+        <quick-start-boot-json-starter.version>1.0.0</quick-start-boot-json-starter.version>
         <quick-start-boot-json-api.version>1.0.0</quick-start-boot-json-api.version>
         <quick-start-boot-json-core.version>1.0.0</quick-start-boot-json-core.version>
         <quick-start-boot-json-autoconfigure.version>1.0.0</quick-start-boot-json-autoconfigure.version>
@@ -151,7 +148,14 @@
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-json</artifactId>
-                <version>${quick-start-boot-json.version}</version>
+                <version>${revision}</version>
+                <type>pom</type>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-json-starter</artifactId>
+                <version>${quick-start-boot-json-starter.version}</version>
             </dependency>
             <!-- quick-start-boot-sensitive -->
             <dependency>

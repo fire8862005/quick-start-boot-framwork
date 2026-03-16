@@ -3,25 +3,51 @@
          xmlns="http://maven.apache.org/POM/4.0.0"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-    
+
     <parent>
         <groupId>org.dw</groupId>
         <artifactId>quick-start-boot-framwork</artifactId>
         <version>${revision}</version>
     </parent>
 
+    <packaging>pom</packaging>
     <artifactId>quick-start-boot-json</artifactId>
-    <version>${quick-start-boot-json.version}</version>
+    <version>${revision}</version>
+    <name>quick-start-boot-json</name>
+    <description>JSON 基础设施聚合模块</description>
 
-    <dependencies>
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-json-autoconfigure</artifactId>
-        </dependency>
+    <modules>
+        <module>api</module>
+        <module>core</module>
+        <module>autoconfigure</module>
+        <module>starter</module>
+    </modules>
 
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-json</artifactId>
-        </dependency>
-    </dependencies>
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-json-api</artifactId>
+                <version>${quick-start-boot-json-api.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-json-core</artifactId>
+                <version>${quick-start-boot-json-core.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-json-autoconfigure</artifactId>
+                <version>${quick-start-boot-json-autoconfigure.version}</version>
+            </dependency>
+
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-json-starter</artifactId>
+                <version>${quick-start-boot-json-starter.version}</version>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
 </project>

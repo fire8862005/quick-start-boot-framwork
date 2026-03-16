@@ -245,14 +245,29 @@ public class DeviceMessagePublisher {
 
 ## JSON 模块
 
-`quick-start-boot-json` 已重构为统一 JSON 基础设施，当前结构为：
+`quick-start-boot-json` 现在采用聚合工程结构，形式与 `quick-start-boot-spring-netty`、`quick-start-boot-cache` 保持一致：
 
-- `quick-start-boot-json-api`：公开 JSON 入口、异常模型、多态扩展 SPI
-- `quick-start-boot-json-core`：默认 JSON 实现、通用模块与子类型注册执行器
-- `quick-start-boot-json-autoconfigure`：Spring Boot 自动装配与配置绑定
-- `quick-start-boot-json`：对外 starter 入口
+- 物理目录：`quick-start-boot-json/api`
+  - 对外 `artifactId`：`quick-start-boot-json-api`
+- 物理目录：`quick-start-boot-json/core`
+  - 对外 `artifactId`：`quick-start-boot-json-core`
+- 物理目录：`quick-start-boot-json/autoconfigure`
+  - 对外 `artifactId`：`quick-start-boot-json-autoconfigure`
+- 物理目录：`quick-start-boot-json/starter`
+  - 对外 `artifactId`：`quick-start-boot-json-starter`
+- 聚合目录 `quick-start-boot-json` 本身只负责组织子模块，不作为业务应用依赖入口
 
 ### 推荐使用方式
+
+业务应用依赖：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-json-starter</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
 
 - 业务侧统一注入 `JsonOperations`
 - 不再使用旧的 `JsonUtils`
@@ -303,13 +318,6 @@ quick:
 - 需要注册 JSON 多态子类型时，声明 `JsonSubtypeRegistrar` Bean
 - 上层模块不应再直接接管全局 `ObjectMapper`
 - `spring-boot-starter-netty` 已改为通过公开扩展点注册 `Message` 多态类型
-
-### 迁移说明
-
-- 已移除旧版 `quick.start.boot.core.config.MQTTProperties`
-- 已移除 `MyGateway`、`MqttConstant` 和基于 Spring Integration Header 的业务发送方式
-- 已移除独立框架 `quick-start-boot-spring-integration-mqtt`
-- 业务侧必须迁移到 `ProtocolGateway`、`BusinessProtocolAdapter<T>`、`ProtocolMessageHandler<T>` 新接口
 
 ## 编码检查门禁
 

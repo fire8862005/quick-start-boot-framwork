@@ -47,7 +47,7 @@
 
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-json</artifactId>
+            <artifactId>quick-start-boot-json-starter</artifactId>
         </dependency>
 
         <dependency>

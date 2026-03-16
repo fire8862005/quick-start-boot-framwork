@@ -727,11 +727,11 @@ quick:
 
 ## JSON 集成
 
-缓存模块默认复用仓库内 `quick-start-boot-json` 提供的统一 `ObjectMapper`。
+缓存模块默认复用仓库内 `quick-start-boot-json-starter` 提供的统一 `ObjectMapper`。
 
 这意味着：
 
-- 如果业务已经接入 `quick-start-boot-json`
+- 如果业务已经接入 `quick-start-boot-json-starter`
   - 缓存序列化会自动复用同一套 JSON 配置
 - 如果业务没有显式启用 JSON 模块
   - 缓存模块也能启动

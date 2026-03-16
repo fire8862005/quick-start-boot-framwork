@@ -67,7 +67,7 @@
 ### 4.1 JSON 基础设施边界
 
 - `spring-boot-starter-netty` 不再自带通用 Jackson 主配置
-- 通用 JSON 序列化、时间格式、Long 安全序列化等行为统一复用 `quick-start-boot-json`
+- 通用 JSON 序列化、时间格式、Long 安全序列化等行为统一复用 `quick-start-boot-json-starter`
 - Netty 仅负责通过公开扩展点注册 `Message` 多态子类型
 - 非 Spring 场景下，如果需要快速构造一份与框架默认行为一致的 mapper，可使用：
   - `org.dw.netty.api.json.NettyJsonObjectMapperFactory`
@@ -87,7 +87,8 @@
 说明：
 
 - 引入 `spring-boot-starter-netty` 后，会自动复用统一的 JSON 基础设施
-- 如需覆盖通用 JSON 行为，统一使用 `quick.start.boot.json.*` 配置，而不是在 Netty 模块内重复定义 `ObjectMapper`
+- 如需覆盖通用 JSON 行为，统一使用 `quick.start.boot.json.*` 配置，并在应用中引入 `quick-start-boot-json-starter`
+- 不再通过 `netty.jackson.*` 承担通用 Jackson 配置
 
 ### 5.2 最小配置
 
