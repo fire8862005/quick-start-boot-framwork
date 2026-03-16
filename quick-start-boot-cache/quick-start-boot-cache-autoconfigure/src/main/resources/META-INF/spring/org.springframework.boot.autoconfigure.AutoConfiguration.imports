@@ -1,0 +1,2 @@
+org.dw.cache.autoconfigure.QuickCacheAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheResilience4jConfiguration

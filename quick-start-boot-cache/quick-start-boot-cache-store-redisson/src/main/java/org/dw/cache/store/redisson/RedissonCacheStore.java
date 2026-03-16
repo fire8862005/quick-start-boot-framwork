@@ -1,0 +1,58 @@
+package org.dw.cache.store.redisson;
+
+import java.time.Duration;
+import java.util.Optional;
+
+import org.dw.cache.api.model.CacheEntry;
+import org.dw.cache.api.model.CacheStoreValue;
+import org.dw.cache.api.port.CacheCodec;
+import org.dw.cache.api.port.CacheStore;
+import org.redisson.api.RBucket;
+import org.redisson.api.RedissonClient;
+
+/**
+ * 基于 Redisson 的远程缓存存储。
+ */
+public class RedissonCacheStore implements CacheStore {
+
+    private final RedissonClient redissonClient;
+    private final CacheCodec cacheCodec;
+
+    public RedissonCacheStore(RedissonClient redissonClient, CacheCodec cacheCodec) {
+        this.redissonClient = redissonClient;
+        this.cacheCodec = cacheCodec;
+    }
+
+    @Override
+    public String storeName() {
+        return "redisson";
+    }
+
+    @Override
+    public Optional<CacheStoreValue> get(String storageKey, Class<?> valueType) {
+        RBucket<byte[]> bucket = redissonClient.getBucket(storageKey);
+        byte[] bytes = bucket.get();
+        if (bytes == null) {
+            return Optional.empty();
+        }
+        long ttlMillis = bucket.remainTimeToLive();
+        Duration remainingTtl = ttlMillis > 0 ? Duration.ofMillis(ttlMillis) : null;
+        return Optional.of(new CacheStoreValue(cacheCodec.decode(bytes, valueType), remainingTtl));
+    }
+
+    @Override
+    public void put(String storageKey, CacheEntry entry, Duration ttl) {
+        RBucket<byte[]> bucket = redissonClient.getBucket(storageKey);
+        byte[] bytes = cacheCodec.encode(entry);
+        if (ttl == null || ttl.isZero() || ttl.isNegative()) {
+            bucket.set(bytes);
+            return;
+        }
+        bucket.set(bytes, ttl);
+    }
+
+    @Override
+    public void evict(String storageKey) {
+        redissonClient.getBucket(storageKey).delete();
+    }
+}

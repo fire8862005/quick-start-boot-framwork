@@ -1,5 +1,0 @@
-org.dw.cache.autoconfigure.CacheAutoConfiguration
-org.dw.cache.autoconfigure.CacheSpiAutoConfiguration
-org.dw.cache.autoconfigure.CacheClientAutoConfiguration
-org.dw.cache.autoconfigure.CacheAopAutoConfiguration
-org.dw.cache.autoconfigure.Resilience4jIntegrationConfiguration
