@@ -46,11 +46,6 @@
         </dependency>
 
         <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-json-starter</artifactId>
-        </dependency>
-
-        <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>
         </dependency>
