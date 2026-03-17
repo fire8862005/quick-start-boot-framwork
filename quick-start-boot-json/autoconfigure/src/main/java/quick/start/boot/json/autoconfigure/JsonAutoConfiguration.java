@@ -35,6 +35,10 @@ import quick.start.boot.json.core.support.JsonSubtypeRegistrationService;
 
 /**
  * JSON 模块自动配置。
+ * <p>
+ * 这里的目标不是“再造一套 Jackson 自动配置”，而是在 Spring Boot 默认 Jackson 装配前，
+ * 把本模块约定的时间格式、大整数保护、可见性策略和多态扩展点统一收拢进去，
+ * 让业务方直接注入 {@link JsonOperations} 或 {@link ObjectMapper} 时拿到的就是同一套规则。
  */
 @AutoConfiguration(before = JacksonAutoConfiguration.class)
 @EnableConfigurationProperties(JsonModuleProperties.class)
@@ -49,6 +53,7 @@ public class JsonAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "quickStartJsonSupportModule")
     public Module quickStartJsonSupportModule(JsonModuleProperties properties) {
+        // 这里承载与业务无关的通用规则，例如大整数安全序列化。
         return new DefaultJsonSupportModule(properties.isSafeNumberToString());
     }
 
@@ -56,6 +61,8 @@ public class JsonAutoConfiguration {
     @ConditionalOnMissingBean(name = "quickStartJsonJavaTimeModule")
     public Module quickStartJsonJavaTimeModule(JsonModuleProperties properties) {
         JavaTimeModule javaTimeModule = new JavaTimeModule();
+        // LocalDateTime 的格式必须和 properties 中的配置保持一致，
+        // 否则 Date 与 Java Time 类型会出现“同模块不同格式”的割裂行为。
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern(properties.getLocalDateTimeFormat());
         javaTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(formatter));
         javaTimeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(formatter));
@@ -66,6 +73,8 @@ public class JsonAutoConfiguration {
     @ConditionalOnMissingBean(name = "quickStartJsonBuilderCustomizer")
     public Jackson2ObjectMapperBuilderCustomizer quickStartJsonBuilderCustomizer(JsonModuleProperties properties) {
         return builder -> {
+            // 统一 inclusion 和时区，保证 Spring MVC、消息转换器、JsonOperations
+            // 以及直接注入 ObjectMapper 时都共用同一套基础行为。
             builder.serializationInclusion(properties.getSerializationInclusion());
             builder.timeZone(resolveTimeZone(properties));
 
@@ -88,6 +97,8 @@ public class JsonAutoConfiguration {
             ObjectProvider<JsonSubtypeRegistrar> registrars,
             JsonSubtypeRegistrationService registrationService) {
         return builder -> builder.postConfigurer(mapper -> {
+            // 多态注册放在 postConfigurer 阶段，
+            // 是为了等 builder 已经把模块和基础特性都装到 ObjectMapper 上之后再统一追加扩展类型。
             List<JsonSubtypeRegistrar> registrarList = registrars.orderedStream().toList();
             registrationService.register(mapper, registrarList);
         });
@@ -100,6 +111,7 @@ public class JsonAutoConfiguration {
     }
 
     private void configureSerialization(Jackson2ObjectMapperBuilder builder, JsonModuleProperties properties) {
+        // 这些序列化开关会直接影响对外 JSON 表达，单独抽成方法便于和非 Spring 工厂保持一致。
         if (properties.isWriteDatesAsTimestamps()) {
             builder.featuresToEnable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         } else {
@@ -122,6 +134,7 @@ public class JsonAutoConfiguration {
     }
 
     private void configureDeserialization(Jackson2ObjectMapperBuilder builder, JsonModuleProperties properties) {
+        // 反序列化容错与严格度统一收口，避免不同入口各自配置造成行为漂移。
         if (properties.isFailOnUnknownProperties()) {
             builder.featuresToEnable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         } else {
@@ -154,6 +167,8 @@ public class JsonAutoConfiguration {
         if (!properties.isFieldVisibility()) {
             return;
         }
+        // 开启 field-visibility 后，会切换为“只看字段、不看 getter/setter”的模式，
+        // 适合没有公开访问器的内部 DTO，但也会改变 Jackson 默认的属性发现策略。
         builder.visibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE);
         builder.visibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
     }

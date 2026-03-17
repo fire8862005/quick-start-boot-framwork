@@ -9,18 +9,57 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  */
 public class JsonMapperSettings {
 
+    /**
+     * `java.util.Date` 等传统时间类型的输出格式。
+     */
     private String dateFormat = "yyyy-MM-dd HH:mm:ss";
+    /**
+     * `LocalDateTime` 的输出与输入格式。
+     */
     private String localDateTimeFormat = "yyyy-MM-dd HH:mm:ss";
+    /**
+     * 时区标识；为空时回退到当前 JVM 默认时区。
+     */
     private String timeZone;
+    /**
+     * 是否输出格式化 JSON。
+     */
     private boolean prettyPrint;
+    /**
+     * 是否将时间类型输出为时间戳。
+     */
     private boolean writeDatesAsTimestamps;
+    /**
+     * 是否对非 ASCII 字符做转义。
+     */
     private boolean escapeNonAscii;
+    /**
+     * 序列化包含策略，例如忽略 null 字段。
+     */
     private JsonInclude.Include serializationInclusion = JsonInclude.Include.NON_NULL;
+    /**
+     * 是否按字母顺序稳定输出属性。
+     */
     private boolean sortProperties;
+    /**
+     * 反序列化时遇到未知字段是否直接失败。
+     */
     private boolean failOnUnknownProperties;
+    /**
+     * 是否把空字符串视为 null 对象。
+     */
     private boolean acceptEmptyStringAsNull = true;
+    /**
+     * 反序列化枚举时，是否禁止使用数值序号。
+     */
     private boolean failOnNumbersForEnums;
+    /**
+     * 是否启用“仅字段可见”的 Jackson 属性发现模式。
+     */
     private boolean fieldVisibility;
+    /**
+     * 是否将存在前端精度风险的大整数序列化为字符串。
+     */
     private boolean safeNumberToString = true;
 
     public String getDateFormat() {

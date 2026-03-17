@@ -18,9 +18,11 @@ public class DefaultJsonSupportModule extends SimpleModule {
     public DefaultJsonSupportModule(boolean safeNumberToString) {
         super("quickStartJsonSupportModule");
         if (safeNumberToString) {
+            // Long / BigInteger 最容易在前端丢精度，因此统一转交给安全序列化器。
             addSerializer(Long.class, BigNumberSerializer.INSTANCE);
             addSerializer(Long.TYPE, BigNumberSerializer.INSTANCE);
             addSerializer(BigInteger.class, BigNumberSerializer.INSTANCE);
+            // BigDecimal 保留字符串表达，避免科学计数法或精度被前端误处理。
             addSerializer(BigDecimal.class, ToStringSerializer.instance);
         }
     }

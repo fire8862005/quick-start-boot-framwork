@@ -27,6 +27,8 @@ public class BigNumberSerializer extends NumberSerializer {
 
     @Override
     public void serialize(Number value, JsonGenerator gen, SerializerProvider provider) throws IOException {
+        // 当前实现采用“保守策略”：
+        // 只要数值接近或超出 JavaScript 安全整数边界，就统一转字符串，优先避免前端精度风险。
         if (value.longValue() > MIN_SAFE_INTEGER && value.longValue() < MAX_SAFE_INTEGER) {
             super.serialize(value, gen, provider);
             return;

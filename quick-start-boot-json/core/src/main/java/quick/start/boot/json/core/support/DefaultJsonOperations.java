@@ -17,6 +17,10 @@ import quick.start.boot.json.api.exception.JsonSerializeException;
 
 /**
  * 默认 JSON 能力实现。
+ * <p>
+ * 这里统一把 Jackson 抛出的底层异常包装成模块自己的异常模型，
+ * 这样上层调用方只需要理解 `JsonSerializeException`、`JsonDeserializeException`
+ * 和 `JsonConvertException` 等统一语义，而不必直接耦合 Jackson 异常层次。
  */
 public class DefaultJsonOperations implements JsonOperations {
 
@@ -25,6 +29,7 @@ public class DefaultJsonOperations implements JsonOperations {
 
     public DefaultJsonOperations(ObjectMapper mapper) {
         this.mapper = Objects.requireNonNull(mapper, "ObjectMapper must not be null");
+        // ObjectWriter 是线程安全的，可复用来减少重复构建写出器的开销。
         this.writer = this.mapper.writer();
     }
 
@@ -55,6 +60,7 @@ public class DefaultJsonOperations implements JsonOperations {
     @Override
     public <T> T fromJson(String content, Class<T> type) {
         if (content == null || content.isBlank()) {
+            // 统一约定：空内容按“没有值”处理，而不是强行抛反序列化异常。
             return null;
         }
         try {
@@ -142,6 +148,8 @@ public class DefaultJsonOperations implements JsonOperations {
         if (source == null) {
             return null;
         }
+        // 深拷贝直接复用当前模块自己的序列化规则，
+        // 避免业务方手动 clone 后绕过统一 JSON 配置。
         return fromBytes(toBytes(source), type);
     }
 
@@ -159,6 +167,7 @@ public class DefaultJsonOperations implements JsonOperations {
     }
 
     private <T> ObjectReader readerFor(TypeReference<T> typeReference) {
+        // 复杂泛型统一转成 JavaType 后再创建 reader，避免每个入口重复写类型工厂逻辑。
         return mapper.readerFor(mapper.getTypeFactory().constructType(typeReference));
     }
 }

@@ -51,6 +51,7 @@ public final class JsonObjectMapperFactory {
         JsonMapperSettings effectiveSettings = settings == null ? new JsonMapperSettings() : settings;
         ObjectMapper objectMapper = new ObjectMapper();
 
+        // 先注册基础模块，再统一设置 feature，顺序上更贴近 Spring Boot 自动装配时的构建过程。
         objectMapper.registerModule(new DefaultJsonSupportModule(effectiveSettings.isSafeNumberToString()));
         objectMapper.registerModule(buildJavaTimeModule(effectiveSettings));
         objectMapper.setSerializationInclusion(effectiveSettings.getSerializationInclusion());
@@ -78,10 +79,12 @@ public final class JsonObjectMapperFactory {
                 effectiveSettings.isEscapeNonAscii());
 
         if (effectiveSettings.isFieldVisibility()) {
+            // 开启后表示显式切换到字段序列化模式，不再依赖 getter/setter。
             objectMapper.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE);
             objectMapper.setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
         }
 
+        // 多态注册放在最后，避免注册器拿到的 ObjectMapper 还是“半成品”。
         new JsonSubtypeRegistrationService().register(objectMapper,
                 subtypeRegistrars == null ? List.of() : subtypeRegistrars);
         return objectMapper;
@@ -89,6 +92,7 @@ public final class JsonObjectMapperFactory {
 
     private static JavaTimeModule buildJavaTimeModule(JsonMapperSettings settings) {
         JavaTimeModule javaTimeModule = new JavaTimeModule();
+        // LocalDateTime 单独走 JavaTimeModule，避免和传统 Date 的格式配置互相覆盖。
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern(settings.getLocalDateTimeFormat());
         javaTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(formatter));
         javaTimeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(formatter));
