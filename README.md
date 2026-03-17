@@ -15,6 +15,32 @@
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
 
+## ORM 模块
+
+`quick-start-boot-orm` 当前已经调整为**持久化治理层**，不再提供统一 CRUD/查询网关。
+
+当前推荐用法是：
+
+- 业务直接使用原生 `JPA`
+- 业务直接使用原生 `Mongo`
+- 业务直接使用原生 `MyBatis Plus`
+- 复杂查询直接使用原生 `BeanSearcher`
+- 框架只统一审计上下文、异常语义、默认插件和接入规范
+
+详细说明、适用场景和完整示例统一放在：
+
+- [quick-start-boot-orm/README.md](/d:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-orm/README.md)
+
+该模块 README 中已经包含以下内容：
+
+- 模块定位与设计原则
+- 单 Store JPA 示例
+- 单 Store MyBatis Plus 示例
+- 多 Store 按领域拆分示例
+- 原生 Bean Searcher 复杂查询示例
+- 如何覆盖 `AuditContextProvider`
+- 如何在全局异常处理中消费 `PersistenceErrorDescriptor`
+
 ## MQTT 模块
 
 `quick-start-boot-mqtt` 已统一为单核心、多适配器结构，当前定位是：

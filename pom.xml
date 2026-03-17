@@ -49,9 +49,11 @@
         <quick-start-boot-cache-autoconfigure.version>${quick-start-boot-cache.version}</quick-start-boot-cache-autoconfigure.version>
         <quick-start-boot-cache-starter.version>${quick-start-boot-cache.version}</quick-start-boot-cache-starter.version>
         <!-- quick-start-boot-orm -->
-        <quick-start-boot-orm-core.version>1.0.0</quick-start-boot-orm-core.version>
-        <quick-start-boot-orm-jpa.version>1.0.0</quick-start-boot-orm-jpa.version>
-        <quick-start-boot-orm-mongo.version>1.0.0</quick-start-boot-orm-mongo.version>
+        <quick-start-boot-orm-governance-core.version>${revision}</quick-start-boot-orm-governance-core.version>
+        <quick-start-boot-orm-jpa-starter.version>${revision}</quick-start-boot-orm-jpa-starter.version>
+        <quick-start-boot-orm-mongo-starter.version>${revision}</quick-start-boot-orm-mongo-starter.version>
+        <quick-start-boot-orm-mybatis-plus-starter.version>${revision}</quick-start-boot-orm-mybatis-plus-starter.version>
+        <quick-start-boot-orm-bean-searcher-starter.version>${revision}</quick-start-boot-orm-bean-searcher-starter.version>
         <!-- quick-start-boot-mqtt -->
         <quick-start-boot-mqtt-api.version>1.0.0</quick-start-boot-mqtt-api.version>
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
@@ -108,23 +110,35 @@
                 <artifactId>quick-start-boot-cache-starter</artifactId>
                 <version>${quick-start-boot-cache-starter.version}</version>
             </dependency>
-            <!-- quick-start-boot-orm-core -->
+            <!-- quick-start-boot-orm-governance-core -->
             <dependency>
                 <groupId>org.dw</groupId>
-                <artifactId>quick-start-boot-orm-core</artifactId>
-                <version>${quick-start-boot-orm-core.version}</version>
+                <artifactId>quick-start-boot-orm-governance-core</artifactId>
+                <version>${quick-start-boot-orm-governance-core.version}</version>
             </dependency>
-            <!-- quick-start-boot-orm-jpa -->
+            <!-- quick-start-boot-orm-jpa-starter -->
             <dependency>
                 <groupId>org.dw</groupId>
-                <artifactId>quick-start-boot-orm-jpa</artifactId>
-                <version>${quick-start-boot-orm-jpa.version}</version>
+                <artifactId>quick-start-boot-orm-jpa-starter</artifactId>
+                <version>${quick-start-boot-orm-jpa-starter.version}</version>
             </dependency>
-            <!-- quick-start-boot-orm-mongo -->
+            <!-- quick-start-boot-orm-mongo-starter -->
             <dependency>
                 <groupId>org.dw</groupId>
-                <artifactId>quick-start-boot-orm-mongo</artifactId>
-                <version>${quick-start-boot-orm-mongo.version}</version>
+                <artifactId>quick-start-boot-orm-mongo-starter</artifactId>
+                <version>${quick-start-boot-orm-mongo-starter.version}</version>
+            </dependency>
+            <!-- quick-start-boot-orm-mybatis-plus-starter -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-orm-mybatis-plus-starter</artifactId>
+                <version>${quick-start-boot-orm-mybatis-plus-starter.version}</version>
+            </dependency>
+            <!-- quick-start-boot-orm-bean-searcher-starter -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-orm-bean-searcher-starter</artifactId>
+                <version>${quick-start-boot-orm-bean-searcher-starter.version}</version>
             </dependency>
             <!-- quick-start-boot-json -->
             <dependency>

@@ -13,26 +13,9 @@
     <version>${quick-start-boot-acl.version}</version>
 
     <dependencies>
-
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-orm-core</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>cn.zhxu</groupId>
-            <artifactId>bean-searcher-boot-starter</artifactId>
-        </dependency>
-        <!-- 如果希望使用字段标签（字典翻译）的功能 -->
-        <dependency>
-            <groupId>cn.zhxu</groupId>
-            <artifactId>bean-searcher-label</artifactId>
-        </dependency>
-        <!-- 如果希望使用数据导出的功能（可作为 EasyExcel 的替代方案） -->
-        <!-- 非常轻量，不依赖 POI, 用法更简单 -->
-        <dependency>
-            <groupId>cn.zhxu</groupId>
-            <artifactId>bean-searcher-exporter</artifactId>
+            <artifactId>quick-start-boot-core</artifactId>
         </dependency>
     </dependencies>
 
