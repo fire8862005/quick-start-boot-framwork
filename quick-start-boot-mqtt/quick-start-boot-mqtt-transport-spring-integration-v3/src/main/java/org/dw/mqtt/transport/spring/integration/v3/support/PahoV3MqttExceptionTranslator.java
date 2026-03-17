@@ -11,7 +11,9 @@ import org.dw.mqtt.support.DefaultMqttExceptionTranslator;
 import org.dw.mqtt.support.MqttOperation;
 
 /**
- * Paho MQTT v3 异常翻译器。
+ * Spring Integration v3 底层 Paho 异常翻译器。
+ * <p>
+ * 虽然 transport 入口变成了 Spring Integration，但最终底层仍是 Paho v3，因此这里继续补 reasonCode。
  */
 public class PahoV3MqttExceptionTranslator extends DefaultMqttExceptionTranslator {
 

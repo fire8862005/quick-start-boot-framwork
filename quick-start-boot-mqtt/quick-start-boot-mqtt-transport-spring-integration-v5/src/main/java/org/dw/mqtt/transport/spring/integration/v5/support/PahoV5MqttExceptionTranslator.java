@@ -11,7 +11,9 @@ import org.dw.mqtt.support.DefaultMqttExceptionTranslator;
 import org.dw.mqtt.support.MqttOperation;
 
 /**
- * Paho MQTT v5 异常翻译器。
+ * Spring Integration v5 底层 Paho 异常翻译器。
+ * <p>
+ * 负责把 v5 的 reasonCode 合并进统一异常上下文。
  */
 public class PahoV5MqttExceptionTranslator extends DefaultMqttExceptionTranslator {
 

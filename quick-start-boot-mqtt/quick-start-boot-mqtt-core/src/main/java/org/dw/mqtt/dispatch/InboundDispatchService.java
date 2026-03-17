@@ -13,6 +13,13 @@ import org.dw.mqtt.exception.ProtocolDecodeException;
 
 /**
  * 统一入站分发服务。
+ * <p>
+ * 每条入站 MQTT 报文都会经过固定四步：
+ * 1. 拦截器链
+ * 2. 协议适配器路由
+ * 3. 业务对象解码
+ * 4. 业务处理器调用
+ * 任意阶段抛出的异常最终都会交给 {@link InboundFailureHandler} 统一处理。
  */
 public class InboundDispatchService {
 
@@ -38,6 +45,7 @@ public class InboundDispatchService {
      */
     public void dispatch(MqttInboundEnvelope envelope) {
         try {
+            // 先做日志、白名单、限流等通用校验，再决定该报文属于哪个协议。
             MqttInboundEnvelope current = applyInterceptors(envelope);
             BusinessProtocolAdapter<?> adapter = protocolAdapterRegistry.route(current);
             Object payload = decode(adapter, current);
@@ -55,6 +63,8 @@ public class InboundDispatchService {
             }
             current = interceptor.intercept(current);
             if (current == null) {
+                // 入站链路必须始终有一份有效 envelope 往下游传递，
+                // 因而不允许任何拦截器通过返回 null 来“悄悄吞消息”。
                 throw new IllegalStateException("入站拦截器不能返回 null: " + interceptor.getClass().getName());
             }
         }
@@ -78,6 +88,7 @@ public class InboundDispatchService {
     @SuppressWarnings("unchecked")
     private <T> void handlePayload(Object payload, MqttInboundEnvelope envelope, String protocolId) {
         try {
+            // 在交给业务处理器前补入 protocolId，方便日志、审计和失败事件统一拿到协议维度信息。
             ProtocolMessageHandler<T> handler = (ProtocolMessageHandler<T>) protocolMessageHandlerRegistry.getRequired(payload.getClass());
             handler.handle((T) payload, envelope.withProperties(mergeProtocolId(envelope, protocolId)));
         } catch (Exception exception) {

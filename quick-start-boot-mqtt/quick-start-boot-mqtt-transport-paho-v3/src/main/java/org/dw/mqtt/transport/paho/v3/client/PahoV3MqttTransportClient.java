@@ -26,6 +26,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 基于 Paho MQTT v3 的传输适配器。
+ * <p>
+ * 当前实现显式拆分入站客户端和出站客户端，目的是避免订阅与发布共用一个 client-id 或连接状态，
+ * 同时保留“只启用入站”或“只启用出站”的配置弹性。
  */
 public class PahoV3MqttTransportClient implements MqttTransportAdapter {
 
@@ -76,6 +79,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
 
     @Override
     public synchronized void connect() {
+        // 对外仍保留一个统一 connect 入口，内部再分别做入站/出站惰性建连。
         connectInboundIfNecessary();
         connectOutboundIfNecessary();
     }
@@ -91,6 +95,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
         if (!properties.getOutbound().isEnabled()) {
             throw new MqttConfigurationException("当前未启用 MQTT 出站能力");
         }
+        // publish 走惰性建连：只有业务真的发消息时，才强制拉起出站连接。
         connectOutboundIfNecessary();
         try {
             MqttMessage message = new MqttMessage(envelope.payload());
@@ -111,6 +116,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
         if (!properties.getInbound().isEnabled()) {
             throw new MqttConfigurationException("当前未启用 MQTT 入站能力");
         }
+        // subscribe 同样支持惰性建连，便于手动生命周期场景按需启动。
         connectInboundIfNecessary();
         try {
             String[] topics = subscriptions.stream().map(SubscriptionSpec::topic).toArray(String[]::new);
@@ -153,6 +159,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // 首次建连与并发 subscribe 共用同一把锁，避免同一方向重复 connect。
                 inboundClient.connect(inboundOptions).waitForCompletion();
                 inboundConnected = true;
                 log.info("MQTT v3 入站客户端已连接: clientId={}", properties.getInbound().getClientId());
@@ -170,6 +177,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // 出站方向独立加锁，避免 publish 并发触发多次首次 connect。
                 outboundClient.connect(outboundOptions).waitForCompletion();
                 outboundConnected = true;
                 log.info("MQTT v3 出站客户端已连接: clientId={}", properties.getOutbound().getClientId());
@@ -193,6 +201,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // 断开连接和建连共用同一把方向锁，避免 connect / disconnect 交叉执行。
                 client.disconnect().waitForCompletion();
             } catch (Exception exception) {
                 throw exceptionTranslator.translate(exception,
@@ -227,6 +236,8 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
 
             @Override
             public void messageArrived(String topic, MqttMessage message) {
+                // Paho 原始消息在这里被桥接成框架统一的 envelope，
+                // 后续的拦截、协议路由和业务处理就不再感知底层客户端差异。
                 MqttInboundEnvelope envelope = new MqttInboundEnvelope(
                         properties.getInbound().getClientId(),
                         topic,
@@ -308,6 +319,7 @@ public class PahoV3MqttTransportClient implements MqttTransportAdapter {
             options.setPassword(properties.getConnection().getPassword().toCharArray());
         }
         if (properties.getConnection().isSsl()) {
+            // v3 / v5 共用相同的 trustStore 配置语义，减少业务侧切换协议版本时的心智负担。
             options.setSSLProperties(buildSslProperties(properties));
         }
         return options;

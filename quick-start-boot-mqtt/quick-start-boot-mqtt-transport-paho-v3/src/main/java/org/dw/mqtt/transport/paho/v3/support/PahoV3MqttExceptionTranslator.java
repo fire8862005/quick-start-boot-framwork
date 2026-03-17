@@ -12,6 +12,8 @@ import org.dw.mqtt.support.MqttOperation;
 
 /**
  * Paho MQTT v3 异常翻译器。
+ * <p>
+ * 在默认异常模型基础上补充 Paho v3 的 reasonCode，便于排查 broker 拒绝、鉴权失败等细节。
  */
 public class PahoV3MqttExceptionTranslator extends DefaultMqttExceptionTranslator {
 

@@ -22,6 +22,7 @@ public class DefaultMqttTransportClient implements MqttTransportClient {
 
     @Override
     public void connect() {
+        // 对外统一暴露 gateway 风格接口，实际动作全部委托给唯一 transport 适配器。
         transportAdapter.connect();
     }
 

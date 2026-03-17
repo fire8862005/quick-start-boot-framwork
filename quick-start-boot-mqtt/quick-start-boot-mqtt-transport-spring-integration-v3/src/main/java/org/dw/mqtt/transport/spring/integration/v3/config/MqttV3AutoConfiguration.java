@@ -30,7 +30,10 @@ import org.springframework.messaging.MessageChannel;
 import org.springframework.util.StringUtils;
 
 /**
- * MQTT v3 自动配置。
+ * Spring Integration MQTT v3 自动配置。
+ * <p>
+ * 这一层负责把 Spring Integration 的 adapter、channel、flow 和 error channel 组织起来，
+ * 再对外暴露统一的 {@link MqttTransportAdapter}。
  */
 @AutoConfiguration
 @AutoConfigureAfter(MqttCoreAutoConfiguration.class)
@@ -96,6 +99,7 @@ public class MqttV3AutoConfiguration {
     @ConditionalOnProperty(prefix = "spring.mqtt.inbound", name = "enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean(name = "springIntegrationMqttV3InboundChannel")
     public MessageChannel springIntegrationMqttV3InboundChannel() {
+        // 直接通道即可满足“收到一条、同步转发一条”的桥接需求，不引入额外排队语义。
         return MessageChannels.direct().getObject();
     }
 
@@ -103,6 +107,7 @@ public class MqttV3AutoConfiguration {
     @ConditionalOnProperty(prefix = "spring.mqtt.inbound", name = "enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean(name = "springIntegrationMqttV3ErrorChannel")
     public MessageChannel springIntegrationMqttV3ErrorChannel() {
+        // 错误通道使用发布订阅模型，方便后续追加额外监听器而不影响默认失败处理器。
         return MessageChannels.publishSubscribe().getObject();
     }
 
@@ -145,6 +150,7 @@ public class MqttV3AutoConfiguration {
                 .toArray());
         adapter.setOutputChannel(springIntegrationMqttV3InboundChannel);
         adapter.setErrorChannel(springIntegrationMqttV3ErrorChannel);
+        // 生命周期统一交给 core 层的 MqttTransportLifecycle 管理，因此这里固定关闭 autoStartup。
         adapter.setAutoStartup(false);
         return adapter;
     }

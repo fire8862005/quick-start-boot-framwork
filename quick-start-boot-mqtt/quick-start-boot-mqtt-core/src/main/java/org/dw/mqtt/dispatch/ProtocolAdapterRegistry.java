@@ -14,6 +14,10 @@ import org.dw.mqtt.exception.ProtocolRouteNotFoundException;
 
 /**
  * 协议适配器注册表。
+ * <p>
+ * 负责维护两类唯一性约束：
+ * - `protocolId` 不能重复
+ * - 在严格模式下，入站主题模式也不能被多个协议重复声明
  */
 public class ProtocolAdapterRegistry {
 
@@ -65,6 +69,8 @@ public class ProtocolAdapterRegistry {
                     Map.of("topic", envelope.topic(), "clientId", Objects.toString(envelope.clientId(), "")));
         }
         if (matches.size() > 1) {
+            // 真正的路由判断最终以 supports(envelope) 为准，
+            // 因此即使主题模式不冲突，也仍要防止多个适配器在运行时同时命中同一条消息。
             throw new MqttConfigurationException("检测到多个协议适配器同时命中同一条入站消息",
                     null,
                     Map.of("topic", envelope.topic(),
@@ -85,6 +91,8 @@ public class ProtocolAdapterRegistry {
                 }
                 String previous = ownerByPattern.putIfAbsent(pattern, adapter.protocolId());
                 if (previous != null && !previous.equals(adapter.protocolId())) {
+                    // 这里检查的是“声明层面的明显冲突”，
+                    // 目的是尽量把歧义提前到启动期暴露，而不是等第一条消息进来才发现。
                     throw new MqttConfigurationException("检测到重复的入站主题模式: " + pattern,
                             null,
                             Map.of("pattern", pattern, "previousProtocolId", previous, "protocolId", adapter.protocolId()));

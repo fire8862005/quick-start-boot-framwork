@@ -16,6 +16,9 @@ import org.springframework.messaging.support.MessageBuilder;
 
 /**
  * MQTT v5 入站报文桥接处理器。
+ * <p>
+ * 和 v3 版本一样，这里负责把 Spring Integration 的 Message 规范化成统一 envelope，
+ * 让后续 dispatch 链路不感知 Spring Integration 的头部模型差异。
  */
 public class SpringIntegrationV5InboundMessageHandler implements MessageHandler {
 
@@ -71,6 +74,7 @@ public class SpringIntegrationV5InboundMessageHandler implements MessageHandler 
     }
 
     private static boolean shouldSkipHeader(String key) {
+        // 与 v3 保持同一套过滤规则，避免同一业务在不同 transport 下看到的 properties 结构不一致。
         return MessageHeaders.ID.equals(key)
                 || MessageHeaders.TIMESTAMP.equals(key)
                 || MqttHeaders.TOPIC.equals(key)

@@ -8,6 +8,9 @@ import org.springframework.beans.factory.InitializingBean;
 
 /**
  * MQTT 配置启动期校验器。
+ * <p>
+ * 这里采用 fail-fast 策略：只要存在“运行后一定会出错”的配置组合，就在容器启动阶段直接失败，
+ * 避免把问题拖到第一次 connect、subscribe 或 publish 时才暴露。
  */
 public class MqttPropertiesValidator implements InitializingBean {
 
@@ -44,6 +47,8 @@ public class MqttPropertiesValidator implements InitializingBean {
                 && properties.getOutbound().isEnabled()
                 && properties.getInbound().getClientId() != null
                 && properties.getInbound().getClientId().equals(properties.getOutbound().getClientId())) {
+            // 入站和出站共用 client-id 会导致底层 broker 把旧连接踢下线，
+            // 因而这里直接在启动期阻断。
             throw new MqttConfigurationException("入站和出站客户端不能使用同一个 client-id",
                     null,
                     Map.of("clientId", properties.getInbound().getClientId()));

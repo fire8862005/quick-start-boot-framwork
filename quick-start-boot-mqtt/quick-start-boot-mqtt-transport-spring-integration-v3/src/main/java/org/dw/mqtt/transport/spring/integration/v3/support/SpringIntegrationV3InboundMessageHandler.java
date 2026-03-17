@@ -16,6 +16,8 @@ import org.springframework.messaging.support.MessageBuilder;
 
 /**
  * MQTT v3 入站报文桥接处理器。
+ * <p>
+ * 作用是在 Spring Integration Message 和框架统一的 MqttInboundEnvelope / MqttOutboundEnvelope 之间做双向映射。
  */
 public class SpringIntegrationV3InboundMessageHandler implements MessageHandler {
 
@@ -65,12 +67,14 @@ public class SpringIntegrationV3InboundMessageHandler implements MessageHandler 
             if (shouldSkipHeader(key)) {
                 return;
             }
+            // 除了 Spring / MQTT 框架保留头，其他头信息都透传给业务侧做诊断或扩展属性使用。
             properties.put(key, value);
         });
         return properties;
     }
 
     private static boolean shouldSkipHeader(String key) {
+        // 这些头在统一 envelope 中已经有独立字段，不再重复塞进 properties。
         return MessageHeaders.ID.equals(key)
                 || MessageHeaders.TIMESTAMP.equals(key)
                 || MqttHeaders.TOPIC.equals(key)
@@ -122,6 +126,7 @@ public class SpringIntegrationV3InboundMessageHandler implements MessageHandler 
         if (payload instanceof String stringValue) {
             return stringValue.getBytes(StandardCharsets.UTF_8);
         }
+        // 兜底转换保证 dispatch 链路总能拿到 byte[]，避免 payload 类型差异继续向后扩散。
         return String.valueOf(payload).getBytes(StandardCharsets.UTF_8);
     }
 }

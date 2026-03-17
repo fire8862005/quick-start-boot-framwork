@@ -17,6 +17,8 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * MQTT v3 自动配置。
+ * <p>
+ * 当应用选择 `protocol-version=v3` 时，装配基于原生 Paho v3 客户端的 transport 实现。
  */
 @AutoConfiguration
 @AutoConfigureAfter(MqttCoreAutoConfiguration.class)
@@ -27,6 +29,7 @@ public class MqttV3AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(MqttExceptionTranslator.class)
     public MqttExceptionTranslator mqttV3ExceptionTranslator() {
+        // 允许上层覆盖默认翻译器，但默认仍保留 Paho v3 的 reasonCode 补充能力。
         return new PahoV3MqttExceptionTranslator();
     }
 
@@ -34,6 +37,7 @@ public class MqttV3AutoConfiguration {
     public MqttTransportAdapter mqttTransportAdapter(MqttModuleProperties properties,
                                                      InboundDispatchService inboundDispatchService,
                                                      MqttExceptionTranslator exceptionTranslator) throws Exception {
+        // core 层只认 transport SPI，不感知这里具体是 Paho 直连实现。
         return new PahoV3MqttTransportClient(properties, inboundDispatchService, exceptionTranslator);
     }
 }

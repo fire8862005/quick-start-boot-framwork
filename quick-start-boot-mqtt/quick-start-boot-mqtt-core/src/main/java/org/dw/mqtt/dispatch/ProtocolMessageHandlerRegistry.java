@@ -9,6 +9,9 @@ import org.dw.mqtt.exception.MqttConfigurationException;
 
 /**
  * 业务消息处理器注册表。
+ * <p>
+ * 一个 payload 类型只允许有一个明确处理器。
+ * 查找时优先精确匹配，其次才退化到父类/接口可赋值匹配，避免泛化处理器意外抢走更具体的消息类型。
  */
 public class ProtocolMessageHandlerRegistry {
 
@@ -51,6 +54,7 @@ public class ProtocolMessageHandlerRegistry {
                 continue;
             }
             if (matched != null) {
+                // 说明当前 payloadType 同时匹配了多个父类/接口处理器，调用目标已经不再唯一。
                 throw new MqttConfigurationException("检测到多个兼容的业务消息处理器",
                         null,
                         Map.of("payloadType", payloadType.getName()));

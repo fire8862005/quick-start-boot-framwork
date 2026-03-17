@@ -12,6 +12,8 @@ import org.dw.mqtt.support.MqttOperation;
 
 /**
  * Paho MQTT v5 异常翻译器。
+ * <p>
+ * 在统一异常模型里补充 v5 特有的 reasonCode，方便区分连接、发布和订阅阶段的失败细节。
  */
 public class PahoV5MqttExceptionTranslator extends DefaultMqttExceptionTranslator {
 

@@ -9,6 +9,9 @@ import org.springframework.context.SmartLifecycle;
 
 /**
  * MQTT 传输生命周期管理器。
+ * <p>
+ * 它把底层传输能力适配成 Spring 的 {@link SmartLifecycle}，
+ * 这样应用可以选择自动启动，或者通过业务接口手动调用 `start/stop` 控制连接与订阅时机。
  */
 public class MqttTransportLifecycle implements SmartLifecycle {
 
@@ -54,6 +57,8 @@ public class MqttTransportLifecycle implements SmartLifecycle {
 
     @Override
     public boolean isAutoStartup() {
+        // 当前约定以 inbound.auto-startup 作为整套 MQTT 生命周期的开关，
+        // 因为“是否自动开始消费”通常比“是否自动允许发送”更能代表业务期望。
         return properties.getInbound().isAutoStartup();
     }
 

@@ -12,6 +12,9 @@ import org.dw.mqtt.exception.MqttExceptionCategory;
 
 /**
  * 默认限流拦截器。
+ * <p>
+ * 这里按“整个应用实例的入站总量”做秒级窗口限流，
+ * 不区分 topic 或 clientId，目标是提供一个足够轻量的全局保护阀。
  */
 public class RateLimitInterceptor implements InboundInterceptor {
 
@@ -31,6 +34,7 @@ public class RateLimitInterceptor implements InboundInterceptor {
 
     @Override
     public int getOrder() {
+        // 放在最后执行，让日志、载荷校验先完成，再做总量保护。
         return 0;
     }
 
@@ -59,6 +63,7 @@ public class RateLimitInterceptor implements InboundInterceptor {
                     ? new RateLimitWindow(currentTime, 1)
                     : new RateLimitWindow(currentWindow.windowStartedAt(), currentWindow.messageCount() + 1);
             if (rateLimitWindow.compareAndSet(currentWindow, nextWindow)) {
+                // 通过 CAS 完成“窗口切换 + 计数递增”，避免并发下丢计数或重复开窗口。
                 return nextWindow.messageCount();
             }
         }

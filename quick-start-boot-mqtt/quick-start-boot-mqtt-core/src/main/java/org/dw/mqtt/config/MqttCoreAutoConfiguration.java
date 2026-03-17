@@ -31,6 +31,11 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * MQTT 核心自动配置。
+ * <p>
+ * 这一层只负责组装“与具体客户端无关”的通用能力：
+ * 配置校验、默认拦截器、协议路由、入站分发、统一发送出口和生命周期管理。
+ * 具体使用 Paho 还是 Spring Integration，由下层 transport 模块提供唯一的
+ * {@link MqttTransportAdapter} 实现接入。
  */
 @AutoConfiguration
 @EnableConfigurationProperties(MqttModuleProperties.class)
@@ -86,6 +91,8 @@ public class MqttCoreAutoConfiguration {
                                                          ProtocolMessageHandlerRegistry protocolMessageHandlerRegistry,
                                                          ObjectProvider<InboundInterceptor> interceptors,
                                                          InboundFailureHandler inboundFailureHandler) {
+        // 拦截器统一按 order 排序后交给分发服务，
+        // 保证日志、载荷校验、限流等默认能力在所有 transport 下顺序一致。
         List<InboundInterceptor> interceptorList = new ArrayList<>(interceptors.orderedStream().toList());
         return new InboundDispatchService(protocolAdapterRegistry,
                 protocolMessageHandlerRegistry,
@@ -101,6 +108,8 @@ public class MqttCoreAutoConfiguration {
             throw new MqttConfigurationException("未检测到 MQTT 传输适配器，请至少引入一个传输实现模块");
         }
         if (adapters.size() > 1) {
+            // 当前设计明确要求“一个应用只装配一套 transport 实现”，
+            // 否则原始发送和生命周期控制就会失去唯一语义。
             throw new MqttConfigurationException("检测到多个 MQTT 传输适配器，请只保留一个传输实现模块",
                     null,
                     Map.of("transportAdapters", adapters.stream().map(adapter -> adapter.getClass().getName()).toList()));

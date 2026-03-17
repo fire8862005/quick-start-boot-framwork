@@ -19,6 +19,9 @@ import org.springframework.integration.mqtt.outbound.Mqttv5PahoMessageHandler;
 
 /**
  * 基于 Spring Integration MQTT v5 的传输适配器。
+ * <p>
+ * 负责控制 v5 inbound adapter / outbound handler 的生命周期，并在本地维护已知订阅缓存，
+ * 让并发订阅、退订场景更稳定。
  */
 public class PahoV5MqttTransportClient implements MqttTransportAdapter {
 
@@ -58,6 +61,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
             throw new MqttConfigurationException("当前未启用 MQTT 出站能力");
         }
         synchronized (outboundMonitor) {
+            // publish 前惰性启动 outbound handler，避免只消费不发送时提前拉起链路。
             startOutboundIfNecessary();
         }
         try {
@@ -94,6 +98,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
                     if (existingQos != null) {
                         inboundAdapter.removeTopic(subscription.topic());
                     }
+                    // addTopic 的真实状态和本地缓存必须一起更新，避免并发下重复添加。
                     inboundAdapter.addTopic(subscription.topic(), subscription.qos());
                     subscribedTopics.put(subscription.topic(), subscription.qos());
                 }
@@ -118,6 +123,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
                 if (removedQos == null && !configuredOnAdapter) {
                     return;
                 }
+                // 只有确认本地存在或 adapter 初始配置里存在该 topic 时，才真正调用 removeTopic。
                 inboundAdapter.removeTopic(topic);
             }
         } catch (RuntimeException runtimeException) {
@@ -157,6 +163,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // outbound 启动与 publish 前检查共享同一把锁，避免首次启动被并发触发多次。
                 outboundHandler.start();
             } catch (RuntimeException runtimeException) {
                 throw exceptionTranslator.translate(runtimeException,
@@ -172,6 +179,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // stop 与 subscribe / unsubscribe 共用同一把锁，避免生命周期和订阅缓存交叉修改。
                 inboundAdapter.stop();
             } catch (RuntimeException runtimeException) {
                 throw exceptionTranslator.translate(runtimeException,

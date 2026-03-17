@@ -10,6 +10,10 @@ import org.dw.mqtt.support.MqttTopicPatternMatcher;
 
 /**
  * 默认载荷校验拦截器。
+ * <p>
+ * 负责做两类最基础的协议前置保护：
+ * - payload 大小限制
+ * - topic 白名单限制
  */
 public class PayloadValidationInterceptor implements InboundInterceptor {
 
@@ -21,6 +25,7 @@ public class PayloadValidationInterceptor implements InboundInterceptor {
 
     @Override
     public int getOrder() {
+        // 在日志之后、限流之前执行，优先拦掉明显非法的消息。
         return -50;
     }
 
@@ -35,6 +40,7 @@ public class PayloadValidationInterceptor implements InboundInterceptor {
             boolean matched = properties.getInbound().getAllowedTopicPatterns().stream()
                     .anyMatch(pattern -> MqttTopicPatternMatcher.matches(envelope.topic(), pattern));
             if (!matched) {
+                // 白名单为空表示不限制；一旦配置了白名单，就必须至少匹配一条规则才能继续分发。
                 throw new ProtocolDecodeException("MQTT 主题未通过白名单校验",
                         null,
                         Map.of("topic", envelope.topic(), "allowedTopicPatterns", properties.getInbound().getAllowedTopicPatterns()));

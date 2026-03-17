@@ -33,7 +33,9 @@ import org.springframework.messaging.converter.ByteArrayMessageConverter;
 import org.springframework.util.StringUtils;
 
 /**
- * MQTT v5 自动配置。
+ * Spring Integration MQTT v5 自动配置。
+ * <p>
+ * 负责把 v5 的 client manager、adapter、message handler 和 error flow 装配成统一 transport。
  */
 @AutoConfiguration
 @AutoConfigureAfter(MqttCoreAutoConfiguration.class)
@@ -99,6 +101,7 @@ public class MqttV5AutoConfiguration {
     @ConditionalOnProperty(prefix = "spring.mqtt.inbound", name = "enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean(name = "springIntegrationMqttV5InboundChannel")
     public MessageChannel springIntegrationMqttV5InboundChannel() {
+        // direct channel 足够承载“桥接后立即进入 dispatch”的同步链路。
         return MessageChannels.direct().getObject();
     }
 
@@ -106,6 +109,7 @@ public class MqttV5AutoConfiguration {
     @ConditionalOnProperty(prefix = "spring.mqtt.inbound", name = "enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean(name = "springIntegrationMqttV5ErrorChannel")
     public MessageChannel springIntegrationMqttV5ErrorChannel() {
+        // 发布订阅错误通道便于后续挂更多观测逻辑，而不影响默认失败处理。
         return MessageChannels.publishSubscribe().getObject();
     }
 
@@ -146,6 +150,7 @@ public class MqttV5AutoConfiguration {
                 .toArray());
         adapter.setOutputChannel(springIntegrationMqttV5InboundChannel);
         adapter.setErrorChannel(springIntegrationMqttV5ErrorChannel);
+        // 生命周期统一由 core 层控制，避免 Spring Integration 自己和 SmartLifecycle 重复启动。
         adapter.setAutoStartup(false);
         return adapter;
     }

@@ -28,6 +28,9 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 基于 Paho MQTT v5 的传输适配器。
+ * <p>
+ * 设计思路与 v3 版保持一致：入站/出站拆成两套客户端，统一暴露单个 transport SPI，
+ * 同时补充 v5 properties 与框架 metadata 的双向映射。
  */
 public class PahoV5MqttTransportClient implements MqttTransportAdapter {
 
@@ -93,11 +96,13 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
         if (!properties.getOutbound().isEnabled()) {
             throw new MqttConfigurationException("当前未启用 MQTT 出站能力");
         }
+        // 出站连接按需建立，避免只消费不发送的应用持有一条无用连接。
         connectOutboundIfNecessary();
         try {
             MqttMessage message = new MqttMessage(envelope.payload());
             message.setQos(envelope.qos());
             message.setRetained(envelope.retained());
+            // v5 扩展属性统一落到 user properties，框架层只保留最通用的键值语义。
             message.setProperties(toV5Properties(envelope.properties()));
             var token = outboundClient.publish(envelope.topic(), message);
             token.waitForCompletion();
@@ -160,6 +165,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // 入站首次建连和并发 subscribe 共享同一方向锁，确保只会 connect 一次。
                 inboundClient.connect(inboundOptions).waitForCompletion();
                 inboundConnected = true;
                 log.info("MQTT v5 入站客户端已连接: clientId={}", properties.getInbound().getClientId());
@@ -177,6 +183,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
                 return;
             }
             try {
+                // publish 并发场景下只允许一个线程完成首次出站建连。
                 outboundClient.connect(outboundOptions).waitForCompletion();
                 outboundConnected = true;
                 log.info("MQTT v5 出站客户端已连接: clientId={}", properties.getOutbound().getClientId());
@@ -237,6 +244,8 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
 
             @Override
             public void messageArrived(String topic, MqttMessage message) {
+                // 在 transport 边界把 v5 properties 拉平成普通 Map，
+                // 让后续 dispatch 链路不必关心底层协议版本差异。
                 MqttInboundEnvelope envelope = new MqttInboundEnvelope(
                         properties.getInbound().getClientId(),
                         topic,
@@ -364,6 +373,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
         for (Map.Entry<String, Object> entry : metadata.entrySet()) {
             userProperties.add(new UserProperty(entry.getKey(), String.valueOf(entry.getValue())));
         }
+        // 这里统一转字符串，避免 metadata 值类型五花八门导致 user properties 不可预期。
         properties.setUserProperties(userProperties);
         return properties;
     }
@@ -381,6 +391,7 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
         }
         if (properties.getUserProperties() != null) {
             for (UserProperty userProperty : properties.getUserProperties()) {
+                // 当前框架选择保留同名 key 的最终可见值，简化业务侧读取语义。
                 mapped.put(userProperty.getKey(), userProperty.getValue());
             }
         }

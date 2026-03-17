@@ -17,6 +17,8 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * MQTT v5 自动配置。
+ * <p>
+ * 当应用选择 `protocol-version=v5` 时，装配基于原生 Paho v5 客户端的 transport 实现。
  */
 @AutoConfiguration
 @AutoConfigureAfter(MqttCoreAutoConfiguration.class)
@@ -27,6 +29,7 @@ public class MqttV5AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(MqttExceptionTranslator.class)
     public MqttExceptionTranslator mqttV5ExceptionTranslator() {
+        // 默认翻译器会把 Paho v5 的 reasonCode 合并到统一异常上下文里。
         return new PahoV5MqttExceptionTranslator();
     }
 

@@ -15,6 +15,7 @@ public final class MqttTopicPatternMatcher {
         if (topic == null || pattern == null || pattern.isBlank()) {
             return false;
         }
+        // 这里把 MQTT 的 `+` / `#` 规则映射成正则表达式，供白名单校验和测试场景复用。
         String regex = pattern
                 .replace(".", "\\.")
                 .replace("$", "\\$")

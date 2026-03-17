@@ -7,6 +7,8 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 默认日志拦截器。
+ * <p>
+ * 放在最前面执行，只负责记录接收到的原始报文概要，不改写消息内容。
  */
 public class LoggingInterceptor implements InboundInterceptor {
 
@@ -14,6 +16,7 @@ public class LoggingInterceptor implements InboundInterceptor {
 
     @Override
     public int getOrder() {
+        // 让它早于校验和限流执行，便于排查“为什么消息被后续拦截器拒绝”。
         return -100;
     }
 
