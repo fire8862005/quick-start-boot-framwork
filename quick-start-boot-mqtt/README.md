@@ -19,6 +19,8 @@
   用途：定义统一业务出口、统一消息模型、统一协议 SPI
 - `quick-start-boot-mqtt-core`
   用途：定义自动装配、协议分发、默认拦截器、异常模型、失败处理、内部传输 SPI
+- `quick-start-boot-mqtt-benchmark`
+  用途：提供 MQTT 端到端吞吐 baseline、CLI 压测入口与报告输出
 - `quick-start-boot-mqtt-transport-paho-v3`
   用途：基于 Paho MQTT v3 的直连传输实现
 - `quick-start-boot-mqtt-transport-paho-v5`
@@ -657,3 +659,172 @@ mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-spring-integration
 - 同一 topic 在并发场景下被不同 QoS 同时更新时，最终以哪个 QoS 为准，当前框架没有新增规则，本轮也没有把它固化成断言
 - 当前并发测试目标是“并发正确性”，不是 Broker 吞吐压测；没有把大规模消息洪峰、长时间 soak test、CPU/内存水位统计纳入这一轮
 - 当前 transport 并发测试都以单元测试为主，不依赖 Docker；现有 `smoke` 测试继续承担端到端联调验证职责
+
+## 吞吐 Benchmark 能力
+
+### 模块定位
+
+当前仓库已经新增 `quick-start-boot-mqtt-benchmark` 模块，用来沉淀 `quick-start-boot-mqtt` 的第一版吞吐 benchmark 能力。
+
+当前版本只覆盖：
+
+- `Paho v3`
+- `入站单向上报`
+- `mosquitto 2.0.20`
+
+这意味着它当前回答的是“业务通过 `quick-start-boot-mqtt` 接入 broker 后，整条收发链路大概能跑到什么水平”，而不是 broker 自身性能上限。
+
+当前 benchmark 能力已经支持以下 transport：
+
+- `Paho v3`
+- `Paho v5`
+- `Spring Integration v3`
+- `Spring Integration v5`
+
+当前仍然只覆盖 `入站单向上报`；`请求-响应回环` 和 `broker 自身基线能力` 仍处于待完成状态。
+
+### 推荐执行方式
+
+先从仓库根目录执行 smoke：
+
+```powershell
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-benchmark -am test
+```
+
+这条命令的作用是：
+
+- 连同 `api`、`core`、`transport-paho-v3` 一起构建 benchmark 依赖
+- 启动最小 benchmark Spring Boot 应用和 `mosquitto` 容器
+- 验证报告文件能正常生成
+
+如果要执行正式单场景基线，建议：
+
+1. 先从仓库根目录执行：
+
+```powershell
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-benchmark -am install -DskipTests
+```
+
+原因：
+
+- CLI 从 benchmark 模块目录单独执行时，需要先把依赖模块安装到本地 Maven 仓库
+- 这样可以避免单模块运行时误去远程仓库查找 `quick-start-boot-mqtt-transport-paho-v3`
+
+2. 再进入 `quick-start-boot-mqtt-benchmark` 模块目录执行：
+
+```powershell
+mvn -U --% exec:java `
+  -Dexec.cleanupDaemonThreads=false `
+  -Dexec.mainClass=org.dw.mqtt.benchmark.load.MqttLoadBenchmarkCliMain `
+  -Dbenchmark.transport=paho-v3 `
+  -Dbenchmark.connections=8 `
+  -Dbenchmark.publisherCount=8 `
+  -Dbenchmark.topics=8 `
+  -Dbenchmark.messageSize=1024 `
+  -Dbenchmark.warmupSeconds=10 `
+  -Dbenchmark.measureSeconds=30 `
+  -Dbenchmark.qos=1 `
+  -Dbenchmark.outputDir=target/benchmark-reports
+```
+
+这条命令为什么这样写：
+
+- `--%` 是 PowerShell 的停止解析符，避免 `-Dbenchmark.connections=8` 这类参数被 PowerShell 拆坏
+- `-Dexec.cleanupDaemonThreads=false` 用来避免 `exec:java` 在 Windows + Testcontainers 场景下因为清理线程而误判失败
+- `connections=8 / publisherCount=8 / topics=8 / 1024B / 30s` 是当前首版基线场景
+- `benchmark.transport` 当前支持 `paho-v3`、`paho-v5`、`spring-integration-v3`、`spring-integration-v5`
+
+### 已实际执行结果
+
+以下结果均来自 2026 年 3 月 17 日在当前环境中的实际执行。
+
+- `mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-benchmark -am test`
+  结果：`BUILD SUCCESS`
+  关键信息：`MqttBenchmarkSmokeTest` 已覆盖 `Paho v3`、`Paho v5`、`Spring Integration v3`、`Spring Integration v5`，`Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`
+
+- `mvn -U --% exec:java -Dexec.cleanupDaemonThreads=false -Dexec.mainClass=org.dw.mqtt.benchmark.load.MqttLoadBenchmarkCliMain -Dbenchmark.connections=8 -Dbenchmark.publisherCount=8 -Dbenchmark.topics=8 -Dbenchmark.messageSize=1024 -Dbenchmark.warmupSeconds=10 -Dbenchmark.measureSeconds=30 -Dbenchmark.qos=1 -Dbenchmark.outputDir=target/benchmark-reports`
+  结果：`BUILD SUCCESS`
+  场景：`paho-v3-inbound-c8-p8-t8-m1024-q1`
+  吞吐：`8639.43 msg/s`
+  已发送：`259183`
+  已处理：`259183`
+  错误数：`0`
+  平均 CPU 负载：`0.1033`
+  平均线程数：`75.0`
+  端到端时延：`p50=0.9994 ms`、`p95=2.2118 ms`、`p99=6.0129 ms`
+
+### 当前边界
+
+- 当前 benchmark 还没有覆盖“请求-响应回环”
+- 当前 benchmark 还没有回答 broker 自身性能上限问题
+- 如需继续扩展，优先顺序建议保持为：`请求-响应回环 -> broker 基线`
+
+### 后续工作（待完成）
+
+- `请求-响应回环`：待完成
+  说明：准备在当前“入站单向上报”场景之外，新增处理后回发下行消息的回环 benchmark，覆盖更完整的业务链路
+- `broker 基线能力`：待完成
+  说明：准备补充一条弱化框架处理、强调 broker 自身吞吐和延迟表现的基线能力测试，用来判断瓶颈落点
+
+### 参数对比矩阵与当前结论
+
+当前 benchmark 模块已经支持一组首版参数对比矩阵，命令如下：
+
+```powershell
+mvn -U --% exec:java `
+  -Dexec.cleanupDaemonThreads=false `
+  -Dexec.mainClass=org.dw.mqtt.benchmark.load.MqttLoadBenchmarkMain `
+  -Dbenchmark.warmupSeconds=5 `
+  -Dbenchmark.measureSeconds=15 `
+  -Dbenchmark.outputDir=target/benchmark-reports
+```
+
+这条命令当前会依次对比：
+
+- `1024B + QoS1 + 8连接`
+- `1024B + QoS0 + 8连接`
+- `4096B + QoS1 + 8连接`
+- `1024B + QoS1 + 16连接`
+
+2026 年 3 月 17 日在当前环境中的实际结果如下：
+
+| 场景 | 吞吐(msg/s) | 已发送 | 已处理 | 未完成差值 | 错误数 | 稳定 | p95(ms) | p99(ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `paho-v3-inbound-c8-p8-t8-m1024-q1` | `9578.27` | `143674` | `143674` | `0` | `0` | `是` | `1.5565` | `3.2604` |
+| `paho-v3-inbound-c8-p8-t8-m1024-q0` | `27092.13` | `406382` | `406382` | `0` | `0` | `是` | `737.9354` | `771.4898` |
+| `paho-v3-inbound-c8-p8-t8-m4096-q1` | `7890.33` | `118355` | `118355` | `0` | `0` | `是` | `2.7361` | `7.0615` |
+| `paho-v3-inbound-c16-p16-t16-m1024-q1` | `11786.67` | `240558` | `176800` | `63758` | `0` | `否` | `100.6305` | `109.0191` |
+
+基于这组结果，当前可以确认：
+
+- 还没有压出“干净的稳定极限”，因为 `16连接/16publisher` 虽然吞吐更高，但已经出现明显积压
+- 当前最适合作为 **稳定基线** 的场景仍然是 `8连接/8publisher/8topic/1024B/QoS1`
+- 当前最适合作为 **调优对比样本** 的 3 个方向是：`QoS`、`消息体大小`、`连接与 publisher 数`
+
+如果继续做更细的稳定区间扫描，当前已经有一条专用命令：
+
+```powershell
+mvn -U --% exec:java `
+  -Dexec.cleanupDaemonThreads=false `
+  -Dexec.mainClass=org.dw.mqtt.benchmark.load.MqttLoadBenchmarkMain `
+  -Dbenchmark.profile=stability `
+  -Dbenchmark.warmupSeconds=5 `
+  -Dbenchmark.measureSeconds=15 `
+  -Dbenchmark.outputDir=target/benchmark-reports
+```
+
+2026 年 3 月 17 日在当前环境中的实际扫描结果如下：
+
+| 场景 | 吞吐(msg/s) | 已发送 | 已处理 | 未完成差值 | 稳定 | p95(ms) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `paho-v3-inbound-c8-p8-t8-m1024-q1` | `9393.13` | `140897` | `140897` | `0` | `是` | `1.6220` |
+| `paho-v3-inbound-c10-p10-t10-m1024-q1` | `11358.07` | `170371` | `170371` | `0` | `是` | `2.0808` |
+| `paho-v3-inbound-c12-p12-t12-m1024-q1` | `12870.53` | `193058` | `193058` | `0` | `是` | `54.5096` |
+| `paho-v3-inbound-c14-p14-t14-m1024-q1` | `12472.07` | `220714` | `187081` | `33633` | `否` | `96.4362` |
+| `paho-v3-inbound-c16-p16-t16-m1024-q1` | `11673.20` | `240552` | `175098` | `65454` | `否` | `104.8248` |
+
+基于这组结果，现在可以更明确地说：
+
+- 当前 **稳定上限区间** 大致落在 `10~12` 连接 / publisher 之间
+- 当前 **稳定吞吐最佳点** 是 `12连接/12publisher/12topic/1024B/QoS1`
+- 当前 **第一次明显跨入非稳定区** 的位置是 `14连接/14publisher/14topic/1024B/QoS1`

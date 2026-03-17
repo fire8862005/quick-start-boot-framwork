@@ -57,6 +57,7 @@
         <!-- quick-start-boot-mqtt -->
         <quick-start-boot-mqtt-api.version>1.0.0</quick-start-boot-mqtt-api.version>
         <quick-start-boot-mqtt-core.version>1.0.0</quick-start-boot-mqtt-core.version>
+        <quick-start-boot-mqtt-benchmark.version>1.0.0</quick-start-boot-mqtt-benchmark.version>
         <quick-start-boot-mqtt-transport-paho-v3.version>1.0.0</quick-start-boot-mqtt-transport-paho-v3.version>
         <quick-start-boot-mqtt-transport-paho-v5.version>1.0.0</quick-start-boot-mqtt-transport-paho-v5.version>
         <quick-start-boot-mqtt-transport-spring-integration-v3.version>1.0.0</quick-start-boot-mqtt-transport-spring-integration-v3.version>
