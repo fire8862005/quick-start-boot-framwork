@@ -12,6 +12,7 @@
 - 保持 Git 提交门禁启用：使用 `python .\scripts\install_git_hooks.py` 安装钩子；提交时会通过 `.githooks/pre-commit` 自动执行：
   - `python .\scripts\encoding_guard.py --staged --check-question-runs`
 - 本仓库不使用 watcher 方式做编码检查。
+- 当一次重构涉及模块结构调整、目录迁移或包重组时，代理在**最终提交或推送前**必须额外清理该模块内的无用目录、空目录、旧包路径和 `target` 等构建产物，避免仓库中残留失效结构误导后续维护者。
 
 ## 2. 安全改文件（避免 PowerShell 导致中文变成 ?）
 
