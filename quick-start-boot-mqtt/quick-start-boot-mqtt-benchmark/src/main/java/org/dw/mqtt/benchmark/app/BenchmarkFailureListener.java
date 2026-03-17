@@ -5,6 +5,9 @@ import org.springframework.context.event.EventListener;
 
 /**
  * benchmark 失败事件监听器。
+ * <p>
+ * 失败事件统一记入 errorCount，方便把“发送端 publish 报错”和
+ * “消费端入站处理失败”汇总到同一份 benchmark 结果里。
  */
 public class BenchmarkFailureListener {
 

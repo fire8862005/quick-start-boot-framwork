@@ -12,6 +12,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /**
  * benchmark 运行时指标采集器。
+ * <p>
+ * 这里使用轻量级 `SimpleMeterRegistry`，避免为了压测统计再引入额外的监控基础设施。
  */
 public class BenchmarkMetricsCollector {
 
@@ -70,6 +72,8 @@ public class BenchmarkMetricsCollector {
         if (endToEndTimer.count() == 0) {
             return MqttLatencyMetrics.empty();
         }
+        // Micrometer 的 percentile 快照是采样窗口内的聚合值，
+        // 这里统一转成毫秒，方便和 markdown/json 报告直接对齐。
         ValueAtPercentile[] percentileValues = endToEndTimer.takeSnapshot().percentileValues();
         return new MqttLatencyMetrics(
                 endToEndTimer.count(),

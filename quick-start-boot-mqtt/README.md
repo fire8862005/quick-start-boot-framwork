@@ -19,6 +19,8 @@
   用途：定义统一业务出口、统一消息模型、统一协议 SPI
 - `quick-start-boot-mqtt-core`
   用途：定义自动装配、协议分发、默认拦截器、异常模型、失败处理、内部传输 SPI
+- `quick-start-boot-mqtt-samples`
+  用途：提供四种传输实现的可运行接入示例，帮助首次接入者直接观察统一发送、原始发送、拦截器、失败监听和生命周期控制
 - `quick-start-boot-mqtt-benchmark`
   用途：提供 MQTT 端到端吞吐 baseline、CLI 压测入口与报告输出
 - `quick-start-boot-mqtt-transport-paho-v3`
@@ -765,6 +767,47 @@ mvn -U --% exec:java `
   说明：准备在当前“入站单向上报”场景之外，新增处理后回发下行消息的回环 benchmark，覆盖更完整的业务链路
 - `broker 基线能力`：待完成
   说明：准备补充一条弱化框架处理、强调 broker 自身吞吐和延迟表现的基线能力测试，用来判断瓶颈落点
+
+## Sample 示例工程
+
+如果你希望直接启动一个可以观察行为的示例工程，而不是只看 README 中的代码片段，可以使用 `quick-start-boot-mqtt/samples`。
+
+当前 sample 聚合模块已经提供 4 个子模块：
+
+- `samples/pv3`
+  作用：展示 `Paho v3` 直连模式
+- `samples/pv5`
+  作用：展示 `Paho v5` 直连模式
+- `samples/siv3`
+  作用：展示 `Spring Integration v3`，重点演示手动生命周期控制
+- `samples/siv5`
+  作用：展示 `Spring Integration v5`，重点演示手动生命周期控制
+
+这些 sample 当前覆盖的能力包括：
+
+- `BusinessProtocolAdapter` 自定义协议适配
+- `ProtocolMessageHandler` 业务处理器
+- `InboundInterceptor` 自定义入站拦截
+- `MqttInboundFailureEvent` 失败事件监听
+- `ProtocolGateway` 统一协议发送
+- `MqttTransportClient` 原始报文发送
+- `MqttTransportLifecycle` 生命周期状态查看与手动启停
+
+其中：
+
+- `pv3 / pv5` 默认 `auto-startup=true`，更适合第一次上手
+- `siv3 / siv5` 默认 `auto-startup=false`，更适合理解“业务何时显式启动订阅”
+
+推荐你优先阅读：
+
+- [samples/README.md](/d:/code/java/develop%20platform/quick-start-boot-framwork/quick-start-boot-mqtt/samples/README.md)
+
+这个 README 已经把以下信息整理成可直接执行的说明：
+
+- 如何先准备本机 broker
+- 如何一次启动全部 sample
+- 如何批量验证 4 个 sample
+- 4 个 sample 各自最适合观察的能力点
 
 ### 参数对比矩阵与当前结论
 

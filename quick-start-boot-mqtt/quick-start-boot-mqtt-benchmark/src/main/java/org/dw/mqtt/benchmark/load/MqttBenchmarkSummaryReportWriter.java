@@ -22,6 +22,9 @@ public final class MqttBenchmarkSummaryReportWriter {
     private MqttBenchmarkSummaryReportWriter() {
     }
 
+    /**
+     * 输出矩阵汇总，方便快速筛出“吞吐最好”和“稳定性开始恶化”的场景。
+     */
     public static MqttBenchmarkReportFiles write(List<MqttBenchmarkExecution> executions, Path outputDirectory) throws IOException {
         Files.createDirectories(outputDirectory);
         String baseName = "matrix-summary-" + FORMATTER.format(LocalDateTime.now());
@@ -52,6 +55,7 @@ public final class MqttBenchmarkSummaryReportWriter {
                     .append(" |").append(System.lineSeparator());
         }
         builder.append(System.lineSeparator());
+        // 汇总结论只挑最有代表性的几个观察点，完整数据仍看上面的矩阵表。
         results.stream()
                 .filter(MqttBenchmarkResult::stable)
                 .max(Comparator.comparingDouble(MqttBenchmarkResult::throughputPerSecond))

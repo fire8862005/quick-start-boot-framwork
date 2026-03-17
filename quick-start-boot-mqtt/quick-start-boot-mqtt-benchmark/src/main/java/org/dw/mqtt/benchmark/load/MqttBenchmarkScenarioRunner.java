@@ -16,6 +16,8 @@ public class MqttBenchmarkScenarioRunner {
     public MqttBenchmarkExecution run(MqttBenchmarkScenario scenario, Path outputDirectory) throws Exception {
         try (MqttBenchmarkBroker broker = new MqttBenchmarkBroker()) {
             broker.start();
+            // 预热阶段和正式采样共用同一个 broker，
+            // 但会重新启动 benchmark 应用，避免预热消息污染正式统计结果。
             warmup(scenario, broker.brokerUri());
 
             try (MqttBenchmarkServer server = MqttBenchmarkServer.start(scenario, broker.brokerUri());
@@ -41,6 +43,8 @@ public class MqttBenchmarkScenarioRunner {
         if (scenario.warmupSeconds() <= 0) {
             return;
         }
+        // 预热只保留 measureSeconds，让 publisher 按正式场景的并发方式先跑一轮，
+        // 主要吸收首轮建连、订阅和 JIT 编译的抖动。
         MqttBenchmarkScenario warmupScenario = scenario.withDurations(0, scenario.warmupSeconds());
         try (MqttBenchmarkServer server = MqttBenchmarkServer.start(warmupScenario, brokerUri)) {
             server.awaitReady(Duration.ofSeconds(20));
@@ -57,6 +61,8 @@ public class MqttBenchmarkScenarioRunner {
                                             SystemResourceSampler.ResourceSnapshot resourceSnapshot) {
         long handledMessages = collector.handledMessages();
         long totalErrors = publisherRunStats.errorCount() + collector.errorCount();
+        // 吞吐统一按“真正进入业务处理器并处理完成”的消息数计算，
+        // 这样可以把发送成功但仍在链路尾部排队的消息排除掉。
         double throughput = handledMessages / (double) scenario.measureSeconds();
         return new MqttBenchmarkResult(
                 scenario,

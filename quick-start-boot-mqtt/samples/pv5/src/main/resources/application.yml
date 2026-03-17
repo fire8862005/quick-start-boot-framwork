@@ -1,0 +1,54 @@
+spring:
+  main:
+    # 关闭 Banner，避免 sample 启动日志淹没 MQTT 建连与订阅信息；演示场景推荐关闭。
+    banner-mode: off
+  mqtt:
+    connection:
+      # 当前 sample 固定演示 Paho v5 transport，必须与模块依赖和 v5 特性配套使用。
+      protocol-version: v5
+      uris:
+        # 默认连接本机 1883；若改成远端 broker，优先调整这里。
+        - tcp://localhost:1883
+      # 采用 clean session / clean start 风格的无状态会话，便于每次演示都从干净状态开始。
+      clean-session: true
+      # broker 短暂抖动后自动重连；保留该开关是为了让 sample 更适合反复手工验证。
+      automatic-reconnect: true
+      # 建连超时，单位秒；5 秒是本地开发常用值。
+      connection-timeout: 5
+      # 心跳间隔，单位秒；30 秒能兼顾本地稳定性和调试便利性。
+      keep-alive-interval: 30
+      # 自动重连最大退避，单位毫秒；仅在 automatic-reconnect=true 时生效。
+      max-reconnect-delay: 5000
+    inbound:
+      # 入站客户端 ID；同一 broker 上必须唯一。
+      client-id: mqtt-sample-pv5-inbound
+      # Paho v5 sample 默认自动启动，方便直接观察 properties 透传效果。
+      auto-startup: true
+      subscriptions:
+        # 只订阅 sample 自己的上报主题，避免和其他示例串消息。
+        - topic: sample/pv5/+/up
+          # QoS 1 既能观察确认链路，又不会像 QoS 2 那样增加额外噪音。
+          qos: 1
+      allowed-topic-patterns:
+        # 需要和订阅主题、协议适配器中的 supports/inboundTopicPatterns 保持一致。
+        - sample/pv5/+/up
+      # 故意收紧到 256B，方便通过 oversize 接口演示失败事件。
+      max-payload-size: 256
+      # 入站限速；保留非 0 值是为了示例里能看到“框架支持这类保护项”。
+      max-messages-per-second: 100
+    outbound:
+      # 出站客户端 ID；与 inbound 分开，有助于区分发送链路和接收链路。
+      client-id: mqtt-sample-pv5-outbound
+      # 出站兜底 topic；若业务未提供 topic，可回退到这里。
+      default-topic: sample/pv5/default/down
+      # 默认 QoS；发送请求中显式覆盖时，以请求值为准。
+      default-qos: 1
+      # 是否默认保留消息；sample 默认关闭，避免旧消息在 broker 中残留。
+      retained: false
+    protocol:
+      # 开启严格校验，确保声明的 topic 模式和适配器逻辑没有跑偏。
+      strict-matcher-validation: true
+
+server:
+  # 固定 HTTP 端口，便于和另外三个 sample 同时启动。
+  port: 18082

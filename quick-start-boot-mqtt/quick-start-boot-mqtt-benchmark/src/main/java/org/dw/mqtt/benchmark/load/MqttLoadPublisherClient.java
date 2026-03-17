@@ -18,6 +18,10 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence;
 
 /**
  * benchmark publisher 客户端。
+ * <p>
+ * 这里直接操作 Paho 客户端，而不是走框架自己的 `ProtocolGateway`，
+ * 目的是把“发压的一侧”尽量做薄，只保留连接、并发发送和限速控制，
+ * 避免把额外业务逻辑混入吞吐结果。
  */
 public final class MqttLoadPublisherClient {
 
@@ -38,6 +42,8 @@ public final class MqttLoadPublisherClient {
             for (int workerIndex = 0; workerIndex < partitions.size(); workerIndex++) {
                 int publisherIndex = workerIndex;
                 List<ManagedPublisherClient> assignedClients = partitions.get(workerIndex);
+                // 每个 publisher 线程固定持有自己的一组连接，
+                // 这样更容易观察“线程数变化”和“连接数变化”对结果的影响。
                 futures.add(executorService.submit(() -> runPublisher(
                         scenario,
                         publisherIndex,
@@ -66,12 +72,15 @@ public final class MqttLoadPublisherClient {
                                      CountDownLatch startSignal,
                                      LongAdder sentMessages,
                                      LongAdder errorCount) {
+        // 所有 publisher 统一等起跑信号，避免线程启动时间差把采样前几秒拉斜。
         await(startSignal);
         long nextPermitAt = System.nanoTime();
         int clientIndex = 0;
         int topicIndex = publisherIndex % scenario.topicCount();
         while (System.nanoTime() < deadline) {
             if (scenario.targetMessagesPerSecondPerPublisher() > 0) {
+                // 非 0 表示启用“每个 publisher 独立限速”，常用于排查
+                // broker 或客户端在固定目标速率下的稳定区间。
                 long intervalNanos = TimeUnit.SECONDS.toNanos(1) / scenario.targetMessagesPerSecondPerPublisher();
                 long waitNanos = nextPermitAt - System.nanoTime();
                 if (waitNanos > 0) {
@@ -85,6 +94,9 @@ public final class MqttLoadPublisherClient {
             topicIndex++;
             clientIndex++;
             try {
+                // 连接和 topic 都采用轮转分配：
+                // 1. 让多个连接都能持续承压；
+                // 2. 避免所有线程长期打在同一个 topic 上。
                 client.publish(
                         topic,
                         BenchmarkPayloadCodec.encode(System.nanoTime(), scenario.messageSizeBytes()),
@@ -146,6 +158,8 @@ public final class MqttLoadPublisherClient {
         for (int index = 0; index < clients.size(); index++) {
             partitions.get(index % publisherCount).add(clients.get(index));
         }
+        // `MqttBenchmarkScenario` 已保证 publisherCount <= connectionCount，
+        // 所以这里不会出现某个 publisher 没有可用连接的情况。
         return partitions;
     }
 
@@ -172,6 +186,9 @@ public final class MqttLoadPublisherClient {
 
         void publish(String topic, byte[] payload, int qos) throws Exception;
 
+        /**
+         * 关闭异常统一吞掉，避免清理阶段的噪音覆盖真正的 benchmark 结果。
+         */
         void closeQuietly();
     }
 

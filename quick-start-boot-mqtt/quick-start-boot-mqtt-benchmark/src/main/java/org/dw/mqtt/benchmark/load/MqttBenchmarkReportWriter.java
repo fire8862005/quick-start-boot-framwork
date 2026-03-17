@@ -20,6 +20,9 @@ public final class MqttBenchmarkReportWriter {
     private MqttBenchmarkReportWriter() {
     }
 
+    /**
+     * 同时输出 markdown 和 json，分别服务于人工阅读和后续自动化处理。
+     */
     public static MqttBenchmarkReportFiles write(MqttBenchmarkResult result, Path outputDirectory) throws IOException {
         Files.createDirectories(outputDirectory);
         String baseName = result.scenario().scenarioId() + "-" + FORMATTER.format(LocalDateTime.now());
@@ -45,6 +48,7 @@ public final class MqttBenchmarkReportWriter {
                 .append(System.lineSeparator()).append(System.lineSeparator());
 
         builder.append("## 摘要").append(System.lineSeparator()).append(System.lineSeparator());
+        // `pendingMessages` 用来快速判断采样结束时是否已经出现尾部积压。
         builder.append("- 吞吐：`").append(String.format("%.2f", result.throughputPerSecond())).append(" msg/s`").append(System.lineSeparator());
         builder.append("- 已发送：`").append(result.sentMessages()).append("`").append(System.lineSeparator());
         builder.append("- 已处理：`").append(result.handledMessages()).append("`").append(System.lineSeparator());

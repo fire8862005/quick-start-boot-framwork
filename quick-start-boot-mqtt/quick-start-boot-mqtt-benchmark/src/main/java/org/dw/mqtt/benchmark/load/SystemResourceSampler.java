@@ -12,6 +12,9 @@ import java.util.concurrent.atomic.LongAdder;
 
 /**
  * benchmark 进程资源采样器。
+ * <p>
+ * 首版只采样当前 Java 进程的平均 CPU、线程数和 GC 增量，
+ * 不去采集 broker 容器内部指标，避免把 benchmark 范围扩大成“broker 基线能力测试”。
  */
 public class SystemResourceSampler implements AutoCloseable {
 
@@ -32,6 +35,9 @@ public class SystemResourceSampler implements AutoCloseable {
         scheduler.scheduleAtFixedRate(this::sample, 0, 1, TimeUnit.SECONDS);
     }
 
+    /**
+     * 停止采样并返回平均值快照，而不是峰值。
+     */
     public ResourceSnapshot stop() {
         scheduler.shutdownNow();
         return new ResourceSnapshot(

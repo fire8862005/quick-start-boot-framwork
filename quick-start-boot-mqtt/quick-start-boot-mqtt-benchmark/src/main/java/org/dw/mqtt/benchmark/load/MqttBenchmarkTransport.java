@@ -40,6 +40,9 @@ public enum MqttBenchmarkTransport {
         return protocolVersion;
     }
 
+    /**
+     * 仅保留当前待测 transport，其余实现全部排除出自动配置。
+     */
     public String springAutoConfigurationExcludes() {
         return ALL_AUTO_CONFIGURATIONS.stream()
                 .filter(candidate -> !candidate.equals(autoConfigurationClassName))

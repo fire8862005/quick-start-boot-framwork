@@ -6,6 +6,8 @@ import java.util.List;
 
 /**
  * MQTT benchmark 矩阵入口。
+ * <p>
+ * 用于批量执行一组场景，并在单场景报告之外再输出一份矩阵汇总。
  */
 public final class MqttLoadBenchmarkMain {
 
@@ -27,6 +29,7 @@ public final class MqttLoadBenchmarkMain {
             MqttBenchmarkExecution execution = runner.run(scenario, outputDirectory);
             executions.add(execution);
             MqttBenchmarkResult result = execution.result();
+            // 控制台只输出最关键的摘要，完整明细交给 markdown/json 报告。
             System.out.println("scenario=" + scenario.scenarioId()
                     + ", throughput=" + String.format("%.2f", result.throughputPerSecond())
                     + ", errors=" + result.errorCount()
@@ -49,6 +52,9 @@ public final class MqttLoadBenchmarkMain {
         };
     }
 
+    /**
+     * 统一处理矩阵入口的整数参数，便于 CLI 与 README 示例保持一致。
+     */
     private static int intProperty(String key, int defaultValue) {
         String raw = System.getProperty(key);
         if (raw == null || raw.isBlank()) {

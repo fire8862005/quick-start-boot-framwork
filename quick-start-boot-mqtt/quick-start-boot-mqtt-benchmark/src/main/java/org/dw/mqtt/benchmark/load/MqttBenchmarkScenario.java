@@ -4,6 +4,9 @@ import java.util.List;
 
 /**
  * MQTT benchmark 单场景配置。
+ * <p>
+ * 这里把 CLI、矩阵入口和测试里会用到的参数都收拢成不可变对象，
+ * 这样既方便校验，也方便在报告中直接回显“本次到底跑了什么场景”。
  */
 public record MqttBenchmarkScenario(
         MqttBenchmarkTransport transport,
@@ -109,6 +112,8 @@ public record MqttBenchmarkScenario(
     }
 
     public String scenarioId() {
+        // 场景 ID 同时用于控制台输出、报告文件名和矩阵汇总表，
+        // 因此保持短而稳定，便于横向比较。
         return transport.propertyValue() + "-inbound"
                 + "-c" + connectionCount
                 + "-p" + publisherCount

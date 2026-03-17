@@ -17,6 +17,7 @@
     <modules>
         <module>quick-start-boot-mqtt-api</module>
         <module>quick-start-boot-mqtt-core</module>
+        <module>samples</module>
         <module>quick-start-boot-mqtt-benchmark</module>
         <module>quick-start-boot-mqtt-transport-paho-v3</module>
         <module>quick-start-boot-mqtt-transport-paho-v5</module>

@@ -4,6 +4,8 @@ import java.nio.file.Path;
 
 /**
  * MQTT benchmark 单场景命令行入口。
+ * <p>
+ * 适合先验证单个参数组合能否跑通，再决定是否扩展到矩阵扫描。
  */
 public final class MqttLoadBenchmarkCliMain {
 
@@ -14,6 +16,8 @@ public final class MqttLoadBenchmarkCliMain {
         int cpuCores = Math.max(Runtime.getRuntime().availableProcessors(), 1);
         MqttBenchmarkTransport transport = MqttBenchmarkTransport.fromPropertyValue(
                 System.getProperty("benchmark.transport", "paho-v3").trim());
+        // 连接数、topic 数和 publisher 数默认跟随 CPU 核数，
+        // 这样在大多数机器上能直接得到一组“不会太保守也不会过激”的起步参数。
         MqttBenchmarkScenario scenario = new MqttBenchmarkScenario(
                 transport,
                 intProperty("benchmark.connections", cpuCores),
@@ -46,6 +50,9 @@ public final class MqttLoadBenchmarkCliMain {
         System.out.println("json=" + execution.reportFiles().jsonReport());
     }
 
+    /**
+     * 统一处理 CLI 的整数参数，空值时回退到推荐默认值。
+     */
     private static int intProperty(String key, int defaultValue) {
         String raw = System.getProperty(key);
         if (raw == null || raw.isBlank()) {
