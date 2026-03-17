@@ -1,8 +1,8 @@
 package org.dw.mqtt.interceptor;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongSupplier;
 
 import org.dw.mqtt.api.model.MqttInboundEnvelope;
 import org.dw.mqtt.api.spi.InboundInterceptor;
@@ -16,11 +16,17 @@ import org.dw.mqtt.exception.MqttExceptionCategory;
 public class RateLimitInterceptor implements InboundInterceptor {
 
     private final int maxMessagesPerSecond;
-    private final AtomicInteger currentCount = new AtomicInteger(0);
-    private final AtomicLong lastResetTime = new AtomicLong(System.currentTimeMillis());
+    private final LongSupplier currentTimeSupplier;
+    private final AtomicReference<RateLimitWindow> rateLimitWindow;
 
     public RateLimitInterceptor(MqttModuleProperties properties) {
+        this(properties, System::currentTimeMillis);
+    }
+
+    RateLimitInterceptor(MqttModuleProperties properties, LongSupplier currentTimeSupplier) {
         this.maxMessagesPerSecond = properties.getInbound().getMaxMessagesPerSecond();
+        this.currentTimeSupplier = currentTimeSupplier == null ? System::currentTimeMillis : currentTimeSupplier;
+        this.rateLimitWindow = new AtomicReference<>(new RateLimitWindow(this.currentTimeSupplier.getAsLong(), 0));
     }
 
     @Override
@@ -33,12 +39,8 @@ public class RateLimitInterceptor implements InboundInterceptor {
         if (maxMessagesPerSecond <= 0) {
             return envelope;
         }
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastResetTime.get() >= 1000) {
-            currentCount.set(0);
-            lastResetTime.set(currentTime);
-        }
-        if (currentCount.incrementAndGet() > maxMessagesPerSecond) {
+        int messageCount = nextMessageCount(currentTimeSupplier.getAsLong());
+        if (messageCount > maxMessagesPerSecond) {
             throw new MqttException("MQTT_RATE_LIMITED",
                     MqttExceptionCategory.PROTOCOL,
                     true,
@@ -47,5 +49,24 @@ public class RateLimitInterceptor implements InboundInterceptor {
                     Map.of("topic", envelope.topic(), "maxMessagesPerSecond", maxMessagesPerSecond));
         }
         return envelope;
+    }
+
+    private int nextMessageCount(long currentTime) {
+        while (true) {
+            RateLimitWindow currentWindow = rateLimitWindow.get();
+            boolean expired = currentTime - currentWindow.windowStartedAt() >= 1000;
+            RateLimitWindow nextWindow = expired
+                    ? new RateLimitWindow(currentTime, 1)
+                    : new RateLimitWindow(currentWindow.windowStartedAt(), currentWindow.messageCount() + 1);
+            if (rateLimitWindow.compareAndSet(currentWindow, nextWindow)) {
+                return nextWindow.messageCount();
+            }
+        }
+    }
+
+    /**
+     * 记录当前秒窗口及其累计消息数，确保窗口切换与计数递增以原子方式完成。
+     */
+    private record RateLimitWindow(long windowStartedAt, int messageCount) {
     }
 }

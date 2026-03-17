@@ -27,6 +27,8 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
     private final Mqttv5PahoMessageHandler outboundHandler;
     private final MqttExceptionTranslator exceptionTranslator;
     private final Map<String, Integer> subscribedTopics = new ConcurrentHashMap<>();
+    private final Object inboundMonitor = new Object();
+    private final Object outboundMonitor = new Object();
 
     public PahoV5MqttTransportClient(MqttModuleProperties properties,
                                      Mqttv5PahoMessageDrivenChannelAdapter inboundAdapter,
@@ -55,7 +57,9 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
         if (!properties.getOutbound().isEnabled() || outboundHandler == null) {
             throw new MqttConfigurationException("当前未启用 MQTT 出站能力");
         }
-        startOutboundIfNecessary();
+        synchronized (outboundMonitor) {
+            startOutboundIfNecessary();
+        }
         try {
             outboundHandler.handleMessage(SpringIntegrationV5InboundMessageHandler.toMessage(envelope));
             return new PublishResult(envelope.topic(), envelope.qos(), envelope.retained(), -1, envelope.properties());
@@ -74,24 +78,25 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
         if (subscriptions == null || subscriptions.isEmpty()) {
             return;
         }
-        startInboundIfNecessary();
         try {
-            for (SubscriptionSpec subscription : subscriptions) {
-                Integer existingQos = subscribedTopics.get(subscription.topic());
-                boolean configuredOnAdapter = inboundAdapter != null
-                        && Arrays.asList(inboundAdapter.getTopic()).contains(subscription.topic());
-                if (existingQos != null && existingQos == subscription.qos()) {
-                    continue;
-                }
-                if (configuredOnAdapter) {
+            synchronized (inboundMonitor) {
+                startInboundIfNecessary();
+                for (SubscriptionSpec subscription : subscriptions) {
+                    Integer existingQos = subscribedTopics.get(subscription.topic());
+                    boolean configuredOnAdapter = Arrays.asList(inboundAdapter.getTopic()).contains(subscription.topic());
+                    if (existingQos != null && existingQos == subscription.qos()) {
+                        continue;
+                    }
+                    if (configuredOnAdapter) {
+                        subscribedTopics.put(subscription.topic(), subscription.qos());
+                        continue;
+                    }
+                    if (existingQos != null) {
+                        inboundAdapter.removeTopic(subscription.topic());
+                    }
+                    inboundAdapter.addTopic(subscription.topic(), subscription.qos());
                     subscribedTopics.put(subscription.topic(), subscription.qos());
-                    continue;
                 }
-                if (existingQos != null) {
-                    inboundAdapter.removeTopic(subscription.topic());
-                }
-                inboundAdapter.addTopic(subscription.topic(), subscription.qos());
-                subscribedTopics.put(subscription.topic(), subscription.qos());
             }
         } catch (RuntimeException runtimeException) {
             throw exceptionTranslator.translate(runtimeException,
@@ -105,10 +110,16 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
         if (!properties.getInbound().isEnabled() || inboundAdapter == null) {
             throw new MqttConfigurationException("当前未启用 MQTT 入站能力");
         }
-        startInboundIfNecessary();
         try {
-            inboundAdapter.removeTopic(topic);
-            subscribedTopics.remove(topic);
+            synchronized (inboundMonitor) {
+                startInboundIfNecessary();
+                Integer removedQos = subscribedTopics.remove(topic);
+                boolean configuredOnAdapter = Arrays.asList(inboundAdapter.getTopic()).contains(topic);
+                if (removedQos == null && !configuredOnAdapter) {
+                    return;
+                }
+                inboundAdapter.removeTopic(topic);
+            }
         } catch (RuntimeException runtimeException) {
             throw exceptionTranslator.translate(runtimeException,
                     MqttOperation.UNSUBSCRIBE,
@@ -126,54 +137,62 @@ public class PahoV5MqttTransportClient implements MqttTransportAdapter {
     }
 
     private void startInboundIfNecessary() {
-        if (!properties.getInbound().isEnabled() || inboundAdapter == null || inboundAdapter.isRunning()) {
-            return;
-        }
-        try {
-            inboundAdapter.start();
-        } catch (RuntimeException runtimeException) {
-            throw exceptionTranslator.translate(runtimeException,
-                    MqttOperation.CONNECT,
-                    Map.of("clientId", properties.getInbound().getClientId(), "direction", "inbound"));
+        synchronized (inboundMonitor) {
+            if (!properties.getInbound().isEnabled() || inboundAdapter == null || inboundAdapter.isRunning()) {
+                return;
+            }
+            try {
+                inboundAdapter.start();
+            } catch (RuntimeException runtimeException) {
+                throw exceptionTranslator.translate(runtimeException,
+                        MqttOperation.CONNECT,
+                        Map.of("clientId", properties.getInbound().getClientId(), "direction", "inbound"));
+            }
         }
     }
 
     private void startOutboundIfNecessary() {
-        if (!properties.getOutbound().isEnabled() || outboundHandler == null || outboundHandler.isRunning()) {
-            return;
-        }
-        try {
-            outboundHandler.start();
-        } catch (RuntimeException runtimeException) {
-            throw exceptionTranslator.translate(runtimeException,
-                    MqttOperation.CONNECT,
-                    Map.of("clientId", properties.getOutbound().getClientId(), "direction", "outbound"));
+        synchronized (outboundMonitor) {
+            if (!properties.getOutbound().isEnabled() || outboundHandler == null || outboundHandler.isRunning()) {
+                return;
+            }
+            try {
+                outboundHandler.start();
+            } catch (RuntimeException runtimeException) {
+                throw exceptionTranslator.translate(runtimeException,
+                        MqttOperation.CONNECT,
+                        Map.of("clientId", properties.getOutbound().getClientId(), "direction", "outbound"));
+            }
         }
     }
 
     private void stopInboundIfNecessary() {
-        if (!properties.getInbound().isEnabled() || inboundAdapter == null || !inboundAdapter.isRunning()) {
-            return;
-        }
-        try {
-            inboundAdapter.stop();
-        } catch (RuntimeException runtimeException) {
-            throw exceptionTranslator.translate(runtimeException,
-                    MqttOperation.DISCONNECT,
-                    Map.of("clientId", properties.getInbound().getClientId(), "direction", "inbound"));
+        synchronized (inboundMonitor) {
+            if (!properties.getInbound().isEnabled() || inboundAdapter == null || !inboundAdapter.isRunning()) {
+                return;
+            }
+            try {
+                inboundAdapter.stop();
+            } catch (RuntimeException runtimeException) {
+                throw exceptionTranslator.translate(runtimeException,
+                        MqttOperation.DISCONNECT,
+                        Map.of("clientId", properties.getInbound().getClientId(), "direction", "inbound"));
+            }
         }
     }
 
     private void stopOutboundIfNecessary() {
-        if (!properties.getOutbound().isEnabled() || outboundHandler == null || !outboundHandler.isRunning()) {
-            return;
-        }
-        try {
-            outboundHandler.stop();
-        } catch (RuntimeException runtimeException) {
-            throw exceptionTranslator.translate(runtimeException,
-                    MqttOperation.DISCONNECT,
-                    Map.of("clientId", properties.getOutbound().getClientId(), "direction", "outbound"));
+        synchronized (outboundMonitor) {
+            if (!properties.getOutbound().isEnabled() || outboundHandler == null || !outboundHandler.isRunning()) {
+                return;
+            }
+            try {
+                outboundHandler.stop();
+            } catch (RuntimeException runtimeException) {
+                throw exceptionTranslator.translate(runtimeException,
+                        MqttOperation.DISCONNECT,
+                        Map.of("clientId", properties.getOutbound().getClientId(), "direction", "outbound"));
+            }
         }
     }
 }

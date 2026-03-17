@@ -604,3 +604,56 @@ public class OverridePublisher {
 - 跑通后再逐步补充验签、审计、租户隔离、失败告警等进阶能力
 - 新增业务协议时，优先新增 `BusinessProtocolAdapter<T>`，不要改框架核心
 - 同一协议版本只选一个传输实现，避免启动期冲突
+
+## 并发测试分析与执行结果
+
+### 为什么需要并发测试
+
+- `quick-start-boot-mqtt-core` 中的 `RateLimitInterceptor` 是单例入站拦截器，会维护共享的秒级计数窗口；多条入站消息并发到达时，必须验证阈值放行和窗口切换不会出现重复放行或错误限流
+- `MqttTransportLifecycle` 实现了 `SmartLifecycle`，启动和停止阶段可能被容器并发触发；如果没有并发保护，就可能重复执行 `connect`、`subscribe` 或 `disconnect`
+- `quick-start-boot-mqtt-transport-paho-v3` 与 `quick-start-boot-mqtt-transport-paho-v5` 都采用惰性连接模式，`publish`、`subscribe`、`unsubscribe` 首次调用时会尝试建立共享客户端连接；并发首呼路径需要验证只连接一次，并且 `isConnected()` 在连接进行中不会抛异常
+- `quick-start-boot-mqtt-transport-spring-integration-v3` 与 `quick-start-boot-mqtt-transport-spring-integration-v5` 内部维护 `subscribedTopics` 订阅缓存，还会在发送或订阅前惰性启动 adapter / handler；并发 `publish`、`subscribe`、`unsubscribe` 需要验证不会重复 `start`、`addTopic`、`removeTopic`
+
+### 本轮覆盖范围
+
+以下覆盖项均来自 2026 年 3 月 17 日在当前工作区的实际实现与实际执行结果。
+
+| 模块 | 并发场景 | 测试类 | 结果 |
+| --- | --- | --- | --- |
+| `quick-start-boot-mqtt-core` | 入站限流秒级窗口并发放行 / 限流；生命周期并发 `start` / `stop` | `RateLimitInterceptorTest`、`MqttTransportLifecycleTest` | 已验证，模块测试通过 |
+| `quick-start-boot-mqtt-transport-paho-v3` | 并发 `publish()` 首次只连接一次出站客户端；并发 `subscribe()` 首次只连接一次入站客户端；连接过程中并发读取 `isConnected()` | `PahoV3MqttTransportClientConcurrencyTest` | 已验证，模块测试通过 |
+| `quick-start-boot-mqtt-transport-paho-v5` | 并发 `publish()` 首次只连接一次出站客户端；并发 `subscribe()` 首次只连接一次入站客户端；连接过程中并发读取 `isConnected()` | `PahoV5MqttTransportClientConcurrencyTest` | 已验证，模块测试通过 |
+| `quick-start-boot-mqtt-transport-spring-integration-v3` | 并发 `publish()` 首次只启动一次出站 handler；并发订阅同一 topic 只执行一次 `addTopic()`；并发取消同一 topic 只执行一次 `removeTopic()` | `SpringIntegrationV3TransportClientConcurrencyTest` | 已验证，模块测试通过 |
+| `quick-start-boot-mqtt-transport-spring-integration-v5` | 并发 `publish()` 首次只启动一次出站 handler；并发订阅同一 topic 只执行一次 `addTopic()`；并发取消同一 topic 只执行一次 `removeTopic()` | `SpringIntegrationV5TransportClientConcurrencyTest` | 已验证，模块测试通过 |
+
+### 实际执行命令
+
+本次并发测试相关结果来自以下命令的实际执行：
+
+```powershell
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-core -am test
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-paho-v3 -am test
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-paho-v5 -am test
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-spring-integration-v3 -am test
+mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-spring-integration-v5 -am test
+```
+
+### 实际执行结果
+
+- `mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-core -am test`：`BUILD SUCCESS`，`Tests run: 17, Failures: 0, Errors: 0, Skipped: 0`
+- `mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-paho-v3 -am test`：`BUILD SUCCESS`，`Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`
+- `mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-paho-v5 -am test`：`BUILD SUCCESS`，`Tests run: 6, Failures: 0, Errors: 0, Skipped: 0`
+- `mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-spring-integration-v3 -am test`：`BUILD SUCCESS`，`Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`
+- `mvn -pl quick-start-boot-mqtt/quick-start-boot-mqtt-transport-spring-integration-v5 -am test`：`BUILD SUCCESS`，`Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`
+
+结合上面的实际结果，可以确认：
+
+- `core` 层当前已经具备基础并发正确性保障，重点覆盖了共享限流状态和生命周期竞态
+- Paho 传输层当前已经覆盖“惰性连接只执行一次”的核心并发路径，并验证了连接进行中 `isConnected()` 的可见性
+- Spring Integration 传输层当前已经覆盖“惰性启动 + 订阅缓存”这组最容易产生重复副作用的并发路径
+
+### 本轮未覆盖的边界
+
+- 同一 topic 在并发场景下被不同 QoS 同时更新时，最终以哪个 QoS 为准，当前框架没有新增规则，本轮也没有把它固化成断言
+- 当前并发测试目标是“并发正确性”，不是 Broker 吞吐压测；没有把大规模消息洪峰、长时间 soak test、CPU/内存水位统计纳入这一轮
+- 当前 transport 并发测试都以单元测试为主，不依赖 Docker；现有 `smoke` 测试继续承担端到端联调验证职责

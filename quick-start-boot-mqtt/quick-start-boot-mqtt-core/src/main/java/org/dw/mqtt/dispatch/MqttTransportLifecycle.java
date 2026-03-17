@@ -22,7 +22,8 @@ public class MqttTransportLifecycle implements SmartLifecycle {
     }
 
     @Override
-    public void start() {
+    public synchronized void start() {
+        // SmartLifecycle 可能被容器并发触发，串行化启动可避免重复 connect/subscribe。
         if (running) {
             return;
         }
@@ -37,7 +38,8 @@ public class MqttTransportLifecycle implements SmartLifecycle {
     }
 
     @Override
-    public void stop() {
+    public synchronized void stop() {
+        // 停止过程与启动共用同一把锁，避免重复 disconnect 或与启动交叉执行。
         if (!running) {
             return;
         }
