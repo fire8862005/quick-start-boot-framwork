@@ -22,16 +22,10 @@ import io.netty.util.CharsetUtil;
 /**
  * Netty编解码器自动配置类
  * <p>
- * 负责配置所有与消息编解码相关的处理器，包括:
- * - JSON与Message对象的互相转换
- * - String与Message对象的互相转换
- * - 基础的String编解码器
- * <p>
- * 此配置类从NettyHandlerAutoConfiguration中分离出来，专注于编解码功能，
- * 使配置结构更清晰。
- *
- * @author praying
- * @date 2024/07/16
+ * 负责按当前协议装配编解码器：
+ * - `string`：行帧 + 字符串解码/编码 + Message 映射
+ * - `json`：长度字段帧 + JSON 序列化/反序列化
+ * 其他协议的编解码器由各自协议定义在 core 层继续补齐。
  */
 @Configuration
 public class NettyCodecConfiguration {
@@ -43,6 +37,7 @@ public class NettyCodecConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public StringEncoder stringEncoder() {
+        // 仅负责纯字符串输出，是否补换行由 LineEncoder 再处理。
         return new StringEncoder(CharsetUtil.UTF_8);
     }
 
@@ -53,6 +48,7 @@ public class NettyCodecConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public LineEncoder lineEncoder() {
+        // string 协议以换行作为天然分帧边界，因此统一使用 UNIX 换行输出。
         return new LineEncoder(LineSeparator.UNIX, CharsetUtil.UTF_8);
     }
 
@@ -63,6 +59,7 @@ public class NettyCodecConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.JSON)
     public StringDecoder stringDecoder() {
+        // JSON 协议的上游已经做了长度帧切分，这里只需要做 UTF-8 字符串解码。
         return new StringDecoder(CharsetUtil.UTF_8);
     }
 
@@ -86,6 +83,7 @@ public class NettyCodecConfiguration {
             ObjectMapper objectMapper,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
+        // 统一复用全局 ObjectMapper，避免 Netty JSON 链路和 Spring MVC JSON 链路出现两套规则。
         return new JsonToMessageDecoder(objectMapper, nettyRuntimeMetricsRecorder);
     }
 
@@ -106,6 +104,7 @@ public class NettyCodecConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.STRING)
     public MessageToStringEncoder messageToStringEncoder(ObjectMapper objectMapper) {
+        // 目前 string 协议仍借助 ObjectMapper 做对象到字符串的兜底转换。
         return new MessageToStringEncoder(objectMapper);
     }
     

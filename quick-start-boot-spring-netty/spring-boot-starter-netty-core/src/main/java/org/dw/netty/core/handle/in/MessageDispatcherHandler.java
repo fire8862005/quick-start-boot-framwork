@@ -31,6 +31,7 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object
     protected void channelRead0(ChannelHandlerContext ctx, Object inbound) {
         Message msg = unwrapMessage(inbound);
         if (msg == null) {
+            // 非 Message 类型继续往后传，避免这个 handler 抢走不属于自己的入站对象。
             ctx.fireChannelRead(inbound);
             return;
         }
@@ -59,6 +60,7 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object
 
     private Message unwrapMessage(Object inbound) {
         if (inbound instanceof DispatchEnvelope envelope) {
+            // businessGroup 前会先包一层 DispatchEnvelope，便于统计排队耗时。
             return envelope.message();
         }
         if (inbound instanceof Message message) {
@@ -71,6 +73,7 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object
         if (nettyRuntimeMetricsRecorder == null || !(inbound instanceof DispatchEnvelope envelope)) {
             return;
         }
+        // 只有经过预处理包装的消息才具备入队时间戳，因此这里按 envelope 是否存在决定是否打点。
         String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
         nettyRuntimeMetricsRecorder.recordDispatchQueueDelay(
                 protocol,

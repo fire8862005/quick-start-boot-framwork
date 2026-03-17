@@ -33,9 +33,11 @@ public class MessageDispatchService {
 
     public boolean dispatch(ChannelHandlerContext ctx, Message message) {
         try {
+            // 当前消息的 ID / 类型先挂到 channel attr，方便异常处理和日志统一取值。
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(message.getId());
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(resolveMessageType(message).getSimpleName());
 
+            // 所有入站拦截器先执行，业务处理器永远只看到“拦截后的最终消息”。
             Message interceptedMessage = inboundMessageInterceptionService.intercept(ctx, message);
             Class<? extends Message> messageType = resolveMessageType(interceptedMessage);
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(interceptedMessage.getId());
@@ -44,6 +46,7 @@ public class MessageDispatchService {
             @SuppressWarnings("unchecked")
             MessageProcessor<Message> processor = (MessageProcessor<Message>) registry.getProcessor((Class<Message>) messageType);
             if (processor == null) {
+                // 未找到处理器时返回 false，让上游决定是否继续告警，而不是直接吞掉。
                 return false;
             }
 
@@ -58,6 +61,7 @@ public class MessageDispatchService {
             ctx.fireExceptionCaught(ex);
             return true;
         } finally {
+            // attr 只代表“当前正在处理的消息”，处理结束后必须及时清空，避免污染下一条消息。
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(null);
         }

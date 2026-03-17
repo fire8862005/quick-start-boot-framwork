@@ -28,6 +28,7 @@ public class PipelineUtil {
             addHandler(pipeline, name, handler);
             return;
         }
+        // 某些处理器需要切换到业务线程池执行，这里统一封装“带 executorGroup 挂载”的写法。
         pipeline.addLast(executorGroup, name, handler);
         log.debug("【Pipeline】已添加线程池处理器: {} -> {}", name, handler.getClass().getName());
     }

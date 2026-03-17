@@ -59,7 +59,11 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty 主自动配置类。
  * <p>
- * 负责导入其他配置类，配置 TLS，以及在 Spring 上下文完成刷新后启动 Netty 服务器。
+ * 负责把 starter 的几大能力拼起来：
+ * - 导入 server / handler / codec / protocol / health 等子配置
+ * - 挂载 TLS
+ * - 组装协议、处理器和连接服务相关注册器
+ * - 在 Spring 上下文刷新完成后启动 Netty 服务器
  */
 @Slf4j
 @AutoConfiguration
@@ -91,6 +95,8 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
     public void onApplicationEvent(ContextRefreshedEvent event) {
         try {
             if (nettyProperties.isEnabled()) {
+                // 选择在 ContextRefreshedEvent 之后再启动，
+                // 目的是确保协议定义、消息处理器和连接服务都已经全部就绪。
                 log.info("Spring上下文刷新完成，启动Netty服务器");
                 NettyServer nettyServer = nettyServerProvider.getIfAvailable();
                 if (nettyServer != null) {
@@ -108,6 +114,7 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
     @ConditionalOnProperty(prefix = "netty", name = "use-tls", havingValue = "true")
     public SslContext sslContext() throws Exception {
         NettyProperties.Tls tls = nettyProperties.getTls();
+        // 当前约定只支持 JKS 信任库 / 密钥库风格，避免 TLS 配置语义过散。
         KeyStore keyStore = KeyStore.getInstance("JKS");
         try (InputStream keyStoreStream = resourceLoader.getResource(tls.getKeyStorePath()).getInputStream()) {
             keyStore.load(keyStoreStream, tls.getKeyStorePassword().toCharArray());
@@ -145,6 +152,8 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
             @Autowired(required = false) OutboundWriteMetricsHandler outboundWriteMetricsHandler,
             @Autowired(required = false) OutboundMessageInterceptorHandler outboundMessageInterceptorHandler,
             ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
+        // 协议定义在拼 pipeline 时需要的一整套“运行时积木”统一收口到这里，
+        // 避免每个协议定义都自己去 Spring 容器里零散找 Bean。
         return new ProtocolRuntimeContext(
                 businessGroup,
                 messageDispatchPreparationHandler,
@@ -196,6 +205,8 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
                                                          InboundMessageInterceptionService inboundMessageInterceptionService,
                                                          @Autowired(required = false)
                                                          org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        // 分发服务统一把“拦截器链 + 处理器路由 + 指标采集”串起来，
+        // 协议层只需要把 Message 送进来即可。
         return new MessageDispatchService(
                 messageProcessorRegistry,
                 inboundMessageInterceptionService,
@@ -218,6 +229,7 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
     @Primary
     @ConditionalOnMissingBean(name = "taskScheduler")
     public ScheduledExecutorService taskScheduler() {
+        // 只提供一个轻量默认调度器，避免 sample / starter 场景下因为缺少 taskScheduler 而无法启动。
         return Executors.newScheduledThreadPool(1);
     }
 }

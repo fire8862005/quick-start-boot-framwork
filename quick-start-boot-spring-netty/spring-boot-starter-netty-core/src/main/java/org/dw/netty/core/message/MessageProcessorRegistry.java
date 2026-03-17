@@ -23,6 +23,7 @@ public class MessageProcessorRegistry {
 
         MessageProcessor<?> existing = processors.putIfAbsent(messageType, processor);
         if (existing != null && existing != processor) {
+            // 同一种消息类型只允许一个处理器，避免分发阶段出现歧义。
             throw new IllegalStateException(String.format(
                     "Duplicate processor registration for message type %s: %s and %s",
                     messageType.getName(),
@@ -45,6 +46,7 @@ public class MessageProcessorRegistry {
     }
 
     public Map<Class<? extends Message>, MessageProcessor<?>> snapshot() {
+        // 输出快照时统一按类型名排序，便于测试断言和日志排查。
         return processors.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey((left, right) -> left.getName().compareTo(right.getName())))
                 .collect(Collectors.toMap(

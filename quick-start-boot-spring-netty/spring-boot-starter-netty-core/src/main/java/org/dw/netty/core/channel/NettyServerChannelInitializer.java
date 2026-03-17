@@ -38,6 +38,7 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
 
     @Override
     protected void initChannel(SocketChannel ch) {
+        // pipeline 始终先装“传输公共段”，再装“协议专属段”。
         transportChannelConfigurator.configure(ch);
         configureProtocol(ch);
         log.debug("Channel initialized {}", ch.id().asShortText());
@@ -46,6 +47,7 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
     private void configureProtocol(SocketChannel ch) {
         String protocolName = resolveProtocolName();
         if (ProtocolNames.isReservedProtocol(protocolName)) {
+            // 预留协议名只允许作为占位，不允许直接运行。
             throw new IllegalStateException("Protocol is reserved only and has no runnable definition: " + protocolName);
         }
 
@@ -55,6 +57,7 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
         }
 
         definition.configure(ch, protocolRuntimeContext);
+        // 走到这里说明该连接已经具备完整的协议编解码与分发链路。
         log.info("Static protocol configured protocol={}, channel={}", protocolName, ch.id().asShortText());
     }
 

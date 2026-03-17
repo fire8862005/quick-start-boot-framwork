@@ -39,6 +39,7 @@ public class NettyMessageJsonSubtypeRegistrar implements JsonSubtypeRegistrar {
         try {
             Set<NamedType> namedTypes = new LinkedHashSet<>();
             for (Class<?> subtype : findAllMessageSubtypes()) {
+                // 每个 Message 子类都映射成一个稳定 typeName，供 JSON 协议反序列化时定位具体实现类。
                 namedTypes.add(new NamedType(subtype, resolveTypeName(subtype)));
             }
             return namedTypes;
@@ -53,6 +54,7 @@ public class NettyMessageJsonSubtypeRegistrar implements JsonSubtypeRegistrar {
                 new ClassPathScanningCandidateComponentProvider(false);
         provider.addIncludeFilter(new AssignableTypeFilter(Message.class));
 
+        // 先扫框架内置消息，再按需补扫业务自定义包。
         collect(provider, "org.dw.netty", subtypes);
         if (StringUtils.hasText(nettyProperties.getMessageScanBasePackage())) {
             collect(provider, nettyProperties.getMessageScanBasePackage(), subtypes);
@@ -83,6 +85,7 @@ public class NettyMessageJsonSubtypeRegistrar implements JsonSubtypeRegistrar {
         if (typeName != null && StringUtils.hasText(typeName.value())) {
             return typeName.value();
         }
+        // 没显式标注时退化为简单类名小写，尽量保证默认规则可预测。
         return subtype.getSimpleName().toLowerCase();
     }
 }

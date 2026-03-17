@@ -27,6 +27,7 @@ public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<O
         if (inbound == null) {
             throw new IllegalArgumentException("Inbound payload cannot be null");
         }
+        // 当前 handler 只负责“按协议 + mapperKey 找映射器”，不掺杂任何业务逻辑。
         Message message = protocolMessageMapperRegistry.performExactlyOnce(protocolName, mapperKey, inbound);
         ctx.fireChannelRead(message);
     }

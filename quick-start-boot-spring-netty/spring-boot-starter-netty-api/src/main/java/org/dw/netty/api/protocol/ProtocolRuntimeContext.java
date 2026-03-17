@@ -9,7 +9,8 @@ import io.netty.util.concurrent.EventExecutorGroup;
 /**
  * 协议运行时上下文公开包装。
  * <p>
- * 自定义协议定义可通过该包装读取框架提供的运行时基础能力。
+ * 自定义协议定义可通过该包装读取框架提供的运行时基础能力，
+ * 同时避免直接暴露 core 层实现类给业务侧。
  */
 public final class ProtocolRuntimeContext {
 
@@ -55,6 +56,9 @@ public final class ProtocolRuntimeContext {
         return delegate.protocolMessageMapperRegistry();
     }
 
+    /**
+     * 仅供 API 适配层内部把公开包装还原回 core 上下文时使用。
+     */
     org.dw.netty.core.protocol.ProtocolRuntimeContext unwrap() {
         return delegate;
     }

@@ -35,6 +35,7 @@ public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byt
         if (payload == null) {
             throw new IllegalArgumentException("Raw binary payload cannot be null");
         }
+        // binary 协议默认只暴露一个固定 mapperKey，具体把字节流翻成哪种业务消息完全交给 mapper 注册表决定。
         Message message = mappers.performExactlyOnce(ProtocolNames.BINARY, BuiltinProtocolMapperKeys.RAW_BINARY_PAYLOAD, payload);
         if (nettyRuntimeMetricsRecorder != null) {
             nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
@@ -55,6 +56,7 @@ public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byt
     }
 
     private String resolveMessageType(Message message) {
+        // 统一优先使用显式 messageType，便于统计口径和分发口径保持一致。
         Class<? extends Message> messageType = message.getMessageType();
         return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }

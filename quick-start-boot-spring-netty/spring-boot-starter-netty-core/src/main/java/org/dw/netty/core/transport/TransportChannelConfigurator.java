@@ -48,6 +48,7 @@ public class TransportChannelConfigurator {
     }
 
     public void configure(SocketChannel channel) {
+        // 公共传输段统一按 TLS -> 连接标识 -> 监控/日志/限流 -> idle 检测 的顺序拼接。
         addTlsHandler(channel);
         addConnectionHandlers(channel);
         addMonitoringHandlers(channel);
@@ -61,6 +62,7 @@ public class TransportChannelConfigurator {
         if (sslContext == null) {
             throw new IllegalStateException("TLS is enabled but no SslContext bean is available");
         }
+        // TLS 处理器必须放在 pipeline 最前面，确保后续所有协议处理都建立在解密后的字节流上。
         PipelineUtil.addHandler(channel.pipeline(), "ssl", sslContext.newHandler(channel.alloc()));
     }
 
@@ -109,6 +111,7 @@ public class TransportChannelConfigurator {
         if (reader <= 0 && writer <= 0 && all <= 0) {
             return;
         }
+        // IdleStateHandler 只负责产生空闲事件，真正的关闭或心跳逻辑由 IdleStateEventHandler 决定。
         PipelineUtil.addHandler(channel.pipeline(), "idleStateHandler",
                 new IdleStateHandler(reader, writer, all, TimeUnit.SECONDS));
         PipelineUtil.addHandler(channel.pipeline(), "idleEventHandler", idleStateEventHandler);

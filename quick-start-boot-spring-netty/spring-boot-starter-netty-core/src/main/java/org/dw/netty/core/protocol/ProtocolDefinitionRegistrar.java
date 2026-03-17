@@ -34,6 +34,7 @@ public class ProtocolDefinitionRegistrar implements ApplicationContextAware, Ini
     @Override
     public void afterPropertiesSet() {
         String selectedProtocol = nettyProperties.getProtocol();
+        // 当前 starter 采用静态单协议模式，因此只注册当前 protocol 对应的定义，其他定义不进入主路径。
         applicationContext.getBeansOfType(ProtocolDefinition.class).values().stream()
                 .filter(definition -> definition.metadata() != null)
                 .filter(definition -> selectedProtocol.equals(definition.metadata().protocolName()))

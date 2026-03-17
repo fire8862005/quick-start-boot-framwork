@@ -19,6 +19,8 @@ public class NettyMessageJsonSubtypeConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "nettyMessageJsonSubtypeRegistrar")
     public JsonSubtypeRegistrar nettyMessageJsonSubtypeRegistrar(NettyProperties nettyProperties) {
+        // 把 Netty Message 体系的多态注册委托给 quick-start-boot-json，
+        // 避免 Netty 模块自己再维护一套 Jackson 多态基础设施。
         return new NettyMessageJsonSubtypeRegistrar(nettyProperties);
     }
 }

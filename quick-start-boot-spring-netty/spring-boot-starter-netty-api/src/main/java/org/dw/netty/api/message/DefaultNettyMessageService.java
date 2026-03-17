@@ -35,6 +35,7 @@ public class DefaultNettyMessageService implements NettyMessageService {
 
     @Override
     public boolean unregisterConnection(String connectionId) {
+        // 先解绑别名，再注销真实连接，避免留下指向不存在连接的脏别名。
         connectionAliasRegistry.unbindAll(connectionId);
         return connectionRegistrationService.unregisterConnection(connectionId);
     }
@@ -66,6 +67,7 @@ public class DefaultNettyMessageService implements NettyMessageService {
                     aliasNamespace, alias, message.getId());
             return;
         }
+        // 业务侧看到的是别名发送，这里统一把别名翻译成真实 connectionId 后再走底层发送。
         try {
             connectionMessagingService.sendMessage(resolvedConnectionId, message);
         } catch (Exception e) {

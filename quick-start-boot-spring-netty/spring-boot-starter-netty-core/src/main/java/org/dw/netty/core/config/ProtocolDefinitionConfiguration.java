@@ -59,6 +59,7 @@ public class ProtocolDefinitionConfiguration {
         return new AbstractHttpProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+                // HTTP 走典型的 codec + aggregator + trace + handler 顺序。
                 addHandler(pipeline, "httpCodec", new HttpServerCodec());
                 addHandler(pipeline, "httpAggregator", new HttpObjectAggregator(1024 * 1024));
                 addHandler(pipeline, "httpTraceIdExtractor", httpTraceIdExtractor);
@@ -83,6 +84,7 @@ public class ProtocolDefinitionConfiguration {
         return new AbstractStringProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+                // string 协议用换行做分帧，因此先 frameDecoder，再把文本映射成统一 Message。
                 addHandler(pipeline, "frameDecoder", new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
                 addHandler(pipeline, "stringDecoder", stringDecoder);
                 addHandler(pipeline, "stringToMessageDecoder", stringToMessageDecoder);
@@ -110,6 +112,7 @@ public class ProtocolDefinitionConfiguration {
 
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+                // JSON 协议用 4 字节长度头做分帧，避免文本协议在高并发下靠分隔符扫描。
                 addHandler(pipeline, "frameDecoder", new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4));
                 addHandler(pipeline, "stringDecoder", stringDecoder);
                 addHandler(pipeline, "jsonToMessageDecoder", jsonToMessageDecoder);
@@ -133,6 +136,7 @@ public class ProtocolDefinitionConfiguration {
         return new AbstractProtobufProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+                // protobuf 先解 envelope，再映射成统一 Message。
                 addHandler(pipeline, "protobufDecoder", new ProtobufDecoder(MessageProto.MessageEnvelope.getDefaultInstance()));
                 addHandler(pipeline, "protobufTraceIdExtractor", traceIdExtractor);
                 addHandler(pipeline, "protobufToMessageConverter", converter);
@@ -152,6 +156,7 @@ public class ProtocolDefinitionConfiguration {
         return new AbstractBinaryProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+                // binary 协议把原始字节包先交给解码器，再由 mapper 决定消息类型。
                 addHandler(pipeline, "rawBinaryDecoder", new RawBinaryDecoder());
                 addHandler(pipeline, "rawBinaryToMessageConverter", rawBinaryToMessageConverter);
             }

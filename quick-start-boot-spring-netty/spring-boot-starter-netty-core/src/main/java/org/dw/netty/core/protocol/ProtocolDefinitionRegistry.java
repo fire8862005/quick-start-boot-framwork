@@ -44,6 +44,7 @@ public class ProtocolDefinitionRegistry {
         validateBuiltinOverrideContract(protocolName, definition);
         ProtocolDefinition existing = definitions.putIfAbsent(protocolName, definition);
         if (existing != null && existing != definition) {
+            // 协议名是运行时唯一入口，重复注册会直接导致 pipeline 组装目标不确定。
             throw new IllegalStateException("Duplicate protocol definition found: " + protocolName
                     + ", existing=" + existing.getClass().getName()
                     + ", incoming=" + definition.getClass().getName());

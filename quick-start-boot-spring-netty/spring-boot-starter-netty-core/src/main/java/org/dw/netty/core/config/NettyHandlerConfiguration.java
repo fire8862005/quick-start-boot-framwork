@@ -36,6 +36,9 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Netty 入站处理器自动配置类。
+ * <p>
+ * 负责装配所有“协议无关但与入站处理相关”的处理器，例如：
+ * 连接 ID、traceId 提取、全局异常处理、消息分发准备、消息分发、限流、日志和指标。
  */
 @Slf4j
 @Configuration
@@ -138,6 +141,7 @@ public class NettyHandlerConfiguration {
             MessageDispatchService messageDispatchService,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        // 真正把 Message 交给业务处理器执行的入口在这里。
         return new MessageDispatcherHandler(messageDispatchService, nettyRuntimeMetricsRecorder);
     }
 
@@ -156,6 +160,7 @@ public class NettyHandlerConfiguration {
     public ProtocolMessageMapperRegistry protocolMessageMapperRegistry(
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        // 协议原生对象 -> 统一 Message 的映射关系统一走这里，避免散落在各协议定义中。
         return new ProtocolMessageMapperRegistry(nettyRuntimeMetricsRecorder);
     }
 

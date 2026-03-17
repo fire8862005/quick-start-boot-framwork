@@ -70,6 +70,7 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
         }
 
         try {
+            // 本地注册成功后，再把连接写入目录；任一步失败都要回滚，避免本地和目录状态不一致。
             boolean registered = localChannelRegistry.registerConnection(connectionId, channel);
             if (!registered) {
                 return false;
@@ -114,6 +115,7 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
 
         Channel channel = localChannelRegistry.getChannel(connectionId);
         if (channel != null && channel.isActive()) {
+            // 本地命中优先直发，避免不必要地查目录或走跨节点路由。
             channel.writeAndFlush(message);
             return true;
         }
@@ -121,6 +123,7 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
         try {
             String targetNodeId = connectionDirectory.getNodeId(connectionId);
             if (targetNodeId != null && !targetNodeId.equals(nodeId)) {
+                // 本地没找到，但目录显示连接在远端节点时，转交跨节点路由器投递。
                 boolean sent = crossNodeMessageRouter.sendToRemote(connectionId, targetNodeId, message);
                 if (!sent) {
                     recordRouteFailure("remote_send_failed");
@@ -163,6 +166,7 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
             }
         }
 
+        // 广播先覆盖本地连接，再补远端节点，最终返回的是总投递次数。
         List<String> remoteNodeIds = collectRemoteNodeIds();
         if (!remoteNodeIds.isEmpty()) {
             try {
@@ -217,6 +221,7 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
                     continue;
                 }
                 if (!remoteNodeIds.contains(targetNodeId)) {
+                    // 这里手工去重，避免目录实现返回重复节点时导致远端广播放大。
                     remoteNodeIds.add(targetNodeId);
                 }
             }

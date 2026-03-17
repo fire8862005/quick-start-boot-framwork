@@ -48,6 +48,7 @@ public class InboundMessageInterceptionService {
                 if (!interceptor.supports(ctx, current)) {
                     continue;
                 }
+                // 只有 supports 返回 true 的拦截器才真正执行，避免泛型匹配后还做无意义工作。
                 recordInboundInterceptor(ctx, interceptor, currentType);
                 Message next = interceptor.intercept(ctx, current);
                 if (next == null) {
@@ -57,6 +58,7 @@ public class InboundMessageInterceptionService {
             } catch (Exception ex) {
                 recordInboundInterceptorFailure(ctx, interceptor, currentType);
                 if (interceptor.failurePolicy() == InboundInterceptorFailurePolicy.CONTINUE) {
+                    // CONTINUE 表示记录失败但不阻断分发，常用于审计、打点等非强制拦截器。
                     Message finalCurrent = current;
                     MdcUtils.withContext(ctx, () -> log.warn(
                             "入站预处理钩子执行失败但继续分发: interceptor={}, messageType={}, messageId={}, reason={}",
@@ -68,6 +70,7 @@ public class InboundMessageInterceptionService {
                     continue;
                 }
                 Message finalCurrent = current;
+                // BLOCK 策略则把异常原样抛回上游，交给统一异常处理链决定是否回包或断连。
                 MdcUtils.withContext(ctx, () -> log.warn(
                         "入站预处理钩子执行失败并阻断分发: interceptor={}, messageType={}, messageId={}, reason={}",
                         interceptor.name(),

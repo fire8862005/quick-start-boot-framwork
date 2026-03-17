@@ -26,6 +26,8 @@ public class MessageProcessorRegistrar implements ApplicationContextAware, Initi
 
     @Override
     public void afterPropertiesSet() {
+        // 先注册 request / command，再注册其他 MessageProcessor，
+        // 这样日志里能更清晰地区分处理器类型。
         applicationContext.getBeansOfType(CommandProcessor.class).values().forEach(registry::register);
         applicationContext.getBeansOfType(RequestProcessor.class).values().forEach(registry::register);
         applicationContext.getBeansOfType(MessageProcessor.class).values().stream()

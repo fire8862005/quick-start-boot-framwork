@@ -47,6 +47,8 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
         exceptionCount.incrementAndGet();
 
         String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
+        // 这里按“业务 / 网络 / 编解码 / 系统”四类统一归口，
+        // 让不同协议最终都遵守同一套异常处理策略。
         if (isBusinessException(cause)) {
             handleBusinessException(ctx, cause, connectionId);
         } else if (isNetworkException(cause)) {
@@ -137,6 +139,7 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
                 return;
             }
 
+            // 错误响应由当前协议定义自己构造，避免 HTTP、JSON、Protobuf 各写一套异常回包逻辑。
             String protocolName = resolveProtocolName(ctx);
             ProtocolDefinition protocolDefinition = protocolDefinitionRegistry.getDefinition(protocolName);
             if (protocolDefinition == null) {
@@ -178,6 +181,7 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
         if (StringUtils.hasText(protocolType)) {
             return protocolType;
         }
+        // 如果 attr 里还没来得及写入协议类型，就退化为按 pipeline 特征猜测当前协议。
         if (ctx.pipeline().names().contains("httpCodec") || ctx.pipeline().names().contains("httpServerHandler")) {
             return ProtocolNames.HTTP;
         }

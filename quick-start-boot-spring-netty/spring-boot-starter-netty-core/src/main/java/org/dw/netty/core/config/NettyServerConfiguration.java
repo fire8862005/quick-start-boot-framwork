@@ -35,10 +35,11 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty服务器自动配置类
  * <p>
- * 负责配置Netty服务器相关的Bean，包括ServerBootstrap、线程组和服务器实例。
- *
- * @author praying
- * @date 2024/07/15
+ * 负责组装“真正把服务器跑起来”所需的基础设施：
+ * - boss / worker / business 线程组
+ * - ServerBootstrap
+ * - ChannelInitializer
+ * - NettyServer 生命周期对象
  */
 @Slf4j
 @Configuration
@@ -94,8 +95,7 @@ public class NettyServerConfiguration {
             @Qualifier("bossGroup") EventLoopGroup bossGroup,
             @Qualifier("workerGroup") EventLoopGroup workerGroup,
             NettyServerChannelInitializer channelInitializer) {
-        
-        // 简化配置，集中在一处
+        // 套接字选项统一集中在这里，避免在多个地方零散设置导致行为不一致。
         return new ServerBootstrap()
                 .group(bossGroup, workerGroup)
                 .channel(getServerSocketChannelClass(nettyProperties))
@@ -126,6 +126,7 @@ public class NettyServerConfiguration {
     public EventExecutorGroup businessGroup(NettyProperties nettyProperties) {
         int threads = nettyProperties.getBusinessThreads();
         if (threads <= 0) {
+            // 业务线程默认按 CPU * 2 估算，目的是避免 handler 默认挤占 I/O 线程。
             threads = Runtime.getRuntime().availableProcessors() * 2;
         }
         return new DefaultEventExecutorGroup(threads);
@@ -158,6 +159,7 @@ public class NettyServerConfiguration {
      * 创建事件循环组，根据环境选择适当的实现
      */
     private EventLoopGroup createEventLoopGroup(int threads, boolean epollEnabled) {
+        // Linux + Epoll 可用时优先走 Epoll，否则自动回退到 NIO，保持跨平台可启动。
         boolean useEpoll = Epoll.isAvailable() && epollEnabled;
         return useEpoll ? new EpollEventLoopGroup(threads) : new NioEventLoopGroup(threads);
     }

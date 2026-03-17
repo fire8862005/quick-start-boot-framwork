@@ -86,6 +86,7 @@ public class ConnectionConfiguration {
                 log.info("配置 Redis 连接目录");
                 return new RedisConnectionDirectory(redisTemplate);
             }
+            // 允许分布式配置缺少 Redis 时回退，保证本地开发环境仍能启动。
             log.warn("连接目录期望使用 Redis，但未找到 StringRedisTemplate，回退到本地目录实现");
         }
 
@@ -144,6 +145,7 @@ public class ConnectionConfiguration {
     @Bean
     @ConditionalOnMissingBean(CrossNodeMessageRouter.class)
     public CrossNodeMessageRouter crossNodeMessageRouter() {
+        // 默认 no-op，意味着单节点场景不需要额外远程路由实现也能跑通。
         log.info("配置默认跨节点消息路由器 (no-op)");
         return new NoopCrossNodeMessageRouter();
     }

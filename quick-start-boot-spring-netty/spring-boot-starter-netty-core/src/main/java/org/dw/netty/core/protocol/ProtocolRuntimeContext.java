@@ -14,7 +14,8 @@ import io.netty.util.concurrent.EventExecutorGroup;
 /**
  * 协议运行时上下文。
  * <p>
- * 统一收口协议定义在装配 pipeline 时可直接使用的框架基础能力。
+ * 统一收口协议定义在装配 pipeline 时可直接使用的框架基础能力，
+ * 避免协议定义去 Spring 容器里自行查找一堆 Bean。
  */
 public record ProtocolRuntimeContext(
         EventExecutorGroup businessGroup,

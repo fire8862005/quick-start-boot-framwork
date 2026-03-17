@@ -15,11 +15,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty服务器
  * <p>
- * 负责Netty服务器的启动和关闭。
- * 实现SmartLifecycle接口，与Spring生命周期集成。
- *
- * @author praying
- * @date 2024/07/02
+ * 负责 Netty 服务端的启动、停止和运行状态查询。
+ * 通过实现 {@link SmartLifecycle}，把 Netty 的生命周期纳入 Spring 容器统一管理。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -56,7 +53,7 @@ public class NettyServer implements SmartLifecycle {
         }
 
         try {
-            // 绑定端口
+            // 启动时只在这里真正 bind 端口，前面的自动配置阶段都只是在准备运行所需 Bean。
             InetSocketAddress address = new InetSocketAddress(
                     nettyProperties.getServer().getHost(),
                     nettyProperties.getServer().getPort());
@@ -68,7 +65,7 @@ public class NettyServer implements SmartLifecycle {
                     nettyProperties.getServer().getHost(),
                     nettyProperties.getServer().getPort());
             
-            // 服务器关闭时的回调
+            // 关闭回调只做状态观测，不在这里触发二次 shutdown，避免和 stop() 重复。
             serverChannel.closeFuture().addListener((Future<Void> future) -> {
                 log.info("Netty服务器通道已关闭: {}", future.isSuccess() ? "成功" : "失败");
             });
@@ -91,7 +88,7 @@ public class NettyServer implements SmartLifecycle {
         log.info("正在关闭Netty服务器...");
         
         try {
-            // 关闭服务器通道
+            // 先关监听通道，再优雅关闭事件循环组，避免新连接继续进入。
             if (serverChannel != null) {
                 serverChannel.close().sync();
                 serverChannel = null;
