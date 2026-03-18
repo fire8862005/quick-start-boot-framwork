@@ -480,14 +480,6 @@
     "optional" : false,
     "integrity" : "sha512:3lnRjioHtu3YtR+GEFMIquyQp9Pja/db64vgEZlPgEOMcK/UVbjf7QSFQrSnUZD3Y4Q1jvH9JxpgXhQvePmQng=="
   }, {
-    "groupId" : "org.dw",
-    "artifactId" : "quick-start-boot-orm-core",
-    "version" : "1.0.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:4U94zv0pRdk9xLsCprWof4vkjpsJxY5A1fD/8ymRtuqWtNcqFV3FDyQyfyzmJLWse+gmGmQSVgJYOysYUuMkkg=="
-  }, {
     "groupId" : "org.freemarker",
     "artifactId" : "freemarker",
     "version" : "2.3.34",
