@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import quick.start.boot.json.api.exception.JsonSubtypeRegistrationException;
 import quick.start.boot.json.api.spi.JsonSubtypeRegistrar;
-import quick.start.boot.json.core.support.JsonSubtypeRegistrationService;
+import quick.start.boot.json.api.support.JsonSubtypeRegistrationService;
 
 class JsonSubtypeRegistrationServiceTest {
 

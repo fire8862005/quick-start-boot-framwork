@@ -16,7 +16,7 @@
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-json-core</artifactId>
+            <artifactId>quick-start-boot-json-api</artifactId>
         </dependency>
 
         <dependency>

@@ -11,7 +11,7 @@ import org.dw.netty.common.message.Message;
 import org.dw.netty.common.support.NettyProperties;
 import org.junit.jupiter.api.Test;
 
-import quick.start.boot.json.core.support.JsonSubtypeRegistrationService;
+import quick.start.boot.json.api.support.JsonSubtypeRegistrationService;
 
 class NettyMessageJsonSubtypeRegistrarTest {
 

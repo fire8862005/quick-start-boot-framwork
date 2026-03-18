@@ -1,4 +1,4 @@
-package quick.start.boot.json.core.support;
+package quick.start.boot.json.api.support;
 
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
@@ -14,6 +14,9 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.module.SimpleModule;
+import com.fasterxml.jackson.databind.ser.std.NumberSerializer;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.fasterxml.jackson.datatype.jsr310.deser.LocalDateTimeDeserializer;
 import com.fasterxml.jackson.datatype.jsr310.ser.LocalDateTimeSerializer;
@@ -23,9 +26,13 @@ import quick.start.boot.json.api.spi.JsonSubtypeRegistrar;
 /**
  * 统一 ObjectMapper 构造工厂。
  * <p>
- * 用于在非 Spring 场景下复用与自动装配默认值一致的 JSON 行为。
+ * 这是面向外部模块公开的非 Spring 场景 JSON 入口，
+ * 用于在不依赖 `json-core` 的前提下复用本模块约定的默认序列化行为。
  */
 public final class JsonObjectMapperFactory {
+
+    private static final long MAX_SAFE_INTEGER = 9007199254740991L;
+    private static final long MIN_SAFE_INTEGER = -9007199254740991L;
 
     private JsonObjectMapperFactory() {
     }
@@ -51,8 +58,7 @@ public final class JsonObjectMapperFactory {
         JsonMapperSettings effectiveSettings = settings == null ? new JsonMapperSettings() : settings;
         ObjectMapper objectMapper = new ObjectMapper();
 
-        // 先注册基础模块，再统一设置 feature，顺序上更贴近 Spring Boot 自动装配时的构建过程。
-        objectMapper.registerModule(new DefaultJsonSupportModule(effectiveSettings.isSafeNumberToString()));
+        objectMapper.registerModule(buildSupportModule(effectiveSettings));
         objectMapper.registerModule(buildJavaTimeModule(effectiveSettings));
         objectMapper.setSerializationInclusion(effectiveSettings.getSerializationInclusion());
         objectMapper.setTimeZone(resolveTimeZone(effectiveSettings));
@@ -79,12 +85,10 @@ public final class JsonObjectMapperFactory {
                 effectiveSettings.isEscapeNonAscii());
 
         if (effectiveSettings.isFieldVisibility()) {
-            // 开启后表示显式切换到字段序列化模式，不再依赖 getter/setter。
             objectMapper.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE);
             objectMapper.setVisibility(PropertyAccessor.FIELD, JsonAutoDetect.Visibility.ANY);
         }
 
-        // 多态注册放在最后，避免注册器拿到的 ObjectMapper 还是“半成品”。
         new JsonSubtypeRegistrationService().register(objectMapper,
                 subtypeRegistrars == null ? List.of() : subtypeRegistrars);
         return objectMapper;
@@ -92,11 +96,22 @@ public final class JsonObjectMapperFactory {
 
     private static JavaTimeModule buildJavaTimeModule(JsonMapperSettings settings) {
         JavaTimeModule javaTimeModule = new JavaTimeModule();
-        // LocalDateTime 单独走 JavaTimeModule，避免和传统 Date 的格式配置互相覆盖。
         DateTimeFormatter formatter = DateTimeFormatter.ofPattern(settings.getLocalDateTimeFormat());
         javaTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(formatter));
         javaTimeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(formatter));
         return javaTimeModule;
+    }
+
+    private static SimpleModule buildSupportModule(JsonMapperSettings settings) {
+        SimpleModule module = new SimpleModule("quickStartJsonSupportModule");
+        if (settings.isSafeNumberToString()) {
+            BigNumberSerializer serializer = new BigNumberSerializer();
+            module.addSerializer(Long.class, serializer);
+            module.addSerializer(Long.TYPE, serializer);
+            module.addSerializer(java.math.BigInteger.class, serializer);
+            module.addSerializer(java.math.BigDecimal.class, ToStringSerializer.instance);
+        }
+        return module;
     }
 
     private static TimeZone resolveTimeZone(JsonMapperSettings settings) {
@@ -104,5 +119,28 @@ public final class JsonObjectMapperFactory {
             return TimeZone.getDefault();
         }
         return TimeZone.getTimeZone(settings.getTimeZone());
+    }
+
+    /**
+     * 用于保护超出 JavaScript 安全整数范围的数值输出。
+     */
+    private static final class BigNumberSerializer extends NumberSerializer {
+
+        private BigNumberSerializer() {
+            super(Number.class);
+        }
+
+        @Override
+        public void serialize(Number value,
+                              com.fasterxml.jackson.core.JsonGenerator gen,
+                              com.fasterxml.jackson.databind.SerializerProvider provider)
+                throws java.io.IOException {
+            long longValue = value.longValue();
+            if (longValue > MIN_SAFE_INTEGER && longValue < MAX_SAFE_INTEGER) {
+                super.serialize(value, gen, provider);
+                return;
+            }
+            gen.writeString(value.toString());
+        }
     }
 }

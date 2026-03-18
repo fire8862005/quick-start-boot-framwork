@@ -2,7 +2,7 @@ package quick.start.boot.json.autoconfigure;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import quick.start.boot.json.core.support.JsonMapperSettings;
+import quick.start.boot.json.api.support.JsonMapperSettings;
 
 /**
  * JSON 模块统一配置。

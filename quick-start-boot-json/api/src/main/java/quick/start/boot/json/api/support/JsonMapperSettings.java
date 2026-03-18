@@ -1,11 +1,12 @@
-package quick.start.boot.json.core.support;
+package quick.start.boot.json.api.support;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 /**
  * JSON Mapper 通用配置项。
  * <p>
- * 该类承载运行时默认配置与非 Spring 场景下的统一默认值，避免多处定义不一致。
+ * 面向非 Spring 场景或其他框架模块公开统一的 JSON 默认设置，
+ * 让调用方不必直接依赖 `json-core` 也能复用同一套 JSON 行为约定。
  */
 public class JsonMapperSettings {
 

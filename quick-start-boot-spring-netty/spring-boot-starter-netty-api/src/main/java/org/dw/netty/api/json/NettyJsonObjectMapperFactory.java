@@ -7,8 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dw.netty.common.json.NettyMessageJsonSubtypeRegistrar;
 import org.dw.netty.common.support.NettyProperties;
 
-import quick.start.boot.json.core.support.JsonObjectMapperFactory;
-import quick.start.boot.json.core.support.JsonMapperSettings;
+import quick.start.boot.json.api.support.JsonObjectMapperFactory;
+import quick.start.boot.json.api.support.JsonMapperSettings;
 
 /**
  * Netty JSON ObjectMapper 工厂。

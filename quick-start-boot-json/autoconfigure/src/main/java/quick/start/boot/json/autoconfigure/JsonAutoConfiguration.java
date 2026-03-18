@@ -28,10 +28,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 
 import quick.start.boot.json.api.JsonOperations;
+import quick.start.boot.json.api.support.JsonSubtypeRegistrationService;
 import quick.start.boot.json.api.spi.JsonSubtypeRegistrar;
 import quick.start.boot.json.core.support.DefaultJsonOperations;
 import quick.start.boot.json.core.support.DefaultJsonSupportModule;
-import quick.start.boot.json.core.support.JsonSubtypeRegistrationService;
 
 /**
  * JSON 模块自动配置。

@@ -290,8 +290,8 @@ import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import quick.start.boot.json.core.support.JsonMapperSettings;
-import quick.start.boot.json.core.support.JsonObjectMapperFactory;
+import quick.start.boot.json.api.support.JsonMapperSettings;
+import quick.start.boot.json.api.support.JsonObjectMapperFactory;
 
 public final class DemoManualMapper {
 

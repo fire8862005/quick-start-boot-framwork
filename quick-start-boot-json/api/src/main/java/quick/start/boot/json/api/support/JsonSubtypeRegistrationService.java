@@ -1,4 +1,4 @@
-package quick.start.boot.json.core.support;
+package quick.start.boot.json.api.support;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -15,6 +15,8 @@ import quick.start.boot.json.api.spi.JsonSubtypeRegistrar;
 
 /**
  * JSON 多态子类型注册执行器。
+ * <p>
+ * 公开给其他框架模块复用，避免它们为了做多态注册再反向依赖 `json-core`。
  */
 public class JsonSubtypeRegistrationService {
 
@@ -47,8 +49,6 @@ public class JsonSubtypeRegistrationService {
                 }
                 Class<?> existingType = ownerByName.putIfAbsent(name, namedType.getType());
                 if (existingType != null && !existingType.equals(namedType.getType())) {
-                    // Jackson 允许用名称做多态分发，因此名称冲突时必须及早失败，
-                    // 否则运行时会出现“反序列化到哪个子类完全不确定”的问题。
                     throw new JsonSubtypeRegistrationException("检测到重复的 JSON 多态名称: " + name
                             + "，existing=" + existingType.getName()
                             + "，incoming=" + namedType.getType().getName());
@@ -58,7 +58,6 @@ public class JsonSubtypeRegistrationService {
         }
 
         if (!namedTypes.isEmpty()) {
-            // 一次性批量注册，避免多个扩展点各自直接操作 ObjectMapper 造成顺序不透明。
             objectMapper.registerSubtypes(namedTypes.toArray(NamedType[]::new));
         }
     }

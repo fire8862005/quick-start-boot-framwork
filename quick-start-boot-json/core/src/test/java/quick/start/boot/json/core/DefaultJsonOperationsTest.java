@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import quick.start.boot.json.api.exception.JsonDeserializeException;
 import quick.start.boot.json.core.support.DefaultJsonOperations;
 import quick.start.boot.json.core.support.DefaultJsonSupportModule;
-import quick.start.boot.json.core.support.JsonSubtypeRegistrationService;
+import quick.start.boot.json.api.support.JsonSubtypeRegistrationService;
 
 class DefaultJsonOperationsTest {
 
