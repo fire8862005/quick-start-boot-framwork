@@ -12,6 +12,7 @@ public class SampleRequestException extends RuntimeException {
     private final Map<String, Object> responseBody;
 
     public SampleRequestException(Map<String, Object> responseBody) {
+        // 直接把 responseBody 作为异常携带信息，方便 ControllerAdvice 原样映射成 HTTP 400 响应。
         super(String.valueOf(responseBody.getOrDefault("error", "请求不合法")));
         this.responseBody = Map.copyOf(responseBody);
     }

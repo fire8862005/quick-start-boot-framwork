@@ -60,6 +60,8 @@ public class NettyClient {
                         @Override
                         protected void initChannel(SocketChannel ch) {
                             ChannelPipeline pipeline = ch.pipeline();
+                            // 客户端 pipeline 必须和服务端 JSON 协议保持一致：
+                            // 4 字节长度头 + UTF-8 字符串 + JSON 消息体。
                             pipeline.addLast(new IdleStateHandler(0, 30, 0, TimeUnit.SECONDS));
                             pipeline.addLast(new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4));
                             pipeline.addLast(new StringDecoder(CharsetUtil.UTF_8));
@@ -98,6 +100,8 @@ public class NettyClient {
         }
 
         this.username = username;
+        // 这里构造的是 sample 默认 JSON 协议中的登录消息，不直接拼裸 JSON 文本，
+        // 目的是演示业务方正常应围绕 Message 模型发消息。
         LoginMessage loginMessage = new LoginMessage(username, password);
         loginMessage.setClientType("java");
         loginMessage.setClientVersion("1.0.0");
@@ -120,6 +124,7 @@ public class NettyClient {
 
         ChatMessage chatMessage = new ChatMessage(username, content);
         if (targetUser != null && !targetUser.isEmpty()) {
+            // 给 targetUser 赋值后，Sample 业务层会把它视为私聊消息。
             chatMessage.setTargetUser(targetUser);
             chatMessage.setChatType("private");
         }
@@ -135,6 +140,7 @@ public class NettyClient {
         protected void channelRead0(ChannelHandlerContext ctx, String msg) throws Exception {
             System.out.println("收到消息: " + msg);
             try {
+                // 默认优先按 Sample 的统一响应模型解析，解析失败再退回“普通文本消息”打印。
                 ResponseMessage response = objectMapper.readValue(msg, ResponseMessage.class);
                 if (response.isSuccess()) {
                     System.out.println("请求成功: " + response.getData());
@@ -172,6 +178,7 @@ public class NettyClient {
             port = Integer.parseInt(args[1]);
         }
 
+        // main 里保留最小演示流程，目的是让第一次运行时不用额外写客户端脚本也能看到完整链路。
         NettyClient client = new NettyClient(host, port);
 
         try {

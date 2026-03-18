@@ -3,6 +3,12 @@
 `sample` 是 `quick-start-boot-spring-netty` 的**独立示例业务工程**。  
 它的职责是验证框架公开 SPI 的使用方式，而不是充当框架默认业务模型。
 
+阅读 Sample 时可以按下面顺序理解：
+
+1. 先看 `application.yml` / `application-custom.yml`，明确当前启用了哪种协议和哪些运行开关
+2. 再看 `message/`、`handler/`、`service/`，理解“消息进来后谁负责处理”
+3. 最后看 `custom/`，理解如果不用内置协议，业务侧该如何新增协议
+
 当前 Sample 提供两类可运行示例：
 
 - **默认协议示例**：基于内置 `json` 协议的聊天示例
@@ -34,6 +40,12 @@ cd quick-start-boot-spring-netty/sample
 mvn spring-boot:run
 ```
 
+这条命令启动后会发生三件关键事情：
+
+- Spring Boot 先拉起 HTTP 管理端口 `8090`
+- Netty starter 按 `netty.protocol=json` 装配 JSON 协议链路
+- Sample 自己注册的消息处理器、审计拦截器和业务服务会一起进入运行时主链路
+
 ### 2.3 客户端
 
 默认 JSON 示例推荐使用本目录内置客户端：
@@ -44,6 +56,11 @@ mvn spring-boot:run
 客户端详细说明见：
 
 - `src/main/java/org/dw/netty/sample/client/README.md`
+
+如果你只是想快速验证默认 JSON 示例，优先顺序建议是：
+
+1. 用 `SimpleNettyClient` 看最朴素的 Socket 交互
+2. 再看 `NettyClient`，理解基于 Netty 客户端时 pipeline 该怎么对齐服务端协议
 
 ### 2.4 HTTP 管理接口
 
@@ -70,6 +87,12 @@ curl -X POST http://localhost:8090/api/broadcast \
   -d "{\"username\":\"dw\",\"content\":\"hello\"}"
 ```
 
+这些接口的定位不是替代 Netty 协议链路，而是帮助你在本机快速观察 Sample 当前状态：
+
+- `login / send / broadcast` 用来触发示例业务动作
+- `connections / user/{username}` 用来查看连接和会话是否符合预期
+- `health / test` 用来确认 Sample 和 starter 是否已经正常启动
+
 ## 3. 自定义协议示例
 
 ### 3.1 目标
@@ -93,6 +116,12 @@ cd quick-start-boot-spring-netty/sample
 mvn spring-boot:run -Dspring-boot.run.profiles=custom
 ```
 
+这里切 profile 的意义是：
+
+- `application-custom.yml` 会把 `netty.protocol` 切到 `sample-custom`
+- `custom/` 目录下带 `@Profile("custom")` 的协议定义、mapper、processor 才会生效
+- 默认 JSON 聊天那条业务链路不会参与当前运行
+
 ### 3.4 发送测试消息
 
 ```bash
@@ -105,6 +134,12 @@ mvn exec:java -Dexec.mainClass="org.dw.netty.sample.client.CustomProtocolClient"
 ```text
 example|5|hello custom protocol
 ```
+
+这段文本会按以下链路被处理：
+
+1. 自定义协议定义先按换行切帧
+2. `SampleCustomLineMessageMapper` 把文本映射成 `ExampleMessage`
+3. `SampleCustomMessageProcessor` 再接收这个统一消息并做示例处理
 
 ## 4. 关键结构
 
@@ -132,6 +167,57 @@ Sample 当前遵循以下边界：
 - 不直接依赖 `org.dw.netty.common.*` / `org.dw.netty.core.*`
 - 聊天、登录、会话等语义只属于示例业务，不属于框架默认模型
 - 统一入站审计能力通过 `SampleInboundAuditInterceptor` 演示，按类型业务处理能力仍由各消息处理器负责
+
+这条边界非常重要，因为 Sample 的目标是“教会接入方式”，不是“偷偷依赖 core 内部类把事情做完”。
+如果你后续扩展自己的业务工程，优先也应沿着这条边界继续做。
+
+## 6. 关键配置说明
+
+### `application.yml`
+
+- `netty.protocol=json`
+  用途：选择默认 JSON 协议链路
+  是否常用：常用，是默认示例的核心开关
+  推荐取值：默认保持 `json`
+  行为：启动后会装配 JSON 帧解码、JSON -> Message 映射和聊天业务链路
+  关联项：与 `sample/src/main/java/org/dw/netty/sample/message/*`、`handler/*` 直接对应
+
+- `netty.connection.mode=DISTRIBUTED`
+  用途：演示分布式连接管理模式
+  是否常用：示例里常用，用来验证 Redis 目录与别名能力
+  推荐取值：本地只想看最小链路时可改成 `SIMPLE`
+  行为：`DISTRIBUTED` 会尝试启用跨节点友好的连接目录与别名注册逻辑
+  关联项：如果配成 `DISTRIBUTED`，通常会同时关注 `spring.data.redis.*`
+
+- `sample.session-timeout`
+  用途：控制 Sample 会话过期时间
+  是否常用：Sample 业务配置，非框架必配
+  推荐取值：默认 `3600000`
+  行为：会影响示例登录态保留时长
+  关联项：和 `sample.cleanup-interval` 一起决定会话回收节奏
+
+- `sample.heartbeat-timeout`
+  用途：控制 Sample 业务里心跳超时判定
+  是否常用：Sample 业务配置
+  推荐取值：默认 `120000`
+  行为：超过该时长未刷新心跳的客户端会被视为超时
+  关联项：和 `netty.idle-time.*` 是两层不同概念，前者是 Sample 业务会话语义，后者是底层连接空闲检测
+
+### `application-custom.yml`
+
+- `netty.protocol=sample-custom`
+  用途：切换到自定义协议示例
+  是否常用：只在演示自定义协议时使用
+  推荐取值：保持 `sample-custom`
+  行为：只会加载 `custom` profile 下声明的协议定义、mapper 和 processor
+  关联项：必须和 `@Profile("custom")` 一起理解
+
+- `netty.connection.mode=SIMPLE`
+  用途：把自定义协议示例收敛到单节点最小运行形态
+  是否常用：custom 示例中推荐
+  推荐取值：`SIMPLE`
+  行为：不依赖 Redis，也不强调跨节点目录
+  关联项：和默认 JSON 示例的 `DISTRIBUTED` 是一组对照
 
 ## 6. 测试
 

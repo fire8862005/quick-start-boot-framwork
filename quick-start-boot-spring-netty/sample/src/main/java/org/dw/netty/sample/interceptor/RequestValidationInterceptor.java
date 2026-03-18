@@ -23,6 +23,7 @@ public class RequestValidationInterceptor implements OutboundMessageInterceptor<
 
     @Override
     public boolean preProcess(ChannelHandlerContext ctx, LoginMessage message) {
+        // 这里演示的是“出站前统一校验”，所以逻辑集中在 preProcess，而不是散落到控制器或服务层。
         log.debug("验证登录消息: {}", message.getId());
 
         if (message.getUsername() == null || message.getUsername().isEmpty()) {
@@ -48,6 +49,7 @@ public class RequestValidationInterceptor implements OutboundMessageInterceptor<
             log.debug("登录消息发送成功: {}", message.getId());
             return;
         }
+        // 失败场景在 sample 中只记录日志，不做自动重试，避免示例逻辑过重。
         log.warn("登录消息发送失败: {}", message.getId());
     }
 }

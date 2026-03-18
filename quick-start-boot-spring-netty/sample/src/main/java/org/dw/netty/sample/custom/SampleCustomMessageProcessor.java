@@ -24,6 +24,7 @@ public class SampleCustomMessageProcessor extends AbstractCommandProcessor<Examp
 
     @Override
     protected void doHandle(ChannelHandlerContext ctx, ExampleMessage message) {
+        // 这里不回包，只记录和打印，目的是演示“自定义协议也会走统一分发链”。
         sampleCustomProtocolRecorder.record(message);
         log.info("收到 custom 协议业务消息: content={}, priority={}", message.getContent(), message.getPriority());
     }

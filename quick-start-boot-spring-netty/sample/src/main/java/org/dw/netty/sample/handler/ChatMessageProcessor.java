@@ -26,6 +26,7 @@ public class ChatMessageProcessor extends AbstractCommandProcessor<ChatMessage> 
 
     @Override
     protected void doHandle(ChannelHandlerContext ctx, ChatMessage message) {
+        // 处理器本身不拼业务响应，只负责把命令交给应用服务再按计划分发结果。
         sampleReplyDispatchService.dispatch(ctx, sampleChatApplicationService.handleInboundMessage(message));
     }
 }

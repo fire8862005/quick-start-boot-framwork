@@ -29,6 +29,7 @@ public class SampleInboundAuditInterceptor implements InboundMessageInterceptor<
 
     @Override
     public Message intercept(ChannelHandlerContext ctx, Message message) {
+        // 审计只做“旁路记录”，不改写消息内容，方便与真实业务处理职责分离。
         sampleInboundAuditService.record(ctx, message);
         return message;
     }
@@ -40,6 +41,7 @@ public class SampleInboundAuditInterceptor implements InboundMessageInterceptor<
 
     @Override
     public int getOrder() {
+        // 放在较靠后的位置，让大多数前置校验先完成，再做审计记录。
         return Ordered.LOWEST_PRECEDENCE - 100;
     }
 }

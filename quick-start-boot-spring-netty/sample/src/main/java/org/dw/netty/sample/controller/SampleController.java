@@ -51,6 +51,7 @@ public class SampleController {
     public ResponseEntity<Map<String, Object>> sendMessage(
             @PathVariable String targetUser,
             @RequestBody Map<String, Object> request) {
+        // Sample 容忍 username / sender 两种字段名，方便手工 curl 或脚本快速调试。
         String sender = firstNonBlank((String) request.get("username"), (String) request.get("sender"));
         return ResponseEntity.ok(sampleCommandService.sendDirectMessage(
                 sender,
@@ -103,6 +104,8 @@ public class SampleController {
     @PostMapping("/login/{username}")
     public ResponseEntity<Map<String, Object>> login(
             @PathVariable String username) {
+        // 这里不是直接调用 Sample 登录服务，而是走“模拟发送登录消息”的方式，
+        // 目的是让 HTTP 侧也能触发与 Netty 客户端相同的业务链路。
         return ResponseEntity.ok(sampleCommandService.mockLogin(username));
     }
 

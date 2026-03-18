@@ -21,6 +21,7 @@ public class HeartbeatProtobufMapper implements ProtocolMessageMapper<MessagePro
     public HeartbeatMessage map(MessageProto.Heartbeat protobuf) {
         HeartbeatMessage message = new HeartbeatMessage(protobuf.getClientId(), protobuf.getVersion());
         if (!protobuf.getStatus().isBlank()) {
+            // 新协议优先使用明确 status 字段，兼容旧协议时再退回 alive 布尔语义。
             message.setStatus(protobuf.getStatus());
             return message;
         }

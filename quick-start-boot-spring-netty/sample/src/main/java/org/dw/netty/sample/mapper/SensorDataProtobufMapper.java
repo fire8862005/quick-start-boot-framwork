@@ -19,6 +19,7 @@ public class SensorDataProtobufMapper implements ProtocolMessageMapper<MessagePr
 
     @Override
     public SensorDataMessage map(MessageProto.SensorData protobuf) {
+        // 当前示例只抽取最核心的 value 字段，刻意保持 mapper 极简。
         return new SensorDataMessage(protobuf.getValue());
     }
 

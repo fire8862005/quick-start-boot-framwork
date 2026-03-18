@@ -1,13 +1,17 @@
 server:
+  # HTTP 管理接口端口，用于查看连接状态、发送测试命令和做健康检查。
   port: 8090
 
 spring:
   application:
+    # 仅作为示例应用名称，便于日志和监控区分。
     name: netty-sample-chat
   profiles:
+    # 默认走 dev，本地演示时一般无需改动；切自定义协议请走 application-custom.yml。
     active: dev
   data:
     redis:
+      # 默认 JSON 示例用 DISTRIBUTED 模式演示连接目录，因此本地需要可访问 Redis。
       database: 0
       host: localhost
       port: 16379
@@ -15,43 +19,56 @@ spring:
 # Netty 配置
 netty:
   # 基本配置
+  # 选择默认 JSON 协议示例；切到 sample-custom 时会换成完全不同的一条协议链路。
   protocol: json
   server:
+    # 示例默认只绑定本机，便于本地调试。
     host: localhost
+    # Netty 二进制服务端口。
     port: 9090
+    # boss 线程数通常 1 就够，Sample 保持最小值帮助理解线程职责分离。
     boss-threads: 1
+    # worker 线程数适中放大一点，便于在本地同时观察多个连接。
     worker-threads: 4
     so-backlog: 128
     so-keepalive: true
     tcp-nodelay: true
 
   jackson:
+    # 允许扫描 Message 子类型，JSON 协议下 Sample 的多态消息反序列化依赖这个开关。
     enable-message-subtype-scan: true
 
   # 空闲检测配置
   idle-time:
+    # 读空闲超过 30 秒会触发空闲事件；这是底层连接层的检测，不等同于业务会话过期。
     reader: 30
     writer: 25
     all: 0
     max-idle-count: 5
 
   connection:
+    # 默认示例用 DISTRIBUTED 模式演示连接目录、别名和远端节点语义。
+    # 只想跑单节点最小链路时可以改成 SIMPLE。
     mode: DISTRIBUTED
 
   # 日志配置
   logging:
+    # 打开后可在日志中观察协议映射、消息分发和连接变更。
     enabled: true
 
   # 指标配置
   metrics:
+    # 打开后 starter 会记录分发、异常、连接等指标，适合观察框架运行态。
     enabled: true
 
   # 健康检查配置
+  # 为 HTTP / 运维探活保留健康检查入口。
   health-check-enabled: true
   health-check-path: /health
 
   # 流量限制配置
   throttle:
+    # Sample 默认关闭，避免本地演示时先被限流链路打断。
     enabled: false
     read-limit: 1048576
     write-limit: 1048576
@@ -61,6 +78,7 @@ management:
   endpoints:
     web:
       exposure:
+        # 暴露基础监控端点，便于配合 metrics.enabled 观察运行状态。
         include: health,info,prometheus,metrics
   endpoint:
     health:
@@ -73,12 +91,16 @@ management:
 # 示例应用配置
 sample:
   # 用户会话超时时间（毫秒）
+  # 这是 Sample 业务层的会话保留时长，不是底层 Socket 空闲时间。
   session-timeout: 3600000
   # 心跳超时时间（毫秒）
+  # 超过该时长仍未刷新心跳，Sample 会把客户端视为超时。
   heartbeat-timeout: 120000
   # 清理任务间隔（秒）
+  # 周期性扫描并回收过期会话，值越小清理越及时，但后台任务更频繁。
   cleanup-interval: 60
 
 logging:
   level:
+    # 调试 Sample 和 starter 主链路时推荐先看这组日志。
     org.dw.netty: DEBUG

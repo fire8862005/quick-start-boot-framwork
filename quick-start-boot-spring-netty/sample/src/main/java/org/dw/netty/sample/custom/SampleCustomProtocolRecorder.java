@@ -20,6 +20,7 @@ public class SampleCustomProtocolRecorder {
 
     public void record(ExampleMessage message) {
         if (message != null) {
+            // 只保留内存记录，不做持久化，方便测试和示例观察。
             receivedMessages.add(message);
         }
     }

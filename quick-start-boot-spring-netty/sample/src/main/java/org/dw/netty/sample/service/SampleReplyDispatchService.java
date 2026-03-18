@@ -29,14 +29,17 @@ public class SampleReplyDispatchService {
         }
 
         if (replyPlan.getRouteType() == SampleReplyPlan.RouteType.USERNAME_ALIAS && hasText(replyPlan.getTarget())) {
+            // 通过用户名别名投递，适合“面向用户”的业务场景。
             sampleSessionService.sendMessageToUser(replyPlan.getTarget(), replyPlan.getResponseMessage());
             return;
         }
         if (replyPlan.getRouteType() == SampleReplyPlan.RouteType.CLIENT_ID_ALIAS && hasText(replyPlan.getTarget())) {
+            // 通过客户端别名投递，适合“一个用户多端”的更细粒度场景。
             sampleSessionService.sendMessageToClient(replyPlan.getTarget(), replyPlan.getResponseMessage());
             return;
         }
 
+        // 没有显式目标时，默认回当前连接，适合 request-response 场景。
         ctx.writeAndFlush(replyPlan.getResponseMessage());
     }
 

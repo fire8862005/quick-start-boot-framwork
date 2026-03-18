@@ -43,6 +43,7 @@ public class SimpleNettyClient {
             outputStream = socket.getOutputStream();
             connected = true;
             System.out.println("已连接到服务器: " + host + ":" + port);
+            // 接收线程单独后台运行，便于主线程继续交互式输入命令。
             startReceiveThread();
         } catch (Exception e) {
             System.err.println("连接服务器失败: " + e.getMessage());
@@ -76,6 +77,7 @@ public class SimpleNettyClient {
         Thread receiveThread = new Thread(() -> {
             try {
                 while (connected && inputStream != null) {
+                    // 这里直接复用 JsonFrameSupport，和服务端 JSON 协议保持同一套帧规则。
                     String message = JsonFrameSupport.readFrameAsString(inputStream);
                     System.out.println("收到消息: " + message);
                 }
@@ -100,6 +102,7 @@ public class SimpleNettyClient {
         }
 
         this.username = username;
+        // 简单客户端同样走统一 Message 模型，只是底层改成最朴素的 Socket I/O。
         LoginMessage loginMessage = new LoginMessage(username, password);
         loginMessage.setClientType("java-simple");
         loginMessage.setClientVersion("1.0.0");
@@ -133,6 +136,7 @@ public class SimpleNettyClient {
         Scanner scanner = new Scanner(System.in);
         try {
             while (connected) {
+                // 交互命令保持和 Sample 业务语义一一对应，方便边看代码边手工验证。
                 System.out.println("\n可用命令:");
                 System.out.println("1. login <username> <password> - 用户登录");
                 System.out.println("2. chat <content> - 发送群聊消息");

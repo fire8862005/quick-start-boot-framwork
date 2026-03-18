@@ -31,6 +31,7 @@ public class SampleCustomLineMessageMapper implements ProtocolMessageMapper<Stri
 
     @Override
     public ExampleMessage map(String inbound) {
+        // 映射器只负责“文本 -> 统一业务消息”，不承担业务处理职责。
         String[] parts = inbound.split("\\|", 3);
         if (parts.length != 3) {
             throw new IllegalArgumentException("自定义协议消息格式错误，应为 example|<priority>|<content>");

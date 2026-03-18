@@ -49,6 +49,8 @@ public class SampleCustomProtocolConfiguration {
                 true) {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+                // 自定义协议链路足够短，刻意保留“文本分帧 -> 字符串解码 -> 映射处理”三步，
+                // 方便读者看清新增协议最小需要哪些积木。
                 addHandler(pipeline, "customFrameDecoder",
                         new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
                 addHandler(pipeline, "customStringDecoder", new StringDecoder(StandardCharsets.UTF_8));
@@ -62,6 +64,7 @@ public class SampleCustomProtocolConfiguration {
 
             @Override
             protected Object buildErrorResponse(ProtocolErrorContext context) {
+                // 自定义协议自己决定错误回包格式，这里用最容易看懂的 `error|code|message` 文本。
                 String response = "error|" + safe(context.errorCode()) + "|" + safe(context.errorMessage())
                         + System.lineSeparator();
                 return Unpooled.copiedBuffer(response, StandardCharsets.UTF_8);

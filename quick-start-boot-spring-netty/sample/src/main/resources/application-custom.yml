@@ -1,18 +1,25 @@
 spring:
   application:
+    # 自定义协议示例单独使用一套应用名，方便日志区分。
     name: netty-sample-custom
 
 netty:
+  # 关键开关：切换到 sample 自己声明的自定义协议定义。
   protocol: sample-custom
   server:
     host: localhost
+    # custom profile 使用独立端口，方便和默认 JSON 示例并行对照。
     port: 9191
   connection:
+    # 自定义协议示例聚焦“新增协议 SPI”，因此回到单节点 SIMPLE 模式减少干扰。
     mode: SIMPLE
   metrics:
+    # 这里关闭指标采集，让 custom 场景更接近最小实现。
     enabled: false
+  # custom 示例不依赖 HTTP 健康检查，保持最简。
   health-check-enabled: false
 
 logging:
   level:
+    # 自定义协议调试时重点看 sample.custom 这条日志域。
     org.dw.netty.sample.custom: DEBUG

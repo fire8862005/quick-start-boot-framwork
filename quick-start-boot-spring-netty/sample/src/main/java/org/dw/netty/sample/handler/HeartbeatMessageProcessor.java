@@ -28,6 +28,7 @@ public class HeartbeatMessageProcessor extends AbstractCommandProcessor<Heartbea
     @Override
     protected void doHandle(ChannelHandlerContext ctx, HeartbeatMessage message) {
         String connectionId = NettyConnectionContext.currentConnectionId(ctx);
+        // 心跳处理依赖真实连接 ID，因此优先从 Netty 上下文读取当前连接标识。
         sampleReplyDispatchService.dispatch(ctx, sampleHeartbeatApplicationService.handleHeartbeat(message, connectionId));
     }
 }

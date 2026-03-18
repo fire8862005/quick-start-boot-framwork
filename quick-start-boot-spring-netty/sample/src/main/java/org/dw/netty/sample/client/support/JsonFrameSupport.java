@@ -25,6 +25,7 @@ public final class JsonFrameSupport {
     }
 
     public static byte[] encode(byte[] payload) {
+        // Sample 的 JSON 协议固定采用 4 字节大端长度头，便于和服务端 LengthFieldBasedFrameDecoder 对齐。
         ByteBuffer buffer = ByteBuffer.allocate(4 + payload.length);
         buffer.putInt(payload.length);
         buffer.put(payload);
@@ -49,6 +50,7 @@ public final class JsonFrameSupport {
             throw new IOException("非法帧长度: " + length);
         }
 
+        // 读取长度头后必须严格再读满 payload，避免半包被误当成完整 JSON 消息。
         byte[] payload = inputStream.readNBytes(length);
         if (payload.length < length) {
             throw new EOFException("消息体读取不完整");
