@@ -49,7 +49,7 @@ public class SampleAnnotationCacheService {
     /**
      * 写透缓存示例。
      */
-    @QuickCachePut(key = "#result.id")
+    @QuickCachePut(key = "#id")
     public SampleUserProfile saveUser(Long id, String name) {
         return sampleUserRepository.save(id, name);
     }
