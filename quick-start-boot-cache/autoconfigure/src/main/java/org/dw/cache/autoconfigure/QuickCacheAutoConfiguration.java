@@ -58,6 +58,13 @@ import org.springframework.context.annotation.Bean;
 
 /**
  * QuickCache 自动装配。
+ * <p>
+ * 负责把缓存模块真正拼成一套可运行系统：
+ * - 策略定义与解析
+ * - codec、事件发布、失败处理
+ * - 本地/远程 store、锁、失效广播、版本服务
+ * - 读写协调器、刷新协调器、single-flight、编程式网关
+ * - AOP 切面和注解校验
  */
 @AutoConfiguration
 @EnableConfigurationProperties(QuickCacheProperties.class)
@@ -68,6 +75,7 @@ public class QuickCacheAutoConfiguration {
     @ConditionalOnMissingBean(name = "quickCachePolicyDefinitions")
     public Map<String, CachePolicyDefinition> quickCachePolicyDefinitions(QuickCacheProperties properties) {
         Map<String, CachePolicyDefinition> definitions = new LinkedHashMap<>();
+        // 外部配置是可变的 Properties 结构，运行时统一先转成不可变策略定义对象再使用。
         properties.getPolicies().forEach((name, policy) -> definitions.put(name,
                 CachePolicyDefinition.builder(name)
                         .timeToLive(policy.getTimeToLive())
@@ -113,6 +121,8 @@ public class QuickCacheAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public CacheCodec cacheCodec(ObjectProvider<ObjectMapper> objectMapperProvider) {
+        // 优先复用容器里的统一 ObjectMapper；
+        // 如果业务没有显式接入 JSON starter，也至少回退到一个默认 mapper 保证模块可启动。
         ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
         return new JacksonCacheCodec(objectMapper);
     }
@@ -138,6 +148,7 @@ public class QuickCacheAutoConfiguration {
     @Bean("quickCacheRefreshExecutor")
     @ConditionalOnMissingBean(name = "quickCacheRefreshExecutor")
     public ScheduledExecutorService quickCacheRefreshExecutor(QuickCacheProperties properties) {
+        // 后台刷新线程池与业务线程隔离，避免逻辑过期刷新抢占业务请求线程。
         return Executors.newScheduledThreadPool(Math.max(1, properties.getRefreshExecutorThreads()), runnable -> {
             Thread thread = new Thread(runnable, "quick-cache-refresh");
             thread.setDaemon(true);
@@ -187,6 +198,7 @@ public class QuickCacheAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public CacheVersionService noopCacheVersionService() {
+        // 即使未接入 Redis 或业务未启用版本化键，也提供一个 no-op 版本服务，避免上层写空判断。
         return new NoopCacheVersionService();
     }
 
@@ -249,6 +261,7 @@ public class QuickCacheAutoConfiguration {
                                                              CacheRefreshCoordinator cacheRefreshCoordinator,
                                                              SingleFlightService singleFlightService,
                                                              CacheVersionService cacheVersionService) {
+        // 编程式网关是注解链路和手工调用链路共享的统一缓存出口。
         return new DefaultQuickCacheGateway(cachePolicyResolver, cacheReadCoordinator, cacheWriteCoordinator,
                 cacheRefreshCoordinator, singleFlightService, cacheVersionService);
     }

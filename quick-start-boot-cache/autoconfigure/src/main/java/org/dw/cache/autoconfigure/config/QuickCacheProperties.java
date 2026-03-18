@@ -9,15 +9,36 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * QuickCache 配置模型。
+ * <p>
+ * 这份配置同时驱动注解链路、编程式网关、后台刷新线程池、本地/远程 store 选择和 Resilience4j guard，
+ * 因而可以把它理解成整个缓存模块的“运行时策略入口”。
  */
 @ConfigurationProperties(prefix = "quick.cache")
 public class QuickCacheProperties {
 
+    /**
+     * 模块总开关。
+     */
     private boolean enabled = true;
+    /**
+     * 当前实例唯一标识，主要用于失效广播去重和多实例区分。
+     */
     private String instanceId = UUID.randomUUID().toString();
+    /**
+     * 后台刷新线程池大小。
+     */
     private int refreshExecutorThreads = 2;
+    /**
+     * 命名策略集合，缺省始终至少有一个 `default`。
+     */
     private Map<String, PolicyProperties> policies = defaultPolicies();
+    /**
+     * provider 选择与底层实现细节。
+     */
     private ProvidersProperties providers = new ProvidersProperties();
+    /**
+     * Resilience4j guard 相关配置。
+     */
     private ResilienceProperties resilience = new ResilienceProperties();
 
     public boolean isEnabled() {
@@ -75,17 +96,53 @@ public class QuickCacheProperties {
     }
 
     public static class PolicyProperties {
+        /**
+         * 普通值物理 TTL。
+         */
         private Duration timeToLive = Duration.ofMinutes(10);
+        /**
+         * 空值缓存 TTL。
+         */
         private Duration nullValueTimeToLive = Duration.ofSeconds(30);
+        /**
+         * 逻辑过期时间；为 0 表示关闭后台刷新模式。
+         */
         private Duration logicalExpireAfter = Duration.ZERO;
+        /**
+         * 同一 key 两次刷新之间的最小间隔。
+         */
         private Duration refreshCooldown = Duration.ofSeconds(30);
+        /**
+         * leader 抢分布式锁时愿意等待的时长。
+         */
         private Duration lockWaitTime = Duration.ofSeconds(1);
+        /**
+         * 分布式锁租约时长。
+         */
         private Duration lockLeaseTime = Duration.ofSeconds(5);
+        /**
+         * 是否允许缓存 null。
+         */
         private boolean cacheNullValues = true;
+        /**
+         * 是否启用本地缓存层。
+         */
         private boolean localEnabled = true;
+        /**
+         * 是否启用远程缓存层。
+         */
         private boolean remoteEnabled = true;
+        /**
+         * 是否启用分布式热点锁保护。
+         */
         private boolean distributedLockEnabled = true;
+        /**
+         * 是否在写后广播本地缓存失效。
+         */
         private boolean invalidationEnabled = true;
+        /**
+         * 是否启用版本化键。
+         */
         private boolean versioningEnabled = false;
 
         public Duration getTimeToLive() {
@@ -186,9 +243,21 @@ public class QuickCacheProperties {
     }
 
     public static class ProvidersProperties {
+        /**
+         * 本地 provider 选择。
+         */
         private ProviderRefProperties local = new ProviderRefProperties("caffeine");
+        /**
+         * 远程 provider 选择。
+         */
         private ProviderRefProperties remote = new ProviderRefProperties("redisson");
+        /**
+         * Caffeine 细节配置。
+         */
         private CaffeineProperties caffeine = new CaffeineProperties();
+        /**
+         * Redisson 细节配置。
+         */
         private RedissonProperties redisson = new RedissonProperties();
 
         public ProviderRefProperties getLocal() {
@@ -244,7 +313,13 @@ public class QuickCacheProperties {
     }
 
     public static class CaffeineProperties {
+        /**
+         * 最大缓存条目数。
+         */
         private long maximumSize = 20_000L;
+        /**
+         * Caffeine 兜底过期时间。
+         */
         private Duration expireAfterWrite = Duration.ofMinutes(10);
 
         public long getMaximumSize() {
@@ -265,6 +340,9 @@ public class QuickCacheProperties {
     }
 
     public static class RedissonProperties {
+        /**
+         * 远程失效广播主题。
+         */
         private String invalidationTopic = "quick-cache:invalidate";
 
         public String getInvalidationTopic() {
@@ -277,7 +355,13 @@ public class QuickCacheProperties {
     }
 
     public static class ResilienceProperties {
+        /**
+         * 是否启用 Resilience4j guard 自动装配。
+         */
         private boolean enabled = true;
+        /**
+         * guard 自身异常是否 fail-fast。
+         */
         private boolean strict = true;
 
         public boolean isEnabled() {

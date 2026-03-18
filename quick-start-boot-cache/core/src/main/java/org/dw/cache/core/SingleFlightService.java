@@ -9,6 +9,8 @@ import java.util.function.Supplier;
 
 /**
  * 单机 single-flight 服务。
+ * <p>
+ * 用于在同一个 JVM 内把同一 storageKey 的并发回源收敛成一次真实加载。
  */
 public class SingleFlightService {
 
@@ -36,6 +38,7 @@ public class SingleFlightService {
         CompletableFuture<Object> promise = new CompletableFuture<>();
         CompletableFuture<Object> existing = inflight.putIfAbsent(key, promise);
         if (existing != null) {
+            // 后到达的请求直接等待已有 promise 完成，不再重复触发 loader。
             return existing.thenApply(value -> (T) value);
         }
         try {

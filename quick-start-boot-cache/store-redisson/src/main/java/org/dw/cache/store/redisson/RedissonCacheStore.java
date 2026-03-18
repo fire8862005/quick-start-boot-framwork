@@ -12,6 +12,8 @@ import org.redisson.api.RedissonClient;
 
 /**
  * 基于 Redisson 的远程缓存存储。
+ * <p>
+ * 作为 L2 远程层实现，除了存取值本身，还负责把 Redis 剩余 TTL 准确反馈给上层协调器。
  */
 public class RedissonCacheStore implements CacheStore {
 
@@ -35,6 +37,7 @@ public class RedissonCacheStore implements CacheStore {
         if (bytes == null) {
             return Optional.empty();
         }
+        // remainTimeToLive 的结果会被上层用于“远程命中回填本地时保持 TTL 一致”。
         long ttlMillis = bucket.remainTimeToLive();
         Duration remainingTtl = ttlMillis > 0 ? Duration.ofMillis(ttlMillis) : null;
         return Optional.of(new CacheStoreValue(cacheCodec.decode(bytes, valueType), remainingTtl));

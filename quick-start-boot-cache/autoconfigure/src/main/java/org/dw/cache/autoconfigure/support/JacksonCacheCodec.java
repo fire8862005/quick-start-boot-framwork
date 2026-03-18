@@ -11,6 +11,9 @@ import org.dw.cache.api.port.CacheCodec;
 
 /**
  * 基于 Jackson 的缓存编解码器。
+ * <p>
+ * 除了序列化值本身，还会把逻辑过期窗口、刷新冷却和最后刷新时间一并编码进去，
+ * 这样远程层也能完整保留逻辑过期语义。
  */
 public class JacksonCacheCodec implements CacheCodec {
 
@@ -24,6 +27,7 @@ public class JacksonCacheCodec implements CacheCodec {
     public byte[] encode(CacheEntry entry) {
         try {
             SerializedCacheEntry payload = new SerializedCacheEntry();
+            // value 先转成 JsonNode，再统一写 JSON，目的是让 nullValue / 逻辑过期元数据一起入库。
             payload.setValue(entry.getValue() == null ? null : objectMapper.valueToTree(entry.getValue()));
             payload.setNullValue(entry.isNullValue());
             payload.setLogicalExpireAtMillis(entry.getLogicalExpireAtMillis());
@@ -56,6 +60,7 @@ public class JacksonCacheCodec implements CacheCodec {
         if (payload.getLogicalExpireAtMillis() == null) {
             return base;
         }
+        // 逻辑过期相关元数据只有在样本里存在时才重建，普通条目保持最轻量表示。
         return base.withLogicalWindow(payload.getLogicalExpireAtMillis(),
                 payload.getRefreshCooldownMillis() == null ? 0L : payload.getRefreshCooldownMillis(),
                 payload.getLastRefreshAtMillis() == null ? 0L : payload.getLastRefreshAtMillis());

@@ -22,6 +22,9 @@ import org.springframework.lang.Nullable;
 
 /**
  * 缓存写入协调器。
+ * <p>
+ * 统一负责 put / evict 的两层写入、失效广播和失败事件发布，
+ * 保证注解链路与编程式网关写路径行为一致。
  */
 public class CacheWriteCoordinator {
 
@@ -51,6 +54,7 @@ public class CacheWriteCoordinator {
 
     public void put(CacheKey cacheKey, String policyName, Object value, CachePolicyDefinition policy) {
         if (value == null && !policy.isCacheNullValues()) {
+            // 对于“不缓存 null”的策略，写入 null 等价于主动删缓存。
             evict(cacheKey, policyName, policy);
             return;
         }
@@ -63,6 +67,7 @@ public class CacheWriteCoordinator {
                         remoteStore.storeName(), "remote", null));
             }
             if (policy.isLocalEnabled()) {
+                // 本地层写入总是在远程层之后，确保本地尽量看到的是已经成功下沉到远程层的新值。
                 localStore.put(storageKey, entry, policy.getTimeToLive());
                 eventPublisher.publish(new QuickCacheEvent(QuickCacheEventType.PUT, cacheKey, policyName,
                         localStore.storeName(), "local", null));

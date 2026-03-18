@@ -17,6 +17,9 @@ import org.springframework.util.ClassUtils;
 
 /**
  * 注解元数据解析器。
+ * <p>
+ * 负责把注解与类级默认配置合并成统一 `CacheOperationDescriptor`，
+ * 并缓存解析结果，避免每次方法调用都反射解析注解。
  */
 public class CacheMetadataResolver {
 
@@ -87,6 +90,7 @@ public class CacheMetadataResolver {
             throw new CacheConfigurationException("未配置 cacheName",
                     null, Map.of("method", method.toGenericString()));
         }
+        // 返回类型会直接决定后续走同步、CompletionStage 还是 Mono 缓存执行链。
         CacheOperationDescriptor.ReturnStyle returnStyle = resolveReturnStyle(method);
         Class<?> valueType = resolveValueType(method, returnStyle);
         return new CacheOperationDescriptor(operationType, resolvedCacheName, keyExpression, resolvedPolicy,

@@ -27,6 +27,9 @@ import reactor.core.publisher.Mono;
 
 /**
  * 缓存后台刷新协调器。
+ * <p>
+ * 专门负责“逻辑过期命中后先返回旧值、后台再刷新”的那条异步路径，
+ * 同时做本地刷新窗口和可选远程租约控制。
  */
 public class CacheRefreshCoordinator {
 
@@ -65,6 +68,7 @@ public class CacheRefreshCoordinator {
         if (!tryAcquireRefreshPermit(cacheKey, policy)) {
             return;
         }
+        // 刷新任务放到独立线程池执行，避免刷新慢查询阻塞当前读请求线程。
         refreshExecutor.execute(() -> {
             try {
                 Object loaded = loader.get();
@@ -94,6 +98,7 @@ public class CacheRefreshCoordinator {
         String refreshKey = cacheKey.toStorageKey();
         Optional<CacheLockToken> remoteLease = Optional.empty();
         if (policy.isRemoteEnabled() && !(refreshLockService instanceof NoopCacheLockService)) {
+            // 远程层开启时，会额外用 refresh:* 键做一个跨实例刷新租约，避免多个节点同时刷新同一 key。
             remoteLease = refreshLockService.tryLock("refresh:" + refreshKey, java.time.Duration.ZERO,
                     java.time.Duration.ofMillis(cooldownMillis));
             if (remoteLease.isEmpty()) {
@@ -134,6 +139,7 @@ public class CacheRefreshCoordinator {
         if (failure == null) {
             try {
                 successConsumer.accept(value);
+                // 刷新成功后只发布 refresh 事件，不重复发布 put，由写入协调器负责实际写缓存。
                 eventPublisher.publish(new QuickCacheEvent(QuickCacheEventType.REFRESH, cacheKey, policyName,
                         null, "background", null));
                 return;

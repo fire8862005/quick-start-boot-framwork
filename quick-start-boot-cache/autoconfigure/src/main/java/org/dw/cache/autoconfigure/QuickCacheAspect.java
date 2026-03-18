@@ -17,6 +17,8 @@ import org.springframework.util.ReflectionUtils;
 
 /**
  * QuickCache 注解切面。
+ * <p>
+ * 这里只做方法拦截与调用委派，真正的缓存读写决策都下沉到 {@link CacheOperationExecutor}。
  */
 @Aspect
 @Order(0)
@@ -32,6 +34,7 @@ public class QuickCacheAspect {
     @Around("@annotation(cacheable)")
     public Object aroundCacheable(ProceedingJoinPoint joinPoint, QuickCacheable cacheable) throws Throwable {
         if (Boolean.TRUE.equals(CACHE_BYPASS.get())) {
+            // 后台刷新回调通过代理方法再次进入同一个切面时，需要显式绕过缓存，避免死递归。
             return joinPoint.proceed();
         }
         Method method = resolveMethod(joinPoint);
@@ -68,6 +71,7 @@ public class QuickCacheAspect {
         Object[] args = joinPoint.getArgs().clone();
         return () -> {
             ReflectionUtils.makeAccessible(invocableMethod);
+            // 刷新回调仍走 Spring 代理对象执行，确保事务、校验等其他 AOP 逻辑还能保留。
             CACHE_BYPASS.set(true);
             try {
                 return invocableMethod.invoke(proxy, args);

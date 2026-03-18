@@ -19,6 +19,9 @@ import org.dw.cache.core.support.NoopCacheVersionService;
 
 /**
  * 默认编程式缓存出口实现。
+ * <p>
+ * 与注解链路相比，这里直接面向业务代码暴露统一缓存能力；
+ * 无论业务是否走 AOP，最终的读写协调语义都应保持一致。
  */
 public class DefaultQuickCacheGateway implements QuickCacheGateway {
 
@@ -98,6 +101,7 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
                 || !readCoordinator.hasRemoteStore() || !readCoordinator.hasLockService()) {
             return loadAndStore(request.cacheKey(), request.policyName(), loader, policy, cacheDecision);
         }
+        // 这一层是编程式入口的热点保护实现，和注解链路里的规则保持完全一致。
         Optional<CacheLockToken> lockToken = readCoordinator.tryLock(request.cacheKey(), policy);
         if (lockToken.isEmpty()) {
             return waitForCachePopulation(request.cacheKey(), request.policyName(), request.valueType(), policy, loader, cacheDecision);
@@ -147,6 +151,7 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
         if (!policy.isVersioningEnabled()) {
             return cacheKey;
         }
+        // 读取始终基于当前版本号解析最终存储键。
         String version = cacheVersionService.currentVersion(cacheKey.cacheName(), cacheKey.entryKey());
         return version == null || version.isBlank()
                 ? cacheKey
@@ -157,6 +162,7 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
         if (!policy.isVersioningEnabled()) {
             return cacheKey;
         }
+        // 写入时推进新版本，避免旧值覆盖新值。
         String version = cacheVersionService.nextVersion(cacheKey.cacheName(), cacheKey.entryKey());
         return new CacheKey(cacheKey.cacheName(), cacheKey.entryKey(), version);
     }

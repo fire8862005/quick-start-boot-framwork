@@ -3,7 +3,9 @@ package org.dw.cache.core;
 import java.lang.reflect.Method;
 
 /**
- * 缓存操作执行器兼容包装。
+ * 缓存操作执行器。
+ * <p>
+ * 作为切面与主链路之间的薄包装层，目的是让切面逻辑保持简单，缓存主链集中在 `CacheInvocationPipeline` 中。
  */
 public class CacheOperationExecutor {
 

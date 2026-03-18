@@ -13,6 +13,8 @@ import org.dw.cache.api.port.CacheStore;
 
 /**
  * 基于 Caffeine 的本地缓存存储。
+ * <p>
+ * 这是 QuickCache 默认的 L1 本地层实现，重点是支持“每个键自己的动态 TTL”。
  */
 public class CaffeineCacheStore implements CacheStore {
 
@@ -55,6 +57,7 @@ public class CaffeineCacheStore implements CacheStore {
         }
         long remainingMillis = entry.expireAtMillis() - System.currentTimeMillis();
         if (remainingMillis <= 0) {
+            // 读到过期条目时主动移除，避免后续还命中过期值。
             cache.invalidate(storageKey);
             return Optional.empty();
         }
@@ -74,6 +77,7 @@ public class CaffeineCacheStore implements CacheStore {
 
     private Duration resolveTtl(Duration ttl) {
         if (ttl == null || ttl.isZero() || ttl.isNegative()) {
+            // 如果上游没给有效 TTL，就回退到 provider 级默认 TTL。
             return defaultTtl;
         }
         return ttl;

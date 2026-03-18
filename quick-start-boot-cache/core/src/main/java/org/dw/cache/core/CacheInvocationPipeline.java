@@ -24,6 +24,12 @@ import reactor.core.publisher.Mono;
 
 /**
  * 统一缓存调用主链。
+ * <p>
+ * 所有注解操作最终都会在这里收敛成统一流程：
+ * - 解析注解元数据和 SpEL
+ * - 判定返回风格（同步 / CompletionStage / Mono）
+ * - 先读缓存，再决定是否 single-flight 回源
+ * - 按策略回填缓存、触发后台刷新或执行失效
  */
 public class CacheInvocationPipeline {
 
@@ -116,11 +122,13 @@ public class CacheInvocationPipeline {
                 new QuickCacheGetRequest<>(readKey, resolved.policyName(), valueType),
                 policy);
         if (cached.hit()) {
+            // 命中后如果只是逻辑过期，则先返回旧值，同时异步安排刷新。
             if (cached.refreshSuggested()) {
                 scheduleRefresh(logicalKey, resolved, policy, callback);
             }
             return cached.value();
         }
+        // 物理 miss 场景先做单机 single-flight，避免同 JVM 下重复回源。
         return singleFlightService.executeSync(readKey.toStorageKey(), () -> {
             try {
                 return startSyncLoad(method, args, resolved, callback, policy);
@@ -279,6 +287,7 @@ public class CacheInvocationPipeline {
                 || !readCoordinator.hasRemoteStore() || !readCoordinator.hasLockService()) {
             return LoadPermit.locked(null);
         }
+        // 只有远程层和锁服务都启用时，才进入“leader 抢锁 / follower 等待”这条热点保护路径。
         Optional<org.dw.cache.api.port.CacheLockToken> token = readCoordinator.tryLock(logicalKey, policy);
         if (token.isPresent()) {
             return LoadPermit.locked(token.orElse(null));
@@ -383,6 +392,7 @@ public class CacheInvocationPipeline {
                                  ResolvedCacheOperation resolved,
                                  CachePolicyDefinition policy,
                                  CacheOperationExecutor.InvocationCallback refreshCallback) {
+        // 刷新始终以“逻辑键”作为写回目标，避免版本化键和 refresh 逻辑相互打架。
         refreshCoordinator.scheduleRefresh(logicalKey, resolved.policyName(), resolved.valueType(),
                 policy, () -> {
                     try {

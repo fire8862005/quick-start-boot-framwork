@@ -1,0 +1,66 @@
+server:
+  # HTTP 示例接口端口，便于和仓库里其他 sample 并行启动。
+  port: 18087
+
+spring:
+  application:
+    # 仅作为日志与监控中的应用名。
+    name: quick-cache-sample
+  profiles:
+    # 默认没有显式指定 profile 时，自动走本地 Caffeine 示例。
+    default: local
+
+quick:
+  cache:
+    # 缓存总开关，Sample 显式写出来是为了让阅读者先看到入口。
+    enabled: true
+    # 当前实例标识；本地单机也建议显式写，方便观察事件和广播去重语义。
+    instance-id: quick-cache-sample-local
+    # 后台刷新线程池大小；默认示例留 2 个线程就足够理解逻辑过期刷新。
+    refresh-executor-threads: 2
+    policies:
+      default:
+        # 默认策略：纯本地 Caffeine，适合第一次上手。
+        time-to-live: 5m
+        null-value-time-to-live: 30s
+        cache-null-values: true
+        local-enabled: true
+        remote-enabled: false
+        distributed-lock-enabled: false
+        invalidation-enabled: false
+      async-hot:
+        # 异步示例策略：打开逻辑过期和刷新冷却，方便观察 CompletionStage 场景。
+        time-to-live: 10m
+        logical-expire-after: 30s
+        refresh-cooldown: 15s
+        null-value-time-to-live: 30s
+        cache-null-values: true
+        local-enabled: true
+        remote-enabled: false
+        distributed-lock-enabled: false
+        invalidation-enabled: false
+      versioned:
+        # 编程式网关示例策略：本地单机下也可以先演示版本化键。
+        time-to-live: 10m
+        null-value-time-to-live: 30s
+        cache-null-values: true
+        local-enabled: true
+        remote-enabled: false
+        distributed-lock-enabled: false
+        invalidation-enabled: false
+        versioning-enabled: true
+    providers:
+      local:
+        # 默认本地层实现。
+        type: caffeine
+      remote:
+        # 默认 profile 不启远程层，这里保留默认值仅用于切换 redisson profile 时复用。
+        type: redisson
+      caffeine:
+        maximum-size: 10000
+        expire-after-write: 10m
+
+logging:
+  level:
+    # 调试示例时重点看 cache 主链路日志。
+    org.dw.cache: DEBUG

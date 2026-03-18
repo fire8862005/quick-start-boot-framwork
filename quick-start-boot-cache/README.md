@@ -47,6 +47,9 @@
 - `starter` 目录
   - 对外 artifact：`quick-start-boot-cache-starter`
   - 对外 starter 入口，业务应用通常只需要依赖这一项
+- `sample` 目录
+  - 对外 artifact：`quick-start-boot-cache-sample`
+  - 演示注解方式、编程式网关、本地 Caffeine 场景和 Redisson 进阶场景的可运行样例
 
 ## 核心能力总览
 
@@ -187,6 +190,33 @@ public class UserService {
 3. 调用 `save(...)` 或 `delete(...)` 时，框架会在业务方法成功后更新或删除对应缓存，避免读到旧值。
 
 这个阶段你完全可以把它当成一个“比 Spring Cache 更可扩展、异常语义更明确”的缓存模块来使用，不需要马上理解锁、刷新、版本化键这些进阶能力。
+
+## Sample 示例工程
+
+如果你希望直接运行一个可观察的业务样例，而不是只看注解片段，可以使用：
+
+- `quick-start-boot-cache/sample`
+
+这个 sample 当前覆盖了 4 个最关键的接入点：
+
+- `@QuickCacheable`
+  读取注解缓存，演示同步与 `CompletionStage` 两种返回风格
+- `@QuickCachePut` / `@QuickCacheEvict`
+  业务方法成功后写缓存、删缓存
+- `QuickCacheGateway`
+  编程式读透、写入和失效
+- `QuickCacheEvent`
+  事件监听与最近缓存行为回看
+
+推荐使用顺序：
+
+1. 先跑默认 profile，看本地 Caffeine 单机场景
+2. 再看 `redisson` profile，理解双层缓存、失效广播和版本化键
+3. 最后对照 sample 代码，把你们自己的服务接成同一结构
+
+Sample 的完整说明会落在：
+
+- `quick-start-boot-cache/sample/README.md`
 
 ## 集群推荐用法
 
