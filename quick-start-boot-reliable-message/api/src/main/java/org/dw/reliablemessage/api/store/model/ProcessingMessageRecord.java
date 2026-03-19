@@ -1,0 +1,71 @@
+package org.dw.reliablemessage.api.store.model;
+
+import java.time.Instant;
+
+import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+
+/**
+ * 处理中消息记录。
+ */
+public record ProcessingMessageRecord(
+        String id,
+        String messageId,
+        Integer version,
+        String sourceMessageId,
+        String topic,
+        Integer partition,
+        Long offset,
+        String type,
+        String subtype,
+        String messageKey,
+        Integer retryTimes,
+        boolean dead,
+        ReliableMessageStatus status,
+        String state,
+        String messageJson,
+        Instant updatedAt,
+        Instant createdAt
+) {
+
+    /**
+     * 正在执行首发或重发中的记录状态。
+     */
+    public static final String STATE_DISPATCHING = "DISPATCHING";
+    /**
+     * 等待补偿扫描处理的记录状态。
+     */
+    public static final String STATE_WAITING_COMPENSATION = "WAITING_COMPENSATION";
+    /**
+     * 已完成归档或死亡迁移的终态状态。
+     */
+    public static final String STATE_TERMINAL = "TERMINAL";
+
+    public boolean isDispatching() {
+        return STATE_DISPATCHING.equals(state);
+    }
+
+    public ProcessingMessageRecord withStatus(ReliableMessageStatus newStatus) {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+                messageKey, retryTimes, dead, newStatus, state, messageJson, Instant.now(), createdAt);
+    }
+
+    public ProcessingMessageRecord withSendSuccess(int newPartition, long newOffset) {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, newPartition, newOffset, type, subtype,
+                messageKey, retryTimes, dead, ReliableMessageStatus.NORMAL, STATE_TERMINAL, messageJson, Instant.now(), createdAt);
+    }
+
+    public ProcessingMessageRecord withRetryStatus(int nextRetryTimes) {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+                messageKey, nextRetryTimes, dead, ReliableMessageStatus.COMPENSATE, STATE_DISPATCHING, messageJson, Instant.now(), createdAt);
+    }
+
+    public ProcessingMessageRecord markFailed() {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+                messageKey, retryTimes, dead, ReliableMessageStatus.FAIL, STATE_WAITING_COMPENSATION, messageJson, Instant.now(), createdAt);
+    }
+
+    public ProcessingMessageRecord markDead() {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+                messageKey, retryTimes, true, ReliableMessageStatus.DEAD, STATE_TERMINAL, messageJson, Instant.now(), createdAt);
+    }
+}
