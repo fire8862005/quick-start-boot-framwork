@@ -1,1 +1,3 @@
-org.dw.reliablemessage.autoconfigure.ReliableMessageAutoConfiguration
+org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration
+org.dw.reliablemessage.autoconfigure.ReliableMessageProducerAutoConfiguration
+org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerAutoConfiguration

@@ -19,7 +19,7 @@
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-reliable-message-starter</artifactId>
+            <artifactId>quick-start-boot-reliable-message-kafka-starter</artifactId>
         </dependency>
 
         <dependency>

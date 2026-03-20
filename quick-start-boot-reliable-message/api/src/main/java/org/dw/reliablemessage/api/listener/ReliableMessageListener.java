@@ -9,7 +9,7 @@ import java.lang.annotation.Target;
 /**
  * 可靠消息监听注解。
  */
-@Target(ElementType.METHOD)
+@Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 public @interface ReliableMessageListener {
@@ -20,24 +20,14 @@ public @interface ReliableMessageListener {
     String id() default "";
 
     /**
-     * 订阅主题。
+     * 命名订阅配置名。
+     * <p>
+     * 注解模式统一通过
+     * {@code quick.reliable-message.subscriptions.<name>}
+     * 与 {@code quick.reliable-message.kafka.subscriptions.<name>}
+     * 共同解析 Kafka 订阅元数据。
      */
-    String topic();
-
-    /**
-     * 消费组。
-     */
-    String group();
-
-    /**
-     * 并发度。
-     */
-    int concurrency() default 1;
-
-    /**
-     * 单条消息处理超时时间，单位毫秒。
-     */
-    long timeoutMs() default 25000L;
+    String subscription();
 
     /**
      * 载荷类型。

@@ -1,11 +1,17 @@
 package org.dw.reliablemessage.autoconfigure;
 
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * 可靠消息模块统一配置。
+ * <p>
+ * 这一版配置固定拆成两层：
+ * 1. 顶层 `publishers / subscriptions` 只承载逻辑名和跨 MQ 公共字段；
+ * 2. `kafka / pulsar` 命名空间承载 provider-specific 术语。
  */
 @ConfigurationProperties(prefix = "quick.reliable-message")
 public class ReliableMessageProperties {
@@ -19,13 +25,37 @@ public class ReliableMessageProperties {
      */
     private String sourceSystem = "reliable-message";
     /**
-     * 生产者相关配置。
+     * 逻辑发布器配置。
+     */
+    private final Map<String, Publisher> publishers = new LinkedHashMap<>();
+    /**
+     * 逻辑订阅配置。
+     */
+    private final Map<String, Subscription> subscriptions = new LinkedHashMap<>();
+    /**
+     * 发送运行时相关配置。
      */
     private final Producer producer = new Producer();
     /**
-     * 消费者相关配置。
+     * 消费运行时相关配置。
      */
     private final Consumer consumer = new Consumer();
+    /**
+     * Kafka provider 配置。
+     */
+    private final Kafka kafka = new Kafka();
+    /**
+     * RabbitMQ provider 设计配置。
+     */
+    private final Rabbitmq rabbitmq = new Rabbitmq();
+    /**
+     * RocketMQ provider 设计配置。
+     */
+    private final Rocketmq rocketmq = new Rocketmq();
+    /**
+     * Pulsar provider 设计配置。
+     */
+    private final Pulsar pulsar = new Pulsar();
     /**
      * 补偿任务相关配置。
      */
@@ -47,6 +77,14 @@ public class ReliableMessageProperties {
         this.sourceSystem = sourceSystem;
     }
 
+    public Map<String, Publisher> getPublishers() {
+        return publishers;
+    }
+
+    public Map<String, Subscription> getSubscriptions() {
+        return subscriptions;
+    }
+
     public Producer getProducer() {
         return producer;
     }
@@ -55,15 +93,70 @@ public class ReliableMessageProperties {
         return consumer;
     }
 
+    public Kafka getKafka() {
+        return kafka;
+    }
+
+    public Rabbitmq getRabbitmq() {
+        return rabbitmq;
+    }
+
+    public Rocketmq getRocketmq() {
+        return rocketmq;
+    }
+
+    public Pulsar getPulsar() {
+        return pulsar;
+    }
+
     public Compensation getCompensation() {
         return compensation;
     }
 
-    public static class Producer {
+    /**
+     * 逻辑发布器配置。
+     */
+    public static class Publisher {
         /**
-         * 默认同步发送超时时间。
+         * 业务语义类型。
          */
-        private Duration syncTimeout = Duration.ofSeconds(15);
+        private String type = "";
+        /**
+         * 业务子类型。
+         */
+        private String subtype = "";
+        /**
+         * 覆盖来源系统。
+         */
+        private String sourceSystem = "";
+        /**
+         * 覆盖同步发送超时时间。
+         */
+        private Duration syncTimeout;
+
+        public String getType() {
+            return type;
+        }
+
+        public void setType(String type) {
+            this.type = type;
+        }
+
+        public String getSubtype() {
+            return subtype;
+        }
+
+        public void setSubtype(String subtype) {
+            this.subtype = subtype;
+        }
+
+        public String getSourceSystem() {
+            return sourceSystem;
+        }
+
+        public void setSourceSystem(String sourceSystem) {
+            this.sourceSystem = sourceSystem;
+        }
 
         public Duration getSyncTimeout() {
             return syncTimeout;
@@ -74,7 +167,86 @@ public class ReliableMessageProperties {
         }
     }
 
+    /**
+     * 逻辑订阅配置。
+     */
+    public static class Subscription {
+        /**
+         * 默认并发度。
+         */
+        private Integer concurrency;
+        /**
+         * 默认业务处理超时时间。
+         */
+        private Duration timeout;
+
+        public Integer getConcurrency() {
+            return concurrency;
+        }
+
+        public void setConcurrency(Integer concurrency) {
+            this.concurrency = concurrency;
+        }
+
+        public Duration getTimeout() {
+            return timeout;
+        }
+
+        public void setTimeout(Duration timeout) {
+            this.timeout = timeout;
+        }
+    }
+
+    /**
+     * 发送运行时配置。
+     */
+    public static class Producer {
+        /**
+         * 逻辑发布器默认来源系统。
+         */
+        private String defaultSourceSystem = "";
+        /**
+         * 逻辑发布器默认 subtype。
+         */
+        private String defaultSubtype = "DEFAULT";
+        /**
+         * 默认同步发送超时时间。
+         */
+        private Duration defaultSyncTimeout = Duration.ofSeconds(15);
+
+        public String getDefaultSourceSystem() {
+            return defaultSourceSystem;
+        }
+
+        public void setDefaultSourceSystem(String defaultSourceSystem) {
+            this.defaultSourceSystem = defaultSourceSystem;
+        }
+
+        public String getDefaultSubtype() {
+            return defaultSubtype;
+        }
+
+        public void setDefaultSubtype(String defaultSubtype) {
+            this.defaultSubtype = defaultSubtype;
+        }
+
+        public Duration getDefaultSyncTimeout() {
+            return defaultSyncTimeout;
+        }
+
+        public void setDefaultSyncTimeout(Duration defaultSyncTimeout) {
+            this.defaultSyncTimeout = defaultSyncTimeout;
+        }
+    }
+
+    /**
+     * 消费运行时配置。
+     */
     public static class Consumer {
+        /**
+         * 默认并发度。
+         */
+        private int defaultConcurrency = 1;
         /**
          * 是否自动启动消费者。
          */
@@ -88,13 +260,21 @@ public class ReliableMessageProperties {
          */
         private Duration defaultTimeout = Duration.ofSeconds(25);
         /**
-         * Kafka poll 超时时间。
+         * poll 超时时间。
          */
         private Duration pollTimeout = Duration.ofMillis(100);
         /**
          * 批量提交 offset 的条数阈值。
          */
         private int batchCommitSize = 50;
+
+        public int getDefaultConcurrency() {
+            return defaultConcurrency;
+        }
+
+        public void setDefaultConcurrency(int defaultConcurrency) {
+            this.defaultConcurrency = defaultConcurrency;
+        }
 
         public boolean isAutoStartup() {
             return autoStartup;
@@ -137,6 +317,573 @@ public class ReliableMessageProperties {
         }
     }
 
+    /**
+     * Kafka provider 配置。
+     */
+    public static class Kafka {
+        /**
+         * Kafka destination 模板。
+         */
+        private final Map<String, KafkaBinding> bindings = new LinkedHashMap<>();
+        /**
+         * Kafka 发布绑定。
+         */
+        private final Map<String, KafkaPublisher> publishers = new LinkedHashMap<>();
+        /**
+         * Kafka 订阅绑定。
+         */
+        private final Map<String, KafkaSubscription> subscriptions = new LinkedHashMap<>();
+
+        public Map<String, KafkaBinding> getBindings() {
+            return bindings;
+        }
+
+        public Map<String, KafkaPublisher> getPublishers() {
+            return publishers;
+        }
+
+        public Map<String, KafkaSubscription> getSubscriptions() {
+            return subscriptions;
+        }
+
+        /**
+         * Kafka destination 模板。
+         */
+        public static class KafkaBinding {
+            /**
+             * Kafka topic。
+             */
+            private String topic = "";
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+        }
+
+        /**
+         * Kafka 发布绑定。
+         */
+        public static class KafkaPublisher {
+            /**
+             * 引用 Kafka destination 模板名。
+             */
+            private String binding = "";
+            /**
+             * 发送 topic。
+             */
+            private String topic = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+
+        }
+
+        /**
+         * Kafka 订阅绑定。
+         */
+        public static class KafkaSubscription {
+            /**
+             * 引用 Kafka destination 模板名。
+             */
+            private String binding = "";
+            /**
+             * 订阅 topic。
+             */
+            private String topic = "";
+            /**
+             * Kafka consumer group。
+             */
+            private String group = "";
+            /**
+             * Kafka 侧覆盖并发度。
+             */
+            private Integer concurrency;
+            /**
+             * Kafka client.id 前缀。
+             */
+            private String clientIdPrefix = "";
+            /**
+             * Kafka 侧覆盖业务超时时间。
+             */
+            private Duration timeout;
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+
+            public String getGroup() {
+                return group;
+            }
+
+            public void setGroup(String group) {
+                this.group = group;
+            }
+
+            public Integer getConcurrency() {
+                return concurrency;
+            }
+
+            public void setConcurrency(Integer concurrency) {
+                this.concurrency = concurrency;
+            }
+
+            public String getClientIdPrefix() {
+                return clientIdPrefix;
+            }
+
+            public void setClientIdPrefix(String clientIdPrefix) {
+                this.clientIdPrefix = clientIdPrefix;
+            }
+
+            public Duration getTimeout() {
+                return timeout;
+            }
+
+            public void setTimeout(Duration timeout) {
+                this.timeout = timeout;
+            }
+        }
+    }
+
+    /**
+     * RabbitMQ provider 设计配置。
+     */
+    public static class Rabbitmq {
+        private final Map<String, RabbitmqBinding> bindings = new LinkedHashMap<>();
+        private final Map<String, RabbitmqPublisher> publishers = new LinkedHashMap<>();
+        private final Map<String, RabbitmqSubscription> subscriptions = new LinkedHashMap<>();
+
+        public Map<String, RabbitmqBinding> getBindings() {
+            return bindings;
+        }
+
+        public Map<String, RabbitmqPublisher> getPublishers() {
+            return publishers;
+        }
+
+        public Map<String, RabbitmqSubscription> getSubscriptions() {
+            return subscriptions;
+        }
+
+        public static class RabbitmqBinding {
+            private String exchange = "";
+            private String routingKey = "";
+            private String queue = "";
+            private String bindingKey = "";
+
+            public String getExchange() {
+                return exchange;
+            }
+
+            public void setExchange(String exchange) {
+                this.exchange = exchange;
+            }
+
+            public String getRoutingKey() {
+                return routingKey;
+            }
+
+            public void setRoutingKey(String routingKey) {
+                this.routingKey = routingKey;
+            }
+
+            public String getQueue() {
+                return queue;
+            }
+
+            public void setQueue(String queue) {
+                this.queue = queue;
+            }
+
+            public String getBindingKey() {
+                return bindingKey;
+            }
+
+            public void setBindingKey(String bindingKey) {
+                this.bindingKey = bindingKey;
+            }
+        }
+
+        public static class RabbitmqPublisher {
+            private String binding = "";
+            private String exchange = "";
+            private String routingKey = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getExchange() {
+                return exchange;
+            }
+
+            public void setExchange(String exchange) {
+                this.exchange = exchange;
+            }
+
+            public String getRoutingKey() {
+                return routingKey;
+            }
+
+            public void setRoutingKey(String routingKey) {
+                this.routingKey = routingKey;
+            }
+        }
+
+        public static class RabbitmqSubscription {
+            private String binding = "";
+            private String exchange = "";
+            private String queue = "";
+            private String bindingKey = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getExchange() {
+                return exchange;
+            }
+
+            public void setExchange(String exchange) {
+                this.exchange = exchange;
+            }
+
+            public String getQueue() {
+                return queue;
+            }
+
+            public void setQueue(String queue) {
+                this.queue = queue;
+            }
+
+            public String getBindingKey() {
+                return bindingKey;
+            }
+
+            public void setBindingKey(String bindingKey) {
+                this.bindingKey = bindingKey;
+            }
+        }
+    }
+
+    /**
+     * RocketMQ provider 设计配置。
+     */
+    public static class Rocketmq {
+        private final Map<String, RocketmqBinding> bindings = new LinkedHashMap<>();
+        private final Map<String, RocketmqPublisher> publishers = new LinkedHashMap<>();
+        private final Map<String, RocketmqSubscription> subscriptions = new LinkedHashMap<>();
+
+        public Map<String, RocketmqBinding> getBindings() {
+            return bindings;
+        }
+
+        public Map<String, RocketmqPublisher> getPublishers() {
+            return publishers;
+        }
+
+        public Map<String, RocketmqSubscription> getSubscriptions() {
+            return subscriptions;
+        }
+
+        public static class RocketmqBinding {
+            private String topic = "";
+            private String tag = "";
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+
+            public String getTag() {
+                return tag;
+            }
+
+            public void setTag(String tag) {
+                this.tag = tag;
+            }
+        }
+
+        public static class RocketmqPublisher {
+            private String binding = "";
+            private String topic = "";
+            private String tag = "";
+            private String messageGroup = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+
+            public String getTag() {
+                return tag;
+            }
+
+            public void setTag(String tag) {
+                this.tag = tag;
+            }
+
+            public String getMessageGroup() {
+                return messageGroup;
+            }
+
+            public void setMessageGroup(String messageGroup) {
+                this.messageGroup = messageGroup;
+            }
+        }
+
+        public static class RocketmqSubscription {
+            private String binding = "";
+            private String topic = "";
+            private String tag = "";
+            private String consumerGroup = "";
+            private String messageGroup = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+
+            public String getTag() {
+                return tag;
+            }
+
+            public void setTag(String tag) {
+                this.tag = tag;
+            }
+
+            public String getConsumerGroup() {
+                return consumerGroup;
+            }
+
+            public void setConsumerGroup(String consumerGroup) {
+                this.consumerGroup = consumerGroup;
+            }
+
+            public String getMessageGroup() {
+                return messageGroup;
+            }
+
+            public void setMessageGroup(String messageGroup) {
+                this.messageGroup = messageGroup;
+            }
+        }
+    }
+
+    /**
+     * Pulsar provider 设计配置。
+     * <p>
+     * 当前只定义命名和结构，运行时 transport 还未落地。
+     */
+    public static class Pulsar {
+        private final Map<String, PulsarBinding> bindings = new LinkedHashMap<>();
+        private final Map<String, PulsarPublisher> publishers = new LinkedHashMap<>();
+        private final Map<String, PulsarSubscription> subscriptions = new LinkedHashMap<>();
+
+        public Map<String, PulsarBinding> getBindings() {
+            return bindings;
+        }
+
+        public Map<String, PulsarPublisher> getPublishers() {
+            return publishers;
+        }
+
+        public Map<String, PulsarSubscription> getSubscriptions() {
+            return subscriptions;
+        }
+
+        public static class PulsarBinding {
+            private String tenant = "";
+            private String namespace = "";
+            private String topic = "";
+
+            public String getTenant() {
+                return tenant;
+            }
+
+            public void setTenant(String tenant) {
+                this.tenant = tenant;
+            }
+
+            public String getNamespace() {
+                return namespace;
+            }
+
+            public void setNamespace(String namespace) {
+                this.namespace = namespace;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+        }
+
+        public static class PulsarPublisher {
+            private String binding = "";
+            private String tenant = "";
+            private String namespace = "";
+            private String topic = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getTenant() {
+                return tenant;
+            }
+
+            public void setTenant(String tenant) {
+                this.tenant = tenant;
+            }
+
+            public String getNamespace() {
+                return namespace;
+            }
+
+            public void setNamespace(String namespace) {
+                this.namespace = namespace;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+        }
+
+        public static class PulsarSubscription {
+            private String binding = "";
+            private String tenant = "";
+            private String namespace = "";
+            private String topic = "";
+            private String subscriptionName = "";
+            private String subscriptionType = "";
+
+            public String getBinding() {
+                return binding;
+            }
+
+            public void setBinding(String binding) {
+                this.binding = binding;
+            }
+
+            public String getTenant() {
+                return tenant;
+            }
+
+            public void setTenant(String tenant) {
+                this.tenant = tenant;
+            }
+
+            public String getNamespace() {
+                return namespace;
+            }
+
+            public void setNamespace(String namespace) {
+                this.namespace = namespace;
+            }
+
+            public String getTopic() {
+                return topic;
+            }
+
+            public void setTopic(String topic) {
+                this.topic = topic;
+            }
+
+            public String getSubscriptionName() {
+                return subscriptionName;
+            }
+
+            public void setSubscriptionName(String subscriptionName) {
+                this.subscriptionName = subscriptionName;
+            }
+
+            public String getSubscriptionType() {
+                return subscriptionType;
+            }
+
+            public void setSubscriptionType(String subscriptionType) {
+                this.subscriptionType = subscriptionType;
+            }
+        }
+    }
+
+    /**
+     * 补偿任务相关配置。
+     */
     public static class Compensation {
         /**
          * 是否启用补偿任务。

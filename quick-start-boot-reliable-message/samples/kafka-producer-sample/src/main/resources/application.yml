@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: reliable-message-kafka-producer-sample
+  autoconfigure:
+    exclude:
+      # 示例默认不演示 Redisson 相关能力，避免本地未准备 Redis 时直接启动失败。
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+
+quick:
+  reliable-message:
+    source-system: producer-sample
+    publishers:
+      orderPaid:
+        # 逻辑发布器只承载共通业务语义，不直接暴露 Kafka topic。
+        type: ORDER_PAID
+      inventorySync:
+        type: INVENTORY_SYNC
+      inventoryNotify:
+        type: INVENTORY_NOTIFY
+    producer:
+      # 逻辑发布器主路径：公共来源系统和 subtype 可以统一放在默认层，避免每个发布器重复写。
+      default-source-system: producer-sample
+      default-subtype: DEFAULT
+      default-sync-timeout: 15s
+    kafka:
+      bindings:
+        orderPaid:
+          topic: reliable-message-demo-order-paid
+        inventorySync:
+          topic: reliable-message-demo-inventory-sync
+        inventoryNotify:
+          topic: reliable-message-demo-inventory-notify
+      publishers:
+        orderPaid:
+          # Kafka destination 通过 binding 模板复用。
+          binding: orderPaid
+        inventorySync:
+          binding: inventorySync
+        inventoryNotify:
+          binding: inventoryNotify
+    compensation:
+      # 示例默认只演示最小接入链路，补偿依赖 Redisson，按需开启。
+      enabled: false

@@ -1,55 +1,49 @@
 # quick-start-boot-reliable-message-samples
 
-当前示例聚合模块提供两个应用：
+当前 sample 聚合模块只展示 Kafka family，因为当前真正落地的 provider 只有 Kafka。
 
-- `producer-sample`
-  - 演示如何通过 `ReliableMessageGateway` 本地发送消息
-- `consumer-sample`
-  - 演示注解模式和接口模式两种消费者声明方式
+## 模块列表
 
-## 示例角色
+- `kafka-producer-sample`
+  - 依赖 `quick-start-boot-reliable-message-kafka-producer-starter`
+  - 演示 `ReliableMessageGateway` 统一主路径
+  - 演示 `kafka.bindings + kafka.publishers.binding`
+  - 演示 `KafkaReliableMessageOperations` provider expert API
+  - 演示 Kafka expert API 显式分区
+  - 演示 `KafkaProducerRecordHook` framework controlled hook
+  - 演示 `KafkaNativeAccess` native escape hatch
+  - 提供一个 raw send 示例接口，专门演示“明确绕开框架链路”的发送方式
+  - 说明 producer Hook 只做增量 header 定制，不允许改 topic/key/payload
+- `kafka-consumer-sample`
+  - 依赖 `quick-start-boot-reliable-message-kafka-consumer-starter`
+  - 演示注解模式 `subscription`
+  - 演示 `kafka.bindings + kafka.subscriptions.binding`
+  - 演示接口模式显式 `ListenerDefinition`
+  - 演示 `KafkaSubscriptionSpec` provider expert 订阅定义
+  - 演示 `client-id-prefix`
+  - native consumer 用法只在主 README 给代码片段，不在 sample 中混跑两套消费模型
+- `kafka-aggregate-sample`
+  - 依赖 `quick-start-boot-reliable-message-kafka-starter`
+  - 演示同一应用既发送又消费
+  - 演示同一 Kafka binding 下不同 group 的独立消费链
 
-### producer-sample
+## 推荐阅读顺序
 
-暴露两个接口：
+1. 先看 `kafka-producer-sample`
+   - 先理解统一主路径怎么用
+   - 再理解 Kafka expert API、framework hook 和 native access 分别解决什么问题
+2. 再看 `kafka-consumer-sample`
+   - 注解模式是最低心智负担主路径
+   - 接口模式适合复杂消费和显式控制
+   - `client-id-prefix` 只是运行时 Kafka client.id 前缀，不是业务订阅名
+3. 最后看 `kafka-aggregate-sample`
+   - 理解 Kafka 收发一体应用的完整接入形态
 
-- `POST /reliable-message/sample/producer/send/order-paid`
-  - 同步发送订单支付消息
-- `POST /reliable-message/sample/producer/send/inventory-sync`
-  - 异步发送库存同步消息
+## 关于 Pulsar
 
-### consumer-sample
+当前 sample 不提供 Pulsar 可运行示例，原因是：
 
-内置两种监听方式：
+- `pulsar-api` 目前只提供设计契约
+- `transport-pulsar` 和 Pulsar starter 还没有落地
 
-- `AnnotatedOrderPaidListener`
-  - 注解模式
-- `InventorySyncHandler + ListenerDefinition`
-  - 接口模式
-
-并提供：
-
-- `GET /reliable-message/sample/consumer/health`
-  - 查看当前示例应用接收到的消息列表
-
-## 运行前提
-
-示例默认假设本地已准备：
-
-- Kafka
-- MongoDB
-
-示例默认已经关闭补偿，因此最小运行链路只需要：
-
-- Kafka 作为传输层
-- MongoDB 作为日志与状态存储
-- sample 默认同时排除了 Redisson 自动装配，不要求本地额外准备 Redis
-
-如果你要演示补偿链路，再额外准备：
-
-- Redis / Redisson 对应配置
-- `RedissonClient` Bean
-- 取消 `spring.autoconfigure.exclude` 里的 Redisson 自动装配排除
-- 并把 `quick.reliable-message.compensation.enabled` 改回 `true`
-
-如果底层依赖没有准备好，示例应用会在启动期直接失败，这属于当前设计的预期行为。
+所以 Pulsar 相关内容当前只在主 README 中作为设计目标说明，不在 sample 中给出可运行工程。

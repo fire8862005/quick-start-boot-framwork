@@ -1,24 +1,41 @@
 package org.dw.reliablemessage.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.apache.kafka.clients.consumer.Consumer;
+import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.listener.ReliableMessageHandler;
 import org.dw.reliablemessage.api.listener.ReliableMessageListener;
 import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
-import org.redisson.api.RedissonClient;
+import org.dw.reliablemessage.kafka.api.KafkaReliableMessageOperations;
+import org.dw.reliablemessage.kafka.api.nativeaccess.KafkaNativeAccess;
+import org.dw.reliablemessage.lock.redisson.config.RedissonReliableMessageLockAutoConfiguration;
+import org.dw.reliablemessage.store.mongodb.config.MongoReliableMessageStoreAutoConfiguration;
+import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageConsumerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageNativeAccessAutoConfiguration;
+import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageProducerTransportAutoConfiguration;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mockito;
+import org.mockito.ArgumentCaptor;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
+import org.springframework.boot.test.context.FilteredClassLoader;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -26,6 +43,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import quick.start.boot.json.autoconfigure.JsonAutoConfiguration;
@@ -39,27 +57,50 @@ class ReliableMessageAutoConfigurationTest {
             .withConfiguration(AutoConfigurations.of(
                     JacksonAutoConfiguration.class,
                     JsonAutoConfiguration.class,
-                    ReliableMessageAutoConfiguration.class))
+                    ReliableMessageCommonAutoConfiguration.class,
+                    ReliableMessageProducerAutoConfiguration.class,
+                    ReliableMessageConsumerAutoConfiguration.class,
+                    KafkaReliableMessageProducerTransportAutoConfiguration.class,
+                    KafkaReliableMessageNativeAccessAutoConfiguration.class,
+                    KafkaReliableMessageConsumerTransportAutoConfiguration.class,
+                    MongoReliableMessageStoreAutoConfiguration.class,
+                    RedissonReliableMessageLockAutoConfiguration.class))
             .withPropertyValues(
                     "quick.reliable-message.enabled=true",
-                    "quick.reliable-message.consumer.auto-startup=false"
+                    "quick.reliable-message.consumer.auto-startup=false",
+                    "quick.reliable-message.compensation.enabled=false"
             );
 
     @Test
-    void shouldLoadReliableMessageStarterBeans() {
-        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, ListenerBeansConfiguration.class)
+    void shouldLoadStarterBeansAndRegisterListeners() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, MixedModeConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.orderPaid.topic=demo-annotated-topic",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.group=demo-annotated-group"
+                )
                 .run(context -> {
                     assertThat(context).hasSingleBean(ReliableMessageGateway.class);
+                    assertThat(context).hasSingleBean(KafkaReliableMessageOperations.class);
+                    assertThat(context).hasSingleBean(KafkaNativeAccess.class);
                     assertThat(context).hasSingleBean(ReliableMessageListenerRegistrar.class);
                     assertThat(context).hasSingleBean(ConsumerRuntimeOrchestrator.class);
+
                     ListenerRegistry listenerRegistry = context.getBean(ReliableMessageListenerRegistrar.class).getListenerRegistry();
                     assertThat(listenerRegistry.size()).isEqualTo(2);
+                    assertThat(listenerRegistry.getBySubscription("demo-annotated-topic", "demo-annotated-group")).isNotNull();
+                    assertThat(listenerRegistry.getBySubscription("demo-handler-topic", "demo-handler-group")).isNotNull();
+                    KafkaNativeAccess nativeAccess = context.getBean(KafkaNativeAccess.class);
+                    assertThat(nativeAccess.kafkaTemplate()).isPresent();
+                    assertThat(nativeAccess.producerFactory()).isPresent();
+                    assertThat(nativeAccess.consumerFactory()).isPresent();
                 });
     }
 
     @Test
     void shouldFailWhenMongoTemplateMissing() {
-        contextRunner.withUserConfiguration(KafkaAndRedissonOnlyConfiguration.class)
+        contextRunner.withClassLoader(new FilteredClassLoader("org.dw.reliablemessage.starter.kafka.consumer"))
+                .withUserConfiguration(KafkaOnlyConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNotNull();
                     assertThat(context.getStartupFailure()).hasMessageContaining("ProducerLogStore");
@@ -67,8 +108,14 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
-    void shouldFailWhenDuplicateTopicGroupDefined() {
-        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, DuplicateListenerConfiguration.class)
+    void shouldFailWhenDuplicateResolvedTopicGroupDefined() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, DuplicateSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.subscriptions.first.topic=duplicate-topic",
+                        "quick.reliable-message.kafka.subscriptions.first.group=duplicate-group",
+                        "quick.reliable-message.kafka.subscriptions.second.topic=duplicate-topic",
+                        "quick.reliable-message.kafka.subscriptions.second.group=duplicate-group"
+                )
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNotNull();
                     assertThat(context.getStartupFailure()).hasMessageContaining("重复的 topic/group");
@@ -76,35 +123,87 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
-    void shouldBindBatchCommitSizeIntoConsumerRuntimeOrchestrator() {
-        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, ListenerBeansConfiguration.class)
-                .withPropertyValues("quick.reliable-message.consumer.batch-commit-size=7")
+    void shouldResolveAnnotatedSubscriptionAndDefaults() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.consumer.default-concurrency=3",
+                        "quick.reliable-message.consumer.default-timeout=35s",
+                        "quick.reliable-message.kafka.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.kafka.subscriptions.payment.group=payment-group"
+                )
                 .run(context -> {
-                    ConsumerRuntimeOrchestrator orchestrator = context.getBean(ConsumerRuntimeOrchestrator.class);
-                    assertThat(ReflectionTestUtils.getField(orchestrator, "batchCommitSize")).isEqualTo(7);
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("payment-topic", "payment-group")
+                            .definition();
+                    assertThat(definition.getConcurrency()).isEqualTo(3);
+                    assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(35));
                 });
     }
 
     @Test
-    void shouldNotRequireDistributedLockWhenCompensationDisabled() {
-        contextRunner.withUserConfiguration(KafkaAndMongoOnlyConfiguration.class)
-                .withPropertyValues("quick.reliable-message.compensation.enabled=false")
+    void shouldSupportComposedSubscriptionAnnotation() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, ComposedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.orderPaid.topic=composed-topic",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.group=composed-group"
+                )
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNull();
-                    assertThat(context).doesNotHaveBean(RedissonClient.class);
-                    assertThat(context).doesNotHaveBean(ReliableMessageCompensationService.class);
-                    assertThat(context).doesNotHaveBean(ReliableMessageCompensationLifecycle.class);
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("composed-topic", "composed-group")
+                            .definition();
+                    assertThat(definition.getPayloadType()).isEqualTo(AnnotatedPayload.class);
                 });
     }
 
     @Test
-    void shouldAllowProducerOnlyModeWithoutConsumerInfrastructure() {
-        contextRunner.withUserConfiguration(KafkaTemplateAndMongoOnlyConfiguration.class)
-                .withPropertyValues("quick.reliable-message.compensation.enabled=false")
+    void shouldFailWhenAnnotatedSubscriptionMissing() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, MissingSubscriptionConfiguration.class)
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(context.getStartupFailure()).hasMessageContaining("未找到逻辑订阅配置");
+                });
+    }
+
+    @Test
+    void shouldKeepExplicitHandlerDefinitionAsPrimaryPath() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, ExplicitHandlerDefinitionConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNull();
-                    assertThat(context).hasSingleBean(ReliableMessageGateway.class);
-                    assertThat(context).hasSingleBean(ConsumerRuntimeOrchestrator.class);
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("explicit-handler-topic", "explicit-handler-group")
+                            .definition();
+                    assertThat(definition.getBeanName()).isEqualTo("explicitHandler");
+                    assertThat(definition.getConcurrency()).isEqualTo(2);
+                    assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(12));
+                });
+    }
+
+    @Test
+    void shouldAllowHandlerDefinitionSubscriptionSugarForMissingFieldsOnly() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, HandlerDefinitionSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.consumer.default-concurrency=4",
+                        "quick.reliable-message.consumer.default-timeout=30s",
+                        "quick.reliable-message.kafka.bindings.inventory.topic=inventory-topic",
+                        "quick.reliable-message.kafka.subscriptions.inventory.binding=inventory",
+                        "quick.reliable-message.kafka.subscriptions.inventory.group=inventory-group",
+                        "quick.reliable-message.kafka.subscriptions.inventory.timeout=18s"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("inventory-topic", "inventory-group")
+                            .definition();
+                    assertThat(definition.getConcurrency()).isEqualTo(1);
+                    assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(18));
                 });
     }
 
@@ -113,6 +212,11 @@ class ReliableMessageAutoConfigurationTest {
         LazyListenerConfiguration.annotatedInstantiationCount.set(0);
         LazyListenerConfiguration.handlerInstantiationCount.set(0);
         contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, LazyListenerConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.lazyAnnotated.topic=lazy-annotated-topic",
+                        "quick.reliable-message.kafka.subscriptions.lazyAnnotated.binding=lazyAnnotated",
+                        "quick.reliable-message.kafka.subscriptions.lazyAnnotated.group=lazy-annotated-group"
+                )
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNull();
                     ListenerRegistry listenerRegistry = context.getBean(ReliableMessageListenerRegistrar.class).getListenerRegistry();
@@ -143,53 +247,198 @@ class ReliableMessageAutoConfigurationTest {
                 });
     }
 
+    @Test
+    void shouldBindBatchCommitSizeIntoConsumerRuntimeOrchestrator() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, MixedModeConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.consumer.batch-commit-size=7",
+                        "quick.reliable-message.kafka.bindings.orderPaid.topic=demo-annotated-topic",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.group=demo-annotated-group"
+                )
+                .run(context -> {
+                    ConsumerRuntimeOrchestrator orchestrator = context.getBean(ConsumerRuntimeOrchestrator.class);
+                    assertThat(ReflectionTestUtils.getField(orchestrator, "batchCommitSize")).isEqualTo(7);
+                });
+    }
+
+    @Test
+    void shouldNotRequireDistributedLockWhenCompensationDisabled() {
+        contextRunner.withUserConfiguration(KafkaAndMongoOnlyConfiguration.class)
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    assertThat(context).doesNotHaveBean(ReliableMessageCompensationService.class);
+                    assertThat(context).doesNotHaveBean(ReliableMessageCompensationLifecycle.class);
+                });
+    }
+
+    @Test
+    void shouldAllowProducerOnlyModeWithoutConsumerInfrastructure() {
+        contextRunner.withClassLoader(new FilteredClassLoader("org.dw.reliablemessage.starter.kafka.consumer"))
+                .withUserConfiguration(KafkaTemplateAndMongoOnlyConfiguration.class)
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    assertThat(context).hasSingleBean(ReliableMessageGateway.class);
+                    assertThat(context).hasSingleBean(KafkaReliableMessageOperations.class);
+                    assertThat(context).hasSingleBean(KafkaNativeAccess.class);
+                    assertThat(context).doesNotHaveBean(ConsumerRuntimeOrchestrator.class);
+                    assertThat(context).doesNotHaveBean(ReliableMessageListenerRegistrar.class);
+                    KafkaNativeAccess nativeAccess = context.getBean(KafkaNativeAccess.class);
+                    assertThat(nativeAccess.kafkaTemplate()).isPresent();
+                    assertThat(nativeAccess.producerFactory()).isPresent();
+                    assertThat(nativeAccess.consumerFactory()).isEmpty();
+                });
+    }
+
+    @Test
+    void shouldAllowConsumerOnlyModeWithoutProducerInfrastructure() {
+        contextRunner.withClassLoader(new FilteredClassLoader("org.dw.reliablemessage.starter.kafka.producer"))
+                .withUserConfiguration(ConsumerOnlyInfrastructureConfiguration.class, ConsumerOnlyConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.consumerOnly.topic=consumer-only-topic",
+                        "quick.reliable-message.kafka.subscriptions.consumerOnly.binding=consumerOnly",
+                        "quick.reliable-message.kafka.subscriptions.consumerOnly.group=consumer-only-group"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    assertThat(context).doesNotHaveBean(ReliableMessageGateway.class);
+                    assertThat(context).hasSingleBean(KafkaNativeAccess.class);
+                    assertThat(context).hasSingleBean(ConsumerRuntimeOrchestrator.class);
+                    assertThat(context).hasSingleBean(ReliableMessageListenerRegistrar.class);
+                    KafkaNativeAccess nativeAccess = context.getBean(KafkaNativeAccess.class);
+                    assertThat(nativeAccess.kafkaTemplate()).isEmpty();
+                    assertThat(nativeAccess.producerFactory()).isEmpty();
+                    assertThat(nativeAccess.consumerFactory()).isPresent();
+                });
+    }
+
+    @Test
+    void shouldBuildMessageFromNamedPublisherAndDelegateToExpertGateway() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        properties.getProducer().setDefaultSourceSystem("publisher-default-source");
+        properties.getProducer().setDefaultSubtype("DEFAULT-SUBTYPE");
+        properties.getProducer().setDefaultSyncTimeout(Duration.ofSeconds(9));
+        ReliableMessageProperties.Publisher publisher = new ReliableMessageProperties.Publisher();
+        publisher.setType("ORDER_PAID");
+        properties.getPublishers().put("orderPaid", publisher);
+        ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = new ReliableMessageProperties.Kafka.KafkaBinding();
+        kafkaBinding.setTopic("publisher-order-topic");
+        properties.getKafka().getBindings().put("orderPaid", kafkaBinding);
+        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = new ReliableMessageProperties.Kafka.KafkaPublisher();
+        kafkaPublisher.setBinding("orderPaid");
+        properties.getKafka().getPublishers().put("orderPaid", kafkaPublisher);
+
+        ReliableMessageGateway delegate = mock(ReliableMessageGateway.class);
+        when(delegate.sendSync(any(ReliableMessage.class), any(Duration.class)))
+                .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
+        ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
+                delegate,
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment())
+        );
+
+        gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ReliableMessage<HandlerPayload>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
+        ArgumentCaptor<Duration> timeoutCaptor = ArgumentCaptor.forClass(Duration.class);
+        verify(delegate).sendSync(messageCaptor.capture(), timeoutCaptor.capture());
+        assertThat(messageCaptor.getValue().getTopic()).isEqualTo("publisher-order-topic");
+        assertThat(messageCaptor.getValue().getType()).isEqualTo("ORDER_PAID");
+        assertThat(messageCaptor.getValue().getSubtype()).isEqualTo("DEFAULT-SUBTYPE");
+        assertThat(messageCaptor.getValue().getHeader().sourceSystem()).isEqualTo("publisher-default-source");
+        assertThat(timeoutCaptor.getValue()).isEqualTo(Duration.ofSeconds(9));
+    }
+
+    @Test
+    void shouldFailWhenNamedPublisherMissing() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
+                mock(ReliableMessageGateway.class),
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment())
+        );
+        assertThatThrownBy(() -> gateway.sendSync("missingPublisher", "ORD-1", new HandlerPayload("demo")))
+                .isInstanceOf(ReliableMessageConfigurationException.class)
+                .hasMessageContaining("未找到逻辑发布器配置");
+    }
+
+    @Test
+    void shouldFailWhenKafkaBindingAndTopicConfiguredTogether() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.kafka.subscriptions.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.group=payment-group"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(context.getStartupFailure()).hasMessageContaining("不能同时配置 binding 和 topic");
+                });
+    }
+
+    @Test
+    void shouldPropagateKafkaClientIdPrefixIntoListenerDefinition() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.kafka.subscriptions.payment.group=payment-group",
+                        "quick.reliable-message.kafka.subscriptions.payment.client-id-prefix=payment-client"
+                )
+                .run(context -> {
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("payment-topic", "payment-group")
+                            .definition();
+                    assertThat(definition.getClientIdPrefix()).isEqualTo("payment-client");
+                });
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class RequiredBeansConfiguration {
 
-        @SuppressWarnings("unchecked")
         @Bean
+        @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate() {
-            return Mockito.mock(KafkaTemplate.class);
+            return mock(KafkaTemplate.class);
         }
 
-        @SuppressWarnings("unchecked")
         @Bean
+        @SuppressWarnings("unchecked")
+        ProducerFactory<String, String> producerFactory() {
+            return mock(ProducerFactory.class);
+        }
+
+        @Bean
+        @SuppressWarnings("unchecked")
         ConsumerFactory<String, String> consumerFactory() {
-            ConsumerFactory<String, String> consumerFactory = Mockito.mock(ConsumerFactory.class);
-            Consumer<String, String> consumer = Mockito.mock(Consumer.class);
-            Mockito.when(consumerFactory.createConsumer(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(consumer);
-            return consumerFactory;
+            return mock(ConsumerFactory.class);
         }
 
         @Bean
         MongoTemplate mongoTemplate() {
-            return Mockito.mock(MongoTemplate.class);
+            return mock(MongoTemplate.class);
         }
 
         @Bean
-        RedissonClient redissonClient() {
-            return Mockito.mock(RedissonClient.class);
+        org.redisson.api.RedissonClient redissonClient() {
+            return mock(org.redisson.api.RedissonClient.class);
         }
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class KafkaAndRedissonOnlyConfiguration {
+    static class KafkaOnlyConfiguration {
 
         @Bean
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate() {
-            return Mockito.mock(KafkaTemplate.class);
+            return mock(KafkaTemplate.class);
         }
 
         @Bean
         @SuppressWarnings("unchecked")
-        ConsumerFactory<String, String> consumerFactory() {
-            return Mockito.mock(ConsumerFactory.class);
-        }
-
-        @Bean
-        RedissonClient redissonClient() {
-            return Mockito.mock(RedissonClient.class);
+        ProducerFactory<String, String> producerFactory() {
+            return mock(ProducerFactory.class);
         }
     }
 
@@ -199,21 +448,24 @@ class ReliableMessageAutoConfigurationTest {
         @Bean
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate() {
-            return Mockito.mock(KafkaTemplate.class);
+            return mock(KafkaTemplate.class);
+        }
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        ProducerFactory<String, String> producerFactory() {
+            return mock(ProducerFactory.class);
         }
 
         @Bean
         @SuppressWarnings("unchecked")
         ConsumerFactory<String, String> consumerFactory() {
-            ConsumerFactory<String, String> consumerFactory = Mockito.mock(ConsumerFactory.class);
-            Consumer<String, String> consumer = Mockito.mock(Consumer.class);
-            Mockito.when(consumerFactory.createConsumer(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(consumer);
-            return consumerFactory;
+            return mock(ConsumerFactory.class);
         }
 
         @Bean
         MongoTemplate mongoTemplate() {
-            return Mockito.mock(MongoTemplate.class);
+            return mock(MongoTemplate.class);
         }
     }
 
@@ -223,32 +475,53 @@ class ReliableMessageAutoConfigurationTest {
         @Bean
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate() {
-            return Mockito.mock(KafkaTemplate.class);
+            return mock(KafkaTemplate.class);
+        }
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        ProducerFactory<String, String> producerFactory() {
+            return mock(ProducerFactory.class);
         }
 
         @Bean
         MongoTemplate mongoTemplate() {
-            return Mockito.mock(MongoTemplate.class);
+            return mock(MongoTemplate.class);
         }
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class ListenerBeansConfiguration {
+    static class ConsumerOnlyInfrastructureConfiguration {
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        ConsumerFactory<String, String> consumerFactory() {
+            return mock(ConsumerFactory.class);
+        }
+
+        @Bean
+        MongoTemplate mongoTemplate() {
+            return mock(MongoTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class MixedModeConfiguration {
 
         @Bean
         AnnotatedSampleListener annotatedSampleListener() {
             return new AnnotatedSampleListener();
         }
 
-        @Bean("handlerSample")
-        HandlerSample handlerSample() {
-            return new HandlerSample();
+        @Bean("explicitHandler")
+        ExplicitHandler explicitHandler() {
+            return new ExplicitHandler();
         }
 
         @Bean
-        ListenerDefinition handlerDefinition() {
-            return ListenerDefinition.forHandler("handlerSample", HandlerPayload.class)
-                    .id("handlerSampleDefinition")
+        ListenerDefinition explicitHandlerDefinition() {
+            return ListenerDefinition.forHandler("explicitHandler", HandlerPayload.class)
+                    .id("explicitHandlerDefinition")
                     .topic("demo-handler-topic")
                     .group("demo-handler-group")
                     .timeout(Duration.ofSeconds(10))
@@ -257,7 +530,7 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
-    static class DuplicateListenerConfiguration {
+    static class DuplicateSubscriptionConfiguration {
 
         @Bean
         FirstDuplicateListener firstDuplicateListener() {
@@ -271,11 +544,76 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    static class AnnotatedSubscriptionConfiguration {
+
+        @Bean
+        PaymentListener paymentListener() {
+            return new PaymentListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ComposedSubscriptionConfiguration {
+
+        @Bean
+        ComposedSubscriptionListener composedSubscriptionListener() {
+            return new ComposedSubscriptionListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class MissingSubscriptionConfiguration {
+
+        @Bean
+        MissingSubscriptionListener missingSubscriptionListener() {
+            return new MissingSubscriptionListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class ExplicitHandlerDefinitionConfiguration {
+
+        @Bean("explicitHandler")
+        ExplicitHandler explicitHandler() {
+            return new ExplicitHandler();
+        }
+
+        @Bean
+        ListenerDefinition explicitHandlerDefinition() {
+            return ListenerDefinition.forHandler("explicitHandler", HandlerPayload.class)
+                    .id("explicitHandlerDefinition")
+                    .topic("explicit-handler-topic")
+                    .group("explicit-handler-group")
+                    .concurrency(2)
+                    .timeout(Duration.ofSeconds(12))
+                    .build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class HandlerDefinitionSubscriptionConfiguration {
+
+        @Bean("subscriptionHandler")
+        SubscriptionHandler subscriptionHandler() {
+            return new SubscriptionHandler();
+        }
+
+        @Bean
+        ListenerDefinition subscriptionHandlerDefinition() {
+            return ListenerDefinition.forHandler("subscriptionHandler", HandlerPayload.class)
+                    .id("subscriptionHandlerDefinition")
+                    .subscription("inventory")
+                    .concurrency(1)
+                    .build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
     static class HandlerPayloadMismatchConfiguration {
 
         @Bean("mismatchHandler")
-        HandlerSample mismatchHandler() {
-            return new HandlerSample();
+        ExplicitHandler mismatchHandler() {
+            return new ExplicitHandler();
         }
 
         @Bean
@@ -322,7 +660,7 @@ class ReliableMessageAutoConfigurationTest {
                 annotatedInstantiationCount.incrementAndGet();
             }
 
-            @ReliableMessageListener(topic = "lazy-annotated-topic", group = "lazy-annotated-group", payloadType = LazyPayload.class)
+            @ReliableMessageListener(subscription = "lazyAnnotated")
             public void onMessage(LazyPayload payload) {
             }
         }
@@ -342,30 +680,82 @@ class ReliableMessageAutoConfigurationTest {
         }
     }
 
+    @Configuration(proxyBeanMethods = false)
+    static class ConsumerOnlyConfiguration {
+
+        @Bean
+        ConsumerOnlyListener consumerOnlyListener() {
+            return new ConsumerOnlyListener();
+        }
+    }
+
     static class AnnotatedSampleListener {
 
-        @ReliableMessageListener(topic = "demo-annotated-topic", group = "demo-annotated-group", payloadType = AnnotatedPayload.class)
+        @ReliableMessageListener(subscription = "orderPaid")
         public void handle(AnnotatedPayload payload) {
         }
     }
 
-    static class HandlerSample implements ReliableMessageHandler<HandlerPayload> {
+    static class PaymentListener {
+
+        @ReliableMessageListener(subscription = "payment")
+        public void handle(AnnotatedPayload payload) {
+        }
+    }
+
+    static class ComposedSubscriptionListener {
+
+        @OrderPaidSubscription
+        public void handle(AnnotatedPayload payload) {
+        }
+    }
+
+    static class MissingSubscriptionListener {
+
+        @ReliableMessageListener(subscription = "missing")
+        public void handle(AnnotatedPayload payload) {
+        }
+    }
+
+    static class FirstDuplicateListener {
+
+        @ReliableMessageListener(subscription = "first")
+        public void first(AnnotatedPayload payload) {
+        }
+    }
+
+    static class SecondDuplicateListener {
+
+        @ReliableMessageListener(subscription = "second")
+        public void second(AnnotatedPayload payload) {
+        }
+    }
+
+    static class ConsumerOnlyListener {
+
+        @ReliableMessageListener(subscription = "consumerOnly")
+        public void handle(AnnotatedPayload payload) {
+        }
+    }
+
+    static class ExplicitHandler implements ReliableMessageHandler<HandlerPayload> {
 
         @Override
         public void handle(ReliableMessage<HandlerPayload> message) {
         }
     }
 
-    static class FirstDuplicateListener {
-        @ReliableMessageListener(topic = "duplicate-topic", group = "duplicate-group", payloadType = AnnotatedPayload.class)
-        public void first(AnnotatedPayload payload) {
+    static class SubscriptionHandler implements ReliableMessageHandler<HandlerPayload> {
+
+        @Override
+        public void handle(ReliableMessage<HandlerPayload> message) {
         }
     }
 
-    static class SecondDuplicateListener {
-        @ReliableMessageListener(topic = "duplicate-topic", group = "duplicate-group", payloadType = AnnotatedPayload.class)
-        public void second(AnnotatedPayload payload) {
-        }
+    @Target({ElementType.METHOD, ElementType.ANNOTATION_TYPE})
+    @Retention(RetentionPolicy.RUNTIME)
+    @ReliableMessageListener(subscription = "orderPaid")
+    @interface OrderPaidSubscription {
     }
 
     record AnnotatedPayload(String content) {

@@ -1,0 +1,3 @@
+org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageProducerTransportAutoConfiguration
+org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageConsumerTransportAutoConfiguration
+org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageNativeAccessAutoConfiguration

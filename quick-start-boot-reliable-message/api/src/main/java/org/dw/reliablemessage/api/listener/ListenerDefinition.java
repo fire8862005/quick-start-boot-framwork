@@ -13,8 +13,10 @@ public final class ListenerDefinition implements Serializable {
     private final ListenerMode mode;
     private final String beanName;
     private final String methodName;
+    private final String subscription;
     private final String topic;
     private final String group;
+    private final String clientIdPrefix;
     private final int concurrency;
     private final Duration timeout;
     private final Class<?> payloadType;
@@ -24,11 +26,16 @@ public final class ListenerDefinition implements Serializable {
         this.mode = Objects.requireNonNull(builder.mode, "mode must not be null");
         this.beanName = requireText(builder.beanName, "beanName must not be blank");
         this.methodName = builder.methodName;
-        this.topic = requireText(builder.topic, "topic must not be blank");
-        this.group = requireText(builder.group, "group must not be blank");
-        this.concurrency = builder.concurrency <= 0 ? 1 : builder.concurrency;
-        this.timeout = builder.timeout == null ? Duration.ofSeconds(25) : builder.timeout;
+        this.subscription = trimToEmpty(builder.subscription);
+        this.topic = trimToEmpty(builder.topic);
+        this.group = trimToEmpty(builder.group);
+        this.clientIdPrefix = trimToEmpty(builder.clientIdPrefix);
+        this.concurrency = builder.concurrency;
+        this.timeout = builder.timeout;
         this.payloadType = Objects.requireNonNull(builder.payloadType, "payloadType must not be null");
+        if (this.subscription.isBlank() && this.topic.isBlank()) {
+            throw new IllegalArgumentException("topic or subscription must not be blank");
+        }
     }
 
     public static Builder builder(ListenerMode mode, String beanName, Class<?> payloadType) {
@@ -59,12 +66,20 @@ public final class ListenerDefinition implements Serializable {
         return methodName;
     }
 
+    public String getSubscription() {
+        return subscription;
+    }
+
     public String getTopic() {
         return topic;
     }
 
     public String getGroup() {
         return group;
+    }
+
+    public String getClientIdPrefix() {
+        return clientIdPrefix;
     }
 
     public int getConcurrency() {
@@ -83,6 +98,49 @@ public final class ListenerDefinition implements Serializable {
         return topic + "::" + group;
     }
 
+    @Override
+    public String toString() {
+        return "ListenerDefinition{" +
+                "id='" + id + '\'' +
+                ", mode=" + mode +
+                ", beanName='" + beanName + '\'' +
+                ", methodName='" + methodName + '\'' +
+                ", subscription='" + subscription + '\'' +
+                ", topic='" + topic + '\'' +
+                ", group='" + group + '\'' +
+                ", clientIdPrefix='" + clientIdPrefix + '\'' +
+                ", concurrency=" + concurrency +
+                ", timeout=" + timeout +
+                ", payloadType=" + payloadType +
+                '}';
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, mode, beanName, methodName, subscription, topic, group, clientIdPrefix, concurrency, timeout, payloadType);
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) {
+            return true;
+        }
+        if (!(obj instanceof ListenerDefinition other)) {
+            return false;
+        }
+        return Objects.equals(id, other.id)
+                && mode == other.mode
+                && Objects.equals(beanName, other.beanName)
+                && Objects.equals(methodName, other.methodName)
+                && Objects.equals(subscription, other.subscription)
+                && Objects.equals(topic, other.topic)
+                && Objects.equals(group, other.group)
+                && Objects.equals(clientIdPrefix, other.clientIdPrefix)
+                && concurrency == other.concurrency
+                && Objects.equals(timeout, other.timeout)
+                && Objects.equals(payloadType, other.payloadType);
+    }
+
     private static String requireText(String value, String message) {
         if (value == null || value.isBlank()) {
             throw new IllegalArgumentException(message);
@@ -90,15 +148,21 @@ public final class ListenerDefinition implements Serializable {
         return value;
     }
 
+    private static String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     public static final class Builder {
         private String id;
         private final ListenerMode mode;
         private final String beanName;
         private String methodName;
+        private String subscription;
         private String topic;
         private String group;
-        private int concurrency = 1;
-        private Duration timeout = Duration.ofSeconds(25);
+        private String clientIdPrefix;
+        private int concurrency;
+        private Duration timeout;
         private final Class<?> payloadType;
 
         private Builder(ListenerMode mode, String beanName, Class<?> payloadType) {
@@ -117,6 +181,11 @@ public final class ListenerDefinition implements Serializable {
             return this;
         }
 
+        public Builder subscription(String subscription) {
+            this.subscription = subscription;
+            return this;
+        }
+
         public Builder topic(String topic) {
             this.topic = topic;
             return this;
@@ -124,6 +193,11 @@ public final class ListenerDefinition implements Serializable {
 
         public Builder group(String group) {
             this.group = group;
+            return this;
+        }
+
+        public Builder clientIdPrefix(String clientIdPrefix) {
+            this.clientIdPrefix = clientIdPrefix;
             return this;
         }
 

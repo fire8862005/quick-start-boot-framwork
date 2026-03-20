@@ -15,18 +15,14 @@ import static org.mockito.Mockito.when;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.util.Arrays;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
-import org.apache.kafka.clients.consumer.Consumer;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.common.TopicPartition;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
@@ -37,10 +33,14 @@ import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
+import org.dw.reliablemessage.core.transport.TransportAcknowledgment;
+import org.dw.reliablemessage.core.transport.TransportMessageBatch;
+import org.dw.reliablemessage.core.transport.TransportMessageRecord;
+import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
+import org.dw.reliablemessage.core.transport.TransportTopicPartition;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
-import org.springframework.kafka.core.ConsumerFactory;
-import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
@@ -62,7 +62,7 @@ class ConsumerRuntimeOrchestratorTest {
                     .thenReturn(new ConsumerWorkRecord("work-1", "digest-duplicate", "message-1", "topic-a", 0, "group-a", 0L,
                             "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 2, digestGenerator, recordFactory);
-            AtomicBoolean invoked = new AtomicBoolean(false);
+            java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
 
             ReflectionTestUtils.invokeMethod(
                     orchestrator,
@@ -134,19 +134,21 @@ class ConsumerRuntimeOrchestratorTest {
                             java.time.Instant.now()
                     ));
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 2, digestGenerator, recordFactory);
-            Acknowledgment acknowledgment = mock(Acknowledgment.class);
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
             ReflectionTestUtils.invokeMethod(
                     orchestrator,
                     "handleBatch",
                     buildListener("listener-b", "topic-b", "group-b", message -> {
                     }),
-                    List.of(
-                            buildRecord("topic-b", 0L, "record-1"),
-                            buildRecord("topic-b", 1L, "record-2"),
-                            buildRecord("topic-b", 2L, "record-3")
-                    ),
-                    acknowledgment
+                    new TransportMessageBatch(
+                            List.of(
+                                    buildRecord("topic-b", 0L, "record-1"),
+                                    buildRecord("topic-b", 1L, "record-2"),
+                                    buildRecord("topic-b", 2L, "record-3")
+                            ),
+                            acknowledgment
+                    )
             );
 
             awaitAssertion(() -> {
@@ -155,8 +157,8 @@ class ConsumerRuntimeOrchestratorTest {
                 assertThat(offsetCaptor.getAllValues())
                         .extracting(ConsumerOffsetRecord::offset)
                         .containsExactly(2L, 3L);
-                verify(acknowledgment).acknowledge(1);
-                verify(acknowledgment).acknowledge();
+                assertThat(acknowledgment.indexes()).containsExactly(1);
+                assertThat(acknowledgment.acknowledgedAll()).isTrue();
             });
         } finally {
             executor.shutdownNow();
@@ -183,26 +185,23 @@ class ConsumerRuntimeOrchestratorTest {
                             java.time.Instant.now(), java.time.Instant.now()));
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
             AtomicReference<String> threadName = new AtomicReference<>();
-            AtomicReference<String> acknowledgmentThreadName = new AtomicReference<>();
-            Acknowledgment acknowledgment = mock(Acknowledgment.class);
-            doAnswer(invocation -> {
-                acknowledgmentThreadName.set(Thread.currentThread().getName());
-                return null;
-            }).when(acknowledgment).acknowledge();
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+            acknowledgment.onAcknowledge(() -> {
+                acknowledgment.ackThreadName().set(Thread.currentThread().getName());
+            });
 
             ReflectionTestUtils.invokeMethod(
                     orchestrator,
                     "handleBatch",
                     buildListener("listener-c", "topic-c", "group-c", message -> threadName.set(Thread.currentThread().getName())),
-                    List.of(buildRecord("topic-c", 0L, "record-executor")),
-                    acknowledgment
+                    new TransportMessageBatch(List.of(buildRecord("topic-c", 0L, "record-executor")), acknowledgment)
             );
 
             awaitAssertion(() -> {
                 assertThat(threadName.get()).isEqualTo("reliable-message-business-test");
                 assertThat(threadName.get()).isNotEqualTo(Thread.currentThread().getName());
-                assertThat(acknowledgmentThreadName.get()).isEqualTo(Thread.currentThread().getName());
-                verify(acknowledgment).acknowledge();
+                assertThat(acknowledgment.ackThreadName().get()).isEqualTo(Thread.currentThread().getName());
+                assertThat(acknowledgment.acknowledgedAll()).isTrue();
                 verify(consumerStateStore).saveConsumerMessageRecord(any());
             });
         } finally {
@@ -214,7 +213,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldRestoreAndPersistOffsetsAroundRebalance() throws Exception {
         ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
-        TopicPartition topicPartition = new TopicPartition("topic-r", 0);
+        TransportTopicPartition topicPartition = new TransportTopicPartition("topic-r", 0);
         ConsumerOffsetRecord storedOffset = new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 5L,
                 java.time.Instant.now(), java.time.Instant.now());
         when(consumerStateStore.findOffset("topic-r", 0, "group-r")).thenReturn(Optional.of(storedOffset));
@@ -227,22 +226,23 @@ class ConsumerRuntimeOrchestratorTest {
                 .filter(candidate -> candidate.getSimpleName().equals("ReliableConsumerRebalanceListener"))
                 .findFirst()
                 .orElseThrow();
-        Constructor<?> constructor = rebalanceListenerClass.getDeclaredConstructor(String.class, ConsumerStateStore.class,
+        Constructor<?> constructor = rebalanceListenerClass.getDeclaredConstructor(ConsumerStateStore.class,
                 ReliableMessageRecordFactory.class);
         constructor.setAccessible(true);
-        Object rebalanceListener = constructor.newInstance("group-r", consumerStateStore, recordFactory);
-        Method onPartitionsAssigned = rebalanceListenerClass.getMethod("onPartitionsAssigned", Consumer.class, java.util.Collection.class);
-        Method onPartitionsRevokedAfterCommit = rebalanceListenerClass.getMethod("onPartitionsRevokedAfterCommit", Consumer.class,
-                java.util.Collection.class);
+        Object rebalanceListener = constructor.newInstance(consumerStateStore, recordFactory);
+        Method onPartitionsAssigned = rebalanceListenerClass.getMethod("onPartitionsAssigned", TransportSeekableConsumer.class,
+                java.util.Collection.class, String.class);
+        Method onPartitionsRevokedAfterCommit = rebalanceListenerClass.getMethod("onPartitionsRevokedAfterCommit",
+                TransportSeekableConsumer.class, java.util.Collection.class, String.class);
 
-        @SuppressWarnings("unchecked")
-        Consumer<String, String> consumer = mock(Consumer.class);
-        when(consumer.position(topicPartition)).thenReturn(6L);
+        TestSeekableConsumer consumer = new TestSeekableConsumer();
+        consumer.position = 6L;
 
-        onPartitionsAssigned.invoke(rebalanceListener, consumer, List.of(topicPartition));
-        onPartitionsRevokedAfterCommit.invoke(rebalanceListener, consumer, List.of(topicPartition));
+        onPartitionsAssigned.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-r");
+        onPartitionsRevokedAfterCommit.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-r");
 
-        verify(consumer).seek(topicPartition, 5L);
+        assertThat(consumer.seekPartition).isEqualTo(topicPartition);
+        assertThat(consumer.seekOffset).isEqualTo(5L);
         verify(consumerStateStore).saveOffset(argThat(offsetRecord -> offsetRecord.offset() == 6L));
     }
 
@@ -252,9 +252,9 @@ class ConsumerRuntimeOrchestratorTest {
                                                         int batchCommitSize,
                                                         ReliableMessageDigestGenerator digestGenerator,
                                                         ReliableMessageRecordFactory recordFactory) {
-        ConsumerFactory<String, String> consumerFactory = mock(ConsumerFactory.class);
+        MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
         return new ConsumerRuntimeOrchestrator(
-                consumerFactory,
+                consumerBinder,
                 consumerStateStore,
                 digestGenerator,
                 recordFactory,
@@ -278,8 +278,8 @@ class ConsumerRuntimeOrchestratorTest {
         return new RegisteredListener(definition, invoker);
     }
 
-    private ConsumerRecord<String, String> buildRecord(String topic, long offset, String value) {
-        return new ConsumerRecord<>(topic, 0, offset, "key-" + offset, value);
+    private TransportMessageRecord buildRecord(String topic, long offset, String value) {
+        return new TransportMessageRecord(topic, 0, offset, value);
     }
 
     private ReliableMessage<TestPayload> buildMessage(String topic, String digest, TestPayload payload) {
@@ -316,6 +316,61 @@ class ConsumerRuntimeOrchestratorTest {
             Thread.sleep(millis);
         } catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static final class TestTransportAcknowledgment implements TransportAcknowledgment {
+
+        private final java.util.List<Integer> indexes = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final AtomicReference<String> ackThreadName = new AtomicReference<>();
+        private volatile boolean acknowledgedAll;
+        private volatile Runnable onAcknowledge = () -> {
+        };
+
+        @Override
+        public void acknowledge() {
+            acknowledgedAll = true;
+            onAcknowledge.run();
+        }
+
+        @Override
+        public void acknowledge(int index) {
+            indexes.add(index);
+            onAcknowledge.run();
+        }
+
+        private java.util.List<Integer> indexes() {
+            return indexes;
+        }
+
+        private boolean acknowledgedAll() {
+            return acknowledgedAll;
+        }
+
+        private AtomicReference<String> ackThreadName() {
+            return ackThreadName;
+        }
+
+        private void onAcknowledge(Runnable callback) {
+            this.onAcknowledge = callback;
+        }
+    }
+
+    private static final class TestSeekableConsumer implements TransportSeekableConsumer {
+
+        private TransportTopicPartition seekPartition;
+        private long seekOffset;
+        private long position;
+
+        @Override
+        public void seek(TransportTopicPartition partition, long offset) {
+            this.seekPartition = partition;
+            this.seekOffset = offset;
+        }
+
+        @Override
+        public long position(TransportTopicPartition partition) {
+            return position;
         }
     }
 

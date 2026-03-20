@@ -19,12 +19,16 @@
 
     <modules>
         <module>api</module>
+        <module>kafka-api</module>
+        <module>pulsar-api</module>
         <module>core</module>
         <module>transport-kafka</module>
         <module>store-mongodb</module>
         <module>lock-redisson</module>
         <module>autoconfigure</module>
-        <module>starter</module>
+        <module>kafka-producer-starter</module>
+        <module>kafka-consumer-starter</module>
+        <module>kafka-starter</module>
         <module>benchmark</module>
         <module>samples</module>
     </modules>
@@ -35,6 +39,16 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-api</artifactId>
                 <version>${quick-start-boot-reliable-message-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-kafka-api</artifactId>
+                <version>${quick-start-boot-reliable-message-kafka-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-pulsar-api</artifactId>
+                <version>${quick-start-boot-reliable-message-pulsar-api.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
@@ -63,8 +77,18 @@
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
-                <artifactId>quick-start-boot-reliable-message-starter</artifactId>
-                <version>${quick-start-boot-reliable-message-starter.version}</version>
+                <artifactId>quick-start-boot-reliable-message-kafka-producer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-kafka-producer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-kafka-consumer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-kafka-consumer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-kafka-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-kafka-starter.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

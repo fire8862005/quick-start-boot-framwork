@@ -18,20 +18,28 @@ import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.context.ApplicationContext;
-import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.ResolvableType;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.util.ReflectionUtils;
 
 /**
  * 监听器注册器。
+ * <p>
+ * 注解与接口模式最终都会收敛成 Kafka 监听绑定定义，但业务主路径始终只暴露逻辑订阅名。
  */
 public class ReliableMessageListenerRegistrar implements SmartInitializingSingleton {
 
     private final ApplicationContext applicationContext;
+    private final ReliableMessageProperties properties;
+    private final ReliableMessageSubscriptionResolver subscriptionResolver;
     private volatile ListenerRegistry listenerRegistry = new ListenerRegistry(List.of());
 
-    public ReliableMessageListenerRegistrar(ApplicationContext applicationContext) {
+    public ReliableMessageListenerRegistrar(ApplicationContext applicationContext,
+                                            ReliableMessageProperties properties,
+                                            ReliableMessageSubscriptionResolver subscriptionResolver) {
         this.applicationContext = applicationContext;
+        this.properties = properties;
+        this.subscriptionResolver = subscriptionResolver;
     }
 
     @Override
@@ -57,23 +65,23 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
             if (beanType == null || !hasAnnotatedListenerMethod(beanType)) {
                 continue;
             }
-            Class<?> targetClass = beanType;
-            ReflectionUtils.doWithMethods(targetClass, method -> {
+            ReflectionUtils.doWithMethods(beanType, method -> {
                 ReliableMessageListener annotation = AnnotatedElementUtils.findMergedAnnotation(method, ReliableMessageListener.class);
                 if (annotation == null) {
                     return;
                 }
                 Class<?> payloadType = resolvePayloadType(method, annotation);
                 validateMethodSignature(method, payloadType);
-                String id = annotation.id().isBlank()
-                        ? beanName + "#" + method.getName() + "(" + annotation.topic() + "," + annotation.group() + ")"
-                        : annotation.id();
+                String subscriptionName = resolveText(annotation.subscription());
+                ResolvedSubscriptionDefinition subscription = subscriptionResolver.resolveRequired(subscriptionName);
                 ListenerDefinition definition = ListenerDefinition.forAnnotatedMethod(beanName, method.getName(), payloadType)
-                        .id(id)
-                        .topic(annotation.topic())
-                        .group(annotation.group())
-                        .concurrency(annotation.concurrency())
-                        .timeout(Duration.ofMillis(annotation.timeoutMs()))
+                        .id(resolveAnnotatedId(annotation, beanName, method, subscription))
+                        .subscription(subscriptionName)
+                        .topic(subscription.topic())
+                        .group(subscription.group())
+                        .clientIdPrefix(subscription.clientIdPrefix())
+                        .concurrency(resolveConcurrency(subscription))
+                        .timeout(resolveTimeout(subscription))
                         .build();
                 listeners.add(new RegisteredListener(definition,
                         new AnnotatedMethodListenerInvoker(applicationContext, beanName, method)));
@@ -93,11 +101,30 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
             if (handlerType == null || !ReliableMessageHandler.class.isAssignableFrom(handlerType)) {
                 throw new ReliableMessageConfigurationException("接口模式监听器未找到处理器 Bean: " + definition.getBeanName());
             }
-            validateHandlerPayloadType(definition, handlerType);
-            listeners.add(new RegisteredListener(definition,
-                    new HandlerBeanListenerInvoker(applicationContext, definition.getBeanName())));
+            Class<?> resolvedPayloadType = resolveHandlerPayloadType(handlerType);
+            validateHandlerPayloadType(definition, resolvedPayloadType);
+            ListenerDefinition resolvedDefinition = resolveHandlerDefinition(definition, resolvedPayloadType);
+            listeners.add(new RegisteredListener(resolvedDefinition,
+                    new HandlerBeanListenerInvoker(applicationContext, resolvedDefinition.getBeanName())));
         }
         return listeners;
+    }
+
+    private ListenerDefinition resolveHandlerDefinition(ListenerDefinition definition, Class<?> payloadType) {
+        ResolvedSubscriptionDefinition subscription = subscriptionResolver.resolveOptional(resolveText(definition.getSubscription()));
+        String topic = definition.getTopic().isBlank() ? resolveTopic(subscription) : definition.getTopic();
+        String group = definition.getGroup().isBlank() ? resolveGroup(subscription) : definition.getGroup();
+        int concurrency = definition.getConcurrency() <= 0 ? resolveConcurrency(subscription) : definition.getConcurrency();
+        Duration timeout = definition.getTimeout() == null ? resolveTimeout(subscription) : definition.getTimeout();
+        return ListenerDefinition.forHandler(definition.getBeanName(), payloadType)
+                .id(resolveHandlerId(definition, topic, group))
+                .subscription(resolveText(definition.getSubscription()))
+                .topic(topic)
+                .group(group)
+                .clientIdPrefix(resolveClientIdPrefix(definition, subscription))
+                .concurrency(concurrency)
+                .timeout(timeout)
+                .build();
     }
 
     private boolean hasAnnotatedListenerMethod(Class<?> beanType) {
@@ -140,15 +167,20 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
         throw new ReliableMessageConfigurationException("监听方法签名不合法，只支持 (payload) 或 (payload, message) 或 (message): " + method);
     }
 
-    private void validateHandlerPayloadType(ListenerDefinition definition, Class<?> handlerType) {
+    private Class<?> resolveHandlerPayloadType(Class<?> handlerType) {
         Class<?> resolvedPayloadType = ResolvableType.forClass(handlerType)
                 .as(ReliableMessageHandler.class)
                 .getGeneric(0)
                 .resolve();
         if (resolvedPayloadType == null) {
-            return;
+            throw new ReliableMessageConfigurationException("接口模式监听器无法推断处理器泛型: " + handlerType.getName());
         }
-        if (!resolvedPayloadType.isAssignableFrom(definition.getPayloadType())) {
+        return resolvedPayloadType;
+    }
+
+    private void validateHandlerPayloadType(ListenerDefinition definition, Class<?> resolvedPayloadType) {
+        if (!definition.getPayloadType().isAssignableFrom(resolvedPayloadType)
+                && !resolvedPayloadType.isAssignableFrom(definition.getPayloadType())) {
             throw new ReliableMessageConfigurationException("接口模式监听器 payloadType 与处理器泛型不匹配: "
                     + definition.getId()
                     + "，定义 payloadType="
@@ -156,5 +188,73 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                     + "，处理器泛型="
                     + resolvedPayloadType.getName());
         }
+    }
+
+    private String resolveAnnotatedId(ReliableMessageListener annotation,
+                                      String beanName,
+                                      Method method,
+                                      ResolvedSubscriptionDefinition subscription) {
+        String configuredId = annotation.id().trim();
+        if (!configuredId.isBlank()) {
+            return configuredId;
+        }
+        return beanName + "#" + method.getName() + "(" + subscription.topic() + "," + subscription.group() + ")";
+    }
+
+    private String resolveHandlerId(ListenerDefinition definition, String topic, String group) {
+        if (definition.getId() != null && !definition.getId().isBlank()) {
+            return definition.getId();
+        }
+        return definition.getBeanName() + "(" + topic + "," + group + ")";
+    }
+
+    private String resolveTopic(ResolvedSubscriptionDefinition subscription) {
+        if (subscription == null || subscription.topic().isBlank()) {
+            throw new ReliableMessageConfigurationException("监听器未声明 topic，且未绑定逻辑订阅");
+        }
+        return subscription.topic();
+    }
+
+    private String resolveGroup(ResolvedSubscriptionDefinition subscription) {
+        if (subscription == null || subscription.group().isBlank()) {
+            throw new ReliableMessageConfigurationException("监听器未声明 group，且未绑定 Kafka 订阅 group");
+        }
+        return subscription.group();
+    }
+
+    private int resolveConcurrency(ResolvedSubscriptionDefinition subscription) {
+        if (subscription != null && subscription.concurrency() != null && subscription.concurrency() > 0) {
+            return subscription.concurrency();
+        }
+        return properties.getConsumer().getDefaultConcurrency();
+    }
+
+    private Duration resolveTimeout(ResolvedSubscriptionDefinition subscription) {
+        if (subscription != null && subscription.timeout() != null) {
+            return subscription.timeout();
+        }
+        return properties.getConsumer().getDefaultTimeout();
+    }
+
+    private String resolveClientIdPrefix(ListenerDefinition definition, ResolvedSubscriptionDefinition subscription) {
+        if (definition.getClientIdPrefix() != null && !definition.getClientIdPrefix().isBlank()) {
+            return definition.getClientIdPrefix();
+        }
+        return subscription == null ? "" : subscription.clientIdPrefix();
+    }
+
+    private String resolveText(String value) {
+        if (value == null) {
+            return "";
+        }
+        return applicationContext.getEnvironment().resolvePlaceholders(value).trim();
+    }
+
+    private String requireText(String value, String message) {
+        String text = resolveText(value);
+        if (text.isBlank()) {
+            throw new ReliableMessageConfigurationException(message);
+        }
+        return text;
     }
 }

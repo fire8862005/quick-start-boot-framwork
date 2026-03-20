@@ -1,7 +1,6 @@
 package org.dw.reliablemessage.autoconfigure;
 
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.DisposableBean;
@@ -11,20 +10,25 @@ import org.springframework.beans.factory.DisposableBean;
  */
 public class ReliableMessageShutdownCoordinator implements DisposableBean {
 
-    private final ExecutorService businessExecutor;
-    private final ScheduledExecutorService compensationScheduler;
+    private final ExecutorService[] executors;
 
-    public ReliableMessageShutdownCoordinator(ExecutorService businessExecutor,
-                                              ScheduledExecutorService compensationScheduler) {
-        this.businessExecutor = businessExecutor;
-        this.compensationScheduler = compensationScheduler;
+    public ReliableMessageShutdownCoordinator(ExecutorService... executors) {
+        this.executors = executors;
     }
 
     @Override
     public void destroy() throws Exception {
-        businessExecutor.shutdown();
-        compensationScheduler.shutdown();
-        businessExecutor.awaitTermination(10, TimeUnit.SECONDS);
-        compensationScheduler.awaitTermination(10, TimeUnit.SECONDS);
+        for (ExecutorService executor : executors) {
+            if (executor == null) {
+                continue;
+            }
+            executor.shutdown();
+        }
+        for (ExecutorService executor : executors) {
+            if (executor == null) {
+                continue;
+            }
+            executor.awaitTermination(10, TimeUnit.SECONDS);
+        }
     }
 }

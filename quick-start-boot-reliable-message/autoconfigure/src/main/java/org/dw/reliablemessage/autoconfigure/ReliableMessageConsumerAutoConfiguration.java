@@ -1,0 +1,111 @@
+package org.dw.reliablemessage.autoconfigure;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
+import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
+import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
+import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
+import org.springframework.beans.factory.InitializingBean;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
+
+/**
+ * 可靠消息消费侧自动装配。
+ */
+@AutoConfiguration
+@AutoConfigureAfter(ReliableMessageCommonAutoConfiguration.class)
+@ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
+@ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class ReliableMessageConsumerAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ReliableMessageListenerRegistrar reliableMessageListenerRegistrar(ApplicationContext applicationContext,
+                                                                             ReliableMessageProperties properties,
+                                                                             ReliableMessageSubscriptionResolver subscriptionResolver) {
+        return new ReliableMessageListenerRegistrar(applicationContext, properties, subscriptionResolver);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ReliableMessageSubscriptionResolver reliableMessageSubscriptionResolver(ReliableMessageProperties properties,
+                                                                                   Environment environment) {
+        return new KafkaConfiguredSubscriptionResolver(properties, environment);
+    }
+
+    @Bean("reliableMessageBusinessExecutor")
+    @ConditionalOnMissingBean(name = "reliableMessageBusinessExecutor")
+    public ExecutorService reliableMessageBusinessExecutor(ReliableMessageProperties properties) {
+        return Executors.newFixedThreadPool(properties.getConsumer().getBusinessExecutorThreads(), runnable -> {
+            Thread thread = new Thread(runnable, "reliable-message-business");
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ConsumerRuntimeOrchestrator consumerRuntimeOrchestrator(
+            ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
+            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
+            ReliableMessageDigestGenerator digestGenerator,
+            ReliableMessageRecordFactory recordFactory,
+            @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor,
+            ReliableMessageProperties properties) {
+        return new ConsumerRuntimeOrchestrator(
+                consumerBinderProvider.getIfAvailable(),
+                consumerStateStoreProvider.getIfAvailable(),
+                digestGenerator,
+                recordFactory,
+                reliableMessageBusinessExecutor,
+                properties.getConsumer().getDefaultTimeout(),
+                properties.getConsumer().getPollTimeout(),
+                properties.getConsumer().getBatchCommitSize()
+        );
+    }
+
+    @Bean
+    @ConditionalOnBean({ReliableMessageListenerRegistrar.class, ConsumerRuntimeOrchestrator.class})
+    @ConditionalOnMissingBean
+    public ReliableMessageConsumerLifecycle reliableMessageConsumerLifecycle(ReliableMessageListenerRegistrar listenerRegistrar,
+                                                                            ConsumerRuntimeOrchestrator orchestrator,
+                                                                            ReliableMessageProperties properties) {
+        return new ReliableMessageConsumerLifecycle(listenerRegistrar, orchestrator, properties);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(name = "reliableMessageConsumerStartupValidator")
+    public InitializingBean reliableMessageConsumerStartupValidator(
+            ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
+            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider) {
+        return () -> {
+            if (consumerBinderProvider.getIfAvailable() == null) {
+                throw new ReliableMessageConfigurationException("未检测到消费传输绑定器，请确认是否已接入 consumer transport");
+            }
+            if (consumerStateStoreProvider.getIfAvailable() == null) {
+                throw new ReliableMessageConfigurationException("未检测到消费状态存储，请确认 MongoDB 配置是否完整");
+            }
+        };
+    }
+
+    @Bean
+    @ConditionalOnBean(name = "reliableMessageBusinessExecutor")
+    @ConditionalOnMissingBean(name = "reliableMessageConsumerShutdownCoordinator")
+    public ReliableMessageShutdownCoordinator reliableMessageConsumerShutdownCoordinator(
+            @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor) {
+        return new ReliableMessageShutdownCoordinator(reliableMessageBusinessExecutor);
+    }
+}

@@ -7,17 +7,14 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
-import java.util.Set;
+import java.util.concurrent.TimeoutException;
 
-import org.apache.kafka.clients.consumer.Consumer;
-import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.apache.kafka.common.TopicPartition;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
@@ -29,20 +26,22 @@ import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
-import org.springframework.kafka.core.ConsumerFactory;
-import org.springframework.kafka.listener.BatchAcknowledgingConsumerAwareMessageListener;
-import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
-import org.springframework.kafka.listener.ConsumerAwareRebalanceListener;
-import org.springframework.kafka.listener.ContainerProperties;
-import org.springframework.kafka.listener.MessageListenerContainer;
-import org.springframework.kafka.support.Acknowledgment;
+import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
+import org.dw.reliablemessage.core.transport.TransportAcknowledgment;
+import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
+import org.dw.reliablemessage.core.transport.TransportMessageBatch;
+import org.dw.reliablemessage.core.transport.TransportMessageRecord;
+import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
+import org.dw.reliablemessage.core.transport.TransportTopicPartition;
 
 /**
  * 消费运行时编排器。
  */
 public class ConsumerRuntimeOrchestrator {
 
-    private final ConsumerFactory<String, String> consumerFactory;
+    private final MessageTransportConsumerBinder consumerBinder;
     private final ConsumerStateStore consumerStateStore;
     private final ReliableMessageDigestGenerator digestGenerator;
     private final ReliableMessageRecordFactory recordFactory;
@@ -51,11 +50,11 @@ public class ConsumerRuntimeOrchestrator {
     private final long pollTimeoutMillis;
     private final int batchCommitSize;
     private final long stopAwaitMillis;
-    private final List<ConcurrentMessageListenerContainer<String, String>> containers = new ArrayList<>();
+    private final List<MessageTransportConsumerHandle> containers = new ArrayList<>();
     private final Set<CompletableFuture<?>> inFlightTasks = ConcurrentHashMap.newKeySet();
     private volatile boolean running;
 
-    public ConsumerRuntimeOrchestrator(ConsumerFactory<String, String> consumerFactory,
+    public ConsumerRuntimeOrchestrator(MessageTransportConsumerBinder consumerBinder,
                                        ConsumerStateStore consumerStateStore,
                                        ReliableMessageDigestGenerator digestGenerator,
                                        ReliableMessageRecordFactory recordFactory,
@@ -63,7 +62,7 @@ public class ConsumerRuntimeOrchestrator {
                                        Duration defaultTimeout,
                                        Duration pollTimeout,
                                        int batchCommitSize) {
-        this.consumerFactory = consumerFactory;
+        this.consumerBinder = consumerBinder;
         this.consumerStateStore = consumerStateStore;
         this.digestGenerator = digestGenerator;
         this.recordFactory = recordFactory;
@@ -82,10 +81,9 @@ public class ConsumerRuntimeOrchestrator {
             return;
         }
         assertConsumerInfrastructureAvailable(registry);
-        for (RegisteredListener listener : registry.listeners()) {
-            containers.add(createContainer(listener));
-        }
-        containers.forEach(MessageListenerContainer::start);
+        containers.addAll(consumerBinder.bind(registry, this::handleBatch,
+                new ReliableConsumerRebalanceListener(consumerStateStore, recordFactory)));
+        containers.forEach(MessageTransportConsumerHandle::start);
         running = !containers.isEmpty();
     }
 
@@ -93,7 +91,7 @@ public class ConsumerRuntimeOrchestrator {
         if (!running) {
             return;
         }
-        containers.forEach(MessageListenerContainer::stop);
+        containers.forEach(MessageTransportConsumerHandle::stop);
         waitForInFlightTasks();
         containers.clear();
         running = false;
@@ -103,34 +101,15 @@ public class ConsumerRuntimeOrchestrator {
         return running;
     }
 
-    private ConcurrentMessageListenerContainer<String, String> createContainer(RegisteredListener registeredListener) {
-        ContainerProperties containerProperties = new ContainerProperties(registeredListener.definition().getTopic());
-        containerProperties.setGroupId(registeredListener.definition().getGroup());
-        containerProperties.setPollTimeout(pollTimeoutMillis);
-        containerProperties.setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
-        containerProperties.setConsumerRebalanceListener(new ReliableConsumerRebalanceListener(
-                registeredListener.definition().getGroup(), consumerStateStore, recordFactory));
-        containerProperties.setMessageListener((BatchAcknowledgingConsumerAwareMessageListener<String, String>) (records, acknowledgment, consumer) -> {
-            handleBatch(registeredListener, records, acknowledgment);
-        });
-
-        ConcurrentMessageListenerContainer<String, String> container =
-                new ConcurrentMessageListenerContainer<>(consumerFactory, containerProperties);
-        container.setConcurrency(registeredListener.definition().getConcurrency());
-        container.setBeanName("reliableMessageContainer-" + registeredListener.definition().getId());
-        return container;
-    }
-
-    private void handleBatch(RegisteredListener registeredListener, List<ConsumerRecord<String, String>> records,
-                             Acknowledgment acknowledgment) {
+    private void handleBatch(RegisteredListener registeredListener, TransportMessageBatch batch) {
+        List<TransportMessageRecord> records = batch.records();
         if (records == null || records.isEmpty()) {
             return;
         }
-        // Spring Kafka 明确要求 batch 的 acknowledge(index) 必须在 listener 线程调用。
-        // 这里让业务线程只负责处理消息并回传“完成索引”，真正的 ack/offset 提交仍由消费线程顺序执行，
-        // 这样既保留消费线程与业务线程分离，也避免异步线程直接调用 acknowledgment 引发提交失效。
+        // 真正的 ack/offset 提交必须留在消费线程执行，
+        // 业务线程只回传“该索引已处理完成”，由这里统一做连续区间提交。
         BatchDispatchCoordinator dispatchCoordinator =
-                new BatchDispatchCoordinator(registeredListener.definition().getGroup(), records, acknowledgment);
+                new BatchDispatchCoordinator(registeredListener.definition().getGroup(), records, batch.acknowledgment());
         LinkedBlockingQueue<Integer> completedIndexes = new LinkedBlockingQueue<>();
         for (int index = 0; index < records.size(); index++) {
             dispatchRecord(registeredListener, records.get(index), index, completedIndexes);
@@ -139,7 +118,7 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     private void dispatchRecord(RegisteredListener registeredListener,
-                                ConsumerRecord<String, String> record,
+                                TransportMessageRecord record,
                                 int index,
                                 LinkedBlockingQueue<Integer> completedIndexes) {
         CompletableFuture<Void> future = CompletableFuture.runAsync(
@@ -172,7 +151,7 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
-    private void processRecord(RegisteredListener registeredListener, ConsumerRecord<String, String> record) {
+    private void processRecord(RegisteredListener registeredListener, TransportMessageRecord record) {
         Instant begin = Instant.now();
         String code = "0";
         String result = "OK";
@@ -203,9 +182,9 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     private org.dw.reliablemessage.api.model.ReliableMessage<?> decodeMessage(RegisteredListener registeredListener,
-                                                                              ConsumerRecord<String, String> record) {
+                                                                              TransportMessageRecord record) {
         try {
-            return digestGenerator.deserialize(record.value(), registeredListener.definition().getPayloadType());
+            return digestGenerator.deserialize(record.payload(), registeredListener.definition().getPayloadType());
         } catch (Exception exception) {
             throw new ReliableMessageDecodeException(
                     "反序列化消费消息失败",
@@ -239,7 +218,7 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     private void saveConsumerWorkRecord(RegisteredListener registeredListener,
-                                        ConsumerRecord<String, String> record,
+                                        TransportMessageRecord record,
                                         org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
                                         Instant begin,
                                         String code,
@@ -263,16 +242,16 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
-    private void saveOffsets(String group, Map<TopicPartition, Long> offsets) {
+    private void saveOffsets(String group, Map<TransportTopicPartition, Long> offsets) {
         offsets.forEach((topicPartition, offset) -> consumerStateStore.saveOffset(
                 recordFactory.buildConsumerOffsetRecord(topicPartition.topic(), topicPartition.partition(), group, offset)
         ));
     }
 
     private void assertConsumerInfrastructureAvailable(ListenerRegistry registry) {
-        if (consumerFactory == null) {
+        if (consumerBinder == null) {
             throw new ReliableMessageConfigurationException("检测到 " + registry.size()
-                    + " 个监听器定义，但未检测到 Kafka ConsumerFactory，请确认 consumer 配置是否完整");
+                    + " 个监听器定义，但未检测到消费传输绑定器，请确认是否已接入 MQ consumer transport");
         }
         if (consumerStateStore == null) {
             throw new ReliableMessageConfigurationException("检测到 " + registry.size()
@@ -295,30 +274,32 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
-    private static final class ReliableConsumerRebalanceListener implements ConsumerAwareRebalanceListener {
+    private static final class ReliableConsumerRebalanceListener implements TransportConsumerRebalanceListener {
 
-        private final String groupId;
         private final ConsumerStateStore consumerStateStore;
         private final ReliableMessageRecordFactory recordFactory;
 
-        private ReliableConsumerRebalanceListener(String groupId, ConsumerStateStore consumerStateStore,
+        private ReliableConsumerRebalanceListener(ConsumerStateStore consumerStateStore,
                                                   ReliableMessageRecordFactory recordFactory) {
-            this.groupId = groupId;
             this.consumerStateStore = consumerStateStore;
             this.recordFactory = recordFactory;
         }
 
         @Override
-        public void onPartitionsAssigned(Consumer<?, ?> consumer, Collection<TopicPartition> partitions) {
-            for (TopicPartition partition : partitions) {
+        public void onPartitionsAssigned(TransportSeekableConsumer consumer,
+                                         Collection<TransportTopicPartition> partitions,
+                                         String groupId) {
+            for (TransportTopicPartition partition : partitions) {
                 consumerStateStore.findOffset(partition.topic(), partition.partition(), groupId)
                         .ifPresent(offsetRecord -> consumer.seek(partition, offsetRecord.offset()));
             }
         }
 
         @Override
-        public void onPartitionsRevokedAfterCommit(Consumer<?, ?> consumer, Collection<TopicPartition> partitions) {
-            for (TopicPartition partition : partitions) {
+        public void onPartitionsRevokedAfterCommit(TransportSeekableConsumer consumer,
+                                                   Collection<TransportTopicPartition> partitions,
+                                                   String groupId) {
+            for (TransportTopicPartition partition : partitions) {
                 long position = consumer.position(partition);
                 ConsumerOffsetRecord offsetRecord = recordFactory.buildConsumerOffsetRecord(
                         partition.topic(), partition.partition(), groupId, position);
@@ -330,15 +311,15 @@ public class ConsumerRuntimeOrchestrator {
     private final class BatchDispatchCoordinator {
 
         private final String groupId;
-        private final List<ConsumerRecord<String, String>> records;
-        private final Acknowledgment acknowledgment;
+        private final List<TransportMessageRecord> records;
+        private final TransportAcknowledgment acknowledgment;
         private final boolean[] completed;
         private int nextReadyIndex;
         private int lastCommittedIndex = -1;
 
         private BatchDispatchCoordinator(String groupId,
-                                         List<ConsumerRecord<String, String>> records,
-                                         Acknowledgment acknowledgment) {
+                                         List<TransportMessageRecord> records,
+                                         TransportAcknowledgment acknowledgment) {
             this.groupId = groupId;
             this.records = records;
             this.acknowledgment = acknowledgment;
@@ -369,10 +350,10 @@ public class ConsumerRuntimeOrchestrator {
         }
 
         private void commitRange(int fromIndex, int toIndex) {
-            Map<TopicPartition, Long> offsets = new LinkedHashMap<>();
+            Map<TransportTopicPartition, Long> offsets = new LinkedHashMap<>();
             for (int index = fromIndex; index <= toIndex; index++) {
-                ConsumerRecord<String, String> record = records.get(index);
-                offsets.put(new TopicPartition(record.topic(), record.partition()), record.offset() + 1);
+                TransportMessageRecord record = records.get(index);
+                offsets.put(new TransportTopicPartition(record.topic(), record.partition()), record.offset() + 1);
             }
             if (toIndex >= records.size() - 1) {
                 acknowledgment.acknowledge();

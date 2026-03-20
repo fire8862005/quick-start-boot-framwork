@@ -1,0 +1,27 @@
+package org.dw.reliablemessage.lock.redisson.config;
+
+import org.dw.reliablemessage.api.port.DistributedExecutionLock;
+import org.dw.reliablemessage.lock.redisson.RedissonDistributedExecutionLock;
+import org.redisson.api.RedissonClient;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * Redisson 分布式锁自动装配。
+ */
+@AutoConfiguration
+@ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
+@ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class RedissonReliableMessageLockAutoConfiguration {
+
+    @Bean
+    @ConditionalOnBean(RedissonClient.class)
+    @ConditionalOnMissingBean
+    public DistributedExecutionLock distributedExecutionLock(RedissonClient redissonClient) {
+        return new RedissonDistributedExecutionLock(redissonClient);
+    }
+}

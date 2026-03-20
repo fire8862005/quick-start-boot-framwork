@@ -13,8 +13,8 @@ import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationServi
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
+import org.dw.reliablemessage.transport.kafka.KafkaReliableMessageProducerLifecycle;
 import org.junit.jupiter.api.Test;
-import org.springframework.kafka.core.KafkaTemplate;
 
 /**
  * 生命周期组件测试。
@@ -24,8 +24,8 @@ class ReliableMessageLifecycleTest {
     @Test
     void shouldStartAndStopProducerLifecycleIdempotently() {
         @SuppressWarnings("unchecked")
-        KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
-        ReliableMessageProducerLifecycle lifecycle = new ReliableMessageProducerLifecycle(kafkaTemplate);
+        org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate = mock(org.springframework.kafka.core.KafkaTemplate.class);
+        KafkaReliableMessageProducerLifecycle lifecycle = new KafkaReliableMessageProducerLifecycle(kafkaTemplate);
         lifecycle.start();
         lifecycle.start();
         assertThat(lifecycle.isRunning()).isTrue();

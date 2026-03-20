@@ -21,6 +21,7 @@ import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationServi
 import org.dw.reliablemessage.core.support.ReliableMessageCollections;
 import org.dw.reliablemessage.core.support.ReliableMessageNormalizer;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
+import org.dw.reliablemessage.kafka.api.nativeaccess.KafkaNativeAccess;
 import org.junit.jupiter.api.Test;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
@@ -154,6 +155,25 @@ class ReliableMessageEndToEndIntegrationTest {
         }
     }
 
+    @Test
+    void shouldNotPersistFrameworkLogsWhenSendingViaKafkaNativeAccess() throws Exception {
+        try (ConfigurableApplicationContext context = startApplicationContext(false)) {
+            MongoTemplate mongoTemplate = context.getBean(MongoTemplate.class);
+            clearCollections(mongoTemplate);
+            KafkaNativeAccess nativeAccess = context.getBean(KafkaNativeAccess.class);
+
+            nativeAccess.kafkaTemplate()
+                    .orElseThrow()
+                    .send("reliable-message-it-native", "ORD-N-1001", "{\"orderNo\":\"ORD-N-1001\",\"content\":\"native\"}")
+                    .get();
+
+            assertThat(mongoTemplate.findAll(Object.class, ReliableMessageCollections.PRODUCER_REQUEST_LOG)).isEmpty();
+            assertThat(mongoTemplate.findAll(Object.class, ReliableMessageCollections.PROCESSING_LOG)).isEmpty();
+            assertThat(mongoTemplate.findAll(Object.class, ReliableMessageCollections.ARCHIVED_LOG)).isEmpty();
+            assertThat(mongoTemplate.findAll(Object.class, ReliableMessageCollections.DEAD_LOG)).isEmpty();
+        }
+    }
+
     private ConfigurableApplicationContext startApplicationContext(boolean compensationEnabled) {
         ensureContainersStarted();
         Map<String, Object> properties = new LinkedHashMap<>();
@@ -167,6 +187,8 @@ class ReliableMessageEndToEndIntegrationTest {
         properties.put("quick.reliable-message.enabled", "true");
         properties.put("quick.reliable-message.source-system", "integration-test");
         properties.put("quick.reliable-message.consumer.auto-startup", "false");
+        properties.put("quick.reliable-message.kafka.subscriptions.annotatedIntegration.topic", "reliable-message-it-annotated");
+        properties.put("quick.reliable-message.kafka.subscriptions.annotatedIntegration.group", "reliable-message-it-annotated-group");
         properties.put("quick.reliable-message.consumer.default-timeout", "5s");
         properties.put("quick.reliable-message.consumer.poll-timeout", "100ms");
         // 发送归档测试不需要补偿线程参与，否则会与超激进的测试阈值产生竞争。
@@ -260,13 +282,7 @@ class ReliableMessageEndToEndIntegrationTest {
 
     static class AnnotatedIntegrationListener {
 
-        @ReliableMessageListener(
-                topic = "reliable-message-it-annotated",
-                group = "reliable-message-it-annotated-group",
-                payloadType = AnnotatedPayload.class,
-                concurrency = 1,
-                timeoutMs = 5000L
-        )
+        @ReliableMessageListener(subscription = "annotatedIntegration")
         public void onMessage(AnnotatedPayload payload) {
         }
     }

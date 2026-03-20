@@ -19,17 +19,7 @@
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-reliable-message-transport-kafka</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-reliable-message-store-mongodb</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-reliable-message-lock-redisson</artifactId>
+            <artifactId>quick-start-boot-reliable-message-core</artifactId>
         </dependency>
 
         <dependency>
@@ -44,13 +34,26 @@
         </dependency>
 
         <dependency>
-            <groupId>org.springframework</groupId>
-            <artifactId>spring-aop</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
         </dependency>
 
         <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-transport-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-store-mongodb</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-lock-redisson</artifactId>
             <scope>test</scope>
         </dependency>
 

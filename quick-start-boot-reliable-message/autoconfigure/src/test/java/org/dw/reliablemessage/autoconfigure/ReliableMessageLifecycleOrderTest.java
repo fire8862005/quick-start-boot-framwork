@@ -21,9 +21,9 @@ import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationServi
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
+import org.dw.reliablemessage.transport.kafka.KafkaReliableMessageProducerLifecycle;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
-import org.springframework.kafka.core.KafkaTemplate;
 
 /**
  * 生命周期顺序测试。
@@ -48,7 +48,11 @@ class ReliableMessageLifecycleOrderTest {
                 }
         )));
 
-        ReliableMessageListenerRegistrar registrar = new ReliableMessageListenerRegistrar(context) {
+        ReliableMessageListenerRegistrar registrar = new ReliableMessageListenerRegistrar(
+                context,
+                properties,
+                new KafkaConfiguredSubscriptionResolver(properties, context.getEnvironment())
+        ) {
             @Override
             public void afterSingletonsInstantiated() {
                 super.afterSingletonsInstantiated();
@@ -62,8 +66,8 @@ class ReliableMessageLifecycleOrderTest {
         };
 
         @SuppressWarnings("unchecked")
-        KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
-        ReliableMessageProducerLifecycle producerLifecycle = new ReliableMessageProducerLifecycle(kafkaTemplate) {
+        org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate = mock(org.springframework.kafka.core.KafkaTemplate.class);
+        KafkaReliableMessageProducerLifecycle producerLifecycle = new KafkaReliableMessageProducerLifecycle(kafkaTemplate) {
             @Override
             public synchronized void start() {
                 events.add("producer.start");
@@ -128,7 +132,7 @@ class ReliableMessageLifecycleOrderTest {
         };
 
         context.registerBean(ReliableMessageListenerRegistrar.class, () -> registrar);
-        context.registerBean(ReliableMessageProducerLifecycle.class, () -> producerLifecycle);
+        context.registerBean(KafkaReliableMessageProducerLifecycle.class, () -> producerLifecycle);
         context.registerBean(ReliableMessageConsumerLifecycle.class, () -> consumerLifecycle);
         context.registerBean(ReliableMessageCompensationLifecycle.class, () -> compensationLifecycle);
 

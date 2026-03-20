@@ -1,0 +1,21 @@
+package org.dw.reliablemessage.autoconfigure;
+
+import java.time.Duration;
+
+/**
+ * 已解析完成的逻辑发布器定义。
+ *
+ * @param topic        目标 topic
+ * @param type         业务类型
+ * @param subtype      业务子类型
+ * @param sourceSystem 来源系统
+ * @param syncTimeout  有效同步超时
+ */
+public record ResolvedPublisherDefinition(
+        String topic,
+        String type,
+        String subtype,
+        String sourceSystem,
+        Duration syncTimeout
+) {
+}
