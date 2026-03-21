@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
@@ -63,7 +64,8 @@ class ReliableMessageCompensationServiceTest {
                 1,
                 20,
                 Duration.ofMillis(100),
-                Duration.ofSeconds(1)
+                Duration.ofSeconds(1),
+                ReliableMessageObservationCollector.NO_OP
         );
 
         service.scanAndCompensate();

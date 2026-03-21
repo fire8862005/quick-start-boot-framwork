@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
 
 /**
@@ -36,5 +37,12 @@ public class ReliableMessageCommonAutoConfiguration {
     @ConditionalOnMissingBean
     public ReliableMessageRecordFactory reliableMessageRecordFactory(ReliableMessageDigestGenerator digestGenerator) {
         return new ReliableMessageRecordFactory(digestGenerator);
+    }
+
+    @Bean(name = "reliableMessageProviderConstraintValidator")
+    @ConditionalOnMissingBean(name = "reliableMessageProviderConstraintValidator")
+    public ReliableMessageProviderConstraintValidator reliableMessageProviderConstraintValidator(
+            ApplicationContext applicationContext) {
+        return new ReliableMessageProviderConstraintValidator(applicationContext);
     }
 }

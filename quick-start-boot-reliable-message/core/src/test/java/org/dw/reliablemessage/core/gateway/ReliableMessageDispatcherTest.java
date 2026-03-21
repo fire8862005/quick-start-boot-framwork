@@ -18,6 +18,7 @@ import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ArchivedMessageRecord;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
@@ -47,7 +48,8 @@ class ReliableMessageDispatcherTest {
                 normalizer,
                 digestGenerator,
                 recordFactory,
-                Duration.ofSeconds(5)
+                Duration.ofSeconds(5),
+                ReliableMessageObservationCollector.NO_OP
         );
         ReliableMessage<String> message = buildMessage();
         ProcessingMessageRecord processingRecord = new ProcessingMessageRecord(

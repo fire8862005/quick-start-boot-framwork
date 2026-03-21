@@ -25,4 +25,11 @@
         <module>pulsar-consumer-sample</module>
         <module>pulsar-aggregate-sample</module>
     </modules>
+
+    <dependencies>
+        <dependency>
+            <groupId>net.logstash.logback</groupId>
+            <artifactId>logstash-logback-encoder</artifactId>
+        </dependency>
+    </dependencies>
 </project>

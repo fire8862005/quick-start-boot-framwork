@@ -6,10 +6,14 @@ import java.util.List;
 
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+import org.dw.reliablemessage.api.observability.ReliableMessageCompensationObservationContext;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationHandle;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
 import org.dw.reliablemessage.core.gateway.ReliableMessageDispatcher;
+import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 
 /**
@@ -28,6 +32,7 @@ public class ReliableMessageCompensationService {
     private final int batchSize;
     private final Duration waitTimeout;
     private final Duration leaseTimeout;
+    private final ReliableMessageObservationCollector observationCollector;
 
     public ReliableMessageCompensationService(ProducerLogStore producerLogStore,
                                               DistributedExecutionLock executionLock,
@@ -39,7 +44,8 @@ public class ReliableMessageCompensationService {
                                               int maxRetryTimes,
                                               int batchSize,
                                               Duration waitTimeout,
-                                              Duration leaseTimeout) {
+                                              Duration leaseTimeout,
+                                              ReliableMessageObservationCollector observationCollector) {
         this.producerLogStore = producerLogStore;
         this.executionLock = executionLock;
         this.dispatcher = dispatcher;
@@ -51,20 +57,34 @@ public class ReliableMessageCompensationService {
         this.batchSize = batchSize;
         this.waitTimeout = waitTimeout;
         this.leaseTimeout = leaseTimeout;
+        this.observationCollector = observationCollector == null
+                ? ReliableMessageObservationCollector.NO_OP
+                : observationCollector;
     }
 
     public void scanAndCompensate() {
-        boolean locked = executionLock.tryLock(lockName, waitTimeout.toMillis(), leaseTimeout.toMillis());
-        if (!locked) {
-            return;
-        }
-        try {
-            List<ProcessingMessageRecord> candidates = producerLogStore.findCompensationCandidates(batchSize);
-            for (ProcessingMessageRecord candidate : candidates) {
-                handle(candidate);
+        ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
+                new ReliableMessageCompensationObservationContext("scan", "unknown", "", "", "", "", "")
+        );
+        try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+            boolean locked = executionLock.tryLock(lockName, waitTimeout.toMillis(), leaseTimeout.toMillis());
+            if (!locked) {
+                observationHandle.stop("skipped", "lock-not-acquired", null);
+                return;
             }
-        } finally {
-            executionLock.unlock(lockName);
+            try {
+                List<ProcessingMessageRecord> candidates = producerLogStore.findCompensationCandidates(batchSize);
+                observationCollector.recordCompensationScan(resolveProvider(candidates), candidates.size());
+                observationHandle.stop("success", "0", null);
+                for (ProcessingMessageRecord candidate : candidates) {
+                    handle(candidate);
+                }
+            } catch (Exception exception) {
+                observationHandle.stop("fail", "reliable-message.compensation.scan", exception);
+                throw exception;
+            } finally {
+                executionLock.unlock(lockName);
+            }
         }
     }
 
@@ -82,7 +102,17 @@ public class ReliableMessageCompensationService {
         }
         ProcessingMessageRecord retryRecord = record.withRetryStatus(record.retryTimes() == null ? 1 : record.retryTimes() + 1);
         producerLogStore.updateProcessingRecord(retryRecord);
-        dispatcher.resend(retryRecord).thenAccept(result -> handleResendResult(retryRecord, result));
+        ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
+                buildCompensationContext("retry", retryRecord)
+        );
+        dispatcher.resend(retryRecord).thenAccept(result -> {
+            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                handleResendResult(retryRecord, result);
+                observationHandle.stop(result.success() ? "success" : "fail",
+                        result.success() ? "0" : result.code(),
+                        result.success() ? null : new IllegalStateException(result.message()));
+            }
+        });
     }
 
     private void handleResendResult(ProcessingMessageRecord record, ReliableMessageSendResult sendResult) {
@@ -125,5 +155,30 @@ public class ReliableMessageCompensationService {
         producerLogStore.updateProcessingRecord(deadRecord);
         producerLogStore.saveDeadRecord(recordFactory.buildDeadRecord(deadRecord));
         producerLogStore.deleteProcessingRecord(deadRecord.id());
+        observationCollector.recordDeadLetter(
+                ReliableMessageProviderDetector.detect(deadRecord.topic(), ""),
+                deadRecord.topic(),
+                deadRecord.type(),
+                deadRecord.subtype()
+        );
+    }
+
+    private ReliableMessageCompensationObservationContext buildCompensationContext(String action, ProcessingMessageRecord record) {
+        return new ReliableMessageCompensationObservationContext(
+                action,
+                ReliableMessageProviderDetector.detect(record.topic(), ""),
+                record.topic(),
+                record.type(),
+                record.subtype(),
+                record.id(),
+                record.messageKey()
+        );
+    }
+
+    private String resolveProvider(List<ProcessingMessageRecord> candidates) {
+        if (candidates == null || candidates.isEmpty()) {
+            return "unknown";
+        }
+        return ReliableMessageProviderDetector.detect(candidates.get(0).topic(), "");
     }
 }

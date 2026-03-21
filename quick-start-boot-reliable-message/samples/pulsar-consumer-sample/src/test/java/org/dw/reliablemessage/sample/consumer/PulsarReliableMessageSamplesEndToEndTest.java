@@ -2,6 +2,8 @@ package org.dw.reliablemessage.sample.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -11,9 +13,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.sun.net.httpserver.HttpServer;
 
 import org.dw.reliablemessage.sample.producer.ReliableMessagePulsarProducerSampleApplication;
 import org.junit.jupiter.api.Test;
@@ -41,12 +47,15 @@ class PulsarReliableMessageSamplesEndToEndTest {
     @Test
     void shouldDeliverMessagesFromProducerSampleToConsumerSample() throws Exception {
         ensureContainersStarted();
-        try (ConfigurableApplicationContext consumerContext = startConsumerSample();
-             ConfigurableApplicationContext producerContext = startProducerSample()) {
+        try (OtlpCaptureServer otlpCaptureServer = new OtlpCaptureServer();
+             ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
+             ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
             HttpClient httpClient = HttpClient.newHttpClient();
             ObjectMapper objectMapper = producerContext.getBean(ObjectMapper.class);
-            String producerBaseUrl = "http://127.0.0.1:" + localPort(producerContext) + "/reliable-message/sample/pulsar/producer";
-            String consumerBaseUrl = "http://127.0.0.1:" + localPort(consumerContext) + "/reliable-message/sample/pulsar/consumer";
+            int producerPort = localPort(producerContext);
+            int consumerPort = localPort(consumerContext);
+            String producerBaseUrl = "http://127.0.0.1:" + producerPort + "/reliable-message/sample/pulsar/producer";
+            String consumerBaseUrl = "http://127.0.0.1:" + consumerPort + "/reliable-message/sample/pulsar/consumer";
 
             awaitHealth(httpClient, producerBaseUrl + "/health", Duration.ofSeconds(15));
             awaitHealth(httpClient, consumerBaseUrl + "/health", Duration.ofSeconds(15));
@@ -77,6 +86,21 @@ class PulsarReliableMessageSamplesEndToEndTest {
                             "annotated:ORD-P-4:expert-order-paid",
                             "annotated:ORD-P-5:expert-timeout"
                     );
+            assertThat(getText(httpClient, "http://127.0.0.1:" + producerPort + "/actuator/prometheus"))
+                    .contains("quick_reliable_message");
+            assertThat(sumMeasurements(getJson(httpClient, objectMapper,
+                    "http://127.0.0.1:" + producerPort + "/actuator/metrics/quick.reliable.message.send.total")))
+                    .isGreaterThan(0.0D);
+            assertThat(sumMeasurements(getJson(httpClient, objectMapper,
+                    "http://127.0.0.1:" + consumerPort + "/actuator/metrics/quick.reliable.message.consume.total")))
+                    .isGreaterThan(0.0D);
+            otlpCaptureServer.awaitRequests(1, Duration.ofSeconds(20));
+            assertThat(otlpCaptureServer.requests())
+                    .anySatisfy(request -> {
+                        assertThat(request.method()).isEqualTo("POST");
+                        assertThat(request.path()).isEqualTo("/v1/traces");
+                        assertThat(request.bodyLength()).isGreaterThan(0);
+                    });
         }
     }
 
@@ -89,21 +113,19 @@ class PulsarReliableMessageSamplesEndToEndTest {
         }
     }
 
-    private ConfigurableApplicationContext startProducerSample() {
+    private ConfigurableApplicationContext startProducerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessagePulsarProducerSampleApplication.class)
                 .web(WebApplicationType.SERVLET)
-                .properties(sharedProperties("pulsar-producer-sample-test"))
-                .run();
+                .run(asCommandLineArguments(sharedProperties("pulsar-producer-sample-test", otlpCaptureServer)));
     }
 
-    private ConfigurableApplicationContext startConsumerSample() {
+    private ConfigurableApplicationContext startConsumerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessagePulsarConsumerSampleApplication.class)
                 .web(WebApplicationType.SERVLET)
-                .properties(sharedProperties("pulsar-consumer-sample-test"))
-                .run();
+                .run(asCommandLineArguments(sharedProperties("pulsar-consumer-sample-test", otlpCaptureServer)));
     }
 
-    private Map<String, Object> sharedProperties(String sourceSystem) {
+    private Map<String, Object> sharedProperties(String sourceSystem, OtlpCaptureServer otlpCaptureServer) {
         Map<String, Object> properties = new LinkedHashMap<>();
         String pulsarServiceUrl = "pulsar://" + PULSAR.getHost() + ":" + PULSAR.getMappedPort(6650);
         properties.put("sample.pulsar.service-url", pulsarServiceUrl);
@@ -145,7 +167,27 @@ class PulsarReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.consumer.poll-timeout", "100ms");
         properties.put("quick.reliable-message.consumer.batch-commit-size", "1");
         properties.put("quick.reliable-message.compensation.enabled", "false");
+        properties.put("management.tracing.enabled", "true");
+        properties.put("management.tracing.sampling.probability", "1.0");
+        properties.put("management.otlp.tracing.export.enabled", "true");
+        properties.put("management.otlp.tracing.endpoint", otlpCaptureServer.endpoint());
+        properties.put("management.otlp.metrics.export.enabled", "false");
+        properties.put("management.otlp.logging.export.enabled", "false");
         return properties;
+    }
+
+    /**
+     * sample 默认配置里固定了演示端口和若干本地地址，测试期必须以命令行参数覆盖，
+     * 才能确保 Testcontainers 地址、随机端口和 OTLP 捕获地址真正生效。
+     *
+     * @param properties 测试期覆盖属性
+     * @return Spring Boot 命令行参数
+     */
+    private String[] asCommandLineArguments(Map<String, Object> properties) {
+        return properties.entrySet()
+                .stream()
+                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+                .toArray(String[]::new);
     }
 
     private int localPort(ConfigurableApplicationContext context) {
@@ -177,6 +219,32 @@ class PulsarReliableMessageSamplesEndToEndTest {
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
+    }
+
+    private JsonNode getJson(HttpClient httpClient, ObjectMapper objectMapper, String url) throws Exception {
+        HttpResponse<String> response = httpClient.send(
+                HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertThat(response.statusCode()).isEqualTo(200);
+        return objectMapper.readTree(response.body());
+    }
+
+    private String getText(HttpClient httpClient, String url) throws Exception {
+        HttpResponse<String> response = httpClient.send(
+                HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+        assertThat(response.statusCode()).isEqualTo(200);
+        return response.body();
+    }
+
+    private double sumMeasurements(JsonNode metricNode) {
+        double total = 0.0D;
+        for (JsonNode measurement : metricNode.path("measurements")) {
+            total += measurement.path("value").asDouble(0.0D);
+        }
+        return total;
     }
 
     private JsonNode awaitEvents(HttpClient httpClient,
@@ -213,6 +281,73 @@ class PulsarReliableMessageSamplesEndToEndTest {
             Thread.sleep(millis);
         } catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    private static final class OtlpCaptureServer implements AutoCloseable {
+
+        private final HttpServer httpServer;
+        private final ExecutorService executorService;
+        private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
+
+        private OtlpCaptureServer() throws IOException {
+            this.httpServer = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+            this.executorService = Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "otlp-capture-server");
+                thread.setDaemon(true);
+                return thread;
+            });
+            this.httpServer.createContext("/v1/traces", exchange -> {
+                byte[] body = exchange.getRequestBody().readAllBytes();
+                requests.add(new CapturedRequest(
+                        exchange.getRequestMethod(),
+                        exchange.getRequestURI().getPath(),
+                        exchange.getRequestHeaders().getFirst("Content-Type"),
+                        body.length
+                ));
+                exchange.sendResponseHeaders(200, -1);
+                exchange.close();
+            });
+            this.httpServer.setExecutor(executorService);
+            this.httpServer.start();
+        }
+
+        private String endpoint() {
+            return "http://127.0.0.1:" + httpServer.getAddress().getPort() + "/v1/traces";
+        }
+
+        private List<CapturedRequest> requests() {
+            return requests;
+        }
+
+        private void awaitRequests(int expectedSize, Duration timeout) {
+            long deadline = System.currentTimeMillis() + timeout.toMillis();
+            while (System.currentTimeMillis() < deadline) {
+                if (requests.size() >= expectedSize) {
+                    return;
+                }
+                try {
+                    Thread.sleep(100L);
+                } catch (InterruptedException interruptedException) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            assertThat(requests.size()).isGreaterThanOrEqualTo(expectedSize);
+        }
+
+        @Override
+        public void close() {
+            httpServer.stop(0);
+            executorService.shutdownNow();
+        }
+
+        private record CapturedRequest(
+                String method,
+                String path,
+                String contentType,
+                int bodyLength
+        ) {
         }
     }
 }

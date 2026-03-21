@@ -29,11 +29,24 @@
       ]
     },
     {
-      "name": "pulsar-standalone",
+      "name": "mongodb-standalone-container",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\mongodb\\docker-compose.yml",
+      "images_to_backup": [
+        "mongodb:dev"
+      ]
+    },
+    {
+      "name": "kafka-standalone-container",
+      "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\kafka\\docker-compose.yml",
+      "images_to_backup": [
+        "kafka:dev"
+      ]
+    },
+    {
+      "name": "pulsar-standalone-container",
       "compose_file": "D:\\code\\java\\develop platform\\quick-start-boot-framwork\\docker\\pulsar\\docker-compose.yml",
       "images_to_backup": [
-        "apachepulsar/pulsar:3.3.7",
-        "apachepulsar/pulsar-manager:v0.4.0"
+        "pulsar:dev"
       ]
     },
     {

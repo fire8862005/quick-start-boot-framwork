@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
@@ -268,7 +269,8 @@ class ConsumerRuntimeOrchestratorTest {
                     executor,
                     Duration.ofSeconds(5),
                     Duration.ofMillis(100),
-                    1
+                    1,
+                    ReliableMessageObservationCollector.NO_OP
             );
 
             orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(
@@ -297,7 +299,8 @@ class ConsumerRuntimeOrchestratorTest {
                 executor,
                 Duration.ofSeconds(5),
                 Duration.ofMillis(100),
-                batchCommitSize
+                batchCommitSize,
+                ReliableMessageObservationCollector.NO_OP
         );
     }
 

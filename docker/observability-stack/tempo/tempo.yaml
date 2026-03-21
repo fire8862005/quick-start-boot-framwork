@@ -1,0 +1,41 @@
+server:
+  # Tempo UI / API 对外固定暴露 3200，docker compose 映射到宿主机 13200。
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        # 与 Collector 对齐，同时保留 gRPC / HTTP 两种 OTLP 接口。
+        grpc:
+        http:
+
+ingester:
+  # 本地演示环境用较短 idle 和 block 周期，便于快速看到 trace 落盘。
+  trace_idle_period: 10s
+  max_block_duration: 5m
+
+compactor:
+  compaction:
+    # 示例环境默认只保留 24 小时 trace，避免本地磁盘无上限增长。
+    block_retention: 24h
+
+storage:
+  trace:
+    # 本轮使用本地文件后端，便于 docker compose 单机启动。
+    backend: local
+    wal:
+      path: /tmp/tempo/wal
+    local:
+      path: /tmp/tempo/blocks
+
+metrics_generator:
+  registry:
+    external_labels:
+      # 用 source 标签标识由 Tempo metrics generator 生成的指标来源。
+      source: tempo
+
+overrides:
+  defaults:
+    metrics_generator:
+      processors: []

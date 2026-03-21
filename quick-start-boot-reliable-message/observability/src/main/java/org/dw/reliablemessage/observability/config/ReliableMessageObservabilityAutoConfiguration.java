@@ -1,0 +1,90 @@
+package org.dw.reliablemessage.observability.config;
+
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.observation.ObservationRegistry;
+
+import org.dw.observability.api.QuickObservabilityTagCustomizer;
+import org.dw.observability.autoconfigure.QuickMdcSupport;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageCompensationLifecycle;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerLifecycle;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar;
+import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
+import org.dw.reliablemessage.observability.MicrometerReliableMessageObservationCollector;
+import org.dw.reliablemessage.observability.ReliableMessageHealthContributorFactory;
+import org.dw.reliablemessage.observability.ReliableMessageRuntimeMeterBinder;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.actuate.health.HealthContributor;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.annotation.Bean;
+
+/**
+ * reliable-message 领域可观测性自动装配。
+ */
+@AutoConfiguration
+@AutoConfigureAfter(name = {
+        "org.dw.observability.autoconfigure.QuickObservabilityAutoConfiguration",
+        "org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration",
+        "org.dw.reliablemessage.autoconfigure.ReliableMessageProducerAutoConfiguration",
+        "org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerAutoConfiguration"
+})
+@EnableConfigurationProperties(ReliableMessageObservabilityProperties.class)
+@ConditionalOnClass({MeterRegistry.class, ObservationRegistry.class})
+@ConditionalOnProperty(prefix = "quick.reliable-message.observability", name = "enabled", havingValue = "true", matchIfMissing = true)
+public class ReliableMessageObservabilityAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean(ReliableMessageObservationCollector.class)
+    public ReliableMessageObservationCollector reliableMessageObservationCollector(
+            MeterRegistry meterRegistry,
+            ObservationRegistry observationRegistry,
+            QuickMdcSupport quickMdcSupport,
+            ObjectProvider<QuickObservabilityTagCustomizer> tagCustomizers) {
+        return new MicrometerReliableMessageObservationCollector(
+                meterRegistry,
+                observationRegistry,
+                quickMdcSupport,
+                tagCustomizers.orderedStream().toList()
+        );
+    }
+
+    @Bean
+    @ConditionalOnBean(MeterRegistry.class)
+    @ConditionalOnMissingBean
+    public ReliableMessageRuntimeMeterBinder reliableMessageRuntimeMeterBinder(
+            ApplicationContext applicationContext,
+            ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
+            ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
+            ObjectProvider<ReliableMessageConsumerLifecycle> consumerLifecycleProvider,
+            ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider) {
+        return new ReliableMessageRuntimeMeterBinder(
+                applicationContext,
+                listenerRegistrarProvider,
+                orchestratorProvider,
+                consumerLifecycleProvider,
+                compensationLifecycleProvider
+        );
+    }
+
+    @Bean(name = "reliableMessage")
+    @ConditionalOnMissingBean(name = "reliableMessage")
+    public HealthContributor reliableMessageHealthContributor(
+            ApplicationContext applicationContext,
+            ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
+            ObjectProvider<ReliableMessageConsumerLifecycle> consumerLifecycleProvider,
+            ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider) {
+        return ReliableMessageHealthContributorFactory.create(
+                applicationContext,
+                listenerRegistrarProvider,
+                consumerLifecycleProvider,
+                compensationLifecycleProvider
+        );
+    }
+}

@@ -18,6 +18,10 @@ import java.util.concurrent.TimeoutException;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
+import org.dw.reliablemessage.api.listener.ListenerMode;
+import org.dw.reliablemessage.api.observability.ReliableMessageConsumeObservationContext;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationHandle;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
@@ -25,6 +29,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
+import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
@@ -51,6 +56,7 @@ public class ConsumerRuntimeOrchestrator {
     private final long pollTimeoutMillis;
     private final int batchCommitSize;
     private final long stopAwaitMillis;
+    private final ReliableMessageObservationCollector observationCollector;
     private final List<MessageTransportConsumerHandle> containers = new ArrayList<>();
     private final Set<CompletableFuture<?>> inFlightTasks = ConcurrentHashMap.newKeySet();
     private volatile boolean running;
@@ -62,7 +68,8 @@ public class ConsumerRuntimeOrchestrator {
                                        ExecutorService businessExecutor,
                                        Duration defaultTimeout,
                                        Duration pollTimeout,
-                                       int batchCommitSize) {
+                                       int batchCommitSize,
+                                       ReliableMessageObservationCollector observationCollector) {
         this.consumerBinder = consumerBinder;
         this.consumerStateStore = consumerStateStore;
         this.digestGenerator = digestGenerator;
@@ -72,6 +79,9 @@ public class ConsumerRuntimeOrchestrator {
         this.pollTimeoutMillis = pollTimeout.toMillis();
         this.batchCommitSize = batchCommitSize <= 0 ? 1 : batchCommitSize;
         this.stopAwaitMillis = Math.max(defaultTimeout.toMillis(), TimeUnit.SECONDS.toMillis(10));
+        this.observationCollector = observationCollector == null
+                ? ReliableMessageObservationCollector.NO_OP
+                : observationCollector;
     }
 
     public synchronized void start(ListenerRegistry registry) {
@@ -100,6 +110,10 @@ public class ConsumerRuntimeOrchestrator {
 
     public boolean isRunning() {
         return running && !containers.isEmpty() && containers.stream().allMatch(MessageTransportConsumerHandle::isRunning);
+    }
+
+    public int getInFlightTaskCount() {
+        return inFlightTasks.size();
     }
 
     private void handleBatch(RegisteredListener registeredListener, TransportMessageBatch batch) {
@@ -157,17 +171,32 @@ public class ConsumerRuntimeOrchestrator {
         String code = "0";
         String result = "OK";
         org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage = null;
+        ReliableMessageObservationHandle observationHandle = observationCollector.startConsume(
+                new ReliableMessageConsumeObservationContext(
+                        registeredListener.definition().getMode() == ListenerMode.ANNOTATED_METHOD ? "annotated" : "handler",
+                        ReliableMessageProviderDetector.detect(record.topic(), registeredListener.definition().getSubscriptionType()),
+                        registeredListener.definition().getSubscription(),
+                        registeredListener.definition().getId(),
+                        record.topic(),
+                        registeredListener.definition().getGroup()
+                )
+        );
         try {
-            decodedMessage = decodeMessage(registeredListener, record);
-            if (consumerStateStore.isConsumed(decodedMessage.getDigest(), record.topic(), registeredListener.definition().getGroup())) {
-                code = "reliable-message.duplicate";
-                result = "消息已消费，忽略重复投递";
-                return;
+            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                decodedMessage = decodeMessage(registeredListener, record);
             }
-            invokeBusinessHandler(registeredListener, decodedMessage);
-            ConsumerMessageRecord consumerMessageRecord = recordFactory.buildConsumerMessageRecord(
-                    decodedMessage, record.topic(), record.partition(), registeredListener.definition().getGroup(), record.offset());
-            consumerStateStore.saveConsumerMessageRecord(consumerMessageRecord);
+            observationHandle.enrichMessage(decodedMessage);
+            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                if (consumerStateStore.isConsumed(decodedMessage.getDigest(), record.topic(), registeredListener.definition().getGroup())) {
+                    code = "reliable-message.duplicate";
+                    result = "消息已消费，忽略重复投递";
+                    return;
+                }
+                invokeBusinessHandler(registeredListener, decodedMessage);
+                ConsumerMessageRecord consumerMessageRecord = recordFactory.buildConsumerMessageRecord(
+                        decodedMessage, record.topic(), record.partition(), registeredListener.definition().getGroup(), record.offset());
+                consumerStateStore.saveConsumerMessageRecord(consumerMessageRecord);
+            }
         } catch (ReliableMessageDecodeException decodeException) {
             code = decodeException.getCode();
             result = decodeException.getMessage();
@@ -178,6 +207,9 @@ public class ConsumerRuntimeOrchestrator {
             code = "reliable-message.consume";
             result = exception.getMessage();
         } finally {
+            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                observationHandle.stop(resolveConsumeResult(code), code, "0".equals(code) ? null : new IllegalStateException(result));
+            }
             saveConsumerWorkRecord(registeredListener, record, decodedMessage, begin, code, result);
         }
     }
@@ -279,6 +311,22 @@ public class ConsumerRuntimeOrchestrator {
             // 停机时尽力等待在途业务线程完成，超时后交给上层统一关停。
         } catch (Exception ignored) {
         }
+    }
+
+    private String resolveConsumeResult(String code) {
+        if ("0".equals(code)) {
+            return "success";
+        }
+        if ("reliable-message.duplicate".equals(code)) {
+            return "duplicate";
+        }
+        if ("reliable-message.decode".equals(code)) {
+            return "decode_fail";
+        }
+        if ("reliable-message.handle".equals(code)) {
+            return "handle_fail";
+        }
+        return "consume_fail";
     }
 
     private static final class ReliableConsumerRebalanceListener implements TransportConsumerRebalanceListener {

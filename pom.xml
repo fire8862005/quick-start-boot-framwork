@@ -22,6 +22,7 @@
         <module>quick-start-boot-annotation-processor</module>
         <module>quick-start-boot-sensitive</module>
         <module>quick-start-boot-json</module>
+        <module>quick-start-boot-observability</module>
         <module>quick-start-boot-mqtt</module>
         <module>quick-start-boot-reliable-message</module>
         <module>quick-start-boot-acl</module>
@@ -38,6 +39,10 @@
         <quick-start-boot-json-autoconfigure.version>1.0.0</quick-start-boot-json-autoconfigure.version>
         <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
         <quick-start-boot-acl.version>1.0.0</quick-start-boot-acl.version>
+        <quick-start-boot-observability.version>${revision}</quick-start-boot-observability.version>
+        <quick-start-boot-observability-api.version>${quick-start-boot-observability.version}</quick-start-boot-observability-api.version>
+        <quick-start-boot-observability-autoconfigure.version>${quick-start-boot-observability.version}</quick-start-boot-observability-autoconfigure.version>
+        <quick-start-boot-observability-starter.version>${quick-start-boot-observability.version}</quick-start-boot-observability-starter.version>
 
         <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
         <quick-start-boot-cache.version>${revision}</quick-start-boot-cache.version>
@@ -66,6 +71,8 @@
         <quick-start-boot-reliable-message-store-mongodb.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-store-mongodb.version>
         <quick-start-boot-reliable-message-lock-redisson.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-lock-redisson.version>
         <quick-start-boot-reliable-message-autoconfigure.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-autoconfigure.version>
+        <quick-start-boot-reliable-message-observability.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-observability.version>
+        <quick-start-boot-reliable-message-observability-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-observability-starter.version>
         <quick-start-boot-reliable-message-kafka-producer-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-kafka-producer-starter.version>
         <quick-start-boot-reliable-message-kafka-consumer-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-kafka-consumer-starter.version>
         <quick-start-boot-reliable-message-kafka-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-kafka-starter.version>
@@ -160,6 +167,22 @@
                 <artifactId>quick-start-boot-sensitive</artifactId>
                 <version>${quick-start-boot-sensitive.version}</version>
             </dependency>
+            <!-- quick-start-boot-observability -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-observability-api</artifactId>
+                <version>${quick-start-boot-observability-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-observability-autoconfigure</artifactId>
+                <version>${quick-start-boot-observability-autoconfigure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-observability-starter</artifactId>
+                <version>${quick-start-boot-observability-starter.version}</version>
+            </dependency>
             <!-- quick-start-boot-acl -->
             <dependency>
                 <groupId>org.dw</groupId>
@@ -250,6 +273,16 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-autoconfigure</artifactId>
                 <version>${quick-start-boot-reliable-message-autoconfigure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-observability</artifactId>
+                <version>${quick-start-boot-reliable-message-observability.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-observability-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-observability-starter.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

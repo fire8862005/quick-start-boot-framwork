@@ -6,6 +6,10 @@ spring:
       # 示例默认不演示 Redisson 相关能力，避免本地未准备 Redis 时直接启动失败。
       - org.redisson.spring.starter.RedissonAutoConfigurationV2
 
+server:
+  # Kafka producer sample 固定端口，便于 Prometheus / HertzBeat 直接采集。
+  port: 18101
+
 quick:
   reliable-message:
     source-system: producer-sample
@@ -41,3 +45,36 @@ quick:
     compensation:
       # 示例默认只演示最小接入链路，补偿依赖 Redisson，按需开启。
       enabled: false
+
+management:
+  endpoints:
+    web:
+      # 示例开放 health / metrics / prometheus，便于本地联调和平台侧采集。
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      # 示例默认展示详细健康信息，方便看到 reliableMessage 子健康项。
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  tracing:
+    # 示例默认开启 tracing，本地如果未启动 OTel Collector，可通过导出开关关闭对外发送。
+    enabled: true
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      # 默认关闭实际 OTLP 导出；当启用完整可视化栈时，用环境变量打开即可。
+      export:
+        enabled: ${SAMPLE_OTLP_TRACING_EXPORT_ENABLED:false}
+      # 默认指向本机 Collector，供 docker/observability-stack 使用。
+      endpoint: ${SAMPLE_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+    metrics:
+      export:
+        enabled: false
+    logging:
+      export:
+        enabled: false

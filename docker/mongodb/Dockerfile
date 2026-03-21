@@ -1,8 +1,4 @@
-# 拉取仓库的redis
-FROM mongo:5.0.16-focal
+# 基于仓库统一版本的 MongoDB 7.0，保持 docker-compose 继续使用 build + image: mongodb:dev 的风格。
+FROM mongo:7.0
+
 LABEL maintainer="roggie"
-# 将本地mongo配置文件替换到镜像里
-COPY mongoInit.sh /docker-entrypoint-initdb.d/mongoInit.sh
-# 暴漏端口
-EXPOSE 27017
-# 启动命令

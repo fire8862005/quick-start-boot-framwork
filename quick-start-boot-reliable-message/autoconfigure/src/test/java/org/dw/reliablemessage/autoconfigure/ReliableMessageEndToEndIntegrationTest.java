@@ -184,6 +184,7 @@ class ReliableMessageEndToEndIntegrationTest {
         properties.put("spring.kafka.producer.key-serializer", "org.apache.kafka.common.serialization.StringSerializer");
         properties.put("spring.kafka.producer.value-serializer", "org.apache.kafka.common.serialization.StringSerializer");
         properties.put("spring.data.mongodb.uri", MONGODB.getReplicaSetUrl("reliable_message_test"));
+        properties.put("spring.autoconfigure.exclude", "org.springframework.boot.autoconfigure.pulsar.PulsarAutoConfiguration");
         properties.put("quick.reliable-message.enabled", "true");
         properties.put("quick.reliable-message.source-system", "integration-test");
         properties.put("quick.reliable-message.consumer.auto-startup", "false");

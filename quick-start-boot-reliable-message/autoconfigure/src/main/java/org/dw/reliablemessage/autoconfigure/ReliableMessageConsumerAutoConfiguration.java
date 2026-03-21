@@ -4,6 +4,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -74,7 +75,8 @@ public class ReliableMessageConsumerAutoConfiguration {
             ReliableMessageDigestGenerator digestGenerator,
             ReliableMessageRecordFactory recordFactory,
             @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor,
-            ReliableMessageProperties properties) {
+            ReliableMessageProperties properties,
+            ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider) {
         return new ConsumerRuntimeOrchestrator(
                 consumerBinderProvider.getIfAvailable(),
                 consumerStateStoreProvider.getIfAvailable(),
@@ -83,7 +85,8 @@ public class ReliableMessageConsumerAutoConfiguration {
                 reliableMessageBusinessExecutor,
                 properties.getConsumer().getDefaultTimeout(),
                 properties.getConsumer().getPollTimeout(),
-                properties.getConsumer().getBatchCommitSize()
+                properties.getConsumer().getBatchCommitSize(),
+                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP)
         );
     }
 

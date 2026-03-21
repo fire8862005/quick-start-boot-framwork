@@ -1,0 +1,40 @@
+auth_enabled: false
+
+server:
+  # Loki HTTP API 端口，docker compose 暴露到宿主机 13100。
+  http_listen_port: 3100
+
+common:
+  # 单机本地演示环境固定单副本，不引入额外 ring 存储依赖。
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+
+schema_config:
+  configs:
+    - from: 2024-01-01
+      # 本地默认使用 tsdb + filesystem，部署简单且便于直接落盘观察。
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+storage_config:
+  filesystem:
+    directory: /loki/chunks
+
+limits_config:
+  # 保留结构化元数据，便于后续通过 traceId / digest 等字段做检索和联动。
+  allow_structured_metadata: true
+  volume_enabled: true
+
+compactor:
+  working_directory: /loki/compactor
+
+analytics:
+  # 本地环境关闭匿名分析上报。
+  reporting_enabled: false

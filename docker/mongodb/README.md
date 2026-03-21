@@ -8,7 +8,6 @@
 ```text
 mongodb/
   docker-compose.yml
-  Dockerfile
   mongoInit.sh
   run-backup.sh
   run-reset-restore.sh
@@ -23,6 +22,17 @@ mongodb/
 - Docker 可用，且容器已启动。
 - 可执行 `bash` 与 `docker`。
 
+当前运行版本：
+
+- `mongo:7.0`
+- 本地 compose 镜像标签：`mongodb:dev`
+
+当前 compose 保留仓库既有风格：
+
+- `build.context = .`
+- `build.dockerfile = Dockerfile`
+- `image = mongodb:dev`
+
 启动容器示例：
 
 ```bash
@@ -30,9 +40,22 @@ cd mongodb
 docker compose up -d
 ```
 
+当前 compose 会使用下面这些宿主机目录：
+
+- `D:/wslDistroStorage/Docker/Data/mongodb/data/db`
+- `D:/wslDistroStorage/Docker/Data/mongodb/logs`
+- `D:/wslDistroStorage/Docker/Data/mongodb/backup`
+
+同时，初始化脚本直接挂载仓库内文件：
+
+- `docker/mongodb/mongoInit.sh`
+
 ## 3. 配置说明
 
-配置文件：`mongodb/_internal/config.env`
+配置文件：
+
+- 运维脚本配置：`mongodb/_internal/config.env`
+- 初始化脚本：`mongodb/mongoInit.sh`
 
 关键字段：
 - `CONTAINER_NAME`：容器名称。
@@ -102,3 +125,4 @@ bash run-reset-restore.sh --help
 - 脚本范围完全由 `config.env` 决定，不支持运行时范围覆盖参数。
 - 集合级恢复适用于共享实例中按业务块恢复。
 - 恢复前请确认备份目录中存在对应范围的备份文件。
+- 升级到 `mongo:7.0` 后，初始化脚本已经统一改为 `mongosh`，不再依赖旧版 `mongo` shell。

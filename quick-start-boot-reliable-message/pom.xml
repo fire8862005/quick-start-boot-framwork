@@ -27,6 +27,8 @@
         <module>store-mongodb</module>
         <module>lock-redisson</module>
         <module>autoconfigure</module>
+        <module>observability</module>
+        <module>observability-starter</module>
         <module>kafka-producer-starter</module>
         <module>kafka-consumer-starter</module>
         <module>kafka-starter</module>
@@ -83,6 +85,16 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-autoconfigure</artifactId>
                 <version>${quick-start-boot-reliable-message-autoconfigure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-observability</artifactId>
+                <version>${quick-start-boot-reliable-message-observability.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-observability-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-observability-starter.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

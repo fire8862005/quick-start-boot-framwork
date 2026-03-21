@@ -26,6 +26,13 @@ benchmark 运行时会自动完成以下准备动作：
 - 自动关闭补偿任务，避免把补偿扫描噪音混入吞吐结果
 - 自动排除 Redisson 自动装配，避免 benchmark 额外依赖 Redis
 
+如果你希望先手工准备与测试一致版本的中间件，仓库内已经补齐：
+
+- `docker/kafka`
+  - `confluentinc/cp-kafka:7.6.1`
+- `docker/mongodb`
+  - `mongo:7.0`
+
 ## 最小冒烟
 
 ```bash

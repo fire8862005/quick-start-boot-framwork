@@ -1,0 +1,35 @@
+receivers:
+  otlp:
+    protocols:
+      # 4317：gRPC；保留给需要 gRPC OTLP 的业务或后续扩展。
+      grpc:
+      # 4318：HTTP；当前 sample README 默认使用这一条链路。
+      http:
+
+processors:
+  # 本地先只保留 batch，避免样例 trace 逐条转发造成额外开销。
+  batch:
+
+exporters:
+  otlp:
+    # Collector 不直连应用，而是统一把 traces 转发到 Tempo。
+    endpoint: tempo:4317
+    tls:
+      insecure: true
+
+extensions:
+  health_check:
+    # 对外暴露健康检查端口，方便 docker compose readiness 和手工排查。
+    endpoint: 0.0.0.0:13133
+
+service:
+  extensions:
+    - health_check
+  pipelines:
+    traces:
+      receivers:
+        - otlp
+      processors:
+        - batch
+      exporters:
+        - otlp

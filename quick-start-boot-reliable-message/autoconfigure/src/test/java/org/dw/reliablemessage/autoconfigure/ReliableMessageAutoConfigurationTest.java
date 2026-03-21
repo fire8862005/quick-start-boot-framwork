@@ -466,6 +466,17 @@ class ReliableMessageAutoConfigurationTest {
                 });
     }
 
+    @Test
+    void shouldFailWhenMultipleProvidersDetectedInSameApplication() {
+        contextRunner.withUserConfiguration(DualProviderInfrastructureConfiguration.class)
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(context.getStartupFailure()).hasMessageContaining("同一应用至多接入一个 provider");
+                    assertThat(context.getStartupFailure()).hasMessageContaining("kafka");
+                    assertThat(context.getStartupFailure()).hasMessageContaining("pulsar");
+                });
+    }
+
     @Configuration(proxyBeanMethods = false)
     static class RequiredBeansConfiguration {
 
@@ -620,6 +631,33 @@ class ReliableMessageAutoConfigurationTest {
         @Bean
         MongoTemplate mongoTemplate() {
             return mock(MongoTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class DualProviderInfrastructureConfiguration extends RequiredBeansConfiguration {
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        PulsarTemplate<String> pulsarTemplate() {
+            return mock(PulsarTemplate.class);
+        }
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        PulsarProducerFactory<String> pulsarProducerFactory() {
+            return mock(PulsarProducerFactory.class);
+        }
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        PulsarConsumerFactory<String> pulsarConsumerFactory() {
+            return mock(PulsarConsumerFactory.class);
+        }
+
+        @Bean
+        PulsarClient pulsarClient() {
+            return mock(PulsarClient.class);
         }
     }
 

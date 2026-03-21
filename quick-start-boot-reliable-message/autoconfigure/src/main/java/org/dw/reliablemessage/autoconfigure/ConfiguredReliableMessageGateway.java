@@ -8,6 +8,8 @@ import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
+import org.dw.reliablemessage.core.gateway.ReliableMessageSendMetadataHolder;
+import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 
 /**
  * 带逻辑发布器解析能力的网关装饰器。
@@ -44,17 +46,33 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
     public <T> ReliableMessageSendResult sendSync(String publisherName, String messageKey, T payload) {
         ResolvedPublisherDefinition publisher = publisherResolver.resolveRequired(publisherName);
         ReliableMessage<T> message = buildMessage(publisher, messageKey, payload);
-        if (publisher.syncTimeout() != null) {
-            return delegate.sendSync(message, publisher.syncTimeout());
+        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
+                publisherName,
+                ReliableMessageProviderDetector.detect(publisher.topic(), "")
+        ));
+        try {
+            if (publisher.syncTimeout() != null) {
+                return delegate.sendSync(message, publisher.syncTimeout());
+            }
+            return delegate.sendSync(message);
+        } finally {
+            ReliableMessageSendMetadataHolder.clear();
         }
-        return delegate.sendSync(message);
     }
 
     @Override
     public <T> CompletableFuture<ReliableMessageSendResult> sendAsync(String publisherName, String messageKey, T payload) {
         ResolvedPublisherDefinition publisher = publisherResolver.resolveRequired(publisherName);
         ReliableMessage<T> message = buildMessage(publisher, messageKey, payload);
-        return delegate.sendAsync(message);
+        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
+                publisherName,
+                ReliableMessageProviderDetector.detect(publisher.topic(), "")
+        ));
+        try {
+            return delegate.sendAsync(message);
+        } finally {
+            ReliableMessageSendMetadataHolder.clear();
+        }
     }
 
     private <T> ReliableMessage<T> buildMessage(ResolvedPublisherDefinition publisher,

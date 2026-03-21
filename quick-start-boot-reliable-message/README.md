@@ -12,6 +12,11 @@
 
 当前版本已经完成 Kafka family 与 Pulsar family 落地，并把 RabbitMQ / RocketMQ 等后续 family 的对外命名和分层边界固定下来。
 
+同时，当前仓库已经补上两层可观测性结构：
+
+- 平台级公共观测底座：`quick-start-boot-observability`
+- reliable-message 领域观测：`quick-start-boot-reliable-message-observability`
+
 ## 1. 当前定位
 
 当前版本的定位可以概括成 4 句话：
@@ -110,6 +115,10 @@
   - 用途：Redisson 分布式锁
 - `autoconfigure`
   - 用途：公共自动装配、监听器注册、生命周期编排
+- `observability`
+  - 用途：reliable-message 领域指标、健康检查、Observation 与 MDC 关联
+- `observability-starter`
+  - 用途：reliable-message 领域可观测性 starter
 - `kafka-producer-starter`
   - 用途：Kafka 只发送消息应用入口
 - `kafka-consumer-starter`
@@ -1416,3 +1425,229 @@ benchmark 位于：
 3. consumer-only 场景再看 `consumer-sample`
 4. 收发一体场景最后看 `aggregate-sample`
 5. 需要压测时再看 `benchmark/README.md`
+
+## 9. 可观测性
+
+### 9.1 两层结构
+
+当前可观测性固定拆成两层：
+
+- 平台级公共底座：`quick-start-boot-observability`
+  - 统一 `MeterRegistry / ObservationRegistry / Actuator / Prometheus / OTLP`
+  - 统一日志 MDC 键与标签扩展 SPI
+- reliable-message 领域层：`quick-start-boot-reliable-message-observability`
+  - 只承载 reliable-message 自己的指标、健康检查和 Observation
+
+这样做的原因是：
+
+- 不让 `reliable-message` 反向变成 MQTT / Cache / Netty 的公共父依赖
+- 整个框架后续都可以复用同一套 observability 底座
+
+### 9.2 业务如何接入
+
+如果业务已经接入任意 reliable-message starter，再额外增加：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-reliable-message-observability-starter</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+最小配置：
+
+```yaml
+quick:
+  observability:
+    # 平台级可观测性总开关；默认 true。
+    enabled: true
+    # 是否开启日志 MDC 关联；默认 true。
+    log-correlation-enabled: true
+
+  reliable-message:
+    observability:
+      # reliable-message 领域观测开关；默认 true。
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      # 示例推荐至少暴露 health / metrics / prometheus。
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      # 接入初期建议开启详情，便于看到 reliableMessage 子健康项。
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+```
+
+### 9.3 当前已暴露的 reliable-message 指标
+
+- 发送侧
+  - `quick.reliable.message.send.total`
+  - `quick.reliable.message.send.duration`
+  - `quick.reliable.message.send.fail.total`
+- 消费侧
+  - `quick.reliable.message.consume.total`
+  - `quick.reliable.message.consume.duration`
+  - `quick.reliable.message.decode.fail.total`
+  - `quick.reliable.message.handle.fail.total`
+  - `quick.reliable.message.duplicate.total`
+- 补偿与死信
+  - `quick.reliable.message.compensation.scan.total`
+  - `quick.reliable.message.compensation.retry.total`
+  - `quick.reliable.message.dead.total`
+- 运行态
+  - `quick.reliable.message.listener.count`
+  - `quick.reliable.message.inflight.count`
+  - `quick.reliable.message.producer.running`
+  - `quick.reliable.message.consumer.running`
+  - `quick.reliable.message.compensation.running`
+
+### 9.4 健康检查与日志关联
+
+Actuator health 当前会新增 `reliableMessage` 复合健康项，包含：
+
+- `producer`
+- `consumer`
+- `compensation`
+- `listenerRegistry`
+
+日志 MDC 当前会补充：
+
+- `rm.digest`
+- `rm.messageKey`
+- `rm.publisher`
+- `rm.subscription`
+- `rm.listenerId`
+- `rm.provider`
+- `rm.topic`
+
+如果业务已经启用 Boot tracing，还会继续复用标准：
+
+- `traceId`
+- `spanId`
+
+### 9.5 HertzBeat 如何接
+
+HertzBeat 在这套方案里是外部采集平台，不是框架内 SDK。
+
+推荐采集方式：
+
+- SpringBoot3 监控
+  - 采 `/actuator/health`
+  - 采 `/actuator/metrics`
+- Prometheus 监控
+  - 采 `/actuator/prometheus`
+- 配套中间件监控
+  - Kafka
+  - Pulsar
+  - MongoDB
+  - Redis
+
+推荐告警方向：
+
+- `consumer.running = 0`
+- `send.fail.total` 持续增长
+- `compensation.retry.total` 异常升高
+- `dead.total` 异常升高
+- `inflight.count` 长时间堆积
+
+### 9.6 完整可视化如何落地
+
+如果你的目标不是“能监控”，而是“**看全并能排障**”，推荐使用双平台：
+
+- `Grafana` 全栈负责应用内部深度观测
+  - `Prometheus`：指标
+  - `Tempo`：trace
+  - `Loki`：日志
+  - `Grafana`：统一 UI
+- `HertzBeat` 负责平台外部监控与告警
+  - Spring Boot
+  - Kafka / Pulsar / MongoDB / Redis
+  - 主机 / 端口 / HTTP
+
+这样分工的原因是：
+
+- `Grafana` 更适合做：
+  - 指标总览
+  - trace 瀑布图
+  - trace / logs 联动排障
+- `HertzBeat` 更适合做：
+  - 统一纳管
+  - 中间件监控
+  - 告警与通知
+
+仓库当前已经提供：
+
+- `docker/observability-stack`
+  - Prometheus / Grafana / Tempo / Loki / Alloy / OTel Collector
+- `docker/hertzbeat`
+  - HertzBeat 自部署目录
+  - 使用前先看 `docker/hertzbeat/README.md`，确认外部网络和本机挂载路径
+
+### 9.7 样例如何接到完整可视化栈
+
+当前 sample 已经补齐：
+
+- 固定端口
+- `/actuator/health`
+- `/actuator/metrics`
+- `/actuator/prometheus`
+- `logback-spring.xml`
+  - 默认输出 JSON 日志到各 sample 自己的 `./logs`
+  - 如需改路径，仍可通过 `LOG_PATH` 环境变量覆盖；如果改了路径，记得同步调整 Alloy 挂载与采集规则
+- `OTLP tracing`
+  - 通过环境变量控制是否真实导出
+
+如果要把 sample 接到 Grafana 栈，启动 sample 前设置：
+
+```powershell
+$env:SAMPLE_OTLP_TRACING_EXPORT_ENABLED='true'
+$env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
+```
+
+然后启动：
+
+- Kafka
+  - producer: `18101`
+  - consumer: `18102`
+  - aggregate: `18103`
+- Pulsar
+  - producer: `18111`
+  - consumer: `18112`
+  - aggregate: `18113`
+
+### 9.8 在 Grafana / HertzBeat 里分别看什么
+
+Grafana 里重点看：
+
+- `Reliable Message Overview`
+  - 发送、消费、补偿、死信、运行态
+- `Reliable Message Drilldown`
+  - 按 `provider / mode` 钻取
+- `Explore Logs`
+  - 按 `traceId / rm.digest / rm.provider` 查日志
+- `Explore Traces`
+  - 看 send / consume / compensation 的 trace 链路
+
+HertzBeat 里重点看：
+
+- Spring Boot Actuator
+  - 健康状态
+  - 基础指标
+- 中间件
+  - Kafka
+  - Pulsar
+  - MongoDB
+  - Redis
+
+建议口径固定为：
+
+- Grafana：**应用内可视化与排障**
+- HertzBeat：**平台外监控与告警**

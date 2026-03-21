@@ -4,13 +4,14 @@ services:
       context: ./service/pulsar
       dockerfile: Dockerfile
     image: pulsar:dev
-    container_name: pulsar-standalone
+    pull_policy: never
+    container_name: pulsar-standalone-container
     hostname: pulsar-standalone
-    restart: always
+    restart: unless-stopped
     entrypoint: /bin/bash -c "bin/pulsar standalone"
     volumes:
-      #      - /mnt/d/wslDistroStorage/Docker/Data/pulsar/data:/pulsar/data
       - "D:/wslDistroStorage/Docker/Data/pulsar/data:/pulsar/data"
+      - "D:/wslDistroStorage/Docker/Data/pulsar/logs:/pulsar/logs"
     ports:
       - "6650:6650"
       - "8080:8080"
@@ -19,40 +20,6 @@ services:
       interval: 5s
       timeout: 10s
       retries: 10
-    networks:
-      - common-net
-
-  dekaf:
-    build:
-      context: ./service/dekaf
-      dockerfile: Dockerfile
-    image: dekaf:dev
-    container_name: dekaf-standalone
-    restart: always
-    environment:
-      DEKAF_PULSAR_WEB_URL: "http://10.10.50.23:8080"  # 替换为你的远程Pulsar Web URL
-      DEKAF_PULSAR_BROKER_URL: "pulsar://10.10.50.23:6650"  # 替换为你的远程Pulsar Broker URL
-      DEKAF_PUBLIC_BASE_URL: "http://127.0.0.1:8090"
-    volumes:
-      - "D:/wslDistroStorage/Docker/Data/dekaf/data/library:/dekaf/data/library"
-    ports:
-      - "8090:8090"
-    networks:
-      - common-net
-
-  dekaf-demoapp:
-    build:
-      context: ./service/dekaf-demoapp
-      dockerfile: Dockerfile
-    image: dekaf-demoapp:dev
-    container_name: dekaf-demoapp-standalone
-    restart: always
-    depends_on:
-      pulsar-standalone:
-        condition: service_healthy
-    environment:
-      DEKAF_DEMOAPP_PULSAR_WEB_URL: "http://pulsar:8080"
-      DEKAF_DEMOAPP_PULSAR_BROKER_URL: "pulsar://pulsar:6650"
     networks:
       - common-net
 

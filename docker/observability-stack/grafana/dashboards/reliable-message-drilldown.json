@@ -1,0 +1,156 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [
+    {
+      "title": "Explore Logs",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"loki\",\"queries\":[{\"expr\":\"{job=\\\"reliable-message-samples\\\"} | json\"}]}"
+    },
+    {
+      "title": "Explore Traces",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"queryType\":\"search\"}]}"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "targets": [
+        {
+          "expr": "sum by (provider,mode) (quick_reliable_message_send_total{provider=~\"$provider\",mode=~\"$mode\"})",
+          "refId": "A"
+        }
+      ],
+      "title": "发送量明细",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "targets": [
+        {
+          "expr": "sum by (provider,mode) (quick_reliable_message_consume_total{provider=~\"$provider\",mode=~\"$mode\"})",
+          "refId": "A"
+        }
+      ],
+      "title": "消费量明细",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\"} | json | rm_provider=~\"$provider\"",
+          "refId": "A"
+        }
+      ],
+      "title": "相关日志",
+      "type": "logs"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": [
+    "reliable-message"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": ".*",
+          "value": ".*"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(quick_reliable_message_send_total, provider)",
+        "includeAll": true,
+        "label": "provider",
+        "multi": false,
+        "name": "provider",
+        "query": {
+          "query": "label_values(quick_reliable_message_send_total, provider)",
+          "refId": "StandardVariableQuery"
+        },
+        "type": "query"
+      },
+      {
+        "current": {
+          "selected": true,
+          "text": ".*",
+          "value": ".*"
+        },
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(quick_reliable_message_send_total, mode)",
+        "includeAll": true,
+        "label": "mode",
+        "multi": false,
+        "name": "mode",
+        "query": {
+          "query": "label_values(quick_reliable_message_send_total, mode)",
+          "refId": "StandardVariableQuery"
+        },
+        "type": "query"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timezone": "",
+  "title": "Reliable Message Drilldown",
+  "version": 1
+}

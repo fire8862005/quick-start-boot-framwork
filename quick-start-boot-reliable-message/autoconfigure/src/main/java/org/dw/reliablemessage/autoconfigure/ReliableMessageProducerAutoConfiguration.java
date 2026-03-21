@@ -5,6 +5,7 @@ import java.util.concurrent.Executors;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
+import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
@@ -43,14 +44,16 @@ public class ReliableMessageProducerAutoConfiguration {
                                                                ReliableMessageNormalizer normalizer,
                                                                ReliableMessageDigestGenerator digestGenerator,
                                                                ReliableMessageRecordFactory recordFactory,
-                                                               ReliableMessageProperties properties) {
+                                                               ReliableMessageProperties properties,
+                                                               ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider) {
         return new ReliableMessageDispatcher(
                 transportSender,
                 producerLogStore,
                 normalizer,
                 digestGenerator,
                 recordFactory,
-                properties.getProducer().getDefaultSyncTimeout()
+                properties.getProducer().getDefaultSyncTimeout(),
+                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP)
         );
     }
 
@@ -98,7 +101,8 @@ public class ReliableMessageProducerAutoConfiguration {
                                                                                  DistributedExecutionLock distributedExecutionLock,
                                                                                  ReliableMessageDispatcher dispatcher,
                                                                                  ReliableMessageRecordFactory recordFactory,
-                                                                                 ReliableMessageProperties properties) {
+                                                                                 ReliableMessageProperties properties,
+                                                                                 ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider) {
         return new ReliableMessageCompensationService(
                 producerLogStore,
                 distributedExecutionLock,
@@ -110,7 +114,8 @@ public class ReliableMessageProducerAutoConfiguration {
                 properties.getCompensation().getMaxRetryTimes(),
                 properties.getCompensation().getBatchSize(),
                 properties.getCompensation().getLockWaitTimeout(),
-                properties.getCompensation().getLockLeaseTimeout()
+                properties.getCompensation().getLockLeaseTimeout(),
+                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP)
         );
     }
 

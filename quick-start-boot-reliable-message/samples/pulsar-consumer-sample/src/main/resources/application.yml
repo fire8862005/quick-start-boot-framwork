@@ -13,6 +13,10 @@ spring:
       # 示例默认不演示 Redisson 相关能力，避免本地未准备 Redis 时直接启动失败。
       - org.redisson.spring.starter.RedissonAutoConfigurationV2
 
+server:
+  # Pulsar consumer sample 固定端口，便于 Prometheus / HertzBeat 直接采集。
+  port: 18112
+
 quick:
   reliable-message:
     source-system: pulsar-consumer-sample
@@ -49,3 +53,32 @@ quick:
           binding: inventoryNotify
           subscription-name: inventory-notify-sub
           subscription-type: SHARED
+
+management:
+  endpoints:
+    web:
+      # 示例开放 health / metrics / prometheus，便于观察 Pulsar 消费指标和健康项。
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  tracing:
+    enabled: true
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      export:
+        enabled: ${SAMPLE_OTLP_TRACING_EXPORT_ENABLED:false}
+      endpoint: ${SAMPLE_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+    metrics:
+      export:
+        enabled: false
+    logging:
+      export:
+        enabled: false

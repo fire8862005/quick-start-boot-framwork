@@ -1,0 +1,118 @@
+services:
+  prometheus:
+    # Prometheus 负责抓取各 sample 暴露的 /actuator/prometheus。
+    image: prom/prometheus:v2.53.1
+    container_name: quick-observability-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+    ports:
+      - "19090:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - D:/wslDistroStorage/Docker/Data/prometheus/data:/prometheus
+    extra_hosts:
+      # 让容器内可以通过 host.docker.internal 回到宿主机采集 sample 指标。
+      - "host.docker.internal:host-gateway"
+    networks:
+      - observability
+
+  loki:
+    # Loki 存储 Alloy 推送上来的 sample JSON 日志。
+    image: grafana/loki:3.0.0
+    container_name: quick-observability-loki
+    restart: unless-stopped
+    command:
+      - -config.file=/etc/loki/loki-config.yaml
+    ports:
+      - "13100:3100"
+    volumes:
+      - ./loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - D:/wslDistroStorage/Docker/Data/loki/data:/loki
+    networks:
+      - observability
+
+  alloy:
+    # Alloy 统一采集 reliable-message sample 日志，并转发到 Loki。
+    image: grafana/alloy:v1.8.3
+    container_name: quick-observability-alloy
+    restart: unless-stopped
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/var/lib/alloy/data
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # sample 日志仍保留在各自工程的默认 ./logs 目录，Alloy 直接挂载 sample 聚合目录采集。
+      - ../../quick-start-boot-reliable-message/samples:/var/lib/reliable-message/samples:ro
+      - D:/wslDistroStorage/Docker/Data/alloy/data:/var/lib/alloy/data
+    networks:
+      - observability
+    depends_on:
+      - loki
+
+  tempo:
+    # Tempo 存储 OTel Collector 转发过来的 traces。
+    image: grafana/tempo:2.5.0
+    container_name: quick-observability-tempo
+    restart: unless-stopped
+    # Windows / Docker Desktop 下本地文件存储更稳妥地使用 root 运行，避免权限导致启动失败。
+    user: "0:0"
+    command:
+      - -config.file=/etc/tempo/tempo.yaml
+    ports:
+      - "13200:3200"
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - D:/wslDistroStorage/Docker/Data/tempo/data:/tmp/tempo
+    networks:
+      - observability
+
+  otel-collector:
+    # OTel Collector 作为应用 trace 的统一入口，再转发到 Tempo。
+    image: otel/opentelemetry-collector-contrib:0.104.0
+    container_name: quick-observability-otel-collector
+    restart: unless-stopped
+    command:
+      - --config=/etc/otel-collector/config.yaml
+    ports:
+      # 4318/4317 分别对应 OTLP HTTP / gRPC，13133 用于 Collector 自身健康检查。
+      - "14318:4318"
+      - "14317:4317"
+      - "13133:13133"
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otel-collector/config.yaml:ro
+    networks:
+      - observability
+    depends_on:
+      - tempo
+
+  grafana:
+    # Grafana 统一接 Prometheus、Loki、Tempo，提供 dashboard / explore 能力。
+    image: grafana/grafana:11.1.4
+    container_name: quick-observability-grafana
+    restart: unless-stopped
+    ports:
+      - "13000:3000"
+    environment:
+      # 本地演示环境固定使用默认账号，便于 sample 和 README 直接对齐。
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_DEFAULT_THEME: light
+    volumes:
+      - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - D:/wslDistroStorage/Docker/Data/grafana/data:/var/lib/grafana
+    networks:
+      - observability
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+
+networks:
+  # 本地完整可视化栈的内部网络。
+  observability:

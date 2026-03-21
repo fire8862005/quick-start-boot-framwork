@@ -1,0 +1,40 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    # 默认数据源设为 Prometheus，仪表盘无需额外选择即可直接出图。
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Loki
+    # Loki 承接日志检索，并通过 derived field 把 traceId 链接到 Tempo。
+    uid: loki
+    type: loki
+    access: proxy
+    url: http://loki:3100
+    jsonData:
+      derivedFields:
+        - name: TraceID
+          # 从 JSON 日志里的 traceId 字段提取 trace 链接。
+          matcherRegex: "\"traceId\":\"([^\"]+)\""
+          datasourceUid: tempo
+          url: "$${__value.raw}"
+
+  - name: Tempo
+    # Tempo 用于展示 send / consume / compensation 链路 trace。
+    uid: tempo
+    type: tempo
+    access: proxy
+    url: http://tempo:3200
+    jsonData:
+      tracesToLogsV2:
+        # 支持从 trace 回跳到 Loki，并在起止时间前后各预留 5 分钟窗口。
+        datasourceUid: loki
+        spanStartTimeShift: "-5m"
+        spanEndTimeShift: "5m"
+        tags:
+          - key: traceId
+            value: traceId

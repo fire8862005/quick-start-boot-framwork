@@ -1,0 +1,12 @@
+apiVersion: 1
+
+providers:
+  - name: reliable-message
+    # 将仓库内置 dashboard 固定装载到 reliable-message 文件夹，便于与其他业务 dashboard 分组。
+    orgId: 1
+    folder: reliable-message
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    options:
+      path: /var/lib/grafana/dashboards
