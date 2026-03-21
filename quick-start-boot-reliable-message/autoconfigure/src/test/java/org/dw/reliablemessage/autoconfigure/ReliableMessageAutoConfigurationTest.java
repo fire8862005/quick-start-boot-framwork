@@ -26,13 +26,19 @@ import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.kafka.api.KafkaReliableMessageOperations;
 import org.dw.reliablemessage.kafka.api.nativeaccess.KafkaNativeAccess;
+import org.dw.reliablemessage.pulsar.api.PulsarReliableMessageOperations;
+import org.dw.reliablemessage.pulsar.api.nativeaccess.PulsarNativeAccess;
 import org.dw.reliablemessage.lock.redisson.config.RedissonReliableMessageLockAutoConfiguration;
 import org.dw.reliablemessage.store.mongodb.config.MongoReliableMessageStoreAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageConsumerTransportAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageNativeAccessAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageProducerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.pulsar.config.PulsarReliableMessageConsumerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.pulsar.config.PulsarReliableMessageNativeAccessAutoConfiguration;
+import org.dw.reliablemessage.transport.pulsar.config.PulsarReliableMessageProducerTransportAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.apache.pulsar.client.api.PulsarClient;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -44,6 +50,9 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
+import org.springframework.pulsar.core.PulsarConsumerFactory;
+import org.springframework.pulsar.core.PulsarProducerFactory;
+import org.springframework.pulsar.core.PulsarTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import quick.start.boot.json.autoconfigure.JsonAutoConfiguration;
@@ -63,6 +72,9 @@ class ReliableMessageAutoConfigurationTest {
                     KafkaReliableMessageProducerTransportAutoConfiguration.class,
                     KafkaReliableMessageNativeAccessAutoConfiguration.class,
                     KafkaReliableMessageConsumerTransportAutoConfiguration.class,
+                    PulsarReliableMessageProducerTransportAutoConfiguration.class,
+                    PulsarReliableMessageNativeAccessAutoConfiguration.class,
+                    PulsarReliableMessageConsumerTransportAutoConfiguration.class,
                     MongoReliableMessageStoreAutoConfiguration.class,
                     RedissonReliableMessageLockAutoConfiguration.class))
             .withPropertyValues(
@@ -99,7 +111,9 @@ class ReliableMessageAutoConfigurationTest {
 
     @Test
     void shouldFailWhenMongoTemplateMissing() {
-        contextRunner.withClassLoader(new FilteredClassLoader("org.dw.reliablemessage.starter.kafka.consumer"))
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka.consumer",
+                        "org.dw.reliablemessage.starter.pulsar.consumer"))
                 .withUserConfiguration(KafkaOnlyConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNotNull();
@@ -274,7 +288,9 @@ class ReliableMessageAutoConfigurationTest {
 
     @Test
     void shouldAllowProducerOnlyModeWithoutConsumerInfrastructure() {
-        contextRunner.withClassLoader(new FilteredClassLoader("org.dw.reliablemessage.starter.kafka.consumer"))
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka.consumer",
+                        "org.dw.reliablemessage.starter.pulsar.consumer"))
                 .withUserConfiguration(KafkaTemplateAndMongoOnlyConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNull();
@@ -292,7 +308,9 @@ class ReliableMessageAutoConfigurationTest {
 
     @Test
     void shouldAllowConsumerOnlyModeWithoutProducerInfrastructure() {
-        contextRunner.withClassLoader(new FilteredClassLoader("org.dw.reliablemessage.starter.kafka.producer"))
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka.producer",
+                        "org.dw.reliablemessage.starter.pulsar.producer"))
                 .withUserConfiguration(ConsumerOnlyInfrastructureConfiguration.class, ConsumerOnlyConfiguration.class)
                 .withPropertyValues(
                         "quick.reliable-message.kafka.bindings.consumerOnly.topic=consumer-only-topic",
@@ -309,6 +327,60 @@ class ReliableMessageAutoConfigurationTest {
                     assertThat(nativeAccess.kafkaTemplate()).isEmpty();
                     assertThat(nativeAccess.producerFactory()).isEmpty();
                     assertThat(nativeAccess.consumerFactory()).isPresent();
+                });
+    }
+
+    @Test
+    void shouldLoadPulsarProducerStarterBeans() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar.consumer"))
+                .withUserConfiguration(PulsarProducerInfrastructureConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.publishers.orderPaid.type=ORDER_PAID",
+                        "quick.reliable-message.pulsar.bindings.orderPaid.tenant=public",
+                        "quick.reliable-message.pulsar.bindings.orderPaid.namespace=reliable-message",
+                        "quick.reliable-message.pulsar.bindings.orderPaid.topic=demo-order-paid",
+                        "quick.reliable-message.pulsar.publishers.orderPaid.binding=orderPaid"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    assertThat(context).hasSingleBean(ReliableMessageGateway.class);
+                    assertThat(context).hasSingleBean(PulsarReliableMessageOperations.class);
+                    assertThat(context).hasSingleBean(PulsarNativeAccess.class);
+                    PulsarNativeAccess nativeAccess = context.getBean(PulsarNativeAccess.class);
+                    assertThat(nativeAccess.pulsarClient()).isPresent();
+                    assertThat(nativeAccess.producerFactory()).isPresent();
+                });
+    }
+
+    @Test
+    void shouldLoadPulsarConsumerStarterBeansAndResolveSubscription() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                .withUserConfiguration(PulsarConsumerInfrastructureConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.subscriptions.payment.concurrency=2",
+                        "quick.reliable-message.subscriptions.payment.timeout=20s",
+                        "quick.reliable-message.pulsar.bindings.payment.tenant=public",
+                        "quick.reliable-message.pulsar.bindings.payment.namespace=reliable-message",
+                        "quick.reliable-message.pulsar.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.pulsar.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.pulsar.subscriptions.payment.subscription-name=payment-sub",
+                        "quick.reliable-message.pulsar.subscriptions.payment.subscription-type=SHARED"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    assertThat(context).hasSingleBean(ConsumerRuntimeOrchestrator.class);
+                    assertThat(context).hasSingleBean(PulsarNativeAccess.class);
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("persistent://public/reliable-message/payment-topic", "payment-sub")
+                            .definition();
+                    assertThat(definition.getSubscriptionType()).isEqualTo("SHARED");
+                    assertThat(definition.getConcurrency()).isEqualTo(2);
+                    assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(20));
                 });
     }
 
@@ -497,6 +569,52 @@ class ReliableMessageAutoConfigurationTest {
         @SuppressWarnings("unchecked")
         ConsumerFactory<String, String> consumerFactory() {
             return mock(ConsumerFactory.class);
+        }
+
+        @Bean
+        MongoTemplate mongoTemplate() {
+            return mock(MongoTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class PulsarProducerInfrastructureConfiguration {
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        PulsarTemplate<String> pulsarTemplate() {
+            return mock(PulsarTemplate.class);
+        }
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        PulsarProducerFactory<String> pulsarProducerFactory() {
+            return mock(PulsarProducerFactory.class);
+        }
+
+        @Bean
+        PulsarClient pulsarClient() {
+            return mock(PulsarClient.class);
+        }
+
+        @Bean
+        MongoTemplate mongoTemplate() {
+            return mock(MongoTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class PulsarConsumerInfrastructureConfiguration {
+
+        @Bean
+        @SuppressWarnings("unchecked")
+        PulsarConsumerFactory<String> pulsarConsumerFactory() {
+            return mock(PulsarConsumerFactory.class);
+        }
+
+        @Bean
+        PulsarClient pulsarClient() {
+            return mock(PulsarClient.class);
         }
 
         @Bean

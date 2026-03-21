@@ -11,6 +11,7 @@ public record ConsumerOffsetRecord(
         Integer partition,
         String groupId,
         Long offset,
+        String cursor,
         Instant updatedAt,
         Instant createdAt
 ) {

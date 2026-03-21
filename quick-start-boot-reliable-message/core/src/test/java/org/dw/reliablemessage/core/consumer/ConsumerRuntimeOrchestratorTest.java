@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -34,6 +35,7 @@ import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
 import org.dw.reliablemessage.core.transport.TransportAcknowledgment;
 import org.dw.reliablemessage.core.transport.TransportMessageBatch;
 import org.dw.reliablemessage.core.transport.TransportMessageRecord;
@@ -123,13 +125,14 @@ class ConsumerRuntimeOrchestratorTest {
                             1,
                             java.time.Instant.now()
                     ));
-            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), anyLong()))
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
                     .thenAnswer(invocation -> new ConsumerOffsetRecord(
                             invocation.getArgument(0, String.class) + "-" + invocation.getArgument(1, Integer.class) + "-" + invocation.getArgument(2, String.class),
                             invocation.getArgument(0, String.class),
                             invocation.getArgument(1, Integer.class),
                             invocation.getArgument(2, String.class),
                             invocation.getArgument(3, Long.class),
+                            invocation.getArgument(4, String.class),
                             java.time.Instant.now(),
                             java.time.Instant.now()
                     ));
@@ -180,8 +183,8 @@ class ConsumerRuntimeOrchestratorTest {
             when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
                     .thenReturn(new ConsumerWorkRecord("work-4", "digest-4", "message-4", "topic-c", 0, "group-c", 0L,
                             "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
-            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), anyLong()))
-                    .thenReturn(new ConsumerOffsetRecord("topic-c-0-group-c", "topic-c", 0, "group-c", 1L,
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenReturn(new ConsumerOffsetRecord("topic-c-0-group-c", "topic-c", 0, "group-c", 1L, null,
                             java.time.Instant.now(), java.time.Instant.now()));
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
             AtomicReference<String> threadName = new AtomicReference<>();
@@ -214,11 +217,11 @@ class ConsumerRuntimeOrchestratorTest {
         ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         TransportTopicPartition topicPartition = new TransportTopicPartition("topic-r", 0);
-        ConsumerOffsetRecord storedOffset = new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 5L,
+        ConsumerOffsetRecord storedOffset = new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 5L, null,
                 java.time.Instant.now(), java.time.Instant.now());
         when(consumerStateStore.findOffset("topic-r", 0, "group-r")).thenReturn(Optional.of(storedOffset));
-        when(recordFactory.buildConsumerOffsetRecord("topic-r", 0, "group-r", 6L)).thenReturn(
-                new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 6L,
+        when(recordFactory.buildConsumerOffsetRecord(eq("topic-r"), eq(0), eq("group-r"), eq(6L), isNull())).thenReturn(
+                new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 6L, null,
                         java.time.Instant.now(), java.time.Instant.now())
         );
 
@@ -236,14 +239,47 @@ class ConsumerRuntimeOrchestratorTest {
                 TransportSeekableConsumer.class, java.util.Collection.class, String.class);
 
         TestSeekableConsumer consumer = new TestSeekableConsumer();
-        consumer.position = 6L;
+        consumer.position = new org.dw.reliablemessage.core.transport.TransportConsumerPosition(6L, null);
 
         onPartitionsAssigned.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-r");
         onPartitionsRevokedAfterCommit.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-r");
 
         assertThat(consumer.seekPartition).isEqualTo(topicPartition);
-        assertThat(consumer.seekOffset).isEqualTo(5L);
+        assertThat(consumer.seekPosition.offset()).isEqualTo(5L);
         verify(consumerStateStore).saveOffset(argThat(offsetRecord -> offsetRecord.offset() == 6L));
+    }
+
+    @Test
+    void shouldReportNotRunningWhenAnyTransportHandleStops() {
+        MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
+        MessageTransportConsumerHandle handle = mock(MessageTransportConsumerHandle.class);
+        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            when(consumerBinder.bind(any(), any(), any())).thenReturn(List.of(handle));
+            when(handle.isRunning()).thenReturn(false);
+            ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
+                    consumerBinder,
+                    consumerStateStore,
+                    digestGenerator,
+                    recordFactory,
+                    executor,
+                    Duration.ofSeconds(5),
+                    Duration.ofMillis(100),
+                    1
+            );
+
+            orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(
+                    List.of(buildListener("listener-running", "topic-running", "group-running", message -> { }))
+            ));
+
+            verify(handle).start();
+            assertThat(orchestrator.isRunning()).isFalse();
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -279,7 +315,7 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     private TransportMessageRecord buildRecord(String topic, long offset, String value) {
-        return new TransportMessageRecord(topic, 0, offset, value);
+        return new TransportMessageRecord(topic, 0, offset, null, value);
     }
 
     private ReliableMessage<TestPayload> buildMessage(String topic, String digest, TestPayload payload) {
@@ -359,17 +395,18 @@ class ConsumerRuntimeOrchestratorTest {
     private static final class TestSeekableConsumer implements TransportSeekableConsumer {
 
         private TransportTopicPartition seekPartition;
-        private long seekOffset;
-        private long position;
+        private org.dw.reliablemessage.core.transport.TransportConsumerPosition seekPosition;
+        private org.dw.reliablemessage.core.transport.TransportConsumerPosition position;
 
         @Override
-        public void seek(TransportTopicPartition partition, long offset) {
+        public void seek(TransportTopicPartition partition,
+                         org.dw.reliablemessage.core.transport.TransportConsumerPosition position) {
             this.seekPartition = partition;
-            this.seekOffset = offset;
+            this.seekPosition = position;
         }
 
         @Override
-        public long position(TransportTopicPartition partition) {
+        public org.dw.reliablemessage.core.transport.TransportConsumerPosition position(TransportTopicPartition partition) {
             return position;
         }
     }

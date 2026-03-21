@@ -6,13 +6,15 @@ import org.dw.reliablemessage.store.mongodb.MongoConsumerStateStore;
 import org.dw.reliablemessage.store.mongodb.MongoProducerLogStore;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration;
 import org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 /**
@@ -26,7 +28,7 @@ public class MongoReliableMessageStoreAutoConfiguration {
     @Bean
     @ConditionalOnBean(MongoTemplate.class)
     @ConditionalOnMissingBean
-    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
+    @Conditional(ProducerStarterCondition.class)
     public ProducerLogStore producerLogStore(MongoTemplate mongoTemplate) {
         return new MongoProducerLogStore(mongoTemplate);
     }
@@ -34,8 +36,38 @@ public class MongoReliableMessageStoreAutoConfiguration {
     @Bean
     @ConditionalOnBean(MongoTemplate.class)
     @ConditionalOnMissingBean
-    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
+    @Conditional(ConsumerStarterCondition.class)
     public ConsumerStateStore consumerStateStore(MongoTemplate mongoTemplate) {
         return new MongoConsumerStateStore(mongoTemplate);
+    }
+
+    static class ProducerStarterCondition extends AnyNestedCondition {
+
+        ProducerStarterCondition() {
+            super(ConfigurationPhase.PARSE_CONFIGURATION);
+        }
+
+        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
+        static class KafkaProducerStarter {
+        }
+
+        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.producer.ReliableMessagePulsarProducerStarterMarker")
+        static class PulsarProducerStarter {
+        }
+    }
+
+    static class ConsumerStarterCondition extends AnyNestedCondition {
+
+        ConsumerStarterCondition() {
+            super(ConfigurationPhase.PARSE_CONFIGURATION);
+        }
+
+        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
+        static class KafkaConsumerStarter {
+        }
+
+        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker")
+        static class PulsarConsumerStarter {
+        }
     }
 }

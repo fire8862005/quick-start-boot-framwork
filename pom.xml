@@ -62,12 +62,16 @@
         <quick-start-boot-reliable-message-pulsar-api.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-pulsar-api.version>
         <quick-start-boot-reliable-message-core.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-core.version>
         <quick-start-boot-reliable-message-transport-kafka.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-transport-kafka.version>
+        <quick-start-boot-reliable-message-transport-pulsar.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-transport-pulsar.version>
         <quick-start-boot-reliable-message-store-mongodb.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-store-mongodb.version>
         <quick-start-boot-reliable-message-lock-redisson.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-lock-redisson.version>
         <quick-start-boot-reliable-message-autoconfigure.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-autoconfigure.version>
         <quick-start-boot-reliable-message-kafka-producer-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-kafka-producer-starter.version>
         <quick-start-boot-reliable-message-kafka-consumer-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-kafka-consumer-starter.version>
         <quick-start-boot-reliable-message-kafka-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-kafka-starter.version>
+        <quick-start-boot-reliable-message-pulsar-producer-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-pulsar-producer-starter.version>
+        <quick-start-boot-reliable-message-pulsar-consumer-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-pulsar-consumer-starter.version>
+        <quick-start-boot-reliable-message-pulsar-starter.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-pulsar-starter.version>
         <quick-start-boot-reliable-message-benchmark.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-benchmark.version>
         <quick-start-boot-reliable-message-samples.version>${quick-start-boot-reliable-message.version}</quick-start-boot-reliable-message-samples.version>
         <!-- spring-boot-starter-netty -->
@@ -229,6 +233,11 @@
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-transport-pulsar</artifactId>
+                <version>${quick-start-boot-reliable-message-transport-pulsar.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-store-mongodb</artifactId>
                 <version>${quick-start-boot-reliable-message-store-mongodb.version}</version>
             </dependency>
@@ -256,6 +265,21 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-kafka-starter</artifactId>
                 <version>${quick-start-boot-reliable-message-kafka-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-pulsar-producer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-pulsar-producer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-pulsar-consumer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-pulsar-consumer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-pulsar-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-pulsar-starter.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

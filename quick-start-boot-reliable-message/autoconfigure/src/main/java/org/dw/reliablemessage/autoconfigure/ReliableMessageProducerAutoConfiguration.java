@@ -24,6 +24,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.env.Environment;
 
 /**
@@ -31,7 +32,7 @@ import org.springframework.core.env.Environment;
  */
 @AutoConfiguration
 @AutoConfigureAfter(ReliableMessageCommonAutoConfiguration.class)
-@ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
+@Conditional(ReliableMessageProducerStarterCondition.class)
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ReliableMessageProducerAutoConfiguration {
 
@@ -65,10 +66,19 @@ public class ReliableMessageProducerAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
     @ConditionalOnMissingBean
-    public ReliableMessagePublisherResolver reliableMessagePublisherResolver(ReliableMessageProperties properties,
-                                                                            Environment environment) {
+    public ReliableMessagePublisherResolver kafkaReliableMessagePublisherResolver(ReliableMessageProperties properties,
+                                                                                 Environment environment) {
         return new KafkaConfiguredPublisherResolver(properties, environment);
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.producer.ReliableMessagePulsarProducerStarterMarker")
+    @ConditionalOnMissingBean
+    public ReliableMessagePublisherResolver pulsarReliableMessagePublisherResolver(ReliableMessageProperties properties,
+                                                                                   Environment environment) {
+        return new PulsarConfiguredPublisherResolver(properties, environment);
     }
 
     @Bean("reliableMessageCompensationScheduler")

@@ -9,7 +9,7 @@ package org.dw.reliablemessage.core.transport;
  */
 public record TransportSendResult(
         String topic,
-        int partition,
-        long offset
+        Integer partition,
+        Long offset
 ) {
 }

@@ -55,6 +55,7 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
                 topic,
                 requireText(kafkaSubscription.getGroup(), "Kafka 订阅绑定缺少 group: " + resolvedName),
                 resolveText(kafkaSubscription.getClientIdPrefix()),
+                "",
                 concurrency,
                 kafkaSubscription.getTimeout() != null ? kafkaSubscription.getTimeout() : logicalSubscription.getTimeout()
         );

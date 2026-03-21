@@ -6,18 +6,18 @@ package org.dw.reliablemessage.core.transport;
 public interface TransportSeekableConsumer {
 
     /**
-     * 将分区游标移动到指定 offset。
+     * 将分区游标移动到指定位置。
      *
      * @param partition 分区
-     * @param offset    offset
+     * @param position  provider-neutral 位置
      */
-    void seek(TransportTopicPartition partition, long offset);
+    void seek(TransportTopicPartition partition, TransportConsumerPosition position);
 
     /**
      * 查询当前分区位置。
      *
      * @param partition 分区
-     * @return 当前 offset
+     * @return 当前 provider-neutral 位置
      */
-    long position(TransportTopicPartition partition);
+    TransportConsumerPosition position(TransportTopicPartition partition);
 }

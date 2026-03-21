@@ -20,6 +20,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.core.env.Environment;
 
 /**
@@ -27,7 +28,7 @@ import org.springframework.core.env.Environment;
  */
 @AutoConfiguration
 @AutoConfigureAfter(ReliableMessageCommonAutoConfiguration.class)
-@ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
+@Conditional(ReliableMessageConsumerStarterCondition.class)
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ReliableMessageConsumerAutoConfiguration {
 
@@ -40,10 +41,19 @@ public class ReliableMessageConsumerAutoConfiguration {
     }
 
     @Bean
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
     @ConditionalOnMissingBean
-    public ReliableMessageSubscriptionResolver reliableMessageSubscriptionResolver(ReliableMessageProperties properties,
-                                                                                   Environment environment) {
+    public ReliableMessageSubscriptionResolver kafkaReliableMessageSubscriptionResolver(ReliableMessageProperties properties,
+                                                                                       Environment environment) {
         return new KafkaConfiguredSubscriptionResolver(properties, environment);
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker")
+    @ConditionalOnMissingBean
+    public ReliableMessageSubscriptionResolver pulsarReliableMessageSubscriptionResolver(ReliableMessageProperties properties,
+                                                                                         Environment environment) {
+        return new PulsarConfiguredSubscriptionResolver(properties, environment);
     }
 
     @Bean("reliableMessageBusinessExecutor")

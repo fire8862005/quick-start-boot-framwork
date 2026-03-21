@@ -24,6 +24,11 @@
 
         <dependency>
             <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-pulsar-api</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-json-autoconfigure</artifactId>
             <optional>true</optional>
         </dependency>
@@ -42,6 +47,12 @@
         <dependency>
             <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-reliable-message-transport-kafka</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-transport-pulsar</artifactId>
             <scope>test</scope>
         </dependency>
 

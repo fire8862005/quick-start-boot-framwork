@@ -14,6 +14,7 @@ import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
 import org.dw.reliablemessage.core.transport.TransportAcknowledgment;
+import org.dw.reliablemessage.core.transport.TransportConsumerPosition;
 import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
 import org.dw.reliablemessage.core.transport.TransportMessageBatch;
 import org.dw.reliablemessage.core.transport.TransportMessageRecord;
@@ -133,7 +134,7 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
     private List<TransportMessageRecord> mapRecords(List<ConsumerRecord<String, String>> records) {
         List<TransportMessageRecord> mapped = new ArrayList<>(records.size());
         for (ConsumerRecord<String, String> record : records) {
-            mapped.add(new TransportMessageRecord(record.topic(), record.partition(), record.offset(), record.value()));
+            mapped.add(new TransportMessageRecord(record.topic(), record.partition(), record.offset(), null, record.value()));
         }
         return mapped;
     }
@@ -190,13 +191,19 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         }
 
         @Override
-        public void seek(TransportTopicPartition partition, long offset) {
-            consumer.seek(new TopicPartition(partition.topic(), partition.partition()), offset);
+        public void seek(TransportTopicPartition partition, TransportConsumerPosition position) {
+            if (position == null || position.offset() == null) {
+                return;
+            }
+            consumer.seek(new TopicPartition(partition.topic(), partition.partition()), position.offset());
         }
 
         @Override
-        public long position(TransportTopicPartition partition) {
-            return consumer.position(new TopicPartition(partition.topic(), partition.partition()));
+        public TransportConsumerPosition position(TransportTopicPartition partition) {
+            return new TransportConsumerPosition(
+                    consumer.position(new TopicPartition(partition.topic(), partition.partition())),
+                    null
+            );
         }
     }
 

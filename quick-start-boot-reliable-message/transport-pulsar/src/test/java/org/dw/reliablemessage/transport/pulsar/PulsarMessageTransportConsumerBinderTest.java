@@ -1,0 +1,144 @@
+package org.dw.reliablemessage.transport.pulsar;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.util.List;
+
+import org.apache.pulsar.client.api.Consumer;
+import org.apache.pulsar.client.api.ConsumerBuilder;
+import org.apache.pulsar.client.api.Schema;
+import org.apache.pulsar.client.api.SubscriptionType;
+import org.dw.reliablemessage.api.listener.ListenerDefinition;
+import org.dw.reliablemessage.api.listener.ListenerMode;
+import org.dw.reliablemessage.core.listener.ListenerRegistry;
+import org.dw.reliablemessage.core.listener.RegisteredListener;
+import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
+import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
+import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
+import org.dw.reliablemessage.core.transport.TransportTopicPartition;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.pulsar.core.ConsumerBuilderCustomizer;
+import org.springframework.pulsar.core.PulsarConsumerFactory;
+
+/**
+ * Pulsar consumer 绑定器测试。
+ */
+class PulsarMessageTransportConsumerBinderTest {
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void shouldApplySubscriptionTypeAndOverrideHookMutation() throws Exception {
+        PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
+        Consumer<String> consumer = mock(Consumer.class);
+        ConsumerBuilder<String> consumerBuilder = mock(ConsumerBuilder.class);
+        ArgumentCaptor<List<ConsumerBuilderCustomizer<String>>> customizersCaptor = ArgumentCaptor.forClass(List.class);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), customizersCaptor.capture()))
+                .thenReturn(consumer);
+        when(consumer.receive(anyInt(), any(java.util.concurrent.TimeUnit.class))).thenReturn(null);
+        when(consumerBuilder.topic(anyString())).thenReturn(consumerBuilder);
+        when(consumerBuilder.subscriptionName(anyString())).thenReturn(consumerBuilder);
+        when(consumerBuilder.subscriptionType(any(SubscriptionType.class))).thenReturn(consumerBuilder);
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
+                consumerFactory,
+                Duration.ofMillis(50),
+                List.of(access -> access.builder()
+                        .topic("persistent://public/default/evil-topic")
+                        .subscriptionName("evil-subscription")
+                        .subscriptionType(SubscriptionType.Exclusive))
+        );
+        MessageTransportConsumerHandle handle = binder.bind(
+                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), message -> { }))),
+                (listener, batch) -> { },
+                new NoOpRebalanceListener()
+        ).get(0);
+
+        handle.start();
+        handle.stop();
+
+        List<ConsumerBuilderCustomizer<String>> customizers = customizersCaptor.getValue();
+        customizers.forEach(customizer -> customizer.customize(consumerBuilder));
+        InOrder inOrder = org.mockito.Mockito.inOrder(consumerBuilder);
+        inOrder.verify(consumerBuilder).topic("persistent://public/default/evil-topic");
+        inOrder.verify(consumerBuilder).subscriptionName("evil-subscription");
+        inOrder.verify(consumerBuilder).subscriptionType(SubscriptionType.Exclusive);
+        inOrder.verify(consumerBuilder).topic("persistent://public/default/demo-order-paid");
+        inOrder.verify(consumerBuilder).subscriptionName("order-paid-sub");
+        inOrder.verify(consumerBuilder).subscriptionType(SubscriptionType.Shared);
+    }
+
+    @Test
+    void shouldMarkHandleAsStoppedWhenPollLoopFails() throws Exception {
+        PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
+        Consumer<String> consumer = mock(Consumer.class);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), anyList()))
+                .thenReturn(consumer);
+        when(consumer.receive(anyInt(), any(java.util.concurrent.TimeUnit.class)))
+                .thenThrow(new IllegalStateException("poll-failed"));
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
+                consumerFactory,
+                Duration.ofMillis(50),
+                List.of()
+        );
+        MessageTransportConsumerHandle handle = binder.bind(
+                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), message -> { }))),
+                (listener, batch) -> { },
+                new NoOpRebalanceListener()
+        ).get(0);
+
+        handle.start();
+        waitUntilStopped(handle, Duration.ofSeconds(2));
+
+        assertThat(handle.isRunning()).isFalse();
+        verify(consumer, atLeastOnce()).close();
+    }
+
+    private ListenerDefinition sharedListenerDefinition() {
+        return ListenerDefinition.builder(ListenerMode.HANDLER_BEAN, "demoHandler", String.class)
+                .id("demoListener")
+                .topic("persistent://public/default/demo-order-paid")
+                .group("order-paid-sub")
+                .subscriptionType("SHARED")
+                .concurrency(1)
+                .timeout(Duration.ofSeconds(15))
+                .build();
+    }
+
+    private void waitUntilStopped(MessageTransportConsumerHandle handle, Duration timeout) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + timeout.toMillis();
+        while (System.currentTimeMillis() < deadline) {
+            if (!handle.isRunning()) {
+                return;
+            }
+            Thread.sleep(50L);
+        }
+        throw new AssertionError("Pulsar consumer handle 未在预期时间内停止");
+    }
+
+    private static final class NoOpRebalanceListener implements TransportConsumerRebalanceListener {
+
+        @Override
+        public void onPartitionsAssigned(TransportSeekableConsumer consumer,
+                                         java.util.Collection<TransportTopicPartition> partitions,
+                                         String groupId) {
+        }
+
+        @Override
+        public void onPartitionsRevokedAfterCommit(TransportSeekableConsumer consumer,
+                                                   java.util.Collection<TransportTopicPartition> partitions,
+                                                   String groupId) {
+        }
+    }
+}

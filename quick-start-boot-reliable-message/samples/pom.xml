@@ -21,5 +21,8 @@
         <module>kafka-producer-sample</module>
         <module>kafka-consumer-sample</module>
         <module>kafka-aggregate-sample</module>
+        <module>pulsar-producer-sample</module>
+        <module>pulsar-consumer-sample</module>
+        <module>pulsar-aggregate-sample</module>
     </modules>
 </project>

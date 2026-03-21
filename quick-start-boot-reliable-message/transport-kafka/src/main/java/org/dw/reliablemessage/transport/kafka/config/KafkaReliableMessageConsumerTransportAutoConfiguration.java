@@ -40,4 +40,5 @@ public class KafkaReliableMessageConsumerTransportAutoConfiguration {
                 hooks.orderedStream().toList()
         );
     }
+
 }

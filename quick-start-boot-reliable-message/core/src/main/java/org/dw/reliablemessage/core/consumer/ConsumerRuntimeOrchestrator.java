@@ -30,6 +30,7 @@ import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
 import org.dw.reliablemessage.core.transport.TransportAcknowledgment;
+import org.dw.reliablemessage.core.transport.TransportConsumerPosition;
 import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
 import org.dw.reliablemessage.core.transport.TransportMessageBatch;
 import org.dw.reliablemessage.core.transport.TransportMessageRecord;
@@ -98,7 +99,7 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     public boolean isRunning() {
-        return running;
+        return running && !containers.isEmpty() && containers.stream().allMatch(MessageTransportConsumerHandle::isRunning);
     }
 
     private void handleBatch(RegisteredListener registeredListener, TransportMessageBatch batch) {
@@ -242,9 +243,15 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
-    private void saveOffsets(String group, Map<TransportTopicPartition, Long> offsets) {
-        offsets.forEach((topicPartition, offset) -> consumerStateStore.saveOffset(
-                recordFactory.buildConsumerOffsetRecord(topicPartition.topic(), topicPartition.partition(), group, offset)
+    private void saveOffsets(String group, Map<TransportTopicPartition, TransportConsumerPosition> offsets) {
+        offsets.forEach((topicPartition, position) -> consumerStateStore.saveOffset(
+                recordFactory.buildConsumerOffsetRecord(
+                        topicPartition.topic(),
+                        topicPartition.partition(),
+                        group,
+                        position == null ? null : position.offset(),
+                        position == null ? null : position.cursor()
+                )
         ));
     }
 
@@ -291,7 +298,8 @@ public class ConsumerRuntimeOrchestrator {
                                          String groupId) {
             for (TransportTopicPartition partition : partitions) {
                 consumerStateStore.findOffset(partition.topic(), partition.partition(), groupId)
-                        .ifPresent(offsetRecord -> consumer.seek(partition, offsetRecord.offset()));
+                        .ifPresent(offsetRecord -> consumer.seek(partition,
+                                new TransportConsumerPosition(offsetRecord.offset(), offsetRecord.cursor())));
             }
         }
 
@@ -300,9 +308,12 @@ public class ConsumerRuntimeOrchestrator {
                                                    Collection<TransportTopicPartition> partitions,
                                                    String groupId) {
             for (TransportTopicPartition partition : partitions) {
-                long position = consumer.position(partition);
+                TransportConsumerPosition position = consumer.position(partition);
                 ConsumerOffsetRecord offsetRecord = recordFactory.buildConsumerOffsetRecord(
-                        partition.topic(), partition.partition(), groupId, position);
+                        partition.topic(), partition.partition(), groupId,
+                        position == null ? null : position.offset(),
+                        position == null ? null : position.cursor()
+                );
                 consumerStateStore.saveOffset(offsetRecord);
             }
         }
@@ -350,10 +361,13 @@ public class ConsumerRuntimeOrchestrator {
         }
 
         private void commitRange(int fromIndex, int toIndex) {
-            Map<TransportTopicPartition, Long> offsets = new LinkedHashMap<>();
+            Map<TransportTopicPartition, TransportConsumerPosition> offsets = new LinkedHashMap<>();
             for (int index = fromIndex; index <= toIndex; index++) {
                 TransportMessageRecord record = records.get(index);
-                offsets.put(new TransportTopicPartition(record.topic(), record.partition()), record.offset() + 1);
+                offsets.put(
+                        new TransportTopicPartition(record.topic(), record.partition()),
+                        new TransportConsumerPosition(record.offset() == null ? null : record.offset() + 1, record.cursor())
+                );
             }
             if (toIndex >= records.size() - 1) {
                 acknowledgment.acknowledge();

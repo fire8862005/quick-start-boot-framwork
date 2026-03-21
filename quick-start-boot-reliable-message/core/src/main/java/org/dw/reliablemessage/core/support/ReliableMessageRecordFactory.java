@@ -140,7 +140,7 @@ public class ReliableMessageRecordFactory {
     }
 
     public ConsumerMessageRecord buildConsumerMessageRecord(ReliableMessage<?> message, String topic,
-                                                            int partition, String groupId, long offset) {
+                                                            Integer partition, String groupId, Long offset) {
         return new ConsumerMessageRecord(
                 message.getDigest() + "-" + topic + "-" + groupId,
                 message.getDigest(),
@@ -154,8 +154,8 @@ public class ReliableMessageRecordFactory {
         );
     }
 
-    public ConsumerWorkRecord buildConsumerWorkRecord(ReliableMessage<?> message, String topic, int partition,
-                                                      String groupId, long offset, Instant requestTime,
+    public ConsumerWorkRecord buildConsumerWorkRecord(ReliableMessage<?> message, String topic, Integer partition,
+                                                      String groupId, Long offset, Instant requestTime,
                                                       int costTimeMs, String code, String result) {
         return new ConsumerWorkRecord(
                 message.getDigest() + "-" + topic + "-" + partition + "-" + groupId,
@@ -177,8 +177,16 @@ public class ReliableMessageRecordFactory {
     }
 
     public ConsumerOffsetRecord buildConsumerOffsetRecord(String topic, int partition, String groupId, long offset) {
+        return buildConsumerOffsetRecord(topic, partition, groupId, offset, null);
+    }
+
+    public ConsumerOffsetRecord buildConsumerOffsetRecord(String topic,
+                                                          int partition,
+                                                          String groupId,
+                                                          Long offset,
+                                                          String cursor) {
         String id = topic + "-" + partition + "-" + groupId;
         Instant now = Instant.now();
-        return new ConsumerOffsetRecord(id, topic, partition, groupId, offset, now, now);
+        return new ConsumerOffsetRecord(id, topic, partition, groupId, offset, cursor, now, now);
     }
 }

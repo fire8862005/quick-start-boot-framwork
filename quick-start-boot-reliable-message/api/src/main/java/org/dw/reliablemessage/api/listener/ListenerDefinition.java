@@ -17,6 +17,7 @@ public final class ListenerDefinition implements Serializable {
     private final String topic;
     private final String group;
     private final String clientIdPrefix;
+    private final String subscriptionType;
     private final int concurrency;
     private final Duration timeout;
     private final Class<?> payloadType;
@@ -30,6 +31,7 @@ public final class ListenerDefinition implements Serializable {
         this.topic = trimToEmpty(builder.topic);
         this.group = trimToEmpty(builder.group);
         this.clientIdPrefix = trimToEmpty(builder.clientIdPrefix);
+        this.subscriptionType = trimToEmpty(builder.subscriptionType);
         this.concurrency = builder.concurrency;
         this.timeout = builder.timeout;
         this.payloadType = Objects.requireNonNull(builder.payloadType, "payloadType must not be null");
@@ -82,6 +84,10 @@ public final class ListenerDefinition implements Serializable {
         return clientIdPrefix;
     }
 
+    public String getSubscriptionType() {
+        return subscriptionType;
+    }
+
     public int getConcurrency() {
         return concurrency;
     }
@@ -109,6 +115,7 @@ public final class ListenerDefinition implements Serializable {
                 ", topic='" + topic + '\'' +
                 ", group='" + group + '\'' +
                 ", clientIdPrefix='" + clientIdPrefix + '\'' +
+                ", subscriptionType='" + subscriptionType + '\'' +
                 ", concurrency=" + concurrency +
                 ", timeout=" + timeout +
                 ", payloadType=" + payloadType +
@@ -117,7 +124,8 @@ public final class ListenerDefinition implements Serializable {
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, mode, beanName, methodName, subscription, topic, group, clientIdPrefix, concurrency, timeout, payloadType);
+        return Objects.hash(id, mode, beanName, methodName, subscription, topic, group, clientIdPrefix,
+                subscriptionType, concurrency, timeout, payloadType);
     }
 
     @Override
@@ -136,6 +144,7 @@ public final class ListenerDefinition implements Serializable {
                 && Objects.equals(topic, other.topic)
                 && Objects.equals(group, other.group)
                 && Objects.equals(clientIdPrefix, other.clientIdPrefix)
+                && Objects.equals(subscriptionType, other.subscriptionType)
                 && concurrency == other.concurrency
                 && Objects.equals(timeout, other.timeout)
                 && Objects.equals(payloadType, other.payloadType);
@@ -161,6 +170,7 @@ public final class ListenerDefinition implements Serializable {
         private String topic;
         private String group;
         private String clientIdPrefix;
+        private String subscriptionType;
         private int concurrency;
         private Duration timeout;
         private final Class<?> payloadType;
@@ -198,6 +208,11 @@ public final class ListenerDefinition implements Serializable {
 
         public Builder clientIdPrefix(String clientIdPrefix) {
             this.clientIdPrefix = clientIdPrefix;
+            return this;
+        }
+
+        public Builder subscriptionType(String subscriptionType) {
+            this.subscriptionType = subscriptionType;
             return this;
         }
 

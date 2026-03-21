@@ -10,23 +10,23 @@
 - 统一生命周期托管
 - 底层 MQ、存储和锁能力可替换
 
-当前版本已经完成 Kafka family 落地，并把后续 Pulsar family 的对外形态定成设计契约。
+当前版本已经完成 Kafka family 与 Pulsar family 落地，并把 RabbitMQ / RocketMQ 等后续 family 的对外命名和分层边界固定下来。
 
 ## 1. 当前定位
 
 当前版本的定位可以概括成 4 句话：
 
-1. 业务应用按职责依赖 Kafka family starter，本地调用 `ReliableMessageGateway` 完成发送。
+1. 业务应用按职责依赖 Kafka family 或 Pulsar family starter，本地调用 `ReliableMessageGateway` 完成发送。
 2. 业务应用直接声明 `@ReliableMessageListener` 或 `ReliableMessageHandler<T>` 完成消费。
 3. 框架内部统一承担 digest、日志、补偿、死信、幂等、offset 与生命周期编排。
-4. 底层传输层已经对 Kafka 解耦，后续可以平滑承接 Pulsar、RabbitMQ、RocketMQ 等 family。
+4. 底层传输层已经对 Kafka、Pulsar 解耦，后续可以继续平滑承接 RabbitMQ、RocketMQ 等 family。
 
 这套框架当前不回答：
 
 - 注册中心摘流怎么做
 - 网关层流量切断怎么做
 - 独立 `mq-worker` 进程如何部署
-- Pulsar transport 什么时候实现
+- RabbitMQ / RocketMQ transport 什么时候实现
 
 ## 2. 设计原则
 
@@ -97,11 +97,13 @@
   - 用途：Kafka provider expert API、framework hook 与 native access 契约
 - `pulsar-api`
   - 对外 artifact：`quick-start-boot-reliable-message-pulsar-api`
-  - 用途：Pulsar provider 设计契约与示例承载点，当前不包含运行时
+  - 用途：Pulsar provider expert API、framework hook 与 native access 契约
 - `core`
   - 用途：可靠消息公共运行时
 - `transport-kafka`
   - 用途：Kafka sender、Kafka consumer binder、Kafka provider 自动装配
+- `transport-pulsar`
+  - 用途：Pulsar sender、Pulsar consumer binder、Pulsar provider 自动装配
 - `store-mongodb`
   - 用途：MongoDB 日志与状态存储
 - `lock-redisson`
@@ -114,10 +116,16 @@
   - 用途：Kafka 只消费消息应用入口
 - `kafka-starter`
   - 用途：Kafka 收发一体应用入口
+- `pulsar-producer-starter`
+  - 用途：Pulsar 只发送消息应用入口
+- `pulsar-consumer-starter`
+  - 用途：Pulsar 只消费消息应用入口
+- `pulsar-starter`
+  - 用途：Pulsar 收发一体应用入口
 - `benchmark`
-  - 用途：Kafka family benchmark 与 smoke
+  - 用途：当前提供 Kafka family benchmark 与 smoke
 - `samples`
-  - 用途：Kafka producer / consumer / aggregate 示例
+  - 用途：Kafka / Pulsar producer / consumer / aggregate 示例
 
 ### 3.2 运行时分层
 
@@ -128,11 +136,12 @@ flowchart TB
         Annotated["@ReliableMessageListener"]
         Handler["ReliableMessageHandler<T>"]
         KafkaOps["KafkaReliableMessageOperations"]
+        PulsarOps["PulsarReliableMessageOperations"]
     end
 
     subgraph AutoConfig["自动装配层"]
         Registrar["ReliableMessageListenerRegistrar"]
-        ProducerLife["KafkaReliableMessageProducerLifecycle"]
+        ProducerLife["Provider Producer Lifecycle"]
         ConsumerLife["ReliableMessageConsumerLifecycle"]
         CompensationLife["ReliableMessageCompensationLifecycle"]
     end
@@ -143,11 +152,19 @@ flowchart TB
         Compensation["ReliableMessageCompensationService"]
     end
 
-    subgraph Provider["Kafka family"]
-        KafkaSender["KafkaMessageTransportSender"]
-        KafkaBinder["KafkaMessageTransportConsumerBinder"]
-        Hook["KafkaProducerRecordHook / KafkaConsumerContainerHook"]
-        Native["KafkaNativeAccess"]
+    subgraph Provider["Provider families"]
+        subgraph KafkaFamily["Kafka family"]
+            KafkaSender["KafkaMessageTransportSender"]
+            KafkaBinder["KafkaMessageTransportConsumerBinder"]
+            KafkaHook["KafkaProducerRecordHook / KafkaConsumerContainerHook"]
+            KafkaNative["KafkaNativeAccess"]
+        end
+        subgraph PulsarFamily["Pulsar family"]
+            PulsarSender["PulsarMessageTransportSender"]
+            PulsarBinder["PulsarMessageTransportConsumerBinder"]
+            PulsarHook["PulsarProducerBuilderHook / PulsarConsumerBuilderHook"]
+            PulsarNative["PulsarNativeAccess"]
+        end
     end
 
     subgraph Infra["基础设施适配层"]
@@ -159,8 +176,10 @@ flowchart TB
     AutoConfig --> Core
     Core --> Provider
     Core --> Infra
-    Provider --> Hook
-    Provider --> Native
+    KafkaFamily --> KafkaHook
+    KafkaFamily --> KafkaNative
+    PulsarFamily --> PulsarHook
+    PulsarFamily --> PulsarNative
 ```
 
 ## 4. 对外能力暴露
@@ -188,51 +207,60 @@ flowchart TB
 - `subtype`
 - `payload`
 
-### 4.2 Kafka provider expert API
+### 4.2 provider expert API
 
 当前已实现：
 
-- `KafkaReliableMessageOperations`
-- `KafkaPublishSpec`
-- `KafkaSubscriptionSpec`
+- Kafka
+  - `KafkaReliableMessageOperations`
+  - `KafkaPublishSpec`
+  - `KafkaSubscriptionSpec`
+- Pulsar
+  - `PulsarReliableMessageOperations`
+  - `PulsarPublishSpec`
+  - `PulsarSubscriptionSpec`
 
 这一层的定位是：
 
-- 允许业务显式使用 Kafka 主要术语，例如 `topic / group`
+- 允许业务显式使用 provider 主要术语
+- Kafka 侧显式使用 `topic / group / clientIdPrefix / partition`
+- Pulsar 侧显式使用 `tenant / namespace / topic / subscriptionName / subscriptionType`
 - 但仍然走框架统一日志、补偿和异常语义
-- 它不是原生 `KafkaTemplate` 的薄包装，而是框架内高级门面
+- 它不是原生 SDK 的薄包装，而是框架内高级门面
 
 ### 4.3 framework controlled hook
 
-当前 Kafka 已提供：
+当前已提供：
 
-- `KafkaProducerRecordHook`
-- `KafkaConsumerContainerHook`
+- Kafka
+  - `KafkaProducerRecordHook`
+  - `KafkaConsumerContainerHook`
+- Pulsar
+  - `PulsarProducerBuilderHook`
+  - `PulsarConsumerBuilderHook`
 
 它的使用边界固定为：
 
 - 它运行在框架主链路内部，不是 raw native 入口
 - `KafkaProducerRecordHook` 只允许在当前 record 上做增量定制，例如补 Kafka header
 - `KafkaConsumerContainerHook` 只允许补少量容器原生属性，不能改 topic / group / clientIdPrefix / concurrency / ack 编排监听器
+- `PulsarProducerBuilderHook` 只允许补 producer builder 级别横切能力，例如 producerName、metrics 标签或 tracing 相关属性
+- `PulsarConsumerBuilderHook` 只允许补 consumer builder 级别横切能力，不能改订阅身份、消息监听器和框架编排边界
 - 不作为主 README 和 sample 主路径
-
-Pulsar 设计上也预留了：
-
-- `PulsarProducerBuilderHook`
-- `PulsarConsumerBuilderHook`
 
 ### 4.4 native escape hatch
 
-当前 Kafka 已提供：
+当前已提供：
 
 - `KafkaNativeAccess`
+- `PulsarNativeAccess`
 
 它的使用边界固定为：
 
 - 这是明确的原生访问器，不再伪装成框架链路内扩展点
-- 允许直接拿到 `KafkaTemplate / ProducerFactory / ConsumerFactory`
+- Kafka 侧允许直接拿到 `KafkaTemplate / ProducerFactory / ConsumerFactory`
+- Pulsar 侧允许直接拿到 `PulsarTemplate / PulsarProducerFactory / PulsarConsumerFactory / PulsarClient`
 - 使用这层能力时，不保证 `digest / 请求日志 / processing log / archived log / dead log / 补偿 / 消费幂等 / 生命周期编排`
-- Pulsar 当前还没有 transport 实现，因此 native escape hatch 目前只有 Kafka family 真正落地
 
 ## 5. Kafka 当前如何接入
 
@@ -924,69 +952,183 @@ public class KafkaNativeConsumerConfiguration {
 - 不会进入补偿链路
 - 不会进入消费幂等、offset 持久化和连续区间 ack 编排
 
-## 6. Pulsar 未来如何接入
+## 6. Pulsar 当前如何接入
 
-这一节是设计目标，不代表当前已经可运行。  
-它的意义是帮助业务方提前理解：将来接 Pulsar 时，对外会是什么形态，而不是临时再推翻 Kafka 这套设计。
+这一节对应当前已经落地的 Pulsar family。  
+它的目标不是把 Kafka 文档机械复制一遍，而是把 Pulsar 真正不同的术语、运行限制和推荐接入方式讲清楚。
 
-当前已经提供设计契约：
+当前已经落地：
 
 - `quick-start-boot-reliable-message-pulsar-api`
+- `quick-start-boot-reliable-message-transport-pulsar`
+- `quick-start-boot-reliable-message-pulsar-producer-starter`
+- `quick-start-boot-reliable-message-pulsar-consumer-starter`
+- `quick-start-boot-reliable-message-pulsar-starter`
 - `PulsarReliableMessageOperations`
 - `PulsarPublishSpec`
 - `PulsarSubscriptionSpec`
 - `PulsarProducerBuilderHook`
 - `PulsarConsumerBuilderHook`
+- `PulsarNativeAccess`
 
-### 6.1 场景九：未来 Pulsar 只发送消息
+### 6.1 场景总览
 
-目标场景：
+| 场景 | 适用业务 | 推荐入口 |
+| --- | --- | --- |
+| 场景九：只发送 Pulsar 消息 | 当前应用只负责生产事件，不负责消费 | `pulsar-producer-starter + ReliableMessageGateway` |
+| 场景十：只消费 Pulsar 消息，注解模式 | 当前应用只负责消费，逻辑简单 | `pulsar-consumer-starter + @ReliableMessageListener` |
+| 场景十一：只消费 Pulsar 消息，接口模式 | 当前应用只负责消费，但需要显式控制 Pulsar 术语 | `pulsar-consumer-starter + ReliableMessageHandler<T> + PulsarSubscriptionSpec` |
+| 场景十二：Pulsar 收发一体 | 同一应用既要发送又要消费 | `pulsar-starter + Gateway + Listener` |
+| 场景十三：Pulsar provider expert API | 需要显式写 Pulsar 术语 | `PulsarReliableMessageOperations / PulsarSubscriptionSpec` |
+| 场景十四：Pulsar framework controlled hook | 需要在框架链路内补少量 builder 级横切能力 | `PulsarProducerBuilderHook / PulsarConsumerBuilderHook` |
+| 场景十五：Pulsar native escape hatch | 需要直接访问 Spring Pulsar / Pulsar Client 原生对象 | `PulsarNativeAccess` |
 
-- 当前业务只发 Pulsar 消息
-- 业务仍然希望主路径只记 `publisherName`
-- Pulsar 原生术语通过 provider 配置暴露
+### 6.2 Pulsar 术语映射与当前语义
 
-目标配置形态：
+Pulsar 这条线最容易被误解的，不是发送 API，而是术语映射和消费语义。  
+下面这几条建议在接入前先看清楚：
+
+- `quick.reliable-message.pulsar.bindings.<name>.tenant / namespace / topic`
+  - 共同决定最终 destination，运行时会拼成 `persistent://<tenant>/<namespace>/<topic>`
+- `quick.reliable-message.pulsar.publishers.<name>.binding`
+  - 表示逻辑发布器引用哪个 Pulsar destination 模板
+- `quick.reliable-message.pulsar.subscriptions.<name>.subscription-name`
+  - 才是 Pulsar broker 侧真正的订阅身份
+  - 框架内部会把它映射到统一消费模型里的 `group`
+- `quick.reliable-message.pulsar.subscriptions.<name>.subscription-type`
+  - 对应 Pulsar 的 `Exclusive / Failover / Shared / Key_Shared`
+  - 这是 provider-specific 术语，不会被框架吃掉
+- `quick.reliable-message.subscriptions.<name>.concurrency`
+  - 仍然表示“当前应用实例内要启动几个消费执行单元”
+  - 它不是 broker 里的 subscription 数量
+
+当前 Pulsar 运行时还有几条必须明确的语义边界：
+
+- 如果 `concurrency > 1`
+  - 当前只支持 `SHARED` 或 `KEY_SHARED`
+  - 原因是 Exclusive / Failover 在多本地消费者并发下不符合当前运行时模型
+- 对于单消费者且非 shared/key_shared 订阅
+  - 框架会继续使用本地 offset/cursor 日志帮助恢复消费位置
+- 对于 `SHARED / KEY_SHARED`
+  - broker subscription cursor 才是主状态
+  - MongoDB 里的 cursor/offset 记录更偏向观测与诊断，不作为唯一权威恢复点
+- sample 默认使用 `public/default`
+  - 这是为了让本地和 Testcontainers 开箱即跑
+  - 不是框架限制，生产环境完全可以切到业务自己的 tenant / namespace
+
+还有一个经常被问到的问题：
+
+- Pulsar 为什么没有“消费者名字列表”
+  - 因为业务真正需要稳定配置的是 `subscription-name`
+  - 本地并发实例仍然由运行时按 `concurrency` 拉起
+  - 不需要业务手工维护 `consumer-1 / consumer-2 / consumer-3`
+
+### 6.3 场景九：只发送 Pulsar 消息
+
+适合下面这类业务：
+
+- 当前应用只负责发消息，不负责消费
+- 希望业务代码继续只记 `publisherName`
+- 但 provider 层配置里仍然显式保留 `tenant / namespace / topic`
+
+推荐依赖：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-reliable-message-pulsar-producer-starter</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+最小配置：
 
 ```yaml
+spring:
+  application:
+    name: order-service
+  pulsar:
+    client:
+      # 必配。Pulsar broker 地址。
+      service-url: pulsar://localhost:6650
+  data:
+    mongodb:
+      # 必配。发送日志和处理中日志都要落 MongoDB。
+      uri: mongodb://localhost:27017/reliable_message
+
 quick:
   reliable-message:
+    source-system: order-service
+
     publishers:
       orderPaid:
         type: ORDER_PAID
         subtype: DEFAULT
 
+    producer:
+      default-source-system: order-service
+      default-subtype: DEFAULT
+      default-sync-timeout: 15s
+
     pulsar:
       bindings:
         orderPaid:
           tenant: public
-          namespace: order
-          topic: order-paid
+          # sample 默认用 default namespace，业务环境可切换为自己的 namespace。
+          namespace: default
+          topic: demo-order-paid
       publishers:
         orderPaid:
           binding: orderPaid
+
+    compensation:
+      enabled: false
 ```
 
-目标业务代码：
+主路径发送代码：
 
 ```java
-reliableMessageGateway.sendSync("orderPaid", orderNo, payload);
+@Service
+public class OrderPaidPulsarMessageService {
+
+    private final ReliableMessageGateway reliableMessageGateway;
+
+    public OrderPaidPulsarMessageService(ReliableMessageGateway reliableMessageGateway) {
+        this.reliableMessageGateway = reliableMessageGateway;
+    }
+
+    public ReliableMessageSendResult send(String orderNo, OrderPaidPayload payload) {
+        // 业务只关心逻辑发布器名、消息键和载荷。
+        return reliableMessageGateway.sendSync("orderPaid", orderNo, payload);
+    }
+}
 ```
 
-这里要表达的设计原则是：
+为什么推荐这样写：
 
-- 业务主路径仍然不直接面对原生 Pulsar SDK
-- 但 Pulsar 关键术语也不会被吞掉，而是显式放在 `quick.reliable-message.pulsar.*`
+- `orderPaid` 仍然是业务逻辑名，不是 Pulsar topic
+- Pulsar 的 destination identity 下沉到 `quick.reliable-message.pulsar.*`
+- 框架仍然统一补齐 `digest / header / processing log / archived log / compensation`
 
-### 6.2 场景十：未来 Pulsar 只消费消息
+### 6.4 场景十：只消费 Pulsar 消息，注解模式
 
-目标场景：
+适合下面这类业务：
 
-- 当前业务只消费 Pulsar 消息
-- 业务主路径仍然是 `@ReliableMessageListener(subscription = "...")`
-- Pulsar 的 `subscription-name / subscription-type` 等术语通过 provider 配置表达
+- 当前应用只负责消费，业务逻辑简单
+- 希望方法签名直接拿到 `payload`
+- 不希望业务代码里直接写 `tenant / namespace / subscription-name`
 
-目标配置形态：
+推荐依赖：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-reliable-message-pulsar-consumer-starter</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
+
+最小配置：
 
 ```yaml
 quick:
@@ -996,134 +1138,281 @@ quick:
         concurrency: 1
         timeout: 15s
 
+    consumer:
+      auto-startup: true
+      poll-timeout: 100ms
+      batch-commit-size: 1
+
     pulsar:
       bindings:
         orderPaid:
           tenant: public
-          namespace: order
-          topic: order-paid
+          namespace: default
+          topic: demo-order-paid
       subscriptions:
         orderPaid:
           binding: orderPaid
+          # 这是 Pulsar broker 侧真正的 subscription identity。
           subscription-name: order-paid-sub
-          subscription-type: KEY_SHARED
+          # 单实例场景最稳妥的是 SHARED 或 KEY_SHARED；如果保持 concurrency=1，Exclusive/Failover 也可以。
+          subscription-type: SHARED
 ```
 
-目标业务代码：
+注解模式代码：
 
 ```java
-@ReliableMessageListener(subscription = "orderPaid")
-public void onOrderPaid(OrderPaidPayload payload) {
-    // 业务代码依旧不需要直接写 Pulsar 原生注解。
+@Component
+public class OrderPaidPulsarListener {
+
+    @ReliableMessageListener(subscription = "orderPaid")
+    public void onOrderPaid(OrderPaidPayload payload) {
+        // 业务代码依旧不需要直接写 Pulsar 原生注解。
+    }
 }
 ```
 
-这条设计要避免的问题是：
+执行后会发生什么：
 
-- 如果直接暴露原生 Pulsar listener 注解，业务就可能绕开统一幂等、日志、offset/ack 语义
-- 所以 Pulsar 原生注解也不会成为推荐主路径
+1. 启动期先解析 `subscription = orderPaid`
+2. 根据 `pulsar.bindings.orderPaid` 拼出 `persistent://public/default/demo-order-paid`
+3. 根据 `subscription-name / subscription-type` 创建 Pulsar consumer
+4. 消息消费、幂等、工作日志、cursor/offset 记录与生命周期仍然走统一编排
 
-### 6.3 场景十一：未来 Pulsar expert API
+### 6.5 场景十一：只消费 Pulsar 消息，接口模式
 
-目标场景：
+适合下面这类业务：
 
-- 业务需要显式说出 Pulsar 的 `tenant / namespace / topic / subscriptionType`
-- 但仍希望保留框架的可靠语义
+- 需要显式使用 Pulsar 的 `subscription-name / subscription-type`
+- 需要在处理器里拿到完整 `ReliableMessage<T>`
+- 需要把监听定义和业务处理逻辑拆开
 
-目标 expert API 写法：
+接口模式处理器：
 
 ```java
-public ReliableMessageSendResult send(String orderNo, OrderPaidPayload payload) {
-    return pulsarReliableMessageOperations.sendSync(PulsarPublishSpec.<OrderPaidPayload>builder()
-            .tenant("public")
-            .namespace("order")
-            .topic("order-paid")
-            .type("ORDER_PAID")
-            .messageKey(orderNo)
-            .payload(payload)
-            .build());
+@Component("inventorySyncHandler")
+public class InventorySyncHandler implements ReliableMessageHandler<InventorySyncPayload> {
+
+    @Override
+    public void handle(ReliableMessage<InventorySyncPayload> message) {
+        // 这里可以直接拿 digest、messageKey、header 和 payload。
+    }
 }
 ```
 
-这条路径的定位和 Kafka expert API 完全一致：
+显式 Pulsar 订阅定义：
 
-- 允许业务显式使用 Pulsar 主要术语
-- 但它仍然是 framework 内高级门面，不是原生 Pulsar SDK 的直接薄包装
+```java
+@Configuration
+public class InventorySyncListenerConfiguration {
 
-### 6.4 场景十二：未来 Pulsar framework controlled hook
+    @Bean
+    public ListenerDefinition inventorySyncListenerDefinition() {
+        return PulsarSubscriptionSpec.builder()
+                .tenant("public")
+                .namespace("default")
+                .topic("demo-inventory-sync")
+                .subscriptionName("inventory-sync-sub")
+                .subscriptionType(PulsarSubscriptionType.SHARED)
+                .concurrency(1)
+                .timeout(Duration.ofSeconds(15))
+                .build()
+                .toListenerDefinition("inventorySyncHandler", InventorySyncPayload.class);
+    }
+}
+```
 
-目标场景：
+如果你已经把 destination identity 放进配置，也可以继续用统一订阅糖衣：
 
-- 统一主路径和 Pulsar expert API 还覆盖不到某些 framework 内横切能力
-- 例如 producer builder、consumer builder 某些少量参数
+```java
+@Bean
+public ListenerDefinition inventoryNotifyListenerDefinition() {
+    return ListenerDefinition.forHandler("inventoryNotifyHandler", InventoryNotifyPayload.class)
+            .subscription("inventoryNotify")
+            .build();
+}
+```
 
-目标扩展点：
+为什么接口模式更适合复杂场景：
 
-- `PulsarProducerBuilderHook`
-- `PulsarConsumerBuilderHook`
+- 订阅身份、业务处理器和消息模型三者解耦
+- 你可以显式决定哪些监听器走 `PulsarSubscriptionSpec`
+- 也可以混合“显式写全”和“引用配置订阅”两种方式
 
-这层的设计边界和 Kafka framework controlled hook 一样：
+### 6.6 场景十二：Pulsar 收发一体
 
-- 存在，但不是默认主路径
-- 只在少量 provider-specific 横切能力无法抽象时使用
-- 它运行在框架链路内部，不等于 raw native 入口
+适合下面这类业务：
 
-### 6.5 场景十三：未来 Pulsar native escape hatch
+- 同一应用既要发 Pulsar 消息，也要消费 Pulsar 消息
+- 希望保持一个 Spring Boot 进程内的本地编排
 
-目标场景：
+推荐依赖：
 
-- 业务必须直接操作 Pulsar 原生 client / builder / consumer
-- 业务接受这条路径绕开框架可靠语义
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-reliable-message-pulsar-starter</artifactId>
+    <version>${project.version}</version>
+</dependency>
+```
 
-目标设计方向：
+推荐做法：
 
-- 会沿用 Kafka 的统一访问器思路，而不是再把 raw native 能力放进 Hook
-- 当前尚未提供 `PulsarNativeAccess` 契约，也没有 transport 落地
-- README 在这里先冻结设计边界，不把未来 raw native 和 Hook 混成一层
+- 发送侧继续走统一 `ReliableMessageGateway`
+- 消费侧优先用 `@ReliableMessageListener`；复杂监听器再用 `ReliableMessageHandler<T>`
+- 首轮接入如果不准备 Redis / Redisson，可以先把 `compensation.enabled=false`
 
-### 6.6 设计边界
+sample 对应工程：
 
-- 当前没有 `transport-pulsar`
-- 当前没有 Pulsar starter
-- 当前没有 Pulsar sample
-- 当前 README 中的 Pulsar 示例只用于说明 future family 的对外形态
+- `samples/pulsar-producer-sample`
+- `samples/pulsar-consumer-sample`
+- `samples/pulsar-aggregate-sample`
 
-Pulsar 绑定模板设计原则与 Kafka 一致：
+### 6.7 场景十三：Pulsar provider expert API
 
-- `bindings` 只承载 destination identity
-- Pulsar 里就是：
-  - `tenant`
-  - `namespace`
-  - `topic`
-- `subscription-name / subscription-type` 仍然保留在订阅自身，不进入模板
+适合下面这类业务：
+
+- 你需要显式说出 Pulsar 的 `tenant / namespace / topic`
+- 或者要显式补 message property
+- 但又不想绕开框架的 digest、日志和补偿链路
+
+发送示例：
+
+```java
+@Service
+public class PulsarOrderPaidExpertService {
+
+    private final PulsarReliableMessageOperations pulsarReliableMessageOperations;
+
+    public PulsarOrderPaidExpertService(PulsarReliableMessageOperations pulsarReliableMessageOperations) {
+        this.pulsarReliableMessageOperations = pulsarReliableMessageOperations;
+    }
+
+    public ReliableMessageSendResult send(String orderNo, OrderPaidPayload payload) {
+        return pulsarReliableMessageOperations.sendSync(PulsarPublishSpec.<OrderPaidPayload>builder()
+                .tenant("public")
+                .namespace("default")
+                .topic("demo-order-paid")
+                .type("ORDER_PAID")
+                .subtype("EXPERT")
+                .messageKey(orderNo)
+                .payload(payload)
+                .sourceSystem("order-service")
+                // Pulsar property 会透传到最终消息，适合少量 provider-specific 扩展信息。
+                .property("x-order-source", "order-service")
+                .timeout(Duration.ofSeconds(3))
+                .build());
+    }
+}
+```
+
+这一层的意义是：
+
+- 业务可以显式使用 Pulsar 主要术语
+- 但最终仍然回到统一 `ReliableMessageGateway`
+- 它不是原生 `PulsarTemplate` 的薄包装，也不会绕开可靠语义
+
+### 6.8 场景十四：Pulsar framework controlled hook
+
+适合下面这类业务：
+
+- 统一主路径和 expert API 还差一点点 builder 级横切能力
+- 例如给 producer 固定 `producerName`，或者给 consumer builder 补统一属性
+
+producer Hook 示例：
+
+```java
+@Configuration
+public class PulsarProducerHookConfiguration {
+
+    @Bean
+    public PulsarProducerBuilderHook samplePulsarProducerBuilderHook() {
+        return access -> access.builder().producerName("reliable-message-pulsar-producer-sample-hook");
+    }
+}
+```
+
+这条路径的边界必须记住：
+
+- 它仍运行在框架主链路内部
+- 它适合补 builder 级横切定制，不适合承载业务主发送语义
+- `topic / subscription-name / subscription-type / timeout` 这类主语义，仍应放在配置或 expert API
+
+### 6.9 场景十五：Pulsar native escape hatch
+
+适合下面这类业务：
+
+- 你必须直接操作 Spring Pulsar 或 Pulsar Client 原生对象
+- 你明确接受这次调用不进入框架可靠语义
+
+native 示例：
+
+```java
+@Service
+public class PulsarNativeProducerService {
+
+    private final PulsarNativeAccess pulsarNativeAccess;
+    private final ObjectMapper objectMapper;
+
+    public PulsarNativeProducerService(PulsarNativeAccess pulsarNativeAccess, ObjectMapper objectMapper) {
+        this.pulsarNativeAccess = pulsarNativeAccess;
+        this.objectMapper = objectMapper;
+    }
+
+    public MessageId rawSend(String orderNo, OrderPaidPayload payload) throws Exception {
+        return pulsarNativeAccess.pulsarClient()
+                .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 PulsarClient"))
+                .newProducer(Schema.STRING)
+                .topic("persistent://public/default/demo-native-raw")
+                .create()
+                .newMessage()
+                .key(orderNo)
+                .value(objectMapper.writeValueAsString(payload))
+                .send();
+    }
+}
+```
+
+这条路径必须明确知道的事情：
+
+- 它是明确的 native escape hatch
+- 你可以拿到 `PulsarTemplate / PulsarProducerFactory / PulsarConsumerFactory / PulsarClient`
+- 但不会自动产生 `digest`
+- 不会写 `request log / processing log / archived log / dead log`
+- 不会进入补偿链路
+- 不会进入统一消费编排、幂等、cursor/offset 持久化和生命周期托管
 
 ## 7. 当前已验证内容
 
-当前已经验证通过：
+本轮已经通过命令验证的内容包括：
 
-- Kafka family starter 装配
-- Kafka producer-only / consumer-only / aggregate 三种接入形态
-- Kafka expert API
-- Kafka framework controlled hook
-- Kafka native access
-- 补偿、死信、offset、连续区间 ack 回归
-- Kafka benchmark smoke
+- `PulsarPublishSpec` / `PulsarSubscriptionSpec` 的 API 单元测试
+- `ReliableMessageDispatcher` 对“发送成功但 offset 为空”的 provider-neutral 回归
+- `PulsarMessageTransportSender` 对“同 topic producer 复用”的 transport 回归
+- Pulsar sample producer -> consumer 端到端链路
+- Pulsar family 相关模块的编译、自动装配与 sample 聚合测试链路
 
 ## 8. 示例与 benchmark
 
-示例位于：
+当前示例位于：
 
-- `samples/kafka-producer-sample`
-- `samples/kafka-consumer-sample`
-- `samples/kafka-aggregate-sample`
+- Kafka
+  - `samples/kafka-producer-sample`
+  - `samples/kafka-consumer-sample`
+  - `samples/kafka-aggregate-sample`
+- Pulsar
+  - `samples/pulsar-producer-sample`
+  - `samples/pulsar-consumer-sample`
+  - `samples/pulsar-aggregate-sample`
 
 benchmark 位于：
 
 - `benchmark`
+  - 当前仍以 Kafka family benchmark 与 smoke 为主
 
 如果你只是第一次接入，建议按下面顺序阅读：
 
-1. `samples/kafka-producer-sample`
-2. `samples/kafka-consumer-sample`
-3. `samples/kafka-aggregate-sample`
-4. `benchmark/README.md`
+1. 先按自己当前接入的 MQ family 选择 sample
+2. producer-only 场景先看 `producer-sample`
+3. consumer-only 场景再看 `consumer-sample`
+4. 收发一体场景最后看 `aggregate-sample`
+5. 需要压测时再看 `benchmark/README.md`

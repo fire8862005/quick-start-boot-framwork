@@ -1,0 +1,53 @@
+spring:
+  application:
+    name: reliable-message-pulsar-producer-sample
+  pulsar:
+    client:
+      # Pulsar Broker 地址；默认指向本地 6650，联调或测试环境可通过 sample.pulsar.service-url 覆盖。
+      service-url: ${sample.pulsar.service-url:pulsar://localhost:6650}
+    admin:
+      # Pulsar Admin 地址；默认指向本地 8080，只有需要管理面能力时才会实际用到。
+      service-url: ${sample.pulsar.admin-service-url:http://localhost:8080}
+  autoconfigure:
+    exclude:
+      # 示例默认不演示 Redisson 相关能力，避免本地未准备 Redis 时直接启动失败。
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+
+quick:
+  reliable-message:
+    source-system: pulsar-producer-sample
+    publishers:
+      orderPaid:
+        type: ORDER_PAID
+      inventorySync:
+        type: INVENTORY_SYNC
+      inventoryNotify:
+        type: INVENTORY_NOTIFY
+    producer:
+      default-source-system: pulsar-producer-sample
+      default-subtype: DEFAULT
+      default-sync-timeout: 15s
+    pulsar:
+      bindings:
+        orderPaid:
+          tenant: public
+          # 示例默认使用 Pulsar 自带的 public/default 命名空间，避免本地首次启动还要手工创建 namespace。
+          namespace: default
+          topic: demo-order-paid
+        inventorySync:
+          tenant: public
+          namespace: default
+          topic: demo-inventory-sync
+        inventoryNotify:
+          tenant: public
+          namespace: default
+          topic: demo-inventory-notify
+      publishers:
+        orderPaid:
+          binding: orderPaid
+        inventorySync:
+          binding: inventorySync
+        inventoryNotify:
+          binding: inventoryNotify
+    compensation:
+      enabled: false

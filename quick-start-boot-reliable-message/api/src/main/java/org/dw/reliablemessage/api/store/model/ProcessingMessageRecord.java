@@ -49,7 +49,11 @@ public record ProcessingMessageRecord(
                 messageKey, retryTimes, dead, newStatus, state, messageJson, Instant.now(), createdAt);
     }
 
-    public ProcessingMessageRecord withSendSuccess(int newPartition, long newOffset) {
+    /**
+     * 发送成功后收口为终态。
+     * 这里允许 offset 为空，兼容 Pulsar 一类没有 Kafka offset 语义的传输层实现。
+     */
+    public ProcessingMessageRecord withSendSuccess(Integer newPartition, Long newOffset) {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, newPartition, newOffset, type, subtype,
                 messageKey, retryTimes, dead, ReliableMessageStatus.NORMAL, STATE_TERMINAL, messageJson, Instant.now(), createdAt);
     }

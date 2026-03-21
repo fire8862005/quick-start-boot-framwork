@@ -1,9 +1,16 @@
 package org.dw.reliablemessage.pulsar.api.spec;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+
+import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 
 /**
- * Pulsar 发布规格设计契约。
+ * Pulsar 发布规格。
  *
  * @param <T> 业务载荷类型
  */
@@ -18,17 +25,19 @@ public final class PulsarPublishSpec<T> {
     private final T payload;
     private final String sourceSystem;
     private final Duration timeout;
+    private final Map<String, String> properties;
 
     private PulsarPublishSpec(Builder<T> builder) {
-        this.tenant = builder.tenant;
-        this.namespace = builder.namespace;
-        this.topic = builder.topic;
-        this.type = builder.type;
-        this.subtype = builder.subtype;
-        this.messageKey = builder.messageKey;
+        this.tenant = trimToEmpty(builder.tenant);
+        this.namespace = trimToEmpty(builder.namespace);
+        this.topic = requireText(builder.topic, "topic must not be blank");
+        this.type = requireText(builder.type, "type must not be blank");
+        this.subtype = builder.subtype == null || builder.subtype.isBlank() ? "DEFAULT" : builder.subtype.trim();
+        this.messageKey = requireText(builder.messageKey, "messageKey must not be blank");
         this.payload = builder.payload;
-        this.sourceSystem = builder.sourceSystem;
+        this.sourceSystem = trimToEmpty(builder.sourceSystem);
         this.timeout = builder.timeout;
+        this.properties = Map.copyOf(builder.properties);
     }
 
     public static <T> Builder<T> builder() {
@@ -71,6 +80,43 @@ public final class PulsarPublishSpec<T> {
         return timeout;
     }
 
+    public Map<String, String> getProperties() {
+        return properties;
+    }
+
+    /**
+     * 转成当前可靠消息框架内部使用的统一消息对象。
+     *
+     * @return 统一可靠消息
+     */
+    public ReliableMessage<T> toReliableMessage() {
+        ReliableMessage<T> message = ReliableMessage.of(destinationTopic(), type, subtype, messageKey, payload);
+        if (!sourceSystem.isBlank()) {
+            message.setHeader(new ReliableMessageHeader(null, null, sourceSystem, null, Instant.now()));
+        }
+        return message;
+    }
+
+    public String destinationTopic() {
+        if (topic.startsWith("persistent://") || topic.startsWith("non-persistent://")) {
+            return topic;
+        }
+        return "persistent://" + requireText(tenant, "tenant must not be blank")
+                + "/" + requireText(namespace, "namespace must not be blank")
+                + "/" + topic;
+    }
+
+    private static String requireText(String value, String message) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(message);
+        }
+        return value.trim();
+    }
+
+    private static String trimToEmpty(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     public static final class Builder<T> {
         private String tenant;
         private String namespace;
@@ -81,6 +127,7 @@ public final class PulsarPublishSpec<T> {
         private T payload;
         private String sourceSystem;
         private Duration timeout;
+        private final Map<String, String> properties = new LinkedHashMap<>();
 
         public Builder<T> tenant(String tenant) {
             this.tenant = tenant;
@@ -124,6 +171,19 @@ public final class PulsarPublishSpec<T> {
 
         public Builder<T> timeout(Duration timeout) {
             this.timeout = timeout;
+            return this;
+        }
+
+        public Builder<T> property(String name, String value) {
+            this.properties.put(requireText(name, "property name must not be blank"), Objects.requireNonNullElse(value, ""));
+            return this;
+        }
+
+        public Builder<T> properties(Map<String, String> properties) {
+            if (properties == null || properties.isEmpty()) {
+                return this;
+            }
+            properties.forEach(this::property);
             return this;
         }
 

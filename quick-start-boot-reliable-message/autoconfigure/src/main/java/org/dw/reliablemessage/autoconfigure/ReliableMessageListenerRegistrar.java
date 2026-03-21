@@ -80,6 +80,7 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                         .topic(subscription.topic())
                         .group(subscription.group())
                         .clientIdPrefix(subscription.clientIdPrefix())
+                        .subscriptionType(subscription.subscriptionType())
                         .concurrency(resolveConcurrency(subscription))
                         .timeout(resolveTimeout(subscription))
                         .build();
@@ -122,6 +123,7 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                 .topic(topic)
                 .group(group)
                 .clientIdPrefix(resolveClientIdPrefix(definition, subscription))
+                .subscriptionType(resolveSubscriptionType(definition, subscription))
                 .concurrency(concurrency)
                 .timeout(timeout)
                 .build();
@@ -241,6 +243,13 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
             return definition.getClientIdPrefix();
         }
         return subscription == null ? "" : subscription.clientIdPrefix();
+    }
+
+    private String resolveSubscriptionType(ListenerDefinition definition, ResolvedSubscriptionDefinition subscription) {
+        if (definition.getSubscriptionType() != null && !definition.getSubscriptionType().isBlank()) {
+            return definition.getSubscriptionType();
+        }
+        return subscription == null ? "" : subscription.subscriptionType();
     }
 
     private String resolveText(String value) {

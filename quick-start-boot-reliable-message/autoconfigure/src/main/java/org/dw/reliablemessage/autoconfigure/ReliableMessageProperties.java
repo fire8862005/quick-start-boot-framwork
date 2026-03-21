@@ -830,6 +830,8 @@ public class ReliableMessageProperties {
             private String topic = "";
             private String subscriptionName = "";
             private String subscriptionType = "";
+            private Integer concurrency;
+            private Duration timeout;
 
             public String getBinding() {
                 return binding;
@@ -877,6 +879,22 @@ public class ReliableMessageProperties {
 
             public void setSubscriptionType(String subscriptionType) {
                 this.subscriptionType = subscriptionType;
+            }
+
+            public Integer getConcurrency() {
+                return concurrency;
+            }
+
+            public void setConcurrency(Integer concurrency) {
+                this.concurrency = concurrency;
+            }
+
+            public Duration getTimeout() {
+                return timeout;
+            }
+
+            public void setTimeout(Duration timeout) {
+                this.timeout = timeout;
             }
         }
     }
