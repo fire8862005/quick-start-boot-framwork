@@ -1428,6 +1428,9 @@ benchmark 位于：
 
 ## 9. 可观测性
 
+先明确本轮口径：框架不新增“内置消息查询页”或“消息查询 HTTP API”。  
+业务侧查询“发出去没、收到没、卡在哪一步”时，主入口固定为 `Grafana + Loki + Tempo`。
+
 ### 9.1 两层结构
 
 当前可观测性固定拆成两层：
@@ -1572,6 +1575,12 @@ HertzBeat 在这套方案里是外部采集平台，不是框架内 SDK。
   - Kafka / Pulsar / MongoDB / Redis
   - 主机 / 端口 / HTTP
 
+这一层的职责分工固定如下：
+
+- `metrics`：看趋势与容量变化（发送量、消费量、失败量、补偿量、运行态）
+- `业务事件日志`：回答“消息发出去没、消费到了没、失败/重试/死信在哪一步”
+- `trace`：做链路下钻，把 send / consume / compensation 串到同一条调用链上
+
 这样分工的原因是：
 
 - `Grafana` 更适合做：
@@ -1631,10 +1640,15 @@ Grafana 里重点看：
   - 发送、消费、补偿、死信、运行态
 - `Reliable Message Drilldown`
   - 按 `provider / mode` 钻取
+- `Reliable Message Query`
+  - 按 `traceId / digest / messageKey` 查询候选消息
+  - 当 `traceId` 或 `messageKey` 命中多条消息时，先按 `digest` 展示候选，再进入单条时间线
+- `Reliable Message Timeline`
+  - 按 `digest` 展示单条消息的 `REQUEST / SEND / CONSUME / ACK / COMPENSATION / DEAD` 阶段轨迹
 - `Explore Logs`
-  - 按 `traceId / rm.digest / rm.provider` 查日志
+  - 按 `traceId / rm.digest / rm.messageKey / rm.event` 查结构化业务事件日志
 - `Explore Traces`
-  - 看 send / consume / compensation 的 trace 链路
+  - 看 send / consume / compensation 的 trace 链路下钻
 
 HertzBeat 里重点看：
 
@@ -1651,3 +1665,15 @@ HertzBeat 里重点看：
 
 - Grafana：**应用内可视化与排障**
 - HertzBeat：**平台外监控与告警**
+
+### 9.9 消息查询推荐顺序
+
+业务查询时建议固定使用下面顺序：
+
+1. 先用 `traceId`
+   - 适合从一次业务请求反查关联消息集合
+   - 注意：`traceId` 不是消息唯一主键，可能命中多条消息
+2. 再用 `digest`
+   - `digest` 是单条消息最精确定位键，适合进入完整时间线排障
+3. 再用 `messageKey + type/subtype`
+   - 适合按业务键检索，命中多条时同样回到 `digest` 候选再下钻

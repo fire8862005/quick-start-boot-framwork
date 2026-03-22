@@ -92,6 +92,8 @@ public class ReliableMessageRecordFactory {
                 message.getStatus(),
                 ProcessingMessageRecord.STATE_DISPATCHING,
                 digestGenerator.serialize(message),
+                null,
+                null,
                 Instant.now(),
                 message.getHeader().createdAt()
         );

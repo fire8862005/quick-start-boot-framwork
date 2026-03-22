@@ -13,17 +13,25 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.pulsar.client.api.Consumer;
 import org.apache.pulsar.client.api.ConsumerBuilder;
+import org.apache.pulsar.client.api.Message;
+import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionType;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.listener.ListenerMode;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
+import org.dw.reliablemessage.core.transport.TransportMessageRecord;
 import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
 import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
 import org.dw.reliablemessage.core.transport.TransportTopicPartition;
@@ -103,6 +111,57 @@ class PulsarMessageTransportConsumerBinderTest {
 
         assertThat(handle.isRunning()).isFalse();
         verify(consumer, atLeastOnce()).close();
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void shouldMapPulsarPropertiesIntoTransportAttributes() throws Exception {
+        PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
+        Consumer<String> consumer = mock(Consumer.class);
+        Message<String> message = mock(Message.class);
+        MessageId messageId = mock(MessageId.class);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), anyList()))
+                .thenReturn(consumer);
+        when(message.getTopicName()).thenReturn("persistent://public/default/demo-order-paid");
+        when(message.getMessageId()).thenReturn(messageId);
+        when(messageId.toByteArray()).thenReturn(new byte[]{1, 2, 3});
+        when(message.getValue()).thenReturn("{\"demo\":true}");
+        when(message.getProperties()).thenReturn(Map.of(
+                ReliableMessageTraceLogKeys.TRACE_PARENT, "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01",
+                ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar",
+                "x-reliable-message-digest", "digest-p"
+        ));
+        when(consumer.receive(anyInt(), any(TimeUnit.class))).thenReturn(message).thenAnswer(invocation -> {
+            Thread.sleep(50L);
+            return null;
+        });
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
+                consumerFactory,
+                Duration.ofMillis(20),
+                List.of()
+        );
+        AtomicReference<TransportMessageRecord> recordRef = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        MessageTransportBatchListener batchListener = (listener, batch) -> {
+            recordRef.set(batch.records().get(0));
+            latch.countDown();
+        };
+        MessageTransportConsumerHandle handle = binder.bind(
+                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), rm -> { }))),
+                batchListener,
+                new NoOpRebalanceListener()
+        ).get(0);
+
+        handle.start();
+
+        assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue();
+        handle.stop();
+        assertThat(recordRef.get()).isNotNull();
+        assertThat(recordRef.get().attributes())
+                .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                        "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01")
+                .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar")
+                .containsEntry("x-reliable-message-digest", "digest-p");
     }
 
     private ListenerDefinition sharedListenerDefinition() {

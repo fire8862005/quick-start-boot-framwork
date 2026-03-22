@@ -13,13 +13,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
+import org.dw.reliablemessage.core.transport.TransportMessageRecord;
 import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
 import org.dw.reliablemessage.kafka.api.hook.KafkaConsumerContainerHook;
 import org.dw.reliablemessage.kafka.api.hook.KafkaProducerRecordHook;
@@ -46,7 +51,12 @@ class KafkaTransportHookTest {
         KafkaProducerRecordHook hook = (record, message) -> {
             record.headers().add("x-custom", "yes".getBytes(StandardCharsets.UTF_8));
         };
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of(hook));
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of(hook),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
@@ -67,7 +77,12 @@ class KafkaTransportHookTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         when(kafkaTemplate.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of());
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of(),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
@@ -89,6 +104,43 @@ class KafkaTransportHookTest {
     }
 
     @Test
+    void shouldWriteTraceContextHeadersIntoKafkaRecord() {
+        @SuppressWarnings("unchecked")
+        KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
+        when(kafkaTemplate.send(any(ProducerRecord.class)))
+                .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+        ReliableMessageTraceContextBridge traceContextBridge = new ReliableMessageTraceContextBridge() {
+            @Override
+            public Map<String, String> captureCurrentContext() {
+                return Map.of(
+                        ReliableMessageTraceLogKeys.TRACE_PARENT, "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
+                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=test"
+                );
+            }
+        };
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of(),
+                traceContextBridge
+        );
+        ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
+        message.setDigest("digest-a");
+
+        sender.send(message);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ProducerRecord<String, String>> recordCaptor = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(kafkaTemplate).send(recordCaptor.capture());
+        assertThat(new String(recordCaptor.getValue().headers().lastHeader(ReliableMessageTraceLogKeys.TRACE_PARENT).value(),
+                StandardCharsets.UTF_8)).isEqualTo("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
+        assertThat(new String(recordCaptor.getValue().headers().lastHeader(ReliableMessageTraceLogKeys.TRACE_STATE).value(),
+                StandardCharsets.UTF_8)).isEqualTo("vendor=test");
+    }
+
+    @Test
     void shouldUseExplicitPartitionWhenKafkaSendContextPresent() {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
@@ -96,7 +148,12 @@ class KafkaTransportHookTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         when(kafkaTemplate.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of());
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of(),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
@@ -121,9 +178,12 @@ class KafkaTransportHookTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         when(kafkaTemplate.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of(
-                (record, message) -> record.headers().add("x-reliable-message-digest", "tampered".getBytes(StandardCharsets.UTF_8))
-        ));
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of((record, message) -> record.headers().add("x-reliable-message-digest", "tampered".getBytes(StandardCharsets.UTF_8))),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
@@ -160,9 +220,12 @@ class KafkaTransportHookTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         when(kafkaTemplate.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of(
-                (record, message) -> org.springframework.test.util.ReflectionTestUtils.setField(record, "key", "changed-key")
-        ));
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of((record, message) -> org.springframework.test.util.ReflectionTestUtils.setField(record, "key", "changed-key")),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
@@ -179,9 +242,12 @@ class KafkaTransportHookTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         when(kafkaTemplate.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of(
-                (record, message) -> org.springframework.test.util.ReflectionTestUtils.setField(record, "value", "{\"changed\":true}")
-        ));
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of((record, message) -> org.springframework.test.util.ReflectionTestUtils.setField(record, "value", "{\"changed\":true}")),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
@@ -309,6 +375,36 @@ class KafkaTransportHookTest {
                 .hasMessageContaining("concurrency");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldMapKafkaHeadersIntoTransportAttributes() {
+        KafkaMessageTransportConsumerBinder binder = new KafkaMessageTransportConsumerBinder(
+                mock(ConsumerFactory.class),
+                Duration.ofMillis(100),
+                List.of()
+        );
+        ConsumerRecord<String, String> record = new ConsumerRecord<>("topic-a", 2, 9L, "key-a", "{\"demo\":true}");
+        RecordHeaders headers = new RecordHeaders();
+        headers.add(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                "00-11111111111111111111111111111111-2222222222222222-01".getBytes(StandardCharsets.UTF_8));
+        headers.add(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=kafka".getBytes(StandardCharsets.UTF_8));
+        headers.add("x-reliable-message-digest", "digest-a".getBytes(StandardCharsets.UTF_8));
+        headers.forEach(header -> record.headers().add(header));
+
+        List<TransportMessageRecord> records = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
+                binder,
+                "mapRecords",
+                List.of(record)
+        );
+
+        assertThat(records).hasSize(1);
+        assertThat(records.get(0).attributes())
+                .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                        "00-11111111111111111111111111111111-2222222222222222-01")
+                .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=kafka")
+                .containsEntry("x-reliable-message-digest", "digest-a");
+    }
+
     private void sendWithProducerHook(KafkaProducerRecordHook hook) {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
@@ -316,7 +412,12 @@ class KafkaTransportHookTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         when(kafkaTemplate.send(any(ProducerRecord.class)))
                 .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
-        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, List.of(hook));
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of(hook),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
         sender.send(message);

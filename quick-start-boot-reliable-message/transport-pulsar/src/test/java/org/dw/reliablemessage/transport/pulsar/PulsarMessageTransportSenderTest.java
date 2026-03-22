@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import org.apache.pulsar.client.api.MessageId;
@@ -21,6 +22,8 @@ import org.apache.pulsar.client.api.TypedMessageBuilder;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -49,7 +52,12 @@ class PulsarMessageTransportSenderTest {
         when(builder.value(anyString())).thenReturn(builder);
         when(builder.property(anyString(), anyString())).thenReturn(builder);
         when(builder.sendAsync()).thenReturn(CompletableFuture.completedFuture(messageId));
-        PulsarMessageTransportSender sender = new PulsarMessageTransportSender(producerFactory, digestGenerator, List.of());
+        PulsarMessageTransportSender sender = new PulsarMessageTransportSender(
+                producerFactory,
+                digestGenerator,
+                List.of(),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
         ReliableMessage<String> first = buildMessage("digest-1");
         ReliableMessage<String> second = buildMessage("digest-2");
 
@@ -76,11 +84,54 @@ class PulsarMessageTransportSenderTest {
         when(builder.value(anyString())).thenReturn(builder);
         when(builder.property(anyString(), anyString())).thenReturn(builder);
         when(builder.sendAsync()).thenReturn(CompletableFuture.completedFuture(new PartitionAwareMessageId(3)));
-        PulsarMessageTransportSender sender = new PulsarMessageTransportSender(producerFactory, digestGenerator, List.of());
+        PulsarMessageTransportSender sender = new PulsarMessageTransportSender(
+                producerFactory,
+                digestGenerator,
+                List.of(),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
 
         org.dw.reliablemessage.core.transport.TransportSendResult sendResult = sender.send(buildMessage("digest-3")).join();
 
         assertThat(sendResult.partition()).isEqualTo(3);
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void shouldWriteTraceContextPropertiesIntoPulsarMessage() {
+        PulsarProducerFactory<String> producerFactory = mock(PulsarProducerFactory.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        Producer<String> producer = mock(Producer.class);
+        TypedMessageBuilder<String> builder = mock(TypedMessageBuilder.class);
+        when(digestGenerator.serialize(any())).thenReturn("{\"payload\":\"ok\"}");
+        when(producerFactory.createProducer(eq(org.apache.pulsar.client.api.Schema.STRING), anyString(), eq(null), anyList()))
+                .thenReturn(producer);
+        when(producer.newMessage()).thenReturn(builder);
+        when(builder.key(anyString())).thenReturn(builder);
+        when(builder.value(anyString())).thenReturn(builder);
+        when(builder.property(anyString(), anyString())).thenReturn(builder);
+        when(builder.sendAsync()).thenReturn(CompletableFuture.completedFuture(new PartitionAwareMessageId(1)));
+        ReliableMessageTraceContextBridge traceContextBridge = new ReliableMessageTraceContextBridge() {
+            @Override
+            public Map<String, String> captureCurrentContext() {
+                return Map.of(
+                        ReliableMessageTraceLogKeys.TRACE_PARENT, "00-cccccccccccccccccccccccccccccccc-dddddddddddddddd-01",
+                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar"
+                );
+            }
+        };
+        PulsarMessageTransportSender sender = new PulsarMessageTransportSender(
+                producerFactory,
+                digestGenerator,
+                List.of(),
+                traceContextBridge
+        );
+
+        sender.send(buildMessage("digest-trace")).join();
+
+        verify(builder).property(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                "00-cccccccccccccccccccccccccccccccc-dddddddddddddddd-01");
+        verify(builder).property(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar");
     }
 
     @Test
@@ -104,7 +155,8 @@ class PulsarMessageTransportSenderTest {
         PulsarMessageTransportSender sender = new PulsarMessageTransportSender(
                 producerFactory,
                 digestGenerator,
-                List.of(access -> access.builder().topic("persistent://public/default/evil-topic"))
+                List.of(access -> access.builder().topic("persistent://public/default/evil-topic")),
+                ReliableMessageTraceContextBridge.NO_OP
         );
 
         sender.send(buildMessage("digest-4")).join();

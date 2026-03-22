@@ -1,0 +1,226 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [
+    {
+      "title": "Loki Explore",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"loki\",\"queries\":[{\"expr\":\"{job=\\\"reliable-message-samples\\\"} | json | rm_digest=~\\\"$digest\\\"\"}]}"
+    },
+    {
+      "title": "Tempo Explore",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"queryType\":\"search\",\"filters\":[{\"id\":\"traceID\",\"operator\":\"=\",\"scope\":\"trace\",\"tag\":\"traceID\",\"value\":\"$traceId\"}]}]}"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": true,
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\"} | json | rm_digest=~\"$digest\" | traceId=~\"$traceId\" | rm_messageKey=~\"$messageKey\"",
+          "refId": "A"
+        }
+      ],
+      "title": "完整时间线（按 digest 精确定位）",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 9
+      },
+      "id": 2,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=~\"rm.send.accepted|rm.send.success|rm.send.fail\"} | json | rm_digest=~\"$digest\" | traceId=~\"$traceId\" | rm_messageKey=~\"$messageKey\"",
+          "refId": "A"
+        }
+      ],
+      "title": "阶段：REQUEST / SEND",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 9
+      },
+      "id": 3,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=~\"rm.consume.received|rm.consume.duplicate|rm.consume.decode_fail|rm.consume.handle_success|rm.consume.handle_fail\"} | json | rm_digest=~\"$digest\" | traceId=~\"$traceId\" | rm_messageKey=~\"$messageKey\"",
+          "refId": "A"
+        }
+      ],
+      "title": "阶段：CONSUME",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 17
+      },
+      "id": 4,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=\"rm.consume.ack_committed\"} | json | rm_digest=~\"$digest\" | traceId=~\"$traceId\" | rm_messageKey=~\"$messageKey\"",
+          "refId": "A"
+        }
+      ],
+      "title": "阶段：ACK",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 17
+      },
+      "id": 5,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Ascending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=~\"rm.compensation.scan|rm.compensation.retry|rm.compensation.dead\"} | json | rm_digest=~\"$digest\" | traceId=~\"$traceId\" | rm_messageKey=~\"$messageKey\"",
+          "refId": "A"
+        }
+      ],
+      "title": "阶段：COMPENSATION / DEAD",
+      "type": "logs"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": [
+    "reliable-message",
+    "timeline"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": ".*",
+          "value": ".*"
+        },
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "definition": "label_values({job=\"reliable-message-samples\"}, rm_provider)",
+        "includeAll": true,
+        "label": "provider",
+        "multi": false,
+        "name": "provider",
+        "query": "label_values({job=\"reliable-message-samples\"}, rm_provider)",
+        "type": "query"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "digest",
+        "name": "digest",
+        "query": ".*",
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "traceId",
+        "name": "traceId",
+        "query": ".*",
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "messageKey",
+        "name": "messageKey",
+        "query": ".*",
+        "type": "textbox"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timezone": "",
+  "title": "Reliable Message Timeline",
+  "version": 1
+}

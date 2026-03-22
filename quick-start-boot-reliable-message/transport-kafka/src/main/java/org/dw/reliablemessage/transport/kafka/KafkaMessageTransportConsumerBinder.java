@@ -3,10 +3,13 @@ package org.dw.reliablemessage.transport.kafka;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.TopicPartition;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -134,9 +137,27 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
     private List<TransportMessageRecord> mapRecords(List<ConsumerRecord<String, String>> records) {
         List<TransportMessageRecord> mapped = new ArrayList<>(records.size());
         for (ConsumerRecord<String, String> record : records) {
-            mapped.add(new TransportMessageRecord(record.topic(), record.partition(), record.offset(), null, record.value()));
+            mapped.add(new TransportMessageRecord(
+                    record.topic(),
+                    record.partition(),
+                    record.offset(),
+                    null,
+                    record.value(),
+                    mapAttributes(record)
+            ));
         }
         return mapped;
+    }
+
+    private Map<String, String> mapAttributes(ConsumerRecord<String, String> record) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        for (Header header : record.headers()) {
+            if (header == null || header.key() == null || header.key().isBlank() || header.value() == null) {
+                continue;
+            }
+            attributes.put(header.key(), new String(header.value(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return attributes;
     }
 
     private static final class KafkaMessageTransportConsumerHandle implements MessageTransportConsumerHandle {

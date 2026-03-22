@@ -13,25 +13,35 @@ server:
 quick:
   reliable-message:
     source-system: aggregate-sample
+    publishers:
+      aggregateOrderPaid:
+        # 逻辑发布器承载业务语义，Kafka topic 下沉到 kafka 命名空间。
+        type: ORDER_PAID
+    subscriptions:
+      aggregateOrderPaid:
+        # 逻辑订阅承载公共运行特征，group/topic 由 Kafka 绑定补齐。
+        concurrency: 1
+        timeout: 15s
     producer:
       default-source-system: aggregate-sample
       default-subtype: DEFAULT
-      publishers:
-        aggregateOrderPaid:
-          topic: reliable-message-demo-aggregate-order-paid
-          type: ORDER_PAID
     consumer:
-      channels:
-        aggregateOrderChannel:
-          topic: reliable-message-demo-aggregate-order-paid
-          concurrency: 1
-          timeout: 15s
-      subscriptions:
-        aggregateOrderPaid:
-          channel: aggregateOrderChannel
-          group: reliable-message-demo-aggregate-order-paid-group
+      # 收发一体 sample 直接自动启动消费侧，便于本地一键验证发送与消费链路。
+      auto-startup: true
     compensation:
       enabled: false
+    kafka:
+      bindings:
+        aggregateOrderPaid:
+          # Kafka destination 模板：同一个逻辑发布器和逻辑订阅都复用这条 topic 定义。
+          topic: reliable-message-demo-aggregate-order-paid
+      publishers:
+        aggregateOrderPaid:
+          binding: aggregateOrderPaid
+      subscriptions:
+        aggregateOrderPaid:
+          binding: aggregateOrderPaid
+          group: reliable-message-demo-aggregate-order-paid-group
 
 management:
   endpoints:

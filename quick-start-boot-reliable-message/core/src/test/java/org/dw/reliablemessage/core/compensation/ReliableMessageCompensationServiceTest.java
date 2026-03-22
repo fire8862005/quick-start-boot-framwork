@@ -14,6 +14,7 @@ import java.util.List;
 
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
@@ -49,6 +50,8 @@ class ReliableMessageCompensationServiceTest {
                 ReliableMessageStatus.READY,
                 ProcessingMessageRecord.STATE_DISPATCHING,
                 "{\"topic\":\"topic-a\"}",
+                null,
+                null,
                 Instant.now(),
                 Instant.now().minusSeconds(3)
         )));
@@ -59,13 +62,14 @@ class ReliableMessageCompensationServiceTest {
                 dispatcher,
                 recordFactory,
                 "lock-a",
-                Duration.ofMillis(200),
+                Duration.ofSeconds(5),
                 Duration.ofSeconds(1),
                 1,
                 20,
                 Duration.ofMillis(100),
                 Duration.ofSeconds(1),
-                ReliableMessageObservationCollector.NO_OP
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
         );
 
         service.scanAndCompensate();

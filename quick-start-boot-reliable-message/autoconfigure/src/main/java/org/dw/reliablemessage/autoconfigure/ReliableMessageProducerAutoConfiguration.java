@@ -6,6 +6,7 @@ import java.util.concurrent.Executors;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
@@ -45,7 +46,8 @@ public class ReliableMessageProducerAutoConfiguration {
                                                                ReliableMessageDigestGenerator digestGenerator,
                                                                ReliableMessageRecordFactory recordFactory,
                                                                ReliableMessageProperties properties,
-                                                               ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider) {
+                                                               ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
+                                                               ReliableMessageTraceContextBridge traceContextBridge) {
         return new ReliableMessageDispatcher(
                 transportSender,
                 producerLogStore,
@@ -53,7 +55,8 @@ public class ReliableMessageProducerAutoConfiguration {
                 digestGenerator,
                 recordFactory,
                 properties.getProducer().getDefaultSyncTimeout(),
-                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP)
+                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP),
+                traceContextBridge
         );
     }
 
@@ -102,7 +105,8 @@ public class ReliableMessageProducerAutoConfiguration {
                                                                                  ReliableMessageDispatcher dispatcher,
                                                                                  ReliableMessageRecordFactory recordFactory,
                                                                                  ReliableMessageProperties properties,
-                                                                                 ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider) {
+                                                                                 ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
+                                                                                 ReliableMessageTraceContextBridge traceContextBridge) {
         return new ReliableMessageCompensationService(
                 producerLogStore,
                 distributedExecutionLock,
@@ -115,7 +119,8 @@ public class ReliableMessageProducerAutoConfiguration {
                 properties.getCompensation().getBatchSize(),
                 properties.getCompensation().getLockWaitTimeout(),
                 properties.getCompensation().getLockLeaseTimeout(),
-                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP)
+                observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP),
+                traceContextBridge
         );
     }
 

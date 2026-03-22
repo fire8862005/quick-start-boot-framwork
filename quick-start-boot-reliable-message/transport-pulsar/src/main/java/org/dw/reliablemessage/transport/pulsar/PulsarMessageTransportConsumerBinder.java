@@ -147,7 +147,14 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                     batchListener.onBatch(
                             listener,
                             new TransportMessageBatch(
-                                    List.of(new TransportMessageRecord(topic, partition, null, cursor, message.getValue())),
+                                    List.of(new TransportMessageRecord(
+                                            topic,
+                                            partition,
+                                            null,
+                                            cursor,
+                                            message.getValue(),
+                                            message.getProperties() == null ? Map.of() : Map.copyOf(message.getProperties())
+                                    )),
                                     new PulsarTransportAcknowledgment(listener.definition().getId(), consumer, message, positionRef)
                             )
                     );

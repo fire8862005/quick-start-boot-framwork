@@ -221,6 +221,7 @@ public class MicrometerReliableMessageObservationCollector implements ReliableMe
         private final Observation observation;
         private final Timer.Sample timerSample;
         private final QuickObservabilityTagContext tagContext;
+        private volatile boolean started;
 
         private DefaultObservationHandle(String observationName,
                                          String totalMetricName,
@@ -228,13 +229,17 @@ public class MicrometerReliableMessageObservationCollector implements ReliableMe
                                          QuickObservabilityTagContext tagContext) {
             this.totalMetricName = totalMetricName;
             this.durationMetricName = durationMetricName;
-            this.observation = Observation.createNotStarted(observationName, observationRegistry).start();
+            this.observation = Observation.createNotStarted(observationName, observationRegistry);
             this.timerSample = durationMetricName == null ? null : Timer.start(meterRegistry);
             this.tagContext = tagContext;
         }
 
         @Override
         public ObservationScope openScope() {
+            if (!started) {
+                observation.start();
+                started = true;
+            }
             Scope observationScope = observation.openScope();
             QuickMdcSupport.MdcScope mdcScope = mdcSupport.open(buildCurrentMdc(tagContext));
             return () -> {
@@ -261,6 +266,10 @@ public class MicrometerReliableMessageObservationCollector implements ReliableMe
 
         @Override
         public void stop(String result, String code, Throwable error) {
+            if (!started) {
+                observation.start();
+                started = true;
+            }
             String normalizedResult = normalize(result);
             tagContext.lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_RESULT, normalizedResult);
             if (code != null && !code.isBlank()) {

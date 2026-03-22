@@ -19,6 +19,7 @@ import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ArchivedMessageRecord;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
@@ -49,7 +50,8 @@ class ReliableMessageDispatcherTest {
                 digestGenerator,
                 recordFactory,
                 Duration.ofSeconds(5),
-                ReliableMessageObservationCollector.NO_OP
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
         );
         ReliableMessage<String> message = buildMessage();
         ProcessingMessageRecord processingRecord = new ProcessingMessageRecord(
@@ -68,6 +70,8 @@ class ReliableMessageDispatcherTest {
                 ReliableMessageStatus.READY,
                 ProcessingMessageRecord.STATE_DISPATCHING,
                 "{\"payload\":\"ok\"}",
+                null,
+                null,
                 Instant.now(),
                 Instant.now()
         );

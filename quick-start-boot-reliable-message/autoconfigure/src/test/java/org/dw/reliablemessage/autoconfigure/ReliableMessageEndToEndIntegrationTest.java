@@ -141,6 +141,8 @@ class ReliableMessageEndToEndIntegrationTest {
                     ReliableMessageStatus.FAIL,
                     ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
                     baseRecord.messageJson(),
+                    null,
+                    null,
                     Instant.now().minus(Duration.ofMinutes(2)),
                     baseRecord.createdAt()
             );

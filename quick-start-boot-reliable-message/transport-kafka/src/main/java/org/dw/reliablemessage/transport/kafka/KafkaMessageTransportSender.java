@@ -2,11 +2,13 @@ package org.dw.reliablemessage.transport.kafka;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.MessageTransportSender;
 import org.dw.reliablemessage.core.transport.TransportSendResult;
@@ -22,13 +24,16 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ReliableMessageDigestGenerator digestGenerator;
     private final List<KafkaProducerRecordHook> hooks;
+    private final ReliableMessageTraceContextBridge traceContextBridge;
 
     public KafkaMessageTransportSender(KafkaTemplate<String, String> kafkaTemplate,
                                        ReliableMessageDigestGenerator digestGenerator,
-                                       List<KafkaProducerRecordHook> hooks) {
+                                       List<KafkaProducerRecordHook> hooks,
+                                       ReliableMessageTraceContextBridge traceContextBridge) {
         this.kafkaTemplate = kafkaTemplate;
         this.digestGenerator = digestGenerator;
         this.hooks = hooks;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
     }
 
     @Override
@@ -48,11 +53,17 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
             hook.customize(record, message);
         }
         validateRecordInvariants(record, originalTopic, originalPartition, originalKey, originalValue);
-        applySpecHeaders(record, sendContext == null ? Map.of() : sendContext.headers());
+        Map<String, String> effectiveHeaders = new LinkedHashMap<>();
+        if (sendContext != null && sendContext.headers() != null) {
+            effectiveHeaders.putAll(sendContext.headers());
+        }
+        effectiveHeaders.putAll(traceContextBridge.captureCurrentContext());
+        applySpecHeaders(record, effectiveHeaders);
         // 统一在最后补框架 header，避免 Hook 误删后导致排障信息缺失。
         putHeader(record, "x-reliable-message-type", message.getType());
         putHeader(record, "x-reliable-message-subtype", message.getSubtype());
         putHeader(record, "x-reliable-message-digest", message.getDigest());
+        putHeader(record, "x-reliable-message-message-key", key);
         return kafkaTemplate.send(record)
                 .thenApply(this::mapResult);
     }

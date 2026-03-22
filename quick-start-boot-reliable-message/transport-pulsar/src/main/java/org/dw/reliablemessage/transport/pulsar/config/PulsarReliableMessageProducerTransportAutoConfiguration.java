@@ -2,6 +2,7 @@ package org.dw.reliablemessage.transport.pulsar.config;
 
 import org.apache.pulsar.client.api.PulsarClient;
 import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.MessageTransportSender;
 import org.dw.reliablemessage.pulsar.api.PulsarReliableMessageOperations;
@@ -34,9 +35,10 @@ public class PulsarReliableMessageProducerTransportAutoConfiguration {
     @SuppressWarnings("unchecked")
     public MessageTransportSender reliablePulsarTransportSender(PulsarProducerFactory<?> producerFactory,
                                                                 ReliableMessageDigestGenerator digestGenerator,
-                                                                ObjectProvider<PulsarProducerBuilderHook> hooks) {
+                                                                ObjectProvider<PulsarProducerBuilderHook> hooks,
+                                                                ReliableMessageTraceContextBridge traceContextBridge) {
         return new PulsarMessageTransportSender((PulsarProducerFactory<String>) producerFactory,
-                digestGenerator, hooks.orderedStream().toList());
+                digestGenerator, hooks.orderedStream().toList(), traceContextBridge);
     }
 
     @Bean

@@ -2,6 +2,7 @@ package org.dw.reliablemessage.transport.kafka.config;
 
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.MessageTransportSender;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.kafka.api.KafkaReliableMessageOperations;
 import org.dw.reliablemessage.kafka.api.hook.KafkaProducerRecordHook;
 import org.dw.reliablemessage.transport.kafka.DefaultKafkaReliableMessageOperations;
@@ -33,8 +34,9 @@ public class KafkaReliableMessageProducerTransportAutoConfiguration {
     @ConditionalOnMissingBean
     public MessageTransportSender reliableKafkaTransportSender(KafkaTemplate<String, String> kafkaTemplate,
                                                                ReliableMessageDigestGenerator digestGenerator,
-                                                               ObjectProvider<KafkaProducerRecordHook> hooks) {
-        return new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, hooks.orderedStream().toList());
+                                                               ObjectProvider<KafkaProducerRecordHook> hooks,
+                                                               ReliableMessageTraceContextBridge traceContextBridge) {
+        return new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, hooks.orderedStream().toList(), traceContextBridge);
     }
 
     @Bean

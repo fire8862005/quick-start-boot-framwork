@@ -92,6 +92,9 @@
 
 ## 可观测性说明
 
+先明确口径：sample 这边不提供框架内置消息查询页，也不新增消息查询 API。  
+推荐把“发出去没、收到没、失败在哪一步”的查询，统一放到 `Grafana + Loki + Tempo`。
+
 当前 6 个 sample 都已经接入：
 
 - `quick-start-boot-reliable-message-observability-starter`
@@ -106,6 +109,12 @@
 
 - 让接入方可以直接看到 reliable-message 自己的发送、消费、补偿和运行态指标
 - 让 HertzBeat / Prometheus 在 sample 环境里也能直接验证采集链路
+
+观测职责建议按下面理解：
+
+- `metrics`：看趋势（吞吐、失败率、补偿量、运行态）
+- `业务事件日志`：回答“发送成功了吗、消费成功了吗、失败/重试/死信在哪一步”
+- `trace`：把 send / consume / compensation 关联起来做链路排障
 
 当前 sample 还补齐了：
 
@@ -144,10 +153,10 @@ $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
 
 在 Grafana 里看：
 
-- 指标 dashboard
-- traces
-- logs
-- trace / logs 联动
+- `Reliable Message Overview` / `Reliable Message Drilldown`
+- `Reliable Message Query`：按 `traceId / digest / messageKey` 查候选消息
+- `Reliable Message Timeline`：按 `digest` 看单条消息完整阶段时间线
+- `Explore`：查 logs、看 traces、做 trace/log 联动
 
 在 HertzBeat 里看：
 
@@ -159,3 +168,13 @@ $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
 
 - Grafana：主排障平台
 - HertzBeat：主告警平台
+
+## 业务查询推荐顺序
+
+建议在 Grafana 查询时固定按下面顺序：
+
+1. 先用 `traceId` 查一次业务请求关联到的消息集合  
+2. 再用 `digest` 精确定位单条消息  
+3. 再用 `messageKey + type/subtype` 做业务检索补充
+
+注意：`traceId` 不是消息唯一主键；真正的单消息精确定位键仍是 `digest`。

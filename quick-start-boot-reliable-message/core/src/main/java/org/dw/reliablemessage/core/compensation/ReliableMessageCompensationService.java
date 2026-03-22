@@ -2,19 +2,24 @@ package org.dw.reliablemessage.core.compensation;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 import org.dw.reliablemessage.api.observability.ReliableMessageCompensationObservationContext;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationHandle;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
 import org.dw.reliablemessage.core.gateway.ReliableMessageDispatcher;
 import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
+import org.dw.reliablemessage.core.support.ReliableMessageTraceEventLogger;
 
 /**
  * 补偿服务。
@@ -33,6 +38,7 @@ public class ReliableMessageCompensationService {
     private final Duration waitTimeout;
     private final Duration leaseTimeout;
     private final ReliableMessageObservationCollector observationCollector;
+    private final ReliableMessageTraceContextBridge traceContextBridge;
 
     public ReliableMessageCompensationService(ProducerLogStore producerLogStore,
                                               DistributedExecutionLock executionLock,
@@ -45,7 +51,8 @@ public class ReliableMessageCompensationService {
                                               int batchSize,
                                               Duration waitTimeout,
                                               Duration leaseTimeout,
-                                              ReliableMessageObservationCollector observationCollector) {
+                                              ReliableMessageObservationCollector observationCollector,
+                                              ReliableMessageTraceContextBridge traceContextBridge) {
         this.producerLogStore = producerLogStore;
         this.executionLock = executionLock;
         this.dispatcher = dispatcher;
@@ -60,6 +67,9 @@ public class ReliableMessageCompensationService {
         this.observationCollector = observationCollector == null
                 ? ReliableMessageObservationCollector.NO_OP
                 : observationCollector;
+        this.traceContextBridge = traceContextBridge == null
+                ? ReliableMessageTraceContextBridge.NO_OP
+                : traceContextBridge;
     }
 
     public void scanAndCompensate() {
@@ -75,6 +85,13 @@ public class ReliableMessageCompensationService {
             try {
                 List<ProcessingMessageRecord> candidates = producerLogStore.findCompensationCandidates(batchSize);
                 observationCollector.recordCompensationScan(resolveProvider(candidates), candidates.size());
+                ReliableMessageTraceEventLogger.info("rm.compensation.scan",
+                        Map.of(
+                                ReliableMessageTraceLogKeys.PROVIDER, resolveProvider(candidates),
+                                ReliableMessageTraceLogKeys.RESULT, "candidateCount=" + candidates.size(),
+                                ReliableMessageTraceLogKeys.CODE, "0"
+                        ),
+                        "可靠消息补偿扫描完成");
                 observationHandle.stop("success", "0", null);
                 for (ProcessingMessageRecord candidate : candidates) {
                     handle(candidate);
@@ -102,17 +119,21 @@ public class ReliableMessageCompensationService {
         }
         ProcessingMessageRecord retryRecord = record.withRetryStatus(record.retryTimes() == null ? 1 : record.retryTimes() + 1);
         producerLogStore.updateProcessingRecord(retryRecord);
-        ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
-                buildCompensationContext("retry", retryRecord)
-        );
-        dispatcher.resend(retryRecord).thenAccept(result -> {
-            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                handleResendResult(retryRecord, result);
-                observationHandle.stop(result.success() ? "success" : "fail",
-                        result.success() ? "0" : result.code(),
-                        result.success() ? null : new IllegalStateException(result.message()));
-            }
-        });
+        try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(buildTraceContext(retryRecord))) {
+            ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
+                    buildCompensationContext("retry", retryRecord)
+            );
+            ReliableMessageTraceEventLogger.info("rm.compensation.retry", buildCompensationFields(retryRecord, "0", "retry"), "可靠消息进入补偿重试");
+            dispatcher.resend(retryRecord).thenAccept(result -> {
+                try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge.openScope(buildTraceContext(retryRecord));
+                     ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                    handleResendResult(retryRecord, result);
+                    observationHandle.stop(result.success() ? "success" : "fail",
+                            result.success() ? "0" : result.code(),
+                            result.success() ? null : new IllegalStateException(result.message()));
+                }
+            });
+        }
     }
 
     private void handleResendResult(ProcessingMessageRecord record, ReliableMessageSendResult sendResult) {
@@ -155,6 +176,7 @@ public class ReliableMessageCompensationService {
         producerLogStore.updateProcessingRecord(deadRecord);
         producerLogStore.saveDeadRecord(recordFactory.buildDeadRecord(deadRecord));
         producerLogStore.deleteProcessingRecord(deadRecord.id());
+        ReliableMessageTraceEventLogger.warn("rm.compensation.dead", buildCompensationFields(deadRecord, "0", "dead"), "可靠消息进入死信");
         observationCollector.recordDeadLetter(
                 ReliableMessageProviderDetector.detect(deadRecord.topic(), ""),
                 deadRecord.topic(),
@@ -173,6 +195,36 @@ public class ReliableMessageCompensationService {
                 record.id(),
                 record.messageKey()
         );
+    }
+
+    private Map<String, String> buildCompensationFields(ProcessingMessageRecord record, String code, String result) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put(ReliableMessageTraceLogKeys.PROVIDER, ReliableMessageProviderDetector.detect(record.topic(), ""));
+        fields.put(ReliableMessageTraceLogKeys.TOPIC, record.topic());
+        fields.put(ReliableMessageTraceLogKeys.TYPE, record.type());
+        fields.put(ReliableMessageTraceLogKeys.SUBTYPE, record.subtype());
+        fields.put(ReliableMessageTraceLogKeys.DIGEST, record.id());
+        fields.put(ReliableMessageTraceLogKeys.MESSAGE_KEY, record.messageKey());
+        fields.put(ReliableMessageTraceLogKeys.CODE, code);
+        fields.put(ReliableMessageTraceLogKeys.RESULT, result);
+        if (record.partition() != null) {
+            fields.put(ReliableMessageTraceLogKeys.PARTITION, String.valueOf(record.partition()));
+        }
+        if (record.offset() != null) {
+            fields.put(ReliableMessageTraceLogKeys.OFFSET, String.valueOf(record.offset()));
+        }
+        return fields;
+    }
+
+    private Map<String, String> buildTraceContext(ProcessingMessageRecord record) {
+        Map<String, String> traceContext = new LinkedHashMap<>();
+        if (record.traceParent() != null && !record.traceParent().isBlank()) {
+            traceContext.put(ReliableMessageTraceLogKeys.TRACE_PARENT, record.traceParent());
+        }
+        if (record.traceState() != null && !record.traceState().isBlank()) {
+            traceContext.put(ReliableMessageTraceLogKeys.TRACE_STATE, record.traceState());
+        }
+        return traceContext;
     }
 
     private String resolveProvider(List<ProcessingMessageRecord> candidates) {

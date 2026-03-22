@@ -24,13 +24,22 @@ loki.process "reliable_message_logs" {
       level           = "level",
       traceId         = "traceId",
       spanId          = "spanId",
+      rm_event        = "rm.event",
       rm_digest       = "rm.digest",
       rm_messageKey   = "rm.messageKey",
+      rm_type         = "rm.type",
+      rm_subtype      = "rm.subtype",
       rm_publisher    = "rm.publisher",
       rm_subscription = "rm.subscription",
       rm_listenerId   = "rm.listenerId",
       rm_provider     = "rm.provider",
       rm_topic        = "rm.topic",
+      rm_group        = "rm.group",
+      rm_partition    = "rm.partition",
+      rm_offset       = "rm.offset",
+      rm_cursor       = "rm.cursor",
+      rm_code         = "rm.code",
+      rm_result       = "rm.result",
     }
   }
 
@@ -38,8 +47,9 @@ loki.process "reliable_message_logs" {
     values = {
       app         = "app",
       level       = "level",
-      traceId     = "traceId",
       rm_provider = "rm_provider",
+      rm_event    = "rm_event",
+      rm_type     = "rm_type",
     }
   }
 

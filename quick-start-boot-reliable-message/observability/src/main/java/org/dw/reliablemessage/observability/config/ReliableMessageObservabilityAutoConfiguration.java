@@ -2,15 +2,20 @@ package org.dw.reliablemessage.observability.config;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.observation.ObservationRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
+import io.opentelemetry.api.OpenTelemetry;
 
 import org.dw.observability.api.QuickObservabilityTagCustomizer;
 import org.dw.observability.autoconfigure.QuickMdcSupport;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageCompensationLifecycle;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerLifecycle;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.observability.MicrometerReliableMessageObservationCollector;
+import org.dw.reliablemessage.observability.OpenTelemetryReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.observability.ReliableMessageHealthContributorFactory;
 import org.dw.reliablemessage.observability.ReliableMessageRuntimeMeterBinder;
 import org.springframework.beans.factory.ObjectProvider;
@@ -52,6 +57,19 @@ public class ReliableMessageObservabilityAutoConfiguration {
                 observationRegistry,
                 quickMdcSupport,
                 tagCustomizers.orderedStream().toList()
+        );
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ReliableMessageTraceContextBridge.class)
+    public ReliableMessageTraceContextBridge reliableMessageTraceContextBridge(
+            ObjectProvider<OpenTelemetry> openTelemetryProvider,
+            ObjectProvider<Tracer> tracerProvider,
+            ObjectProvider<Propagator> propagatorProvider) {
+        return new OpenTelemetryReliableMessageTraceContextBridge(
+                openTelemetryProvider.getIfAvailable(() -> OpenTelemetry.noop()),
+                tracerProvider.getIfAvailable(() -> Tracer.NOOP),
+                propagatorProvider.getIfAvailable(() -> Propagator.NOOP)
         );
     }
 

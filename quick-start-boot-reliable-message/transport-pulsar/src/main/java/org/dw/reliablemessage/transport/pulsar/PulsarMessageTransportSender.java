@@ -13,6 +13,7 @@ import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.TypedMessageBuilder;
 import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.MessageTransportSender;
 import org.dw.reliablemessage.core.transport.TransportSendResult;
@@ -33,13 +34,16 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
     private final ReliableMessageDigestGenerator digestGenerator;
     private final List<PulsarProducerBuilderHook> hooks;
     private final ConcurrentMap<String, Producer<String>> producerCache = new ConcurrentHashMap<>();
+    private final ReliableMessageTraceContextBridge traceContextBridge;
 
     public PulsarMessageTransportSender(PulsarProducerFactory<String> producerFactory,
                                         ReliableMessageDigestGenerator digestGenerator,
-                                        List<PulsarProducerBuilderHook> hooks) {
+                                        List<PulsarProducerBuilderHook> hooks,
+                                        ReliableMessageTraceContextBridge traceContextBridge) {
         this.producerFactory = producerFactory;
         this.digestGenerator = digestGenerator;
         this.hooks = hooks;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
     }
 
     @Override
@@ -50,10 +54,16 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         TypedMessageBuilder<String> builder = producer.newMessage()
                 .key(key)
                 .value(payload);
-        applyProperties(builder, PulsarSendContextHolder.get() == null ? Map.of() : PulsarSendContextHolder.get().properties());
+        Map<String, String> effectiveProperties = new java.util.LinkedHashMap<>();
+        if (PulsarSendContextHolder.get() != null && PulsarSendContextHolder.get().properties() != null) {
+            effectiveProperties.putAll(PulsarSendContextHolder.get().properties());
+        }
+        effectiveProperties.putAll(traceContextBridge.captureCurrentContext());
+        applyProperties(builder, effectiveProperties);
         builder.property("x-reliable-message-type", message.getType());
         builder.property("x-reliable-message-subtype", message.getSubtype());
         builder.property("x-reliable-message-digest", message.getDigest());
+        builder.property("x-reliable-message-message-key", key);
         return builder.sendAsync()
                 .toCompletableFuture()
                 .thenApply(messageId -> new TransportSendResult(

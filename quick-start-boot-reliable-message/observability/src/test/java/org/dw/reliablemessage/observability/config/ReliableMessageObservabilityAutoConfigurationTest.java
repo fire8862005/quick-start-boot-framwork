@@ -8,8 +8,12 @@ import io.micrometer.observation.ObservationRegistry;
 import org.dw.observability.autoconfigure.QuickMdcSupport;
 import org.dw.observability.autoconfigure.QuickObservabilityAutoConfiguration;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration;
+import org.dw.reliablemessage.observability.OpenTelemetryReliableMessageTraceContextBridge;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.HealthContributor;
+import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
@@ -19,6 +23,8 @@ class ReliableMessageObservabilityAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
             .withConfiguration(org.springframework.boot.autoconfigure.AutoConfigurations.of(
+                    JacksonAutoConfiguration.class,
+                    ReliableMessageCommonAutoConfiguration.class,
                     QuickObservabilityAutoConfiguration.class,
                     ReliableMessageObservabilityAutoConfiguration.class
             ));
@@ -38,6 +44,20 @@ class ReliableMessageObservabilityAutoConfigurationTest {
     @Test
     void shouldRespectReliableMessageObservabilitySwitch() {
         contextRunner.withPropertyValues("quick.reliable-message.observability.enabled=false")
-                .run(context -> assertThat(context).doesNotHaveBean(ReliableMessageObservationCollector.class));
+                .run(context -> {
+                    assertThat(context).doesNotHaveBean(ReliableMessageObservationCollector.class);
+                    assertThat(context).hasSingleBean(ReliableMessageTraceContextBridge.class);
+                    assertThat(context.getBean(ReliableMessageTraceContextBridge.class))
+                            .isSameAs(ReliableMessageTraceContextBridge.NO_OP);
+                });
+    }
+
+    @Test
+    void shouldPreferOpenTelemetryTraceBridgeInsteadOfCommonNoopBridge() {
+        contextRunner.run(context -> {
+            assertThat(context).hasSingleBean(ReliableMessageTraceContextBridge.class);
+            assertThat(context.getBean(ReliableMessageTraceContextBridge.class))
+                    .isInstanceOf(OpenTelemetryReliableMessageTraceContextBridge.class);
+        });
     }
 }

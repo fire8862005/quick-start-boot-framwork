@@ -77,6 +77,25 @@ Grafana 默认账号：
 - `Reliable Message Drilldown`
   - 看 provider / mode 维度明细
   - 跳转到 Explore Logs / Explore Traces
+- `Reliable Message Query`
+  - 面向业务查询“消息发出去没、消费到了没”
+  - 支持 `traceId / digest / messageKey / type / subtype / provider` 多入口检索
+  - 按发送、消费、补偿/死信分区展示最新事件
+- `Reliable Message Timeline`
+  - 面向单条消息轨迹回放
+  - 以 `digest` 为精确定位键，按阶段查看 `REQUEST / SEND / CONSUME / ACK / COMPENSATION / DEAD`
+
+推荐查询顺序：
+
+1. 先用 `traceId` 查一批候选消息（一次业务请求内可能有多条消息）
+2. 再用 `digest` 精确定位单条消息完整时间线
+3. 再用 `messageKey + type/subtype` 做业务语义检索
+
+说明：
+
+- `traceId` 是主检索入口之一，不是消息唯一主键
+- `digest` 仍是单条消息最精确定位键
+- `messageKey` 适合业务检索，不保证唯一
 
 在应用自身：
 
@@ -119,4 +138,6 @@ Grafana 更适合做：
 - 当前 compose 的配置文件、dashboard 和脚本直接挂载仓库内文件；如果你调整了仓库路径，需要重新执行 compose
 - 当前 compose 只有数据目录和运行日志目录固定使用 `D:/wslDistroStorage/Docker/Data/...`
 - `Alloy` 读取的是 `quick-start-boot-reliable-message/samples/*/logs/*.json.log`；如果日志看不到，先确认 sample 已经真正写出默认 `./logs`
+- Alloy 已内置可靠消息字段提取：`rm.event / rm.type / rm.subtype / rm.group / rm.partition / rm.offset / rm.cursor / rm.code / rm.result`
+- Loki label 仅提升低基数字段：`app / level / rm_provider / rm_event / rm_type`，其余字段保留在 JSON 正文中查询
 - 如果 `host.docker.internal` 无法访问宿主机 sample，请确认 Docker Desktop 网络配置是否正常

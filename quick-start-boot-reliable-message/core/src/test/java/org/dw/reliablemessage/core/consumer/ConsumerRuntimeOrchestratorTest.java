@@ -19,7 +19,9 @@ import java.lang.reflect.Method;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
@@ -28,6 +30,7 @@ import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
@@ -214,6 +217,116 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     @Test
+    void shouldRestoreTraceScopeFromTransportAttributesBeforeHandling() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            when(consumerStateStore.isConsumed(anyString(), anyString(), anyString())).thenReturn(false);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-trace", TestPayload.class))
+                    .thenReturn(buildMessage("topic-trace", "digest-trace", new TestPayload("ORD-T", "trace")));
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(new ConsumerMessageRecord("msg-trace", "digest-trace", "message-trace",
+                            "topic-trace", 0, "group-trace", 0L, "ORD-T", java.time.Instant.now()));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("work-trace", "digest-trace", "message-trace", "topic-trace", 0, "group-trace", 0L,
+                            "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            RecordingTraceContextBridge traceContextBridge = new RecordingTraceContextBridge();
+            ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
+                    mock(MessageTransportConsumerBinder.class),
+                    consumerStateStore,
+                    digestGenerator,
+                    recordFactory,
+                    executor,
+                    Duration.ofSeconds(5),
+                    Duration.ofMillis(100),
+                    1,
+                    ReliableMessageObservationCollector.NO_OP,
+                    traceContextBridge
+            );
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "processRecord",
+                    buildListener("listener-trace", "topic-trace", "group-trace", message -> { }),
+                    new TransportMessageRecord("topic-trace", 0, 0L, null, "record-trace", Map.of(
+                            "traceparent", "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01",
+                            "tracestate", "vendor=consume"
+                    ))
+            );
+
+            awaitAssertion(() -> assertThat(traceContextBridge.lastOpened())
+                    .containsEntry("traceparent", "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01")
+                    .containsEntry("tracestate", "vendor=consume"));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldRestoreTraceScopeForAckCommittedEventPerRecord() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            when(consumerStateStore.isConsumed(anyString(), anyString(), anyString())).thenReturn(false);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-ack-trace", TestPayload.class))
+                    .thenReturn(buildMessage("topic-ack-trace", "digest-ack-trace", new TestPayload("ORD-A", "ack-trace")));
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(new ConsumerMessageRecord("msg-ack-trace", "digest-ack-trace", "message-ack-trace",
+                            "topic-ack-trace", 0, "group-ack-trace", 0L, "ORD-A", java.time.Instant.now()));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("work-ack-trace", "digest-ack-trace", "message-ack-trace",
+                            "topic-ack-trace", 0, "group-ack-trace", 0L,
+                            "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenReturn(new ConsumerOffsetRecord("topic-ack-trace-0-group-ack-trace", "topic-ack-trace", 0,
+                            "group-ack-trace", 1L, null, java.time.Instant.now(), java.time.Instant.now()));
+            RecordingTraceContextBridge traceContextBridge = new RecordingTraceContextBridge();
+            ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
+                    mock(MessageTransportConsumerBinder.class),
+                    consumerStateStore,
+                    digestGenerator,
+                    recordFactory,
+                    executor,
+                    Duration.ofSeconds(5),
+                    Duration.ofMillis(100),
+                    1,
+                    ReliableMessageObservationCollector.NO_OP,
+                    traceContextBridge
+            );
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+            Map<String, String> attributes = Map.of(
+                    "traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
+                    "tracestate", "vendor=ack"
+            );
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-ack-trace", "topic-ack-trace", "group-ack-trace", message -> { }),
+                    new TransportMessageBatch(
+                            List.of(new TransportMessageRecord("topic-ack-trace", 0, 0L, null, "record-ack-trace", attributes)),
+                            acknowledgment
+                    )
+            );
+
+            awaitAssertion(() -> {
+                assertThat(acknowledgment.acknowledgedAll()).isTrue();
+                assertThat(traceContextBridge.openedScopes()).hasSizeGreaterThanOrEqualTo(2);
+                assertThat(traceContextBridge.openedScopes())
+                        .allSatisfy(scope -> assertThat(scope)
+                                .containsEntry("traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
+                                .containsEntry("tracestate", "vendor=ack"));
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldRestoreAndPersistOffsetsAroundRebalance() throws Exception {
         ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
@@ -270,7 +383,8 @@ class ConsumerRuntimeOrchestratorTest {
                     Duration.ofSeconds(5),
                     Duration.ofMillis(100),
                     1,
-                    ReliableMessageObservationCollector.NO_OP
+                    ReliableMessageObservationCollector.NO_OP,
+                    ReliableMessageTraceContextBridge.NO_OP
             );
 
             orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(
@@ -300,7 +414,8 @@ class ConsumerRuntimeOrchestratorTest {
                 Duration.ofSeconds(5),
                 Duration.ofMillis(100),
                 batchCommitSize,
-                ReliableMessageObservationCollector.NO_OP
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
         );
     }
 
@@ -318,7 +433,7 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     private TransportMessageRecord buildRecord(String topic, long offset, String value) {
-        return new TransportMessageRecord(topic, 0, offset, null, value);
+        return new TransportMessageRecord(topic, 0, offset, null, value, java.util.Map.of());
     }
 
     private ReliableMessage<TestPayload> buildMessage(String topic, String digest, TestPayload payload) {
@@ -415,5 +530,27 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     public record TestPayload(String orderNo, String content) {
+    }
+
+    private static final class RecordingTraceContextBridge implements ReliableMessageTraceContextBridge {
+
+        private final AtomicReference<Map<String, String>> lastOpened = new AtomicReference<>(Map.of());
+        private final List<Map<String, String>> openedScopes = new CopyOnWriteArrayList<>();
+
+        @Override
+        public TraceScope openScope(Map<String, String> attributes) {
+            Map<String, String> captured = attributes == null ? Map.of() : Map.copyOf(attributes);
+            lastOpened.set(captured);
+            openedScopes.add(captured);
+            return ReliableMessageTraceContextBridge.NoopTraceScope.INSTANCE;
+        }
+
+        private Map<String, String> lastOpened() {
+            return lastOpened.get();
+        }
+
+        private List<Map<String, String>> openedScopes() {
+            return openedScopes;
+        }
     }
 }

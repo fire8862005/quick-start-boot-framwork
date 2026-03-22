@@ -1,0 +1,248 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 0,
+  "links": [
+    {
+      "title": "Loki Explore",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"loki\",\"queries\":[{\"expr\":\"{job=\\\"reliable-message-samples\\\"} | json | traceId=~\\\"$traceId\\\" | rm_digest=~\\\"$digest\\\" | rm_messageKey=~\\\"$messageKey\\\"\"}]}"
+    },
+    {
+      "title": "Tempo Explore",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"tempo\",\"queries\":[{\"queryType\":\"search\",\"filters\":[{\"id\":\"traceID\",\"operator\":\"=\",\"scope\":\"trace\",\"tag\":\"traceID\",\"value\":\"$traceId\"}]}]}"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\"} | json | traceId=~\"$traceId\" | rm_digest=~\"$digest\" | rm_messageKey=~\"$messageKey\" | rm_type=~\"$type\" | rm_subtype=~\"$subtype\"",
+          "refId": "A"
+        }
+      ],
+      "title": "候选消息列表（按 traceId / digest / messageKey 过滤）",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 10
+      },
+      "id": 2,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=~\"rm.send.accepted|rm.send.success|rm.send.fail\"} | json | traceId=~\"$traceId\" | rm_digest=~\"$digest\" | rm_messageKey=~\"$messageKey\" | rm_type=~\"$type\" | rm_subtype=~\"$subtype\"",
+          "refId": "A"
+        }
+      ],
+      "title": "最新发送事件",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 10
+      },
+      "id": 3,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=~\"rm.consume.received|rm.consume.duplicate|rm.consume.decode_fail|rm.consume.handle_success|rm.consume.handle_fail|rm.consume.ack_committed\"} | json | traceId=~\"$traceId\" | rm_digest=~\"$digest\" | rm_messageKey=~\"$messageKey\" | rm_type=~\"$type\" | rm_subtype=~\"$subtype\"",
+          "refId": "A"
+        }
+      ],
+      "title": "最新消费事件",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 18
+      },
+      "id": 4,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\", rm_event=~\"rm.compensation.scan|rm.compensation.retry|rm.compensation.dead\"} | json | traceId=~\"$traceId\" | rm_digest=~\"$digest\" | rm_messageKey=~\"$messageKey\" | rm_type=~\"$type\" | rm_subtype=~\"$subtype\"",
+          "refId": "A"
+        }
+      ],
+      "title": "最新补偿/死信事件",
+      "type": "logs"
+    },
+    {
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 18
+      },
+      "id": 5,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "showLabels": false,
+        "sortOrder": "Descending"
+      },
+      "targets": [
+        {
+          "expr": "{job=\"reliable-message-samples\", rm_provider=~\"$provider\"} | json | traceId=~\"$traceId\" | rm_digest=~\"$digest\" | rm_messageKey=~\"$messageKey\" | rm_type=~\"$type\" | rm_subtype=~\"$subtype\" | rm_result=~\"FAIL|DEAD|ERROR\"",
+          "refId": "A"
+        }
+      ],
+      "title": "最近错误事件",
+      "type": "logs"
+    }
+  ],
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "style": "dark",
+  "tags": [
+    "reliable-message",
+    "query"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {
+          "selected": true,
+          "text": ".*",
+          "value": ".*"
+        },
+        "datasource": {
+          "type": "loki",
+          "uid": "loki"
+        },
+        "definition": "label_values({job=\"reliable-message-samples\"}, rm_provider)",
+        "includeAll": true,
+        "label": "provider",
+        "multi": false,
+        "name": "provider",
+        "query": "label_values({job=\"reliable-message-samples\"}, rm_provider)",
+        "type": "query"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "traceId",
+        "name": "traceId",
+        "query": ".*",
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "digest",
+        "name": "digest",
+        "query": ".*",
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "messageKey",
+        "name": "messageKey",
+        "query": ".*",
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "type",
+        "name": "type",
+        "query": ".*",
+        "type": "textbox"
+      },
+      {
+        "current": {
+          "text": ".*",
+          "value": ".*"
+        },
+        "hide": 0,
+        "label": "subtype",
+        "name": "subtype",
+        "query": ".*",
+        "type": "textbox"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timezone": "",
+  "title": "Reliable Message Query",
+  "version": 1
+}

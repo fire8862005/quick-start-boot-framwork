@@ -23,6 +23,8 @@ public record ProcessingMessageRecord(
         ReliableMessageStatus status,
         String state,
         String messageJson,
+        String traceParent,
+        String traceState,
         Instant updatedAt,
         Instant createdAt
 ) {
@@ -46,7 +48,7 @@ public record ProcessingMessageRecord(
 
     public ProcessingMessageRecord withStatus(ReliableMessageStatus newStatus) {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
-                messageKey, retryTimes, dead, newStatus, state, messageJson, Instant.now(), createdAt);
+                messageKey, retryTimes, dead, newStatus, state, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     /**
@@ -55,21 +57,26 @@ public record ProcessingMessageRecord(
      */
     public ProcessingMessageRecord withSendSuccess(Integer newPartition, Long newOffset) {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, newPartition, newOffset, type, subtype,
-                messageKey, retryTimes, dead, ReliableMessageStatus.NORMAL, STATE_TERMINAL, messageJson, Instant.now(), createdAt);
+                messageKey, retryTimes, dead, ReliableMessageStatus.NORMAL, STATE_TERMINAL, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord withRetryStatus(int nextRetryTimes) {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
-                messageKey, nextRetryTimes, dead, ReliableMessageStatus.COMPENSATE, STATE_DISPATCHING, messageJson, Instant.now(), createdAt);
+                messageKey, nextRetryTimes, dead, ReliableMessageStatus.COMPENSATE, STATE_DISPATCHING, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord markFailed() {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
-                messageKey, retryTimes, dead, ReliableMessageStatus.FAIL, STATE_WAITING_COMPENSATION, messageJson, Instant.now(), createdAt);
+                messageKey, retryTimes, dead, ReliableMessageStatus.FAIL, STATE_WAITING_COMPENSATION, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord markDead() {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
-                messageKey, retryTimes, true, ReliableMessageStatus.DEAD, STATE_TERMINAL, messageJson, Instant.now(), createdAt);
+                messageKey, retryTimes, true, ReliableMessageStatus.DEAD, STATE_TERMINAL, messageJson, traceParent, traceState, Instant.now(), createdAt);
+    }
+
+    public ProcessingMessageRecord withTraceContext(String newTraceParent, String newTraceState) {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+                messageKey, retryTimes, dead, status, state, messageJson, newTraceParent, newTraceState, Instant.now(), createdAt);
     }
 }
