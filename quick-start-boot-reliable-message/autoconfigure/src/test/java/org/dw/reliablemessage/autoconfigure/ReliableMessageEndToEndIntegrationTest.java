@@ -127,6 +127,7 @@ class ReliableMessageEndToEndIntegrationTest {
             ProcessingMessageRecord baseRecord = recordFactory.buildProcessingRecord(normalized);
             ProcessingMessageRecord processingRecord = new ProcessingMessageRecord(
                     baseRecord.id(),
+                    baseRecord.businessDigest(),
                     baseRecord.messageId(),
                     baseRecord.version(),
                     baseRecord.sourceMessageId(),

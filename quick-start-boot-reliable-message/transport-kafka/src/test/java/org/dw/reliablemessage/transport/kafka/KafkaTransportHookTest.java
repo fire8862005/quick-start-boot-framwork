@@ -104,6 +104,37 @@ class KafkaTransportHookTest {
     }
 
     @Test
+    void shouldTranslateNullKafkaSendContextHeaderValueToEmptyString() {
+        @SuppressWarnings("unchecked")
+        KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
+        when(kafkaTemplate.send(any(ProducerRecord.class)))
+                .thenReturn(CompletableFuture.completedFuture(mock(SendResult.class)));
+        KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
+                kafkaTemplate,
+                digestGenerator,
+                List.of(),
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+        ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
+        message.setDigest("digest-a");
+
+        KafkaSendContextHolder.set(new KafkaSendContextHolder.KafkaSendContext(null, java.util.Collections.singletonMap("x-nullable", null)));
+        try {
+            sender.send(message);
+        } finally {
+            KafkaSendContextHolder.clear();
+        }
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ProducerRecord<String, String>> recordCaptor = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(kafkaTemplate).send(recordCaptor.capture());
+        assertThat(new String(recordCaptor.getValue().headers().lastHeader("x-nullable").value(), StandardCharsets.UTF_8))
+                .isEmpty();
+    }
+
+    @Test
     void shouldWriteTraceContextHeadersIntoKafkaRecord() {
         @SuppressWarnings("unchecked")
         KafkaTemplate<String, String> kafkaTemplate = mock(KafkaTemplate.class);

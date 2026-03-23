@@ -92,10 +92,10 @@ public class ReliableMessageCompensationService {
                                 ReliableMessageTraceLogKeys.CODE, "0"
                         ),
                         "可靠消息补偿扫描完成");
-                observationHandle.stop("success", "0", null);
                 for (ProcessingMessageRecord candidate : candidates) {
                     handle(candidate);
                 }
+                observationHandle.stop("success", "0", null);
             } catch (Exception exception) {
                 observationHandle.stop("fail", "reliable-message.compensation.scan", exception);
                 throw exception;
@@ -124,15 +124,25 @@ public class ReliableMessageCompensationService {
                     buildCompensationContext("retry", retryRecord)
             );
             ReliableMessageTraceEventLogger.info("rm.compensation.retry", buildCompensationFields(retryRecord, "0", "retry"), "可靠消息进入补偿重试");
-            dispatcher.resend(retryRecord).thenAccept(result -> {
+            try {
+                dispatcher.resend(retryRecord).thenAccept(result -> {
+                    try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge.openScope(buildTraceContext(retryRecord));
+                         ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                        handleResendResult(retryRecord, result);
+                        observationHandle.stop(result.success() ? "success" : "fail",
+                                result.success() ? "0" : result.code(),
+                                result.success() ? null : new IllegalStateException(result.message()));
+                    }
+                });
+            } catch (Exception exception) {
                 try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge.openScope(buildTraceContext(retryRecord));
                      ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                    handleResendResult(retryRecord, result);
-                    observationHandle.stop(result.success() ? "success" : "fail",
-                            result.success() ? "0" : result.code(),
-                            result.success() ? null : new IllegalStateException(result.message()));
+                    producerLogStore.findProcessingRecord(retryRecord.id())
+                            .ifPresent(existing -> producerLogStore.updateProcessingRecord(existing.markFailed()));
+                    observationHandle.stop("fail", "reliable-message.compensation.retry", exception);
                 }
-            });
+                throw exception;
+            }
         }
     }
 

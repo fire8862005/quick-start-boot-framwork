@@ -20,11 +20,14 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
 
     private final ReliableMessageGateway delegate;
     private final ReliableMessagePublisherResolver publisherResolver;
+    private final PublisherBusinessDigestResolver businessDigestResolver;
 
     public ConfiguredReliableMessageGateway(ReliableMessageGateway delegate,
-                                            ReliableMessagePublisherResolver publisherResolver) {
+                                            ReliableMessagePublisherResolver publisherResolver,
+                                            PublisherBusinessDigestResolver businessDigestResolver) {
         this.delegate = delegate;
         this.publisherResolver = publisherResolver;
+        this.businessDigestResolver = businessDigestResolver;
     }
 
     @Override
@@ -82,6 +85,9 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
         ReliableMessage<T> message = ReliableMessage.of(publisher.topic(), publisher.type(), publisher.subtype(), key, payload);
         if (!publisher.sourceSystem().isBlank()) {
             message.setHeader(new ReliableMessageHeader(null, null, publisher.sourceSystem(), null, Instant.now()));
+        }
+        if (businessDigestResolver != null) {
+            message.setBusinessDigest(businessDigestResolver.resolve(publisher, key, payload));
         }
         return message;
     }

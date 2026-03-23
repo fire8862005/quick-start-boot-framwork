@@ -181,7 +181,25 @@ public class ReliableMessageDispatcher {
                                                                   ReliableMessageObservationHandle observationHandle,
                                                                   Map<String, String> traceContext,
                                                                   ReliableMessageSendObservationContext sendContext) {
-        CompletableFuture<TransportSendResult> sendFuture = transportSender.send(normalized);
+        CompletableFuture<TransportSendResult> sendFuture;
+        try {
+            sendFuture = transportSender.send(normalized);
+        } catch (Exception exception) {
+            try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(traceContext);
+                 ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                handleSendFailure(normalized, exception, compensationMode, sendContext);
+                ReliableMessageTraceEventLogger.error("rm.send.fail",
+                        buildSendFields(sendContext, normalized, null, null, "reliable-message.send", exception.getMessage()),
+                        "可靠消息发送失败",
+                        exception);
+                observationHandle.stop("fail", "reliable-message.send", exception);
+                return CompletableFuture.completedFuture(ReliableMessageSendResult.failure(
+                        normalized.getDigest(),
+                        "reliable-message.send",
+                        exception.getMessage()
+                ));
+            }
+        }
         scheduleProcessingHeartbeat(normalized.getDigest(), sendFuture);
         return sendFuture.handle((transportSendResult, throwable) -> {
             try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(traceContext);

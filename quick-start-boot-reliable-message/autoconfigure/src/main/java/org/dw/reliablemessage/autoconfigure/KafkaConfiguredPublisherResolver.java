@@ -40,7 +40,16 @@ public class KafkaConfiguredPublisherResolver implements ReliableMessagePublishe
         Duration syncTimeout = logicalPublisher.getSyncTimeout() != null
                 ? logicalPublisher.getSyncTimeout()
                 : properties.getProducer().getDefaultSyncTimeout();
-        return new ResolvedPublisherDefinition(topic, type, subtype, sourceSystem, syncTimeout);
+        return new ResolvedPublisherDefinition(
+                topic,
+                type,
+                subtype,
+                sourceSystem,
+                resolvedName,
+                resolveText(logicalPublisher.getBusinessDigestTemplate()),
+                properties.getProducer().isStrictBusinessDigest(),
+                syncTimeout
+        );
     }
 
     private String resolveKafkaTopic(String publisherName, ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher) {

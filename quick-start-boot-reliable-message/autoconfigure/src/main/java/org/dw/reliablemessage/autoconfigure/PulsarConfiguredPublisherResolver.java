@@ -41,7 +41,16 @@ public class PulsarConfiguredPublisherResolver implements ReliableMessagePublish
         Duration syncTimeout = logicalPublisher.getSyncTimeout() != null
                 ? logicalPublisher.getSyncTimeout()
                 : properties.getProducer().getDefaultSyncTimeout();
-        return new ResolvedPublisherDefinition(topic, type, subtype, sourceSystem, syncTimeout);
+        return new ResolvedPublisherDefinition(
+                topic,
+                type,
+                subtype,
+                sourceSystem,
+                resolvedName,
+                resolveText(logicalPublisher.getBusinessDigestTemplate()),
+                properties.getProducer().isStrictBusinessDigest(),
+                syncTimeout
+        );
     }
 
     private String resolvePulsarTopic(String publisherName, ReliableMessageProperties.Pulsar.PulsarPublisher pulsarPublisher) {

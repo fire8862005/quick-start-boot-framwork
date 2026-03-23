@@ -133,6 +133,14 @@ public class ReliableMessageProperties {
          * 覆盖同步发送超时时间。
          */
         private Duration syncTimeout;
+        /**
+         * 业务幂等语义模板。
+         * <p>
+         * 支持：
+         * `{publisherName}`、`{sourceSystem}`、`{type}`、`{subtype}`、`{messageKey}`、
+         * `{payload.xxx}`。
+         */
+        private String businessDigestTemplate = "";
 
         public String getType() {
             return type;
@@ -164,6 +172,14 @@ public class ReliableMessageProperties {
 
         public void setSyncTimeout(Duration syncTimeout) {
             this.syncTimeout = syncTimeout;
+        }
+
+        public String getBusinessDigestTemplate() {
+            return businessDigestTemplate;
+        }
+
+        public void setBusinessDigestTemplate(String businessDigestTemplate) {
+            this.businessDigestTemplate = businessDigestTemplate;
         }
     }
 
@@ -213,6 +229,12 @@ public class ReliableMessageProperties {
          * 默认同步发送超时时间。
          */
         private Duration defaultSyncTimeout = Duration.ofSeconds(15);
+        /**
+         * 是否要求命名发布器必须显式声明 businessDigest 模板。
+         * <p>
+         * 关闭时会退化为基于 `publisherName + type/subtype + messageKey` 的兼容语义。
+         */
+        private boolean strictBusinessDigest;
 
         public String getDefaultSourceSystem() {
             return defaultSourceSystem;
@@ -236,6 +258,14 @@ public class ReliableMessageProperties {
 
         public void setDefaultSyncTimeout(Duration defaultSyncTimeout) {
             this.defaultSyncTimeout = defaultSyncTimeout;
+        }
+
+        public boolean isStrictBusinessDigest() {
+            return strictBusinessDigest;
+        }
+
+        public void setStrictBusinessDigest(boolean strictBusinessDigest) {
+            this.strictBusinessDigest = strictBusinessDigest;
         }
     }
 

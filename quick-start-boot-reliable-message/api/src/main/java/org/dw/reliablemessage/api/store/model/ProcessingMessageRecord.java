@@ -9,6 +9,7 @@ import org.dw.reliablemessage.api.model.ReliableMessageStatus;
  */
 public record ProcessingMessageRecord(
         String id,
+        String businessDigest,
         String messageId,
         Integer version,
         String sourceMessageId,
@@ -47,7 +48,7 @@ public record ProcessingMessageRecord(
     }
 
     public ProcessingMessageRecord withStatus(ReliableMessageStatus newStatus) {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, retryTimes, dead, newStatus, state, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
@@ -56,32 +57,32 @@ public record ProcessingMessageRecord(
      * 这里允许 offset 为空，兼容 Pulsar 一类没有 Kafka offset 语义的传输层实现。
      */
     public ProcessingMessageRecord withSendSuccess(Integer newPartition, Long newOffset) {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, newPartition, newOffset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, newPartition, newOffset, type, subtype,
                 messageKey, retryTimes, dead, ReliableMessageStatus.NORMAL, STATE_TERMINAL, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord withRetryStatus(int nextRetryTimes) {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, nextRetryTimes, dead, ReliableMessageStatus.COMPENSATE, STATE_DISPATCHING, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord touchDispatching() {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, retryTimes, dead, status, state, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord markFailed() {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, retryTimes, dead, ReliableMessageStatus.FAIL, STATE_WAITING_COMPENSATION, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord markDead() {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, retryTimes, true, ReliableMessageStatus.DEAD, STATE_TERMINAL, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
     public ProcessingMessageRecord withTraceContext(String newTraceParent, String newTraceState) {
-        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+        return new ProcessingMessageRecord(id, businessDigest, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, retryTimes, dead, status, state, messageJson, newTraceParent, newTraceState, Instant.now(), createdAt);
     }
 }

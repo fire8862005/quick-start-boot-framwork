@@ -50,6 +50,7 @@ class ReliableMessageDispatcherTest {
         ReliableMessage<String> message = buildMessage();
         ProcessingMessageRecord processingRecord = new ProcessingMessageRecord(
                 "digest-pulsar",
+                "biz-digest-pulsar",
                 "message-1",
                 0,
                 "message-1",
@@ -274,6 +275,34 @@ class ReliableMessageDispatcherTest {
         verify(producerLogStore, never()).touchDispatchingRecord("digest-pulsar");
     }
 
+    @Test
+    void shouldReturnFailureResultWhenTransportSenderThrowsSynchronously() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildFailedRequestLog(eq(message), eq("sendSync"), any(Instant.class), anyInt(), anyString(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(producerLogStore.findProcessingRecord("digest-pulsar")).thenReturn(Optional.of(processingRecord));
+        when(transportSender.send(message)).thenThrow(new IllegalStateException("sync-send-boom"));
+
+        ReliableMessageSendResult sendResult = dispatcher.sendSync(message, Duration.ofMillis(100));
+
+        assertThat(sendResult.success()).isFalse();
+        assertThat(sendResult.code()).isEqualTo("reliable-message.send");
+        verify(producerLogStore, never()).touchDispatchingRecord("digest-pulsar");
+        verify(producerLogStore).updateProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
+                record.status() == ReliableMessageStatus.FAIL));
+    }
+
     private ReliableMessageDispatcher newDispatcher(MessageTransportSender transportSender,
                                                     ProducerLogStore producerLogStore,
                                                     ReliableMessageNormalizer normalizer,
@@ -296,6 +325,7 @@ class ReliableMessageDispatcherTest {
     private ProcessingMessageRecord buildProcessingRecord() {
         return new ProcessingMessageRecord(
                 "digest-pulsar",
+                "biz-digest-pulsar",
                 "message-1",
                 0,
                 "message-1",

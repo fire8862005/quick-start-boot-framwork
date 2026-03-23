@@ -9,6 +9,9 @@ import java.time.Duration;
  * @param type         业务类型
  * @param subtype      业务子类型
  * @param sourceSystem 来源系统
+ * @param publisherName 逻辑发布器名
+ * @param businessDigestTemplate 业务幂等模板
+ * @param strictBusinessDigest 是否要求显式 businessDigest 模板
  * @param syncTimeout  有效同步超时
  */
 public record ResolvedPublisherDefinition(
@@ -16,6 +19,9 @@ public record ResolvedPublisherDefinition(
         String type,
         String subtype,
         String sourceSystem,
+        String publisherName,
+        String businessDigestTemplate,
+        boolean strictBusinessDigest,
         Duration syncTimeout
 ) {
 }

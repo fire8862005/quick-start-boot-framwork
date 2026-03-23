@@ -392,7 +392,8 @@ public class OrderPaidListener {
 
 执行后框架会自动做的事情包括：
 
-- 发送侧自动补齐 `messageId / digest / sourceSystem`
+- 发送侧自动补齐 `messageId / sourceSystem`
+- 命名发布器模式下，发送侧会优先生成稳定 `businessDigest`，再据此生成 `digest`
 - 发送侧自动写 request log / processing log
 - 消费侧自动做去重 claim、工作日志和连续区间 ack
 - 打开 observability starter 后，自动暴露指标、业务事件日志和 trace 关联
@@ -489,9 +490,95 @@ quick:
 | `group` | Kafka provider 侧消费身份 | 只属于 Kafka 消费侧 |
 | `subscription-name` | Pulsar provider 侧消费身份 | 只属于 Pulsar 消费侧 |
 | `digest` | 单条消息最精确定位键 | 发送、消费、补偿、日志、查询统一主键 |
+| `businessDigest` | 业务语义稳定指纹 | 同一业务请求的超时重试应保持不变 |
 | `messageKey` | 业务检索键与路由键 | 常用于分区 / 顺序 / 业务检索 |
 | `client-id-prefix` | Kafka `client.id` 前缀 | 便于排障，不是业务订阅名 |
 | `subscription-type` | Pulsar 订阅模式 | 例如 `SHARED`、`KEY_SHARED` |
+
+### 5.1.1 `businessDigest` 与 `digest` 的分工
+
+这一版开始需要把这两个字段明确区分开：
+
+- `businessDigest`
+  - 表示“同一条业务事实”的稳定身份
+  - 业务超时重试、客户端补发、同一语义的二次调用时，应保持不变
+- `digest`
+  - 表示框架运行时内部使用的消息主键
+  - 用于发送日志、补偿、消费去重、Grafana 查询等统一串联
+
+当前实现已经固定为：
+
+1. 如果消息里已经显式带了 `digest`
+   - 框架直接复用
+2. 如果没有 `digest`，但有 `businessDigest`
+   - 框架优先把 `businessDigest` 作为 `digest`
+3. 如果两者都没有
+   - 框架退回到兼容模式，按消息内容生成 `digest`
+
+这意味着：
+
+- 命名发布器主路径
+  - 默认会自动生成稳定的 `businessDigest`
+  - 因此同一业务请求的重试会得到同一个 `digest`
+- 手工构造 `ReliableMessage<?>`
+  - 如果你也想要稳定幂等语义
+  - 应显式设置 `businessDigest`
+
+### 5.1.2 命名发布器怎么生成 `businessDigest`
+
+命名发布器发送路径现在支持两种策略：
+
+1. 兼容默认策略
+   - 未配置模板时，按 `sourceSystem + publisherName + type + subtype + messageKey` 生成稳定哈希
+2. 显式模板策略
+   - 通过 `publishers.<publisher-name>.business-digest-template` 指定
+
+模板当前支持这些占位符：
+
+- `{publisherName}`
+- `{sourceSystem}`
+- `{type}`
+- `{subtype}`
+- `{messageKey}`
+- `{payload.xxx}`
+
+示例：
+
+```yaml
+quick:
+  reliable-message:
+    producer:
+      # 打开后，命名发布器如果没有 businessDigestTemplate 就直接失败。
+      strict-business-digest: false
+    publishers:
+      orderPaid:
+        type: ORDER_PAID
+        subtype: DEFAULT
+        # 同一订单支付事件重试时保持稳定。
+        business-digest-template: "orderNo={messageKey}|content={payload.content}"
+```
+
+上面这段配置的语义是：
+
+- 同一个 `publisherName=orderPaid`
+- 同一个 `messageKey=ORD-1`
+- 同一个 `payload.content`
+
+无论调用方重试多少次，框架都会先得到同一个 `businessDigest`，再得到同一个 `digest`。
+
+建议放进模板的字段：
+
+- 业务主键
+- 能区分“这是哪一类业务事件”的稳定语义字段
+
+不要放进模板的字段：
+
+- `messageId`
+- `createdAt`
+- traceId
+- offset / partition
+- 重试次数
+- 随机 UUID
 
 ### 5.2 顶层配置模型
 

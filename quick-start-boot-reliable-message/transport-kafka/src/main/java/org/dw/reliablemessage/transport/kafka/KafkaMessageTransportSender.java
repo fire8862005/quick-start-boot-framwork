@@ -99,7 +99,7 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
 
     private void putHeader(ProducerRecord<String, String> record, String name, String value) {
         record.headers().remove(name);
-        record.headers().add(name, value.getBytes(StandardCharsets.UTF_8));
+        record.headers().add(name, (value == null ? "" : value).getBytes(StandardCharsets.UTF_8));
     }
 
     private TransportSendResult mapResult(SendResult<String, String> sendResult) {

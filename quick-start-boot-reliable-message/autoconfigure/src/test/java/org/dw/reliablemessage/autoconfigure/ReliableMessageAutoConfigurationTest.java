@@ -3,6 +3,7 @@ package org.dw.reliablemessage.autoconfigure;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -55,6 +56,7 @@ import org.springframework.pulsar.core.PulsarProducerFactory;
 import org.springframework.pulsar.core.PulsarTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import quick.start.boot.json.api.support.JsonObjectMapperFactory;
 import quick.start.boot.json.autoconfigure.JsonAutoConfiguration;
 
 /**
@@ -456,7 +458,8 @@ class ReliableMessageAutoConfigurationTest {
                 .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
         ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
                 delegate,
-                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment())
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment()),
+                new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper())
         );
 
         gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo"));
@@ -469,7 +472,99 @@ class ReliableMessageAutoConfigurationTest {
         assertThat(messageCaptor.getValue().getType()).isEqualTo("ORDER_PAID");
         assertThat(messageCaptor.getValue().getSubtype()).isEqualTo("DEFAULT-SUBTYPE");
         assertThat(messageCaptor.getValue().getHeader().sourceSystem()).isEqualTo("publisher-default-source");
+        assertThat(messageCaptor.getValue().getBusinessDigest()).isNotBlank();
         assertThat(timeoutCaptor.getValue()).isEqualTo(Duration.ofSeconds(9));
+    }
+
+    @Test
+    void shouldKeepBusinessDigestStableAcrossNamedPublisherRetries() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        properties.getProducer().setDefaultSourceSystem("publisher-default-source");
+        ReliableMessageProperties.Publisher publisher = new ReliableMessageProperties.Publisher();
+        publisher.setType("ORDER_PAID");
+        properties.getPublishers().put("orderPaid", publisher);
+        ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = new ReliableMessageProperties.Kafka.KafkaBinding();
+        kafkaBinding.setTopic("publisher-order-topic");
+        properties.getKafka().getBindings().put("orderPaid", kafkaBinding);
+        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = new ReliableMessageProperties.Kafka.KafkaPublisher();
+        kafkaPublisher.setBinding("orderPaid");
+        properties.getKafka().getPublishers().put("orderPaid", kafkaPublisher);
+
+        ReliableMessageGateway delegate = mock(ReliableMessageGateway.class);
+        when(delegate.sendSync(any(ReliableMessage.class), any(Duration.class)))
+                .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
+        ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
+                delegate,
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment()),
+                new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper())
+        );
+
+        gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo"));
+        gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ReliableMessage<HandlerPayload>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
+        verify(delegate, times(2)).sendSync(messageCaptor.capture(), any(Duration.class));
+        assertThat(messageCaptor.getAllValues().get(0).getBusinessDigest())
+                .isEqualTo(messageCaptor.getAllValues().get(1).getBusinessDigest());
+    }
+
+    @Test
+    void shouldRenderBusinessDigestTemplateFromPayload() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        properties.getProducer().setDefaultSourceSystem("publisher-default-source");
+        ReliableMessageProperties.Publisher publisher = new ReliableMessageProperties.Publisher();
+        publisher.setType("ORDER_PAID");
+        publisher.setBusinessDigestTemplate("orderNo={messageKey}|content={payload.content}");
+        properties.getPublishers().put("orderPaid", publisher);
+        ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = new ReliableMessageProperties.Kafka.KafkaBinding();
+        kafkaBinding.setTopic("publisher-order-topic");
+        properties.getKafka().getBindings().put("orderPaid", kafkaBinding);
+        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = new ReliableMessageProperties.Kafka.KafkaPublisher();
+        kafkaPublisher.setBinding("orderPaid");
+        properties.getKafka().getPublishers().put("orderPaid", kafkaPublisher);
+
+        ReliableMessageGateway delegate = mock(ReliableMessageGateway.class);
+        when(delegate.sendSync(any(ReliableMessage.class), any(Duration.class)))
+                .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
+        PublisherBusinessDigestResolver digestResolver = new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper());
+        KafkaConfiguredPublisherResolver publisherResolver =
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment());
+        ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(delegate, publisherResolver, digestResolver);
+
+        gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ReliableMessage<HandlerPayload>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
+        verify(delegate).sendSync(messageCaptor.capture(), any(Duration.class));
+        ResolvedPublisherDefinition resolvedPublisher = publisherResolver.resolveRequired("orderPaid");
+        assertThat(messageCaptor.getValue().getBusinessDigest())
+                .isEqualTo(digestResolver.resolve(resolvedPublisher, "ORD-1", new HandlerPayload("demo")));
+    }
+
+    @Test
+    void shouldFailWhenStrictBusinessDigestEnabledButTemplateMissing() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        properties.getProducer().setStrictBusinessDigest(true);
+        ReliableMessageProperties.Publisher publisher = new ReliableMessageProperties.Publisher();
+        publisher.setType("ORDER_PAID");
+        properties.getPublishers().put("orderPaid", publisher);
+        ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = new ReliableMessageProperties.Kafka.KafkaBinding();
+        kafkaBinding.setTopic("publisher-order-topic");
+        properties.getKafka().getBindings().put("orderPaid", kafkaBinding);
+        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = new ReliableMessageProperties.Kafka.KafkaPublisher();
+        kafkaPublisher.setBinding("orderPaid");
+        properties.getKafka().getPublishers().put("orderPaid", kafkaPublisher);
+
+        ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
+                mock(ReliableMessageGateway.class),
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment()),
+                new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper())
+        );
+
+        assertThatThrownBy(() -> gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo")))
+                .isInstanceOf(ReliableMessageConfigurationException.class)
+                .hasMessageContaining("businessDigestTemplate");
     }
 
     @Test
@@ -477,7 +572,8 @@ class ReliableMessageAutoConfigurationTest {
         ReliableMessageProperties properties = new ReliableMessageProperties();
         ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
                 mock(ReliableMessageGateway.class),
-                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment())
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment()),
+                new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper())
         );
         assertThatThrownBy(() -> gateway.sendSync("missingPublisher", "ORD-1", new HandlerPayload("demo")))
                 .isInstanceOf(ReliableMessageConfigurationException.class)

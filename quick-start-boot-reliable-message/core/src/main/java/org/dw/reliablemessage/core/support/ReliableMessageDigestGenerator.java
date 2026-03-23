@@ -23,6 +23,9 @@ public class ReliableMessageDigestGenerator {
 
     public String generate(ReliableMessage<?> message) {
         try {
+            if (message.getBusinessDigest() != null && !message.getBusinessDigest().isBlank()) {
+                return message.getBusinessDigest().trim();
+            }
             Map<String, Object> digestPayload = new LinkedHashMap<>();
             digestPayload.put("topic", message.getTopic());
             digestPayload.put("type", message.getType());

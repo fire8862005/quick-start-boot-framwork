@@ -3,6 +3,8 @@ package org.dw.reliablemessage.autoconfigure;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Executors;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
@@ -64,11 +66,19 @@ public class ReliableMessageProducerAutoConfiguration {
     @ConditionalOnMissingBean(ReliableMessageGateway.class)
     public ReliableMessageGateway reliableMessageGateway(ReliableMessageDispatcher dispatcher,
                                                          ReliableMessagePublisherResolver publisherResolver,
+                                                         PublisherBusinessDigestResolver publisherBusinessDigestResolver,
                                                          ReliableMessageProperties properties) {
         return new ConfiguredReliableMessageGateway(
                 new DefaultReliableMessageGateway(dispatcher, properties.getProducer().getDefaultSyncTimeout()),
-                publisherResolver
+                publisherResolver,
+                publisherBusinessDigestResolver
         );
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public PublisherBusinessDigestResolver publisherBusinessDigestResolver(ObjectMapper objectMapper) {
+        return new PublisherBusinessDigestResolver(objectMapper);
     }
 
     @Bean

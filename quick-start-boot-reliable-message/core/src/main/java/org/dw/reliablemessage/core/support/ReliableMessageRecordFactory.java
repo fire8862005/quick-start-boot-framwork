@@ -78,6 +78,7 @@ public class ReliableMessageRecordFactory {
     public ProcessingMessageRecord buildProcessingRecord(ReliableMessage<?> message) {
         return new ProcessingMessageRecord(
                 message.getDigest(),
+                message.getBusinessDigest(),
                 message.getHeader().messageId(),
                 0,
                 message.getHeader().sourceMessageId(),
@@ -102,7 +103,7 @@ public class ReliableMessageRecordFactory {
     public ArchivedMessageRecord buildArchivedRecord(ProcessingMessageRecord processingRecord) {
         return new ArchivedMessageRecord(
                 processingRecord.id(),
-                null,
+                processingRecord.businessDigest(),
                 processingRecord.messageId(),
                 processingRecord.sourceMessageId(),
                 processingRecord.topic(),
@@ -123,7 +124,7 @@ public class ReliableMessageRecordFactory {
     public DeadMessageRecord buildDeadRecord(ProcessingMessageRecord processingRecord) {
         return new DeadMessageRecord(
                 processingRecord.id(),
-                null,
+                processingRecord.businessDigest(),
                 processingRecord.messageId(),
                 processingRecord.sourceMessageId(),
                 processingRecord.topic(),

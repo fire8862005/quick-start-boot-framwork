@@ -40,6 +40,7 @@ class ReliableMessageCompensationServiceTest {
         when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
         when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(new ProcessingMessageRecord(
                 "digest-1",
+                "biz-digest-1",
                 "message-1",
                 0,
                 "message-1",
@@ -111,6 +112,7 @@ class ReliableMessageCompensationServiceTest {
         );
         ProcessingMessageRecord candidate = new ProcessingMessageRecord(
                 "digest-dead",
+                "biz-digest-dead",
                 "message-1",
                 0,
                 "message-1",
@@ -165,6 +167,7 @@ class ReliableMessageCompensationServiceTest {
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ProcessingMessageRecord candidate = new ProcessingMessageRecord(
                 "digest-retry",
+                "biz-digest-retry",
                 "message-1",
                 0,
                 "message-1",
@@ -210,6 +213,64 @@ class ReliableMessageCompensationServiceTest {
 
         verify(producerLogStore).updateProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
                 record.status() == ReliableMessageStatus.COMPENSATE && record.retryTimes() == 1));
+        verify(producerLogStore).updateProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
+                record.status() == ReliableMessageStatus.FAIL
+                        && ProcessingMessageRecord.STATE_WAITING_COMPENSATION.equals(record.state())));
+    }
+
+    @Test
+    void shouldMarkRetryFailedWhenResendThrowsSynchronously() {
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord(
+                "digest-retry-sync",
+                "biz-digest-retry-sync",
+                "message-1",
+                0,
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                0,
+                false,
+                ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{\"topic\":\"topic-a\"}",
+                null,
+                null,
+                Instant.now().minusSeconds(10),
+                Instant.now().minusSeconds(20)
+        );
+        when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(producerLogStore.findProcessingRecord("digest-retry-sync")).thenReturn(Optional.of(candidate.withRetryStatus(1)));
+        when(dispatcher.resend(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new IllegalStateException("sync-retry-boom"));
+
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(
+                producerLogStore,
+                executionLock,
+                dispatcher,
+                recordFactory,
+                "lock-a",
+                Duration.ofSeconds(5),
+                Duration.ofMinutes(1),
+                3,
+                20,
+                Duration.ofMillis(100),
+                Duration.ofSeconds(1),
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(service::scanAndCompensate)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("sync-retry-boom");
         verify(producerLogStore).updateProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
                 record.status() == ReliableMessageStatus.FAIL
                         && ProcessingMessageRecord.STATE_WAITING_COMPENSATION.equals(record.state())));
