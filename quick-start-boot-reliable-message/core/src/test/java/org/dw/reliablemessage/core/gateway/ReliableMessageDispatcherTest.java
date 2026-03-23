@@ -303,6 +303,42 @@ class ReliableMessageDispatcherTest {
                 record.status() == ReliableMessageStatus.FAIL));
     }
 
+    @Test
+    void shouldStillInvokeTransportSenderAgainWhenSameBusinessDigestRetries() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
+        ReliableMessage<String> firstAttempt = buildMessage();
+        firstAttempt.setDigest("stable-digest");
+        firstAttempt.setBusinessDigest("stable-business-digest");
+        ReliableMessage<String> retryAttempt = buildMessage();
+        retryAttempt.setDigest("stable-digest");
+        retryAttempt.setBusinessDigest("stable-business-digest");
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+
+        when(normalizer.normalize(firstAttempt)).thenAnswer(invocation -> firstAttempt);
+        when(normalizer.normalize(retryAttempt)).thenAnswer(invocation -> retryAttempt);
+        when(recordFactory.buildProcessingRecord(firstAttempt)).thenReturn(processingRecord);
+        when(recordFactory.buildProcessingRecord(retryAttempt)).thenReturn(processingRecord);
+        when(recordFactory.buildAcceptedRequestLog(any(ReliableMessage.class), eq("sendSync"), any(Instant.class), anyInt(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(producerLogStore.findProcessingRecord("stable-digest")).thenReturn(Optional.of(processingRecord));
+        when(transportSender.send(any(ReliableMessage.class))).thenReturn(CompletableFuture.completedFuture(
+                new TransportSendResult("persistent://public/default/demo-order-paid", 0, 1L)
+        ));
+
+        ReliableMessageSendResult first = dispatcher.sendSync(firstAttempt, Duration.ofSeconds(3));
+        ReliableMessageSendResult second = dispatcher.sendSync(retryAttempt, Duration.ofSeconds(3));
+
+        assertThat(first.success()).isTrue();
+        assertThat(second.success()).isTrue();
+        verify(transportSender, org.mockito.Mockito.times(2)).send(any(ReliableMessage.class));
+    }
+
     private ReliableMessageDispatcher newDispatcher(MessageTransportSender transportSender,
                                                     ProducerLogStore producerLogStore,
                                                     ReliableMessageNormalizer normalizer,

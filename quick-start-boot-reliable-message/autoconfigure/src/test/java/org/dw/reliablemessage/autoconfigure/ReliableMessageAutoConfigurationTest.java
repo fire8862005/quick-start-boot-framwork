@@ -510,6 +510,39 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
+    void shouldDifferentiateDefaultBusinessDigestWhenPayloadChanges() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        properties.getProducer().setDefaultSourceSystem("publisher-default-source");
+        ReliableMessageProperties.Publisher publisher = new ReliableMessageProperties.Publisher();
+        publisher.setType("ORDER_PAID");
+        properties.getPublishers().put("orderPaid", publisher);
+        ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = new ReliableMessageProperties.Kafka.KafkaBinding();
+        kafkaBinding.setTopic("publisher-order-topic");
+        properties.getKafka().getBindings().put("orderPaid", kafkaBinding);
+        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = new ReliableMessageProperties.Kafka.KafkaPublisher();
+        kafkaPublisher.setBinding("orderPaid");
+        properties.getKafka().getPublishers().put("orderPaid", kafkaPublisher);
+
+        ReliableMessageGateway delegate = mock(ReliableMessageGateway.class);
+        when(delegate.sendSync(any(ReliableMessage.class), any(Duration.class)))
+                .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
+        ConfiguredReliableMessageGateway gateway = new ConfiguredReliableMessageGateway(
+                delegate,
+                new KafkaConfiguredPublisherResolver(properties, new org.springframework.core.env.StandardEnvironment()),
+                new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper())
+        );
+
+        gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo-a"));
+        gateway.sendSync("orderPaid", "ORD-1", new HandlerPayload("demo-b"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ReliableMessage<HandlerPayload>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
+        verify(delegate, times(2)).sendSync(messageCaptor.capture(), any(Duration.class));
+        assertThat(messageCaptor.getAllValues().get(0).getBusinessDigest())
+                .isNotEqualTo(messageCaptor.getAllValues().get(1).getBusinessDigest());
+    }
+
+    @Test
     void shouldRenderBusinessDigestTemplateFromPayload() {
         ReliableMessageProperties properties = new ReliableMessageProperties();
         properties.getProducer().setDefaultSourceSystem("publisher-default-source");

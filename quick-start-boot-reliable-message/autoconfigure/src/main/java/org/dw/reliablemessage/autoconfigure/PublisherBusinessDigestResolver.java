@@ -2,6 +2,10 @@ package org.dw.reliablemessage.autoconfigure;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,9 +48,13 @@ public class PublisherBusinessDigestResolver {
                 throw new ReliableMessageConfigurationException(
                         "逻辑发布器缺少 businessDigestTemplate，请显式声明稳定业务语义键: " + publisher.publisherName());
             }
-            return messageKey;
+            return defaultSemanticKey(messageKey, payload);
         }
         return renderTemplate(template, publisher, messageKey, payload);
+    }
+
+    private String defaultSemanticKey(String messageKey, Object payload) {
+        return normalize(messageKey) + "|payloadHash=" + sha256(canonicalPayload(payload));
     }
 
     private String renderTemplate(String template,
@@ -107,6 +115,40 @@ public class PublisherBusinessDigestResolver {
             return current.asText();
         }
         return current.toString();
+    }
+
+    private String canonicalPayload(Object payload) {
+        try {
+            return objectMapper.writeValueAsString(normalizePayloadNode(objectMapper.valueToTree(payload)));
+        } catch (Exception exception) {
+            throw new IllegalStateException("生成 payload 规范化指纹失败", exception);
+        }
+    }
+
+    private Object normalizePayloadNode(JsonNode node) {
+        if (node == null || node.isNull()) {
+            return null;
+        }
+        if (node.isObject()) {
+            Map<String, Object> normalized = new TreeMap<>();
+            node.fields().forEachRemaining(entry -> normalized.put(entry.getKey(), normalizePayloadNode(entry.getValue())));
+            return normalized;
+        }
+        if (node.isArray()) {
+            List<Object> normalized = new ArrayList<>();
+            node.forEach(child -> normalized.add(normalizePayloadNode(child)));
+            return normalized;
+        }
+        if (node.isNumber()) {
+            return node.numberValue();
+        }
+        if (node.isBoolean()) {
+            return node.booleanValue();
+        }
+        if (node.isTextual()) {
+            return node.textValue();
+        }
+        return node.toString();
     }
 
     private String sha256(String text) {

@@ -529,7 +529,7 @@ quick:
 命名发布器发送路径现在支持两种策略：
 
 1. 兼容默认策略
-   - 未配置模板时，按 `sourceSystem + publisherName + type + subtype + messageKey` 生成稳定哈希
+   - 未配置模板时，按 `sourceSystem + publisherName + type + subtype + messageKey + 规范化 payload` 生成稳定哈希
 2. 显式模板策略
    - 通过 `publishers.<publisher-name>.business-digest-template` 指定
 
@@ -570,6 +570,7 @@ quick:
 
 - 业务主键
 - 能区分“这是哪一类业务事件”的稳定语义字段
+- 如果同一 `messageKey` 下 payload 可能变化，推荐显式把这些稳定字段写进模板
 
 不要放进模板的字段：
 
@@ -579,6 +580,9 @@ quick:
 - offset / partition
 - 重试次数
 - 随机 UUID
+
+如果你的业务存在“同一个 `messageKey` + 同一个 payload` 也可能代表两条不同合法消息”的场景，
+那默认兼容策略仍然不够，需要显式提供 `businessDigestTemplate`，或者直接手工设置 `businessDigest`。
 
 ### 5.2 顶层配置模型
 
