@@ -178,6 +178,37 @@ public class ReliableMessageRecordFactory {
         );
     }
 
+    /**
+     * 反序列化失败时没有完整消息对象，只能基于原始载荷补一条兜底工作日志。
+     */
+    public ConsumerWorkRecord buildRawConsumerWorkRecord(String topic,
+                                                         Integer partition,
+                                                         String groupId,
+                                                         Long offset,
+                                                         Instant requestTime,
+                                                         int costTimeMs,
+                                                         String code,
+                                                         String result,
+                                                         String messageJson) {
+        return new ConsumerWorkRecord(
+                UniqueIdGeneratorUtil.generateStringId(),
+                "",
+                "",
+                topic,
+                partition,
+                groupId,
+                offset,
+                "",
+                "",
+                code,
+                result,
+                messageJson,
+                requestTime,
+                costTimeMs,
+                Instant.now()
+        );
+    }
+
     public ConsumerOffsetRecord buildConsumerOffsetRecord(String topic, int partition, String groupId, long offset) {
         return buildConsumerOffsetRecord(topic, partition, groupId, offset, null);
     }

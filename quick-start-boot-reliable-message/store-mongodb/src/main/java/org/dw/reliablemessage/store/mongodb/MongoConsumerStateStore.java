@@ -1,13 +1,23 @@
 package org.dw.reliablemessage.store.mongodb;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
+import com.mongodb.client.result.UpdateResult;
+
+import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.support.ReliableMessageCollections;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 /**
  * MongoDB 消费状态存储实现。
@@ -23,16 +33,63 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     @Override
     public boolean isConsumed(String digest, String topic, String group) {
         String id = digest + "-" + topic + "-" + group;
-        return mongoTemplate.exists(
-                org.springframework.data.mongodb.core.query.Query.query(
-                        org.springframework.data.mongodb.core.query.Criteria.where("_id").is(id)),
-                ReliableMessageCollections.CONSUMER_LOG
-        );
+        return mongoTemplate.exists(Query.query(Criteria.where("_id").is(id)
+                        .and("state").is(ConsumerMessageState.CONSUMED.name())),
+                ConsumerMessageRecord.class,
+                ReliableMessageCollections.CONSUMER_LOG);
+    }
+
+    @Override
+    public ConsumerMessageClaimResult tryClaimConsumerMessageRecord(ConsumerMessageRecord record, Duration processingTimeout) {
+        ConsumerMessageRecord processingRecord = toProcessingRecord(record);
+        if (tryInsertClaim(processingRecord)) {
+            return ConsumerMessageClaimResult.ACQUIRED;
+        }
+        return resolveExistingClaim(processingRecord, processingTimeout);
+    }
+
+    @Override
+    public boolean trySaveConsumerMessageRecord(ConsumerMessageRecord record) {
+        return tryInsertClaim(toProcessingRecord(record));
     }
 
     @Override
     public void saveConsumerMessageRecord(ConsumerMessageRecord record) {
         mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_LOG);
+    }
+
+    @Override
+    public void markConsumerMessageConsumed(String id) {
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(id)),
+                new Update()
+                        .set("state", ConsumerMessageState.CONSUMED.name())
+                        .set("updatedAt", Instant.now()),
+                ConsumerMessageRecord.class,
+                ReliableMessageCollections.CONSUMER_LOG
+        );
+        if (updateResult.getMatchedCount() == 0) {
+            throw new IllegalStateException("未找到可完成的消费 claim: " + id);
+        }
+    }
+
+    @Override
+    public void markConsumerMessageFailed(String id) {
+        mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(id)),
+                new Update()
+                        .set("state", ConsumerMessageState.FAILED.name())
+                        .set("updatedAt", Instant.now()),
+                ConsumerMessageRecord.class,
+                ReliableMessageCollections.CONSUMER_LOG
+        );
+    }
+
+    @Override
+    public void deleteConsumerMessageRecord(String id) {
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is(id)),
+                ConsumerMessageRecord.class,
+                ReliableMessageCollections.CONSUMER_LOG);
     }
 
     @Override
@@ -50,5 +107,104 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     @Override
     public void saveOffset(ConsumerOffsetRecord record) {
         mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_OFFSET_LOG);
+    }
+
+    private boolean tryInsertClaim(ConsumerMessageRecord record) {
+        try {
+            mongoTemplate.insert(record, ReliableMessageCollections.CONSUMER_LOG);
+            return true;
+        } catch (DuplicateKeyException duplicateKeyException) {
+            return false;
+        }
+    }
+
+    private ConsumerMessageClaimResult resolveExistingClaim(ConsumerMessageRecord record, Duration processingTimeout) {
+        int maxAttempts = 3;
+        for (int attempt = 0; attempt < maxAttempts; attempt++) {
+            ConsumerMessageRecord existing = mongoTemplate.findById(
+                    record.id(),
+                    ConsumerMessageRecord.class,
+                    ReliableMessageCollections.CONSUMER_LOG
+            );
+            if (existing == null) {
+                if (tryInsertClaim(record)) {
+                    return ConsumerMessageClaimResult.ACQUIRED;
+                }
+                continue;
+            }
+            ConsumerMessageState state = ConsumerMessageState.from(existing.state());
+            if (state == ConsumerMessageState.CONSUMED) {
+                return ConsumerMessageClaimResult.ALREADY_CONSUMED;
+            }
+            if (state == ConsumerMessageState.FAILED && tryTakeOverClaim(record, existing, ConsumerMessageState.FAILED)) {
+                return ConsumerMessageClaimResult.ACQUIRED;
+            }
+            if (state == ConsumerMessageState.PROCESSING
+                    && isClaimExpired(existing, processingTimeout, record.updatedAt())
+                    && tryTakeOverClaim(record, existing, ConsumerMessageState.PROCESSING)) {
+                return ConsumerMessageClaimResult.ACQUIRED;
+            }
+            if (state == ConsumerMessageState.PROCESSING) {
+                return ConsumerMessageClaimResult.IN_PROGRESS;
+            }
+        }
+        return ConsumerMessageClaimResult.IN_PROGRESS;
+    }
+
+    private boolean isClaimExpired(ConsumerMessageRecord existing, Duration processingTimeout, Instant now) {
+        if (processingTimeout == null || processingTimeout.isZero() || processingTimeout.isNegative()) {
+            return false;
+        }
+        Instant referenceTime = existing.updatedAt() != null ? existing.updatedAt() : existing.createdAt();
+        return referenceTime != null && !referenceTime.plus(processingTimeout).isAfter(now);
+    }
+
+    private boolean tryTakeOverClaim(ConsumerMessageRecord record,
+                                     ConsumerMessageRecord existing,
+                                     ConsumerMessageState expectedState) {
+        Query query = Query.query(Criteria.where("_id").is(existing.id())
+                .and("state").is(expectedState.name()));
+        if (existing.updatedAt() != null) {
+            query.addCriteria(Criteria.where("updatedAt").is(existing.updatedAt()));
+        }
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                query,
+                buildProcessingClaimUpdate(record),
+                ConsumerMessageRecord.class,
+                ReliableMessageCollections.CONSUMER_LOG
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    private Update buildProcessingClaimUpdate(ConsumerMessageRecord record) {
+        return new Update()
+                .set("digest", record.digest())
+                .set("messageId", record.messageId())
+                .set("topic", record.topic())
+                .set("partition", record.partition())
+                .set("groupId", record.groupId())
+                .set("offset", record.offset())
+                .set("messageKey", record.messageKey())
+                .set("createdAt", record.createdAt())
+                .set("state", ConsumerMessageState.PROCESSING.name())
+                .set("updatedAt", record.updatedAt());
+    }
+
+    private ConsumerMessageRecord toProcessingRecord(ConsumerMessageRecord record) {
+        Instant now = record.updatedAt() != null ? record.updatedAt() : Instant.now();
+        Instant createdAt = record.createdAt() != null ? record.createdAt() : now;
+        return new ConsumerMessageRecord(
+                record.id(),
+                record.digest(),
+                record.messageId(),
+                record.topic(),
+                record.partition(),
+                record.groupId(),
+                record.offset(),
+                record.messageKey(),
+                createdAt,
+                ConsumerMessageState.PROCESSING.name(),
+                now
+        );
     }
 }

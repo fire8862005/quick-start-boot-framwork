@@ -31,6 +31,7 @@ import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
@@ -59,14 +60,17 @@ class ConsumerRuntimeOrchestratorTest {
         ExecutorService executor = newBusinessExecutor();
         try {
             ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
-            when(consumerStateStore.isConsumed("digest-duplicate", "topic-a", "group-a")).thenReturn(true);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-duplicate", TestPayload.class))
                     .thenReturn(buildMessage("topic-a", "digest-duplicate", new TestPayload("ORD-1", "duplicate")));
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(new ConsumerMessageRecord("msg-duplicate", "digest-duplicate", "message-1", "topic-a", 0, "group-a", 0L,
+                            "ORD-1", java.time.Instant.now()));
             when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
                     .thenReturn(new ConsumerWorkRecord("work-1", "digest-duplicate", "message-1", "topic-a", 0, "group-a", 0L,
                             "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ALREADY_CONSUMED);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 2, digestGenerator, recordFactory);
             java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
 
@@ -78,7 +82,7 @@ class ConsumerRuntimeOrchestratorTest {
             );
 
             assertThat(invoked).isFalse();
-            verify(consumerStateStore, never()).saveConsumerMessageRecord(any());
+            verify(consumerStateStore, never()).markConsumerMessageFailed(anyString());
             verify(consumerStateStore).saveConsumerWorkRecord(any());
         } finally {
             executor.shutdownNow();
@@ -90,7 +94,6 @@ class ConsumerRuntimeOrchestratorTest {
         ExecutorService executor = newBusinessExecutor();
         try {
             ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
-            when(consumerStateStore.isConsumed(anyString(), anyString(), anyString())).thenReturn(false);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> switch (invocation.getArgument(0, String.class)) {
@@ -140,6 +143,7 @@ class ConsumerRuntimeOrchestratorTest {
                             java.time.Instant.now(),
                             java.time.Instant.now()
                     ));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 2, digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
@@ -173,11 +177,430 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     @Test
+    void shouldCommitAckablePrefixAndBlockAfterHandleFail() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> switch (invocation.getArgument(0, String.class)) {
+                case "record-ok-1" -> buildMessage("topic-block", "digest-ok-1", new TestPayload("ORD-1", "first"));
+                case "record-fail" -> buildMessage("topic-block", "digest-fail", new TestPayload("ORD-2", "second"));
+                case "record-ok-2" -> buildMessage("topic-block", "digest-ok-2", new TestPayload("ORD-3", "third"));
+                default -> throw new IllegalArgumentException("unknown record");
+            });
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenAnswer(invocation -> new ConsumerMessageRecord(
+                            "msg-" + invocation.getArgument(4, Long.class),
+                            "digest",
+                            "message",
+                            invocation.getArgument(1, String.class),
+                            invocation.getArgument(2, Integer.class),
+                            invocation.getArgument(3, String.class),
+                            invocation.getArgument(4, Long.class),
+                            "KEY",
+                            java.time.Instant.now()
+                    ));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenAnswer(invocation -> new ConsumerWorkRecord(
+                            "work-" + invocation.getArgument(4, Long.class),
+                            "digest",
+                            "message",
+                            invocation.getArgument(1, String.class),
+                            invocation.getArgument(2, Integer.class),
+                            invocation.getArgument(3, String.class),
+                            invocation.getArgument(4, Long.class),
+                            "TYPE",
+                            "DEFAULT",
+                            invocation.getArgument(7, String.class),
+                            invocation.getArgument(8, String.class),
+                            "{}",
+                            java.time.Instant.now(),
+                            1,
+                            java.time.Instant.now()
+                    ));
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenAnswer(invocation -> new ConsumerOffsetRecord(
+                            invocation.getArgument(0, String.class) + "-" + invocation.getArgument(1, Integer.class) + "-" + invocation.getArgument(2, String.class),
+                            invocation.getArgument(0, String.class),
+                            invocation.getArgument(1, Integer.class),
+                            invocation.getArgument(2, String.class),
+                            invocation.getArgument(3, Long.class),
+                            invocation.getArgument(4, String.class),
+                            java.time.Instant.now(),
+                            java.time.Instant.now()
+                    ));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 50, digestGenerator, recordFactory);
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-block", "topic-block", "group-block", message -> {
+                        TestPayload payload = (TestPayload) message.getPayload();
+                        if ("ORD-2".equals(payload.orderNo())) {
+                            throw new IllegalStateException("boom");
+                        }
+                    }),
+                    new TransportMessageBatch(
+                            List.of(
+                                    buildRecord("topic-block", 0L, "record-ok-1"),
+                                    buildRecord("topic-block", 1L, "record-fail"),
+                                    buildRecord("topic-block", 2L, "record-ok-2")
+                            ),
+                            acknowledgment
+                    )
+            );
+
+            awaitAssertion(() -> {
+                ArgumentCaptor<ConsumerOffsetRecord> offsetCaptor = ArgumentCaptor.forClass(ConsumerOffsetRecord.class);
+                verify(consumerStateStore).saveOffset(offsetCaptor.capture());
+                assertThat(offsetCaptor.getValue().offset()).isEqualTo(1L);
+                assertThat(acknowledgment.indexes()).containsExactly(0);
+                assertThat(acknowledgment.acknowledgedAll()).isFalse();
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldNotCommitPastDecodeFail() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> {
+                String raw = invocation.getArgument(0, String.class);
+                if ("record-ok".equals(raw)) {
+                    return buildMessage("topic-decode-block", "digest-ok", new TestPayload("ORD-1", "first"));
+                }
+                if ("record-decode-fail".equals(raw)) {
+                    throw new IllegalArgumentException("bad-json");
+                }
+                throw new IllegalArgumentException("unknown record");
+            });
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenAnswer(invocation -> new ConsumerMessageRecord(
+                            "msg-" + invocation.getArgument(4, Long.class),
+                            "digest",
+                            "message",
+                            invocation.getArgument(1, String.class),
+                            invocation.getArgument(2, Integer.class),
+                            invocation.getArgument(3, String.class),
+                            invocation.getArgument(4, Long.class),
+                            "KEY",
+                            java.time.Instant.now()
+                    ));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenAnswer(invocation -> new ConsumerWorkRecord(
+                            "work-" + invocation.getArgument(4, Long.class),
+                            "digest",
+                            "message",
+                            invocation.getArgument(1, String.class),
+                            invocation.getArgument(2, Integer.class),
+                            invocation.getArgument(3, String.class),
+                            invocation.getArgument(4, Long.class),
+                            "TYPE",
+                            "DEFAULT",
+                            invocation.getArgument(7, String.class),
+                            invocation.getArgument(8, String.class),
+                            "{}",
+                            java.time.Instant.now(),
+                            1,
+                            java.time.Instant.now()
+                    ));
+            when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("raw-work", "", "", "topic-decode-block", 0, "group-decode-block", 1L,
+                            "", "", "reliable-message.decode", "反序列化消费消息失败", "record-decode-fail",
+                            java.time.Instant.now(), 1, java.time.Instant.now()));
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenAnswer(invocation -> new ConsumerOffsetRecord(
+                            invocation.getArgument(0, String.class) + "-" + invocation.getArgument(1, Integer.class) + "-" + invocation.getArgument(2, String.class),
+                            invocation.getArgument(0, String.class),
+                            invocation.getArgument(1, Integer.class),
+                            invocation.getArgument(2, String.class),
+                            invocation.getArgument(3, Long.class),
+                            invocation.getArgument(4, String.class),
+                            java.time.Instant.now(),
+                            java.time.Instant.now()
+                    ));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 50, digestGenerator, recordFactory);
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-decode-block", "topic-decode-block", "group-decode-block", message -> { }),
+                    new TransportMessageBatch(
+                            List.of(
+                                    buildRecord("topic-decode-block", 0L, "record-ok"),
+                                    buildRecord("topic-decode-block", 1L, "record-decode-fail")
+                            ),
+                            acknowledgment
+                    )
+            );
+
+            awaitAssertion(() -> {
+                ArgumentCaptor<ConsumerOffsetRecord> offsetCaptor = ArgumentCaptor.forClass(ConsumerOffsetRecord.class);
+                verify(consumerStateStore).saveOffset(offsetCaptor.capture());
+                assertThat(offsetCaptor.getValue().offset()).isEqualTo(1L);
+                assertThat(acknowledgment.indexes()).containsExactly(0);
+                assertThat(acknowledgment.acknowledgedAll()).isFalse();
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldBlockAckWhenClaimStillInProgress() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-in-progress", TestPayload.class))
+                    .thenReturn(buildMessage("topic-in-progress", "digest-in-progress", new TestPayload("ORD-P", "in-progress")));
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(new ConsumerMessageRecord("msg-in-progress", "digest-in-progress", "message-in-progress",
+                            "topic-in-progress", 0, "group-in-progress", 0L, "ORD-P", java.time.Instant.now()));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("work-in-progress", "digest-in-progress", "message-in-progress",
+                            "topic-in-progress", 0, "group-in-progress", 0L,
+                            "TYPE", "DEFAULT", "reliable-message.in_progress", "消息仍在处理中，本次投递暂不放行提交",
+                            "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.IN_PROGRESS);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+            AtomicReference<Boolean> invoked = new AtomicReference<>(false);
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-in-progress", "topic-in-progress", "group-in-progress", message -> invoked.set(true)),
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-in-progress", 0L, "record-in-progress")),
+                            acknowledgment
+                    )
+            );
+
+            awaitAssertion(() -> {
+                assertThat(invoked.get()).isFalse();
+                assertThat(acknowledgment.indexes()).isEmpty();
+                assertThat(acknowledgment.acknowledgedAll()).isFalse();
+                verify(consumerStateStore, never()).saveOffset(any());
+                verify(consumerStateStore).saveConsumerWorkRecord(any());
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldNotCommitAcrossBatchesUntilEarlierFailureRecovered() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> switch (invocation.getArgument(0, String.class)) {
+                case "record-ok-0" -> buildMessage("topic-cross-batch", "digest-ok-0", new TestPayload("ORD-1", "first"));
+                case "record-fail-1" -> buildMessage("topic-cross-batch", "digest-fail-1", new TestPayload("ORD-2", "second"));
+                case "record-ok-2" -> buildMessage("topic-cross-batch", "digest-ok-2", new TestPayload("ORD-3", "third"));
+                case "record-retry-1" -> buildMessage("topic-cross-batch", "digest-fail-1", new TestPayload("ORD-2", "second-retry"));
+                case "record-retry-2" -> buildMessage("topic-cross-batch", "digest-ok-2", new TestPayload("ORD-3", "third-retry"));
+                default -> throw new IllegalArgumentException("unknown record");
+            });
+            stubDefaultRecordFactories(recordFactory);
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 50, digestGenerator, recordFactory);
+            java.util.concurrent.atomic.AtomicBoolean failSecondOnce = new java.util.concurrent.atomic.AtomicBoolean(true);
+            RegisteredListener listener = buildListener("listener-cross-batch", "topic-cross-batch", "group-cross-batch", message -> {
+                TestPayload payload = (TestPayload) message.getPayload();
+                if ("ORD-2".equals(payload.orderNo()) && failSecondOnce.getAndSet(false)) {
+                    throw new IllegalStateException("boom");
+                }
+            });
+
+            TestTransportAcknowledgment firstBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(
+                                    buildRecord("topic-cross-batch", 0L, "record-ok-0"),
+                                    buildRecord("topic-cross-batch", 1L, "record-fail-1")
+                            ),
+                            firstBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment secondBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-cross-batch", 2L, "record-ok-2")),
+                            secondBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment thirdBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-cross-batch", 1L, "record-retry-1")),
+                            thirdBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment fourthBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-cross-batch", 2L, "record-retry-2")),
+                            fourthBatchAck
+                    )
+            );
+
+            awaitAssertion(() -> {
+                ArgumentCaptor<ConsumerOffsetRecord> offsetCaptor = ArgumentCaptor.forClass(ConsumerOffsetRecord.class);
+                verify(consumerStateStore, org.mockito.Mockito.times(3)).saveOffset(offsetCaptor.capture());
+                assertThat(offsetCaptor.getAllValues())
+                        .extracting(ConsumerOffsetRecord::offset)
+                        .containsExactly(1L, 2L, 3L);
+                assertThat(firstBatchAck.indexes()).containsExactly(0);
+                assertThat(secondBatchAck.indexes()).isEmpty();
+                assertThat(secondBatchAck.acknowledgedAll()).isFalse();
+                assertThat(thirdBatchAck.acknowledgedAll()).isTrue();
+                assertThat(fourthBatchAck.acknowledgedAll()).isTrue();
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldKeepLaterFailureBlockedAfterEarlierFailureRecovered() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> switch (invocation.getArgument(0, String.class)) {
+                case "record-fail-0" -> buildMessage("topic-multi-block", "digest-fail-0", new TestPayload("ORD-1", "first"));
+                case "record-fail-1" -> buildMessage("topic-multi-block", "digest-fail-1", new TestPayload("ORD-2", "second"));
+                case "record-retry-0" -> buildMessage("topic-multi-block", "digest-fail-0", new TestPayload("ORD-1", "first-retry"));
+                case "record-ok-2" -> buildMessage("topic-multi-block", "digest-ok-2", new TestPayload("ORD-3", "third"));
+                case "record-retry-1" -> buildMessage("topic-multi-block", "digest-fail-1", new TestPayload("ORD-2", "second-retry"));
+                case "record-retry-2" -> buildMessage("topic-multi-block", "digest-ok-2", new TestPayload("ORD-3", "third-retry"));
+                default -> throw new IllegalArgumentException("unknown record");
+            });
+            stubDefaultRecordFactories(recordFactory);
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 50, digestGenerator, recordFactory);
+            java.util.Set<String> failOnceOrders = java.util.concurrent.ConcurrentHashMap.newKeySet();
+            failOnceOrders.add("ORD-1");
+            failOnceOrders.add("ORD-2");
+            RegisteredListener listener = buildListener("listener-multi-block", "topic-multi-block", "group-multi-block", message -> {
+                TestPayload payload = (TestPayload) message.getPayload();
+                if (failOnceOrders.remove(payload.orderNo())) {
+                    throw new IllegalStateException("boom-" + payload.orderNo());
+                }
+            });
+
+            TestTransportAcknowledgment firstBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(
+                                    buildRecord("topic-multi-block", 0L, "record-fail-0"),
+                                    buildRecord("topic-multi-block", 1L, "record-fail-1")
+                            ),
+                            firstBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment secondBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-multi-block", 0L, "record-retry-0")),
+                            secondBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment thirdBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-multi-block", 2L, "record-ok-2")),
+                            thirdBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment fourthBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-multi-block", 1L, "record-retry-1")),
+                            fourthBatchAck
+                    )
+            );
+
+            TestTransportAcknowledgment fifthBatchAck = new TestTransportAcknowledgment();
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    listener,
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-multi-block", 2L, "record-retry-2")),
+                            fifthBatchAck
+                    )
+            );
+
+            awaitAssertion(() -> {
+                ArgumentCaptor<ConsumerOffsetRecord> offsetCaptor = ArgumentCaptor.forClass(ConsumerOffsetRecord.class);
+                verify(consumerStateStore, org.mockito.Mockito.times(3)).saveOffset(offsetCaptor.capture());
+                assertThat(offsetCaptor.getAllValues())
+                        .extracting(ConsumerOffsetRecord::offset)
+                        .containsExactly(1L, 2L, 3L);
+                assertThat(firstBatchAck.indexes()).isEmpty();
+                assertThat(firstBatchAck.acknowledgedAll()).isFalse();
+                assertThat(secondBatchAck.acknowledgedAll()).isTrue();
+                assertThat(thirdBatchAck.indexes()).isEmpty();
+                assertThat(thirdBatchAck.acknowledgedAll()).isFalse();
+                assertThat(fourthBatchAck.acknowledgedAll()).isTrue();
+                assertThat(fifthBatchAck.acknowledgedAll()).isTrue();
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldInvokeBusinessHandlerOnDedicatedExecutor() {
         ExecutorService executor = newBusinessExecutor();
         try {
             ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
-            when(consumerStateStore.isConsumed(anyString(), anyString(), anyString())).thenReturn(false);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-executor", TestPayload.class))
@@ -190,6 +613,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
                     .thenReturn(new ConsumerOffsetRecord("topic-c-0-group-c", "topic-c", 0, "group-c", 1L, null,
                             java.time.Instant.now(), java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
             AtomicReference<String> threadName = new AtomicReference<>();
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
@@ -209,7 +633,7 @@ class ConsumerRuntimeOrchestratorTest {
                 assertThat(threadName.get()).isNotEqualTo(Thread.currentThread().getName());
                 assertThat(acknowledgment.ackThreadName().get()).isEqualTo(Thread.currentThread().getName());
                 assertThat(acknowledgment.acknowledgedAll()).isTrue();
-                verify(consumerStateStore).saveConsumerMessageRecord(any());
+                verify(consumerStateStore).tryClaimConsumerMessageRecord(any(), any());
             });
         } finally {
             executor.shutdownNow();
@@ -221,7 +645,6 @@ class ConsumerRuntimeOrchestratorTest {
         ExecutorService executor = newBusinessExecutor();
         try {
             ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
-            when(consumerStateStore.isConsumed(anyString(), anyString(), anyString())).thenReturn(false);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-trace", TestPayload.class))
@@ -232,6 +655,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
                     .thenReturn(new ConsumerWorkRecord("work-trace", "digest-trace", "message-trace", "topic-trace", 0, "group-trace", 0L,
                             "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             RecordingTraceContextBridge traceContextBridge = new RecordingTraceContextBridge();
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
                     mock(MessageTransportConsumerBinder.class),
@@ -269,7 +693,6 @@ class ConsumerRuntimeOrchestratorTest {
         ExecutorService executor = newBusinessExecutor();
         try {
             ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
-            when(consumerStateStore.isConsumed(anyString(), anyString(), anyString())).thenReturn(false);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-ack-trace", TestPayload.class))
@@ -284,6 +707,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
                     .thenReturn(new ConsumerOffsetRecord("topic-ack-trace-0-group-ack-trace", "topic-ack-trace", 0,
                             "group-ack-trace", 1L, null, java.time.Instant.now(), java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             RecordingTraceContextBridge traceContextBridge = new RecordingTraceContextBridge();
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
                     mock(MessageTransportConsumerBinder.class),
@@ -321,6 +745,106 @@ class ConsumerRuntimeOrchestratorTest {
                                 .containsEntry("traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
                                 .containsEntry("tracestate", "vendor=ack"));
             });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldMarkConsumerClaimFailedWhenBusinessHandlerFails() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-handle-fail", TestPayload.class))
+                    .thenReturn(buildMessage("topic-handle-fail", "digest-handle-fail", new TestPayload("ORD-H", "fail")));
+            ConsumerMessageRecord consumerMessageRecord = new ConsumerMessageRecord(
+                    "digest-handle-fail-topic-handle-fail-group-handle-fail",
+                    "digest-handle-fail",
+                    "message-handle-fail",
+                    "topic-handle-fail",
+                    0,
+                    "group-handle-fail",
+                    0L,
+                    "ORD-H",
+                    java.time.Instant.now()
+            );
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(consumerMessageRecord);
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("work-handle-fail", "digest-handle-fail", "message-handle-fail",
+                            "topic-handle-fail", 0, "group-handle-fail", 0L,
+                            "TYPE", "DEFAULT", "reliable-message.handle", "boom", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "processRecord",
+                    buildListener("listener-handle-fail", "topic-handle-fail", "group-handle-fail", message -> {
+                        throw new IllegalStateException("boom");
+                    }),
+                    new TransportMessageRecord("topic-handle-fail", 0, 0L, null, "record-handle-fail", Map.of())
+            );
+
+            verify(consumerStateStore).markConsumerMessageFailed(consumerMessageRecord.id());
+            verify(consumerStateStore).saveConsumerWorkRecord(any());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldPersistConsumerWorkRecordWhenDecodeFails() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-decode-fail", TestPayload.class))
+                    .thenThrow(new IllegalArgumentException("bad-json"));
+            ConsumerWorkRecord decodeFailWorkRecord = new ConsumerWorkRecord(
+                    "work-decode-fail",
+                    "",
+                    "",
+                    "topic-decode-fail",
+                    0,
+                    "group-decode-fail",
+                    0L,
+                    "",
+                    "",
+                    "reliable-message.decode",
+                    "反序列化消费消息失败",
+                    "record-decode-fail",
+                    java.time.Instant.now(),
+                    1,
+                    java.time.Instant.now()
+            );
+            when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString(), anyString()))
+                    .thenReturn(decodeFailWorkRecord);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "processRecord",
+                    buildListener("listener-decode-fail", "topic-decode-fail", "group-decode-fail", message -> { }),
+                    new TransportMessageRecord("topic-decode-fail", 0, 0L, null, "record-decode-fail", Map.of())
+            );
+
+            verify(recordFactory).buildRawConsumerWorkRecord(
+                    eq("topic-decode-fail"),
+                    eq(0),
+                    eq("group-decode-fail"),
+                    eq(0L),
+                    any(),
+                    anyInt(),
+                    eq("reliable-message.decode"),
+                    eq("反序列化消费消息失败"),
+                    eq("record-decode-fail")
+            );
+            verify(consumerStateStore).saveConsumerWorkRecord(decodeFailWorkRecord);
+            verify(consumerStateStore, never()).tryClaimConsumerMessageRecord(any(), any());
         } finally {
             executor.shutdownNow();
         }
@@ -396,6 +920,54 @@ class ConsumerRuntimeOrchestratorTest {
         } finally {
             executor.shutdownNow();
         }
+    }
+
+    private void stubClaimResult(ConsumerStateStore consumerStateStore, ConsumerMessageClaimResult claimResult) {
+        when(consumerStateStore.tryClaimConsumerMessageRecord(any(), any())).thenReturn(claimResult);
+    }
+
+    private void stubDefaultRecordFactories(ReliableMessageRecordFactory recordFactory) {
+        when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                .thenAnswer(invocation -> new ConsumerMessageRecord(
+                        "msg-" + invocation.getArgument(4, Long.class),
+                        "digest-" + invocation.getArgument(4, Long.class),
+                        "message-" + invocation.getArgument(4, Long.class),
+                        invocation.getArgument(1, String.class),
+                        invocation.getArgument(2, Integer.class),
+                        invocation.getArgument(3, String.class),
+                        invocation.getArgument(4, Long.class),
+                        "KEY-" + invocation.getArgument(4, Long.class),
+                        java.time.Instant.now()
+                ));
+        when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                .thenAnswer(invocation -> new ConsumerWorkRecord(
+                        "work-" + invocation.getArgument(4, Long.class),
+                        "digest-" + invocation.getArgument(4, Long.class),
+                        "message-" + invocation.getArgument(4, Long.class),
+                        invocation.getArgument(1, String.class),
+                        invocation.getArgument(2, Integer.class),
+                        invocation.getArgument(3, String.class),
+                        invocation.getArgument(4, Long.class),
+                        "TYPE",
+                        "DEFAULT",
+                        invocation.getArgument(7, String.class),
+                        invocation.getArgument(8, String.class),
+                        "{}",
+                        java.time.Instant.now(),
+                        1,
+                        java.time.Instant.now()
+                ));
+        when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                .thenAnswer(invocation -> new ConsumerOffsetRecord(
+                        invocation.getArgument(0, String.class) + "-" + invocation.getArgument(1, Integer.class) + "-" + invocation.getArgument(2, String.class),
+                        invocation.getArgument(0, String.class),
+                        invocation.getArgument(1, Integer.class),
+                        invocation.getArgument(2, String.class),
+                        invocation.getArgument(3, Long.class),
+                        invocation.getArgument(4, String.class),
+                        java.time.Instant.now(),
+                        java.time.Instant.now()
+                ));
     }
 
     @SuppressWarnings("unchecked")

@@ -14,6 +14,21 @@ public record ConsumerMessageRecord(
         String groupId,
         Long offset,
         String messageKey,
-        Instant createdAt
+        Instant createdAt,
+        String state,
+        Instant updatedAt
 ) {
+
+    public ConsumerMessageRecord(String id,
+                                 String digest,
+                                 String messageId,
+                                 String topic,
+                                 Integer partition,
+                                 String groupId,
+                                 Long offset,
+                                 String messageKey,
+                                 Instant createdAt) {
+        this(id, digest, messageId, topic, partition, groupId, offset, messageKey,
+                createdAt, ConsumerMessageState.PROCESSING.name(), createdAt);
+    }
 }

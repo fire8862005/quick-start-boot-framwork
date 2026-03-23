@@ -1,0 +1,176 @@
+package org.dw.reliablemessage.store.mongodb;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.time.Instant;
+
+import com.mongodb.client.result.UpdateResult;
+
+import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
+import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
+import org.dw.reliablemessage.core.support.ReliableMessageCollections;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+
+/**
+ * MongoDB 消费状态存储测试。
+ */
+class MongoConsumerStateStoreTest {
+
+    @Test
+    void shouldReturnAlreadyConsumedWhenExistingClaimIsConsumed() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerMessageRecord claim = buildClaim("claim-consumed", Instant.now());
+        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenThrow(new DuplicateKeyException("dup"));
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(new ConsumerMessageRecord(
+                        claim.id(),
+                        claim.digest(),
+                        claim.messageId(),
+                        claim.topic(),
+                        claim.partition(),
+                        claim.groupId(),
+                        claim.offset(),
+                        claim.messageKey(),
+                        claim.createdAt(),
+                        ConsumerMessageState.CONSUMED.name(),
+                        claim.updatedAt()
+                ));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
+
+        assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ALREADY_CONSUMED);
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerMessageRecord.class), anyString());
+    }
+
+    @Test
+    void shouldReturnInProgressWhenExistingClaimIsFreshProcessing() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerMessageRecord claim = buildClaim("claim-processing", Instant.now());
+        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenThrow(new DuplicateKeyException("dup"));
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(claim);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
+
+        assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerMessageRecord.class), anyString());
+    }
+
+    @Test
+    void shouldTakeOverFailedClaim() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerMessageRecord claim = buildClaim("claim-failed", Instant.now());
+        ConsumerMessageRecord failedClaim = new ConsumerMessageRecord(
+                claim.id(),
+                claim.digest(),
+                claim.messageId(),
+                claim.topic(),
+                claim.partition(),
+                claim.groupId(),
+                claim.offset(),
+                claim.messageKey(),
+                claim.createdAt(),
+                ConsumerMessageState.FAILED.name(),
+                claim.updatedAt()
+        );
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenThrow(new DuplicateKeyException("dup"));
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(failedClaim);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
+
+        assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ACQUIRED);
+    }
+
+    @Test
+    void shouldTakeOverExpiredProcessingClaim() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        Instant expiredTime = Instant.now().minusSeconds(30);
+        ConsumerMessageRecord claim = buildClaim("claim-expired", Instant.now());
+        ConsumerMessageRecord expiredClaim = new ConsumerMessageRecord(
+                claim.id(),
+                claim.digest(),
+                claim.messageId(),
+                claim.topic(),
+                claim.partition(),
+                claim.groupId(),
+                claim.offset(),
+                claim.messageKey(),
+                expiredTime,
+                ConsumerMessageState.PROCESSING.name(),
+                expiredTime
+        );
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenThrow(new DuplicateKeyException("dup"));
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(expiredClaim);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
+
+        assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ACQUIRED);
+    }
+
+    @Test
+    void shouldFailWhenMarkConsumedCannotFindClaim() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getMatchedCount()).thenReturn(0L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        assertThatThrownBy(() -> consumerStateStore.markConsumerMessageConsumed("missing-claim"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("missing-claim");
+    }
+
+    private ConsumerMessageRecord buildClaim(String id, Instant now) {
+        return new ConsumerMessageRecord(
+                id,
+                "digest-" + id,
+                "message-" + id,
+                "topic-" + id,
+                0,
+                "group-" + id,
+                1L,
+                "KEY-" + id,
+                now,
+                ConsumerMessageState.PROCESSING.name(),
+                now
+        );
+    }
+}

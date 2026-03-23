@@ -4,9 +4,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +20,7 @@ import java.util.concurrent.TimeoutException;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
+import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.listener.ListenerMode;
 import org.dw.reliablemessage.api.observability.ReliableMessageConsumeObservationContext;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
@@ -61,6 +64,7 @@ public class ConsumerRuntimeOrchestrator {
     private final long stopAwaitMillis;
     private final ReliableMessageObservationCollector observationCollector;
     private final ReliableMessageTraceContextBridge traceContextBridge;
+    private final PartitionCommitGate partitionCommitGate = new PartitionCommitGate();
     private final List<MessageTransportConsumerHandle> containers = new ArrayList<>();
     private final Set<CompletableFuture<?>> inFlightTasks = ConcurrentHashMap.newKeySet();
     private volatile boolean running;
@@ -130,42 +134,52 @@ public class ConsumerRuntimeOrchestrator {
             return;
         }
         // 真正的 ack/offset 提交必须留在消费线程执行，
-        // 业务线程只回传“该索引已处理完成”，由这里统一做连续区间提交。
+        // 业务线程回传“该索引的处理结果”，由这里统一做连续区间提交。
         BatchDispatchCoordinator dispatchCoordinator =
                 new BatchDispatchCoordinator(registeredListener, records, batch.acknowledgment());
-        LinkedBlockingQueue<Integer> completedIndexes = new LinkedBlockingQueue<>();
+        LinkedBlockingQueue<RecordCompletion> completions = new LinkedBlockingQueue<>();
         for (int index = 0; index < records.size(); index++) {
-            dispatchRecord(registeredListener, records.get(index), index, completedIndexes);
+            TransportMessageRecord record = records.get(index);
+            dispatchRecord(registeredListener,
+                    record,
+                    partitionCommitGate.register(registeredListener.definition().getGroup(), record),
+                    index,
+                    completions);
         }
-        awaitBatchCompletion(records.size(), completedIndexes, dispatchCoordinator);
+        awaitBatchCompletion(records.size(), completions, dispatchCoordinator);
     }
 
     private void dispatchRecord(RegisteredListener registeredListener,
                                 TransportMessageRecord record,
+                                RecordCommitToken commitToken,
                                 int index,
-                                LinkedBlockingQueue<Integer> completedIndexes) {
-        CompletableFuture<Void> future = CompletableFuture.runAsync(
+                                LinkedBlockingQueue<RecordCompletion> completions) {
+        CompletableFuture<RecordProcessResult> future = CompletableFuture.supplyAsync(
                 () -> processRecord(registeredListener, record),
                 businessExecutor
         );
         inFlightTasks.add(future);
-        future.whenComplete((unused, throwable) -> {
+        future.whenComplete((processResult, throwable) -> {
             inFlightTasks.remove(future);
-            completedIndexes.offer(index);
+            completions.offer(new RecordCompletion(
+                    index,
+                    commitToken,
+                    throwable == null && processResult != null ? processResult : RecordProcessResult.CONSUME_FAIL
+            ));
         });
     }
 
     private void awaitBatchCompletion(int expectedRecords,
-                                      LinkedBlockingQueue<Integer> completedIndexes,
+                                      LinkedBlockingQueue<RecordCompletion> completions,
                                       BatchDispatchCoordinator dispatchCoordinator) {
         int completedCount = 0;
         while (completedCount < expectedRecords) {
             try {
-                Integer completedIndex = completedIndexes.poll(pollTimeoutMillis, TimeUnit.MILLISECONDS);
-                if (completedIndex == null) {
+                RecordCompletion completion = completions.poll(pollTimeoutMillis, TimeUnit.MILLISECONDS);
+                if (completion == null) {
                     continue;
                 }
-                dispatchCoordinator.markCompleted(completedIndex);
+                dispatchCoordinator.markCompleted(completion);
                 completedCount++;
             } catch (InterruptedException interruptedException) {
                 Thread.currentThread().interrupt();
@@ -174,11 +188,12 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
-    private void processRecord(RegisteredListener registeredListener, TransportMessageRecord record) {
+    private RecordProcessResult processRecord(RegisteredListener registeredListener, TransportMessageRecord record) {
         Instant begin = Instant.now();
         String code = "0";
         String result = "OK";
         org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage = null;
+        RecordProcessResult processResult = RecordProcessResult.SUCCESS;
         try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(record.attributes())) {
             ReliableMessageConsumeObservationContext observationContext = new ReliableMessageConsumeObservationContext(
                     registeredListener.definition().getMode() == ListenerMode.ANNOTATED_METHOD ? "annotated" : "handler",
@@ -196,25 +211,46 @@ public class ConsumerRuntimeOrchestrator {
                 decodedMessage = decodeMessage(registeredListener, record);
                 observationHandle.enrichMessage(decodedMessage);
                 try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                    if (consumerStateStore.isConsumed(decodedMessage.getDigest(), record.topic(), registeredListener.definition().getGroup())) {
+                    ConsumerMessageRecord candidateConsumerMessageRecord = recordFactory.buildConsumerMessageRecord(
+                            decodedMessage, record.topic(), record.partition(), registeredListener.definition().getGroup(), record.offset());
+                    ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(
+                            candidateConsumerMessageRecord,
+                            resolveClaimTimeout(registeredListener)
+                    );
+                    if (claimResult == ConsumerMessageClaimResult.ALREADY_CONSUMED) {
                         code = "reliable-message.duplicate";
                         result = "消息已消费，忽略重复投递";
+                        processResult = RecordProcessResult.DUPLICATE;
                         ReliableMessageTraceEventLogger.warn("rm.consume.duplicate",
                                 buildMessageFields(registeredListener, record, decodedMessage, code, result),
                                 "可靠消息命中重复消费");
-                        return;
+                        return processResult;
                     }
-                    invokeBusinessHandler(registeredListener, decodedMessage);
-                    ConsumerMessageRecord consumerMessageRecord = recordFactory.buildConsumerMessageRecord(
-                            decodedMessage, record.topic(), record.partition(), registeredListener.definition().getGroup(), record.offset());
-                    consumerStateStore.saveConsumerMessageRecord(consumerMessageRecord);
-                    ReliableMessageTraceEventLogger.info("rm.consume.handle_success",
-                            buildMessageFields(registeredListener, record, decodedMessage, "0", "success"),
-                            "可靠消息消费处理成功");
+                    if (claimResult == ConsumerMessageClaimResult.IN_PROGRESS) {
+                        code = "reliable-message.in_progress";
+                        result = "消息仍在处理中，本次投递暂不放行提交";
+                        processResult = RecordProcessResult.IN_PROGRESS;
+                        ReliableMessageTraceEventLogger.warn("rm.consume.in_progress",
+                                buildMessageFields(registeredListener, record, decodedMessage, code, result),
+                                "可靠消息命中处理中 claim，本次投递保持阻断");
+                        return processResult;
+                    }
+                    try {
+                        invokeBusinessHandler(registeredListener, decodedMessage);
+                        consumerStateStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id());
+                        ReliableMessageTraceEventLogger.info("rm.consume.handle_success",
+                                buildMessageFields(registeredListener, record, decodedMessage, "0", "success"),
+                                "可靠消息消费处理成功");
+                        processResult = RecordProcessResult.SUCCESS;
+                    } catch (Exception exception) {
+                        markConsumerMessageFailed(candidateConsumerMessageRecord);
+                        throw exception;
+                    }
                 }
             } catch (ReliableMessageDecodeException decodeException) {
                 code = decodeException.getCode();
                 result = decodeException.getMessage();
+                processResult = RecordProcessResult.DECODE_FAIL;
                 ReliableMessageTraceEventLogger.error("rm.consume.decode_fail",
                         buildReceiveFields(registeredListener, record, code, result),
                         "可靠消息解码失败",
@@ -222,6 +258,7 @@ public class ConsumerRuntimeOrchestrator {
             } catch (ReliableMessageHandleException handleException) {
                 code = handleException.getCode();
                 result = handleException.getMessage();
+                processResult = RecordProcessResult.HANDLE_FAIL;
                 ReliableMessageTraceEventLogger.error("rm.consume.handle_fail",
                         buildMessageFields(registeredListener, record, decodedMessage, code, result),
                         "可靠消息业务处理失败",
@@ -229,17 +266,27 @@ public class ConsumerRuntimeOrchestrator {
             } catch (Exception exception) {
                 code = "reliable-message.consume";
                 result = exception.getMessage();
+                processResult = RecordProcessResult.CONSUME_FAIL;
                 ReliableMessageTraceEventLogger.error("rm.consume.handle_fail",
                         buildMessageFields(registeredListener, record, decodedMessage, code, result),
                         "可靠消息消费链路失败",
                         exception);
             } finally {
                 try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                    observationHandle.stop(resolveConsumeResult(code), code, "0".equals(code) ? null : new IllegalStateException(result));
+                    observationHandle.stop(processResult.observationResult(), code, "0".equals(code) ? null : new IllegalStateException(result));
                 }
                 saveConsumerWorkRecord(registeredListener, record, decodedMessage, begin, code, result);
             }
         }
+        return processResult;
+    }
+
+    private Duration resolveClaimTimeout(RegisteredListener registeredListener) {
+        Duration timeout = registeredListener.definition().getTimeout();
+        if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+            return defaultTimeout;
+        }
+        return timeout;
     }
 
     private org.dw.reliablemessage.api.model.ReliableMessage<?> decodeMessage(RegisteredListener registeredListener,
@@ -285,22 +332,42 @@ public class ConsumerRuntimeOrchestrator {
                                         String code,
                                         String result) {
         try {
-            org.dw.reliablemessage.api.model.ReliableMessage<?> workMessage =
-                    decodedMessage == null ? decodeMessage(registeredListener, record) : decodedMessage;
-            ConsumerWorkRecord workRecord = recordFactory.buildConsumerWorkRecord(
-                    workMessage,
-                    record.topic(),
-                    record.partition(),
-                    registeredListener.definition().getGroup(),
-                    record.offset(),
-                    begin,
-                    (int) Duration.between(begin, Instant.now()).toMillis(),
-                    code,
-                    result
-            );
+            ConsumerWorkRecord workRecord;
+            if (decodedMessage != null) {
+                workRecord = recordFactory.buildConsumerWorkRecord(
+                        decodedMessage,
+                        record.topic(),
+                        record.partition(),
+                        registeredListener.definition().getGroup(),
+                        record.offset(),
+                        begin,
+                        (int) Duration.between(begin, Instant.now()).toMillis(),
+                        code,
+                        result
+                );
+            } else {
+                workRecord = recordFactory.buildRawConsumerWorkRecord(
+                        record.topic(),
+                        record.partition(),
+                        registeredListener.definition().getGroup(),
+                        record.offset(),
+                        begin,
+                        (int) Duration.between(begin, Instant.now()).toMillis(),
+                        code,
+                        result,
+                        record.payload()
+                );
+            }
             consumerStateStore.saveConsumerWorkRecord(workRecord);
         } catch (Exception ignored) {
         }
+    }
+
+    private void markConsumerMessageFailed(ConsumerMessageRecord consumerMessageRecord) {
+        if (consumerMessageRecord == null) {
+            return;
+        }
+        consumerStateStore.markConsumerMessageFailed(consumerMessageRecord.id());
     }
 
     private void saveOffsets(String group, Map<TransportTopicPartition, TransportConsumerPosition> offsets) {
@@ -339,22 +406,6 @@ public class ConsumerRuntimeOrchestrator {
             // 停机时尽力等待在途业务线程完成，超时后交给上层统一关停。
         } catch (Exception ignored) {
         }
-    }
-
-    private String resolveConsumeResult(String code) {
-        if ("0".equals(code)) {
-            return "success";
-        }
-        if ("reliable-message.duplicate".equals(code)) {
-            return "duplicate";
-        }
-        if ("reliable-message.decode".equals(code)) {
-            return "decode_fail";
-        }
-        if ("reliable-message.handle".equals(code)) {
-            return "handle_fail";
-        }
-        return "consume_fail";
     }
 
     private static final class ReliableConsumerRebalanceListener implements TransportConsumerRebalanceListener {
@@ -401,9 +452,10 @@ public class ConsumerRuntimeOrchestrator {
         private final String groupId;
         private final List<TransportMessageRecord> records;
         private final TransportAcknowledgment acknowledgment;
-        private final boolean[] completed;
+        private final RecordCommitDecision[] decisions;
         private int nextReadyIndex;
         private int lastCommittedIndex = -1;
+        private int blockedIndexLogged = -1;
 
         private BatchDispatchCoordinator(RegisteredListener registeredListener,
                                          List<TransportMessageRecord> records,
@@ -412,16 +464,20 @@ public class ConsumerRuntimeOrchestrator {
             this.groupId = registeredListener.definition().getGroup();
             this.records = records;
             this.acknowledgment = acknowledgment;
-            this.completed = new boolean[records.size()];
+            this.decisions = new RecordCommitDecision[records.size()];
         }
 
-        private synchronized void markCompleted(int index) {
-            completed[index] = true;
+        private synchronized void markCompleted(RecordCompletion completion) {
+            decisions[completion.index()] = partitionCommitGate.complete(completion.token(), completion.result());
             commitContiguousOffsets();
         }
 
         private void commitContiguousOffsets() {
-            while (nextReadyIndex < records.size() && completed[nextReadyIndex]) {
+            while (nextReadyIndex < records.size()) {
+                RecordCommitDecision decision = decisions[nextReadyIndex];
+                if (decision == null || !decision.commitEligible()) {
+                    break;
+                }
                 nextReadyIndex++;
             }
             int readyCount = nextReadyIndex - lastCommittedIndex - 1;
@@ -430,6 +486,15 @@ public class ConsumerRuntimeOrchestrator {
                 commitRange(lastCommittedIndex + 1, commitIndex);
                 lastCommittedIndex = commitIndex;
                 readyCount = nextReadyIndex - lastCommittedIndex - 1;
+            }
+            if (isBlockedAtFrontier()) {
+                if (readyCount > 0) {
+                    int commitIndex = nextReadyIndex - 1;
+                    commitRange(lastCommittedIndex + 1, commitIndex);
+                    lastCommittedIndex = commitIndex;
+                }
+                logBlockedRecord(nextReadyIndex);
+                return;
             }
             if (nextReadyIndex == records.size() && lastCommittedIndex < records.size() - 1) {
                 int commitIndex = records.size() - 1;
@@ -455,6 +520,7 @@ public class ConsumerRuntimeOrchestrator {
                 acknowledgment.acknowledge(toIndex);
             }
             saveOffsets(groupId, offsets);
+            committedRecords.forEach(record -> partitionCommitGate.markCommitted(groupId, record));
             // 只有当 transport ack 和框架 offset 持久化都成功后，才输出 committed 事件，
             // 避免观测平台出现“日志说已提交，但实际提交失败”的假阳性。
             for (TransportMessageRecord record : committedRecords) {
@@ -464,6 +530,29 @@ public class ConsumerRuntimeOrchestrator {
                             "可靠消息消费 ack/offset 已提交");
                 }
             }
+        }
+
+        private boolean isBlockedAtFrontier() {
+            return nextReadyIndex < decisions.length
+                    && decisions[nextReadyIndex] != null
+                    && !decisions[nextReadyIndex].commitEligible();
+        }
+
+        private void logBlockedRecord(int blockedIndex) {
+            if (blockedIndex < 0 || blockedIndex >= records.size() || blockedIndex == blockedIndexLogged) {
+                return;
+            }
+            TransportMessageRecord blockedRecord = records.get(blockedIndex);
+            RecordCommitDecision blockedDecision = decisions[blockedIndex];
+            RecordProcessResult blockedResult = blockedDecision == null
+                    ? RecordProcessResult.CONSUME_FAIL
+                    : blockedDecision.blockerResult();
+            try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(blockedRecord.attributes())) {
+                ReliableMessageTraceEventLogger.warn("rm.consume.blocked",
+                        buildBlockedFields(blockedRecord, groupId, blockedResult),
+                        "可靠消息消费结果阻断了连续区间 ack 提交");
+            }
+            blockedIndexLogged = blockedIndex;
         }
 
         private Map<String, String> buildAckFields(TransportMessageRecord record, String groupId) {
@@ -485,6 +574,15 @@ public class ConsumerRuntimeOrchestrator {
             copyIfPresent(attributes, fields, "x-reliable-message-subtype", ReliableMessageTraceLogKeys.SUBTYPE);
             fields.put(ReliableMessageTraceLogKeys.CODE, "0");
             fields.put(ReliableMessageTraceLogKeys.RESULT, "ack");
+            return fields;
+        }
+
+        private Map<String, String> buildBlockedFields(TransportMessageRecord record,
+                                                       String groupId,
+                                                       RecordProcessResult blockedResult) {
+            Map<String, String> fields = buildAckFields(record, groupId);
+            fields.put(ReliableMessageTraceLogKeys.CODE, blockedResult.code());
+            fields.put(ReliableMessageTraceLogKeys.RESULT, "blocked-by-" + blockedResult.observationResult());
             return fields;
         }
     }
@@ -535,6 +633,168 @@ public class ConsumerRuntimeOrchestrator {
         String value = source.get(sourceKey);
         if (value != null && !value.isBlank()) {
             target.put(targetKey, value);
+        }
+    }
+
+    private record RecordCompletion(int index, RecordCommitToken token, RecordProcessResult result) {
+    }
+
+    private record RecordCommitDecision(RecordProcessResult result,
+                                        boolean commitEligible,
+                                        RecordProcessResult blockerResult) {
+    }
+
+    private record RecordCommitToken(PartitionCommitKey partitionKey,
+                                     TransportRecordPosition position,
+                                     long sequence) {
+    }
+
+    private record PartitionCommitKey(String groupId, String topic, int partition) {
+    }
+
+    private record TransportRecordPosition(Long offset, String cursor) {
+
+        private static TransportRecordPosition from(TransportMessageRecord record) {
+            return new TransportRecordPosition(record.offset(), record.cursor());
+        }
+    }
+
+    private static final class PartitionCommitGate {
+
+        private final Map<PartitionCommitKey, PartitionCommitState> states = new ConcurrentHashMap<>();
+
+        private RecordCommitToken register(String groupId, TransportMessageRecord record) {
+            PartitionCommitKey partitionKey = new PartitionCommitKey(groupId, record.topic(), record.partition());
+            return states.computeIfAbsent(partitionKey, unused -> new PartitionCommitState())
+                    .register(partitionKey, TransportRecordPosition.from(record));
+        }
+
+        private RecordCommitDecision complete(RecordCommitToken token, RecordProcessResult result) {
+            return states.computeIfAbsent(token.partitionKey(), unused -> new PartitionCommitState())
+                    .complete(token.position(), token.sequence(), result);
+        }
+
+        private void markCommitted(String groupId, TransportMessageRecord record) {
+            PartitionCommitKey partitionKey = new PartitionCommitKey(groupId, record.topic(), record.partition());
+            PartitionCommitState state = states.get(partitionKey);
+            if (state == null) {
+                return;
+            }
+            if (state.markCommitted(TransportRecordPosition.from(record))) {
+                states.remove(partitionKey, state);
+            }
+        }
+    }
+
+    /**
+     * 以“同一分区首次被框架看到的顺序”维护未提交记录状态，
+     * 这样跨 batch 也不会把后续成功记录提交到前面失败记录之后。
+     */
+    private static final class PartitionCommitState {
+
+        private long nextSequence = 1L;
+        private final Map<TransportRecordPosition, PositionState> positions = new HashMap<>();
+        private final TreeMap<Long, PositionState> unresolvedBySequence = new TreeMap<>();
+
+        private synchronized RecordCommitToken register(PartitionCommitKey partitionKey, TransportRecordPosition position) {
+            PositionState state = positions.computeIfAbsent(position, unused -> new PositionState(nextSequence++));
+            return new RecordCommitToken(partitionKey, position, state.sequence());
+        }
+
+        private synchronized RecordCommitDecision complete(TransportRecordPosition position,
+                                                           long sequence,
+                                                           RecordProcessResult result) {
+            PositionState state = positions.computeIfAbsent(position, unused -> {
+                nextSequence = Math.max(nextSequence, sequence + 1);
+                return new PositionState(sequence);
+            });
+            if (state.lifecycle() == PositionLifecycle.UNRESOLVED_FAIL) {
+                unresolvedBySequence.remove(state.sequence());
+            }
+            state.apply(result);
+            if (state.lifecycle() == PositionLifecycle.UNRESOLVED_FAIL) {
+                unresolvedBySequence.put(state.sequence(), state);
+            }
+            PositionState firstUnresolved = unresolvedBySequence.isEmpty()
+                    ? null
+                    : unresolvedBySequence.firstEntry().getValue();
+            boolean commitEligible = result.ackable()
+                    && (firstUnresolved == null || state.sequence() < firstUnresolved.sequence());
+            RecordProcessResult blockerResult = firstUnresolved == null ? result : firstUnresolved.result();
+            return new RecordCommitDecision(result, commitEligible, blockerResult);
+        }
+
+        private synchronized boolean markCommitted(TransportRecordPosition position) {
+            PositionState removed = positions.remove(position);
+            if (removed != null && removed.lifecycle() == PositionLifecycle.UNRESOLVED_FAIL) {
+                unresolvedBySequence.remove(removed.sequence());
+            }
+            return positions.isEmpty();
+        }
+    }
+
+    private enum PositionLifecycle {
+        REGISTERED,
+        ACKABLE_PENDING,
+        UNRESOLVED_FAIL
+    }
+
+    private static final class PositionState {
+
+        private final long sequence;
+        private PositionLifecycle lifecycle = PositionLifecycle.REGISTERED;
+        private RecordProcessResult result = RecordProcessResult.SUCCESS;
+
+        private PositionState(long sequence) {
+            this.sequence = sequence;
+        }
+
+        private long sequence() {
+            return sequence;
+        }
+
+        private PositionLifecycle lifecycle() {
+            return lifecycle;
+        }
+
+        private RecordProcessResult result() {
+            return result;
+        }
+
+        private void apply(RecordProcessResult result) {
+            this.result = result;
+            this.lifecycle = result.ackable() ? PositionLifecycle.ACKABLE_PENDING : PositionLifecycle.UNRESOLVED_FAIL;
+        }
+    }
+
+    private enum RecordProcessResult {
+        SUCCESS(true, "0", "success"),
+        DUPLICATE(true, "reliable-message.duplicate", "duplicate"),
+        IN_PROGRESS(false, "reliable-message.in_progress", "in_progress"),
+        DECODE_FAIL(false, "reliable-message.decode", "decode_fail"),
+        HANDLE_FAIL(false, "reliable-message.handle", "handle_fail"),
+        CONSUME_FAIL(false, "reliable-message.consume", "consume_fail");
+
+        private final boolean ackable;
+        private final String code;
+        private final String observationResult;
+
+        RecordProcessResult(boolean ackable, String code, String observationResult) {
+            this.ackable = ackable;
+            this.code = code;
+            this.observationResult = observationResult;
+        }
+
+        private boolean ackable() {
+            return ackable;
+        }
+
+        private String code() {
+            return code;
+        }
+
+        private String observationResult() {
+            return observationResult;
         }
     }
 }
