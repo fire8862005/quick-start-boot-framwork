@@ -158,6 +158,57 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
+    void shouldResolveAnnotatedMessageOnlySignatureByGenericPayloadType() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, MessageOnlyAnnotatedConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.messageOnly.topic=message-only-topic",
+                        "quick.reliable-message.kafka.subscriptions.messageOnly.binding=messageOnly",
+                        "quick.reliable-message.kafka.subscriptions.messageOnly.group=message-only-group"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("message-only-topic", "message-only-group")
+                            .definition();
+                    assertThat(definition.getPayloadType()).isEqualTo(AnnotatedPayload.class);
+                });
+    }
+
+    @Test
+    void shouldAllowAnnotatedMessageOnlySignatureWithExplicitPayloadTypeFallback() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, MessageOnlyFallbackConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.messageFallback.topic=message-fallback-topic",
+                        "quick.reliable-message.kafka.subscriptions.messageFallback.binding=messageFallback",
+                        "quick.reliable-message.kafka.subscriptions.messageFallback.group=message-fallback-group"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("message-fallback-topic", "message-fallback-group")
+                            .definition();
+                    assertThat(definition.getPayloadType()).isEqualTo(AnnotatedPayload.class);
+                });
+    }
+
+    @Test
+    void shouldFailWhenAnnotatedMessageOnlySignatureUsesWildcardWithoutPayloadType() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, MessageOnlyMissingPayloadTypeConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.messageWildcard.topic=message-wildcard-topic",
+                        "quick.reliable-message.kafka.subscriptions.messageWildcard.binding=messageWildcard",
+                        "quick.reliable-message.kafka.subscriptions.messageWildcard.group=message-wildcard-group"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(context.getStartupFailure()).hasMessageContaining("payloadType");
+                    assertThat(context.getStartupFailure()).hasMessageContaining("ReliableMessage<T>");
+                });
+    }
+
+    @Test
     void shouldSupportComposedSubscriptionAnnotation() {
         contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, ComposedSubscriptionConfiguration.class)
                 .withPropertyValues(
@@ -709,6 +760,33 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    static class MessageOnlyAnnotatedConfiguration {
+
+        @Bean
+        MessageOnlyAnnotatedListener messageOnlyAnnotatedListener() {
+            return new MessageOnlyAnnotatedListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class MessageOnlyFallbackConfiguration {
+
+        @Bean
+        MessageOnlyFallbackListener messageOnlyFallbackListener() {
+            return new MessageOnlyFallbackListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class MessageOnlyMissingPayloadTypeConfiguration {
+
+        @Bean
+        MessageOnlyMissingPayloadTypeListener messageOnlyMissingPayloadTypeListener() {
+            return new MessageOnlyMissingPayloadTypeListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
     static class ComposedSubscriptionConfiguration {
 
         @Bean
@@ -856,6 +934,27 @@ class ReliableMessageAutoConfigurationTest {
 
         @ReliableMessageListener(subscription = "payment")
         public void handle(AnnotatedPayload payload) {
+        }
+    }
+
+    static class MessageOnlyAnnotatedListener {
+
+        @ReliableMessageListener(subscription = "messageOnly")
+        public void handle(ReliableMessage<AnnotatedPayload> message) {
+        }
+    }
+
+    static class MessageOnlyFallbackListener {
+
+        @ReliableMessageListener(subscription = "messageFallback", payloadType = AnnotatedPayload.class)
+        public void handle(ReliableMessage<?> message) {
+        }
+    }
+
+    static class MessageOnlyMissingPayloadTypeListener {
+
+        @ReliableMessageListener(subscription = "messageWildcard")
+        public void handle(ReliableMessage<?> message) {
         }
     }
 

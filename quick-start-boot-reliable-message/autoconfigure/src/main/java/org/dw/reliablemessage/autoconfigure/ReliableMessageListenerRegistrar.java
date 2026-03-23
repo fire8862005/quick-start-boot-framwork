@@ -144,13 +144,28 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
             return annotation.payloadType();
         }
         Class<?>[] parameterTypes = method.getParameterTypes();
-        if (parameterTypes.length == 1 && !ReliableMessage.class.isAssignableFrom(parameterTypes[0])) {
-            return parameterTypes[0];
+        if (parameterTypes.length == 1) {
+            if (!ReliableMessage.class.isAssignableFrom(parameterTypes[0])) {
+                return parameterTypes[0];
+            }
+            Class<?> resolvedPayloadType = resolveMessagePayloadGeneric(method, 0);
+            if (resolvedPayloadType != null && resolvedPayloadType != Object.class) {
+                return resolvedPayloadType;
+            }
+            throw new ReliableMessageConfigurationException(
+                    "单参数 ReliableMessage<T> 监听方法无法推断 payloadType，请显式设置 @ReliableMessageListener.payloadType: " + method);
         }
         if (parameterTypes.length == 2) {
             return parameterTypes[0];
         }
         throw new ReliableMessageConfigurationException("无法推断监听方法的 payloadType: " + method);
+    }
+
+    private Class<?> resolveMessagePayloadGeneric(Method method, int parameterIndex) {
+        return ResolvableType.forMethodParameter(method, parameterIndex)
+                .as(ReliableMessage.class)
+                .getGeneric(0)
+                .resolve();
     }
 
     private void validateMethodSignature(Method method, Class<?> payloadType) {

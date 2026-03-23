@@ -8,6 +8,7 @@ import io.opentelemetry.api.OpenTelemetry;
 
 import org.dw.observability.api.QuickObservabilityTagCustomizer;
 import org.dw.observability.autoconfigure.QuickMdcSupport;
+import org.dw.observability.autoconfigure.QuickObservabilityProperties;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageCompensationLifecycle;
@@ -27,8 +28,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.core.env.Environment;
 
 /**
  * reliable-message 领域可观测性自动装配。
@@ -50,12 +53,13 @@ public class ReliableMessageObservabilityAutoConfiguration {
     public ReliableMessageObservationCollector reliableMessageObservationCollector(
             MeterRegistry meterRegistry,
             ObservationRegistry observationRegistry,
-            QuickMdcSupport quickMdcSupport,
+            Environment environment,
+            ObjectProvider<QuickMdcSupport> quickMdcSupportProvider,
             ObjectProvider<QuickObservabilityTagCustomizer> tagCustomizers) {
         return new MicrometerReliableMessageObservationCollector(
                 meterRegistry,
                 observationRegistry,
-                quickMdcSupport,
+                quickMdcSupportProvider.getIfAvailable(() -> fallbackQuickMdcSupport(environment)),
                 tagCustomizers.orderedStream().toList()
         );
     }
@@ -104,5 +108,12 @@ public class ReliableMessageObservabilityAutoConfiguration {
                 consumerLifecycleProvider,
                 compensationLifecycleProvider
         );
+    }
+
+    private QuickMdcSupport fallbackQuickMdcSupport(Environment environment) {
+        QuickObservabilityProperties properties = Binder.get(environment)
+                .bind("quick.observability", QuickObservabilityProperties.class)
+                .orElseGet(QuickObservabilityProperties::new);
+        return new QuickMdcSupport(properties.isLogCorrelationEnabled());
     }
 }

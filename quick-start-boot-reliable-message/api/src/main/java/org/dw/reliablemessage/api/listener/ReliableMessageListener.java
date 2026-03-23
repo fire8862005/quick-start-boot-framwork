@@ -33,6 +33,8 @@ public @interface ReliableMessageListener {
      * 载荷类型。
      * <p>
      * 当方法参数无法直接推断业务载荷类型时，必须显式声明。
+     * 例如单参数写成 {@code ReliableMessage<?> message}、
+     * 使用原始类型或通配符泛型时，都需要通过该属性兜底。
      */
     Class<?> payloadType() default Object.class;
 }

@@ -1,180 +1,436 @@
 # quick-start-boot-reliable-message-samples
 
-当前 sample 聚合模块同时展示 Kafka family 和 Pulsar family。
+这个聚合模块用来回答一个很直接的问题：
 
-如果你希望先手工拉起与 sample / 测试一致版本的中间件，仓库内已经补齐：
+“如果我现在要接 Kafka 或 Pulsar，框架主路径、expert API、hook、native access 到底怎么用，分别该跑哪个样例？”
+
+当前 sample 只描述**当前已经落地的实现**，不再保留历史路径说明。
+
+## 1. 先看什么
+
+| 文档 | 什么时候看 | 主要内容 |
+| --- | --- | --- |
+| [../README.md](../README.md) | 想先理解整体架构、配置模型和扩展边界 | 根 README，总览入口 |
+| [当前文档](./README.md) | 想把 sample 真正跑起来 | 6 个 sample 的端口、命令、接口和验证步骤 |
+| [../observability/README.md](../observability/README.md) | 想把 sample 接到 Grafana / Loki / Tempo | 指标、业务事件日志、trace 和查询方法 |
+| [../benchmark/README.md](../benchmark/README.md) | 想做吞吐和时延测试 | benchmark 说明 |
+
+## 2. 运行前准备
+
+### 2.1 中间件前提
+
+Kafka family sample 至少需要：
+
+- Kafka
+- MongoDB
+
+Pulsar family sample 至少需要：
+
+- Pulsar
+- MongoDB
+
+Redis / Redisson 在 sample 里默认没有启用，所以首次联调时：
+
+- 不需要先准备 Redis
+- 不会因为没准备 Redisson 而启动失败
+
+如果你想复用仓库内已经整理好的中间件目录，建议先看：
 
 - `docker/kafka`
-  - `confluentinc/cp-kafka:7.6.1`
-- `docker/mongodb`
-  - `mongo:7.0`
 - `docker/pulsar`
-  - `apachepulsar/pulsar:3.3.7`
+- `docker/mongodb`
 
-## 模块列表
+### 2.2 固定端口
 
-- `kafka-producer-sample`
-  - 依赖 `quick-start-boot-reliable-message-kafka-producer-starter`
-  - 同时依赖 `quick-start-boot-reliable-message-observability-starter`
-  - 演示 `ReliableMessageGateway` 统一主路径
-  - 演示 `kafka.bindings + kafka.publishers.binding`
-  - 演示 `KafkaReliableMessageOperations` provider expert API
-  - 演示 Kafka expert API 显式分区
-  - 演示 `KafkaProducerRecordHook` framework controlled hook
-  - 演示 `KafkaNativeAccess` native escape hatch
-  - 提供一个 raw send 示例接口，专门演示“明确绕开框架链路”的发送方式
-  - 说明 producer Hook 只做增量 header 定制，不允许改 topic/key/payload
-- `kafka-consumer-sample`
-  - 依赖 `quick-start-boot-reliable-message-kafka-consumer-starter`
-  - 同时依赖 `quick-start-boot-reliable-message-observability-starter`
-  - 演示注解模式 `subscription`
-  - 演示 `kafka.bindings + kafka.subscriptions.binding`
-  - 演示接口模式显式 `ListenerDefinition`
-  - 演示 `KafkaSubscriptionSpec` provider expert 订阅定义
-  - 演示 `client-id-prefix`
-  - native consumer 用法只在主 README 给代码片段，不在 sample 中混跑两套消费模型
-- `kafka-aggregate-sample`
-  - 依赖 `quick-start-boot-reliable-message-kafka-starter`
-  - 同时依赖 `quick-start-boot-reliable-message-observability-starter`
-  - 演示同一应用既发送又消费
-  - 演示同一 Kafka binding 下不同 group 的独立消费链
-- `pulsar-producer-sample`
-  - 依赖 `quick-start-boot-reliable-message-pulsar-producer-starter`
-  - 同时依赖 `quick-start-boot-reliable-message-observability-starter`
-  - 演示 `ReliableMessageGateway` 统一主路径
-  - 演示 `pulsar.bindings + pulsar.publishers.binding`
-  - 演示 `PulsarReliableMessageOperations` provider expert API
-  - 演示 `PulsarProducerBuilderHook` framework controlled hook
-  - 演示 `PulsarNativeAccess` native escape hatch
-  - sample 默认使用 `public/default`，便于本地和容器环境开箱即跑
-- `pulsar-consumer-sample`
-  - 依赖 `quick-start-boot-reliable-message-pulsar-consumer-starter`
-  - 同时依赖 `quick-start-boot-reliable-message-observability-starter`
-  - 演示注解模式 `subscription`
-  - 演示 `pulsar.bindings + pulsar.subscriptions.binding`
-  - 演示接口模式显式 `ListenerDefinition`
-  - 演示 `PulsarSubscriptionSpec` provider expert 订阅定义
-  - 演示 `subscription-name / subscription-type`
-  - 演示 sample 状态接口，便于观察事件是否已被消费
-- `pulsar-aggregate-sample`
-  - 依赖 `quick-start-boot-reliable-message-pulsar-starter`
-  - 同时依赖 `quick-start-boot-reliable-message-observability-starter`
-  - 演示同一应用既发送又消费
-  - 演示 Pulsar 收发一体接入路径
-  - 演示 sample 默认命名空间配置如何和业务逻辑名解耦
+| Sample | 端口 | Provider | 说明 |
+| --- | --- | --- | --- |
+| `kafka-producer-sample` | `18101` | Kafka | 只发送 |
+| `kafka-consumer-sample` | `18102` | Kafka | 只消费 |
+| `kafka-aggregate-sample` | `18103` | Kafka | 收发一体 |
+| `pulsar-producer-sample` | `18111` | Pulsar | 只发送 |
+| `pulsar-consumer-sample` | `18112` | Pulsar | 只消费 |
+| `pulsar-aggregate-sample` | `18113` | Pulsar | 收发一体 |
 
-## 推荐阅读顺序
+这些端口都已经写死到各自 `application.yml`，目的是：
 
-1. 先确定自己当前接的是 Kafka 还是 Pulsar
-2. 先看对应 family 的 `producer-sample`
-   - 先理解统一主路径怎么用
-   - 再理解 expert API、framework hook 和 native access 分别解决什么问题
-3. 再看对应 family 的 `consumer-sample`
-   - 注解模式是最低心智负担主路径
-   - 接口模式适合复杂消费和显式控制
-   - Kafka 重点看 `group / client-id-prefix`
-   - Pulsar 重点看 `subscription-name / subscription-type`
-4. 最后看对应 family 的 `aggregate-sample`
-   - 理解收发一体应用的完整接入形态
+- 便于第一次接入时不用自己先改配置
+- 便于 Prometheus / HertzBeat / Grafana 直接采集
 
-## Pulsar sample 额外说明
+### 2.3 统一的观测端点
 
-- sample 默认使用 `public/default`
-  - 这是为了让本地和 Testcontainers 环境开箱即跑
-  - 不是框架限制，业务可以切到自己的 tenant / namespace
-- `pulsar-consumer-sample` 同时展示了两种消费模式
-  - 注解模式：用统一 `subscription`
-  - 接口模式：用 `PulsarSubscriptionSpec` 显式写出 Pulsar 术语
-- `pulsar-producer-sample` 里同时保留了三条路径
-  - 统一主路径
-  - Pulsar expert API
-  - Pulsar native access
-
-## 可观测性说明
-
-先明确口径：sample 这边不提供框架内置消息查询页，也不新增消息查询 API。  
-推荐把“发出去没、收到没、失败在哪一步”的查询，统一放到 `Grafana + Loki + Tempo`。
-
-当前 6 个 sample 都已经接入：
-
-- `quick-start-boot-reliable-message-observability-starter`
-
-默认暴露：
+6 个 sample 默认都已经开放：
 
 - `/actuator/health`
 - `/actuator/metrics`
 - `/actuator/prometheus`
 
-这样做的目的有两个：
+这意味着：
 
-- 让接入方可以直接看到 reliable-message 自己的发送、消费、补偿和运行态指标
-- 让 HertzBeat / Prometheus 在 sample 环境里也能直接验证采集链路
+- 你可以先只把 sample 跑起来
+- 之后再决定要不要把它们接到完整可视化栈
 
-观测职责建议按下面理解：
+## 3. 样例矩阵
 
-- `metrics`：看趋势（吞吐、失败率、补偿量、运行态）
-- `业务事件日志`：回答“发送成功了吗、消费成功了吗、失败/重试/死信在哪一步”
-- `trace`：把 send / consume / compensation 关联起来做链路排障
+| Sample | 主要演示内容 | 业务最应该看什么 |
+| --- | --- | --- |
+| `kafka-producer-sample` | 统一主路径发送、Kafka expert API、Kafka Hook、Kafka native access | 如何发消息、何时用 expert API、何时不要用 native |
+| `kafka-consumer-sample` | 注解模式、接口模式、`KafkaSubscriptionSpec`、逻辑订阅糖衣 | 如何消费、如何选注解模式还是接口模式 |
+| `kafka-aggregate-sample` | 同一应用里既发送又消费 | 收发一体最小接入 |
+| `pulsar-producer-sample` | 统一主路径发送、Pulsar expert API、Pulsar Hook、Pulsar native access | Pulsar provider 术语如何进入 expert API |
+| `pulsar-consumer-sample` | 注解模式、接口模式、`PulsarSubscriptionSpec` | `subscription-name / subscription-type` 应该放在哪 |
+| `pulsar-aggregate-sample` | 同一应用里既发送又消费 | Pulsar 收发一体最小接入 |
 
-当前 sample 还补齐了：
+## 4. Kafka family 场景
 
-- 固定端口，便于 Prometheus / HertzBeat 直接采集
-- `logback-spring.xml`
-  - 默认输出 JSON 日志到各 sample 自己的 `./logs`
-  - 如需改路径，仍可通过 `LOG_PATH` 环境变量覆盖；如果改了路径，记得同步调整 Alloy 挂载与采集规则
-- OTLP tracing 环境变量示例
-  - 默认不强制导出
-  - 启用后可以直接打到本地 OTel Collector
+### 4.1 Kafka producer-only
 
-## 完整可视化栈
+#### 启动命令
 
-仓库已经提供：
+在仓库根目录执行：
 
-- `docker/observability-stack`
-  - Prometheus / Grafana / Tempo / Loki / Alloy / OTel Collector
-- `docker/hertzbeat`
-  - HertzBeat
-  - 首次使用前先按 `docker/hertzbeat/README.md` 调整路径和网络前提
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/kafka-producer-sample -am spring-boot:run
+```
 
-推荐启动顺序：
+#### 这个 sample 演示什么
 
-1. 先启动 `docker/observability-stack`
-2. 如果需要平台级外部监控，再启动 `docker/hertzbeat`
-3. 再启动对应 sample
+| 接口 | 层级 | 说明 |
+| --- | --- | --- |
+| `POST /reliable-message/sample/producer/send/order-paid` | 统一主路径 | 通过 `ReliableMessageGateway.sendSync` 发送 |
+| `POST /reliable-message/sample/producer/send/inventory-sync` | 统一主路径 | 通过 `ReliableMessageGateway.sendAsync` 发送 |
+| `POST /reliable-message/sample/producer/send/expert/order-paid` | provider expert API | 通过 `KafkaReliableMessageOperations` 显式写 Kafka `topic` |
+| `POST /reliable-message/sample/producer/send/expert/order-paid-timeout` | provider expert API | 额外演示 header 与超时 |
+| `POST /reliable-message/sample/producer/send/expert/order-paid-partition` | provider expert API | 演示显式分区 |
+| `POST /reliable-message/sample/producer/send/native/raw` | native escape hatch | 直接使用 `KafkaNativeAccess.kafkaTemplate()` 原生发送 |
 
-如果要让 sample 把 trace 真正发到 Grafana 栈，启动 sample 前设置：
+#### 最先建议调用哪个接口
+
+第一次接入建议先调统一主路径接口：
+
+```bash
+curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-1001\",\"content\":\"paid\"}"
+```
+
+这条请求的意义是：
+
+- `orderNo`
+  - 既是业务键，也是消息键
+- `content`
+  - 只是示例载荷字段
+- 接口内部会调用 `ReliableMessageGateway`
+  - 也就是业务默认推荐主路径
+
+#### 什么时候再看 expert API
+
+当你明确需要下面这些 Kafka 术语时，再看 expert API：
+
+- `topic`
+- `partition`
+- 单条消息 header
+- 单条消息 timeout
+
+例如显式分区发送：
+
+```bash
+curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/expert/order-paid-partition" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-1002\",\"content\":\"paid-to-fixed-partition\"}"
+```
+
+这个接口之所以存在，是为了演示：
+
+- provider-specific 术语应该进入 expert API
+- 但仍然通过框架可靠链路落日志、补 digest、保留补偿语义
+
+#### native raw 示例要怎么理解
+
+`/send/native/raw` 只用来演示一件事：
+
+- 当你直接拿 `KafkaTemplate` 发消息时
+- 这次调用是明确绕开框架可靠消息链路的
+
+所以这个接口不是推荐用法，只是帮助你区分：
+
+- 什么叫框架主路径
+- 什么叫 native escape hatch
+
+### 4.2 Kafka consumer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/kafka-consumer-sample -am spring-boot:run
+```
+
+#### 这个 sample 同时展示了哪三种消费写法
+
+| 写法 | 在 sample 里的实现 | 说明 |
+| --- | --- | --- |
+| 注解模式 | `AnnotatedOrderPaidListener` | 只写 `subscription`，最低心智负担 |
+| 接口模式显式写全 | `ConsumerSampleConfiguration#inventorySyncListenerDefinition` | 通过 `KafkaSubscriptionSpec` 显式写 `topic / group / concurrency / timeout` |
+| 接口模式订阅糖衣 | `ConsumerSampleConfiguration#inventoryNotifyListenerDefinition` | 通过 `ListenerDefinition.subscription("inventoryNotify")` 复用逻辑订阅配置 |
+
+#### 如何验证它真的消费到了
+
+1. 先启动 `kafka-consumer-sample`
+2. 再启动 `kafka-producer-sample`
+3. 通过 producer sample 发消息
+4. 最后查看 consumer sample 的健康接口
+
+查看消费状态的接口：
+
+```bash
+curl "http://localhost:18102/reliable-message/sample/consumer/health"
+```
+
+返回体里的 `events` 会记录 sample 已收到的事件。  
+这条接口的作用不是业务接口，而是为了让你不翻 Mongo 也能直观看到：
+
+- 注解模式有没有触发
+- 接口模式有没有触发
+
+#### 推荐的验证顺序
+
+先验证注解模式：
+
+```bash
+curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-2001\",\"content\":\"for-annotated-listener\"}"
+```
+
+再验证接口模式显式写全：
+
+```bash
+curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/inventory-sync" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-2002\",\"content\":\"for-explicit-kafka-subscription-spec\"}"
+```
+
+最后验证接口模式订阅糖衣：
+
+```bash
+curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/inventory-notify" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-2003\",\"content\":\"for-subscription-sugar\"}"
+```
+
+#### 这个 sample 想表达的重点
+
+1. 注解模式是主推荐路径
+2. 接口模式不是历史兼容，而是当前仍然保留的显式控制能力
+3. `KafkaSubscriptionSpec` 适合需要明确说出 Kafka 术语的消费场景
+4. `subscription("inventoryNotify")` 适合已经把 destination identity 放进配置的人
+
+### 4.3 Kafka aggregate
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/kafka-aggregate-sample -am spring-boot:run
+```
+
+#### 这个 sample 演示什么
+
+它演示同一个应用里：
+
+- 通过 `ReliableMessageGateway` 发送
+- 通过 `@ReliableMessageListener` 消费
+
+也就是最典型的“收发一体”场景。
+
+发送接口：
+
+```bash
+curl -X POST "http://localhost:18103/reliable-message/sample/aggregate/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-3001\",\"content\":\"aggregate-paid\"}"
+```
+
+查看消费结果：
+
+```bash
+curl "http://localhost:18103/reliable-message/sample/aggregate/events"
+```
+
+这个 sample 的重点不是复杂配置，而是让你确认：
+
+- 只要依赖对了 starter
+- 同一个应用也可以本地完成发送和消费编排
+
+## 5. Pulsar family 场景
+
+### 5.1 Pulsar producer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/pulsar-producer-sample -am spring-boot:run
+```
+
+#### 这个 sample 和 Kafka producer sample 的差异点
+
+共同点：
+
+- 仍然有统一主路径、expert API、hook、native access 四层入口
+
+不同点：
+
+- Pulsar provider 配置显式写 `tenant / namespace / topic`
+- expert API 显式写 `PulsarPublishSpec`
+- native access 暴露的是 `PulsarClient / PulsarTemplate / ProducerFactory`
+
+推荐先调统一主路径：
+
+```bash
+curl -X POST "http://localhost:18111/reliable-message/sample/pulsar/producer/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-4001\",\"content\":\"pulsar-paid\"}"
+```
+
+如果你想看 Pulsar provider 术语应该放在哪里，再调 expert API：
+
+```bash
+curl -X POST "http://localhost:18111/reliable-message/sample/pulsar/producer/send/expert/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-4002\",\"content\":\"pulsar-expert\"}"
+```
+
+这条 expert API 演示的重点是：
+
+- `tenant / namespace / topic` 进入 `PulsarPublishSpec`
+- 单条消息 property 也放在 expert API
+- 但仍然走框架统一可靠消息链路
+
+### 5.2 Pulsar consumer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/pulsar-consumer-sample -am spring-boot:run
+```
+
+#### 这个 sample 同时展示什么
+
+| 写法 | 在 sample 里的实现 | 说明 |
+| --- | --- | --- |
+| 注解模式 | `AnnotatedOrderPaidListener` | 统一主路径，只写逻辑订阅名 |
+| 接口模式显式写全 | `ConsumerSampleConfiguration#inventorySyncListenerDefinition` | 通过 `PulsarSubscriptionSpec` 显式写 `tenant / namespace / topic / subscription-name / subscription-type` |
+| 接口模式订阅糖衣 | `ConsumerSampleConfiguration#inventoryNotifyListenerDefinition` | 继续复用逻辑订阅配置 |
+
+#### 如何验证 Pulsar 消费成功
+
+1. 启动 `pulsar-consumer-sample`
+2. 启动 `pulsar-producer-sample`
+3. 通过 producer sample 发消息
+4. 查看 consumer sample 的状态接口
+
+```bash
+curl "http://localhost:18112/reliable-message/sample/pulsar/consumer/health"
+```
+
+这个接口会带回 `events`，便于直接看出是否已消费。
+
+建议按下面顺序验证：
+
+1. 注解模式
+   - `POST /reliable-message/sample/pulsar/producer/send/order-paid`
+2. 接口模式显式写全
+   - `POST /reliable-message/sample/pulsar/producer/send/inventory-sync`
+3. 接口模式订阅糖衣
+   - `POST /reliable-message/sample/pulsar/producer/send/inventory-notify`
+
+### 5.3 Pulsar aggregate
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/pulsar-aggregate-sample -am spring-boot:run
+```
+
+#### 最小验证方式
+
+发送：
+
+```bash
+curl -X POST "http://localhost:18113/reliable-message/sample/pulsar/aggregate/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-5001\",\"content\":\"pulsar-aggregate-paid\"}"
+```
+
+查看结果：
+
+```bash
+curl "http://localhost:18113/reliable-message/sample/pulsar/aggregate/events"
+```
+
+这个 sample 的关键点是：
+
+- 统一主路径代码和 Kafka 版本基本一致
+- 主要差异只在 provider 依赖和 provider 配置
+
+## 6. 如何把 sample 接到完整可视化栈
+
+如果你只想先跑 sample，本节可以先跳过。  
+如果你想看到：
+
+- 指标
+- 业务事件日志
+- trace
+- 基于 `traceId / digest / messageKey` 的 Grafana 查询
+
+那建议继续接上 observability stack。
+
+### 6.1 sample 已经自带了什么
+
+6 个 sample 都已经：
+
+- 依赖 `quick-start-boot-reliable-message-observability-starter`
+- 开启了 `health / metrics / prometheus`
+- 自带 `logback-spring.xml`
+- 默认把 JSON 日志写到各自 sample 的 `./logs`
+
+### 6.2 如果要把 trace 送到 Tempo，需要先设置环境变量
+
+启动 sample 前先设置：
 
 ```powershell
 $env:SAMPLE_OTLP_TRACING_EXPORT_ENABLED='true'
 $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
 ```
 
-## 查看路径
+这两个变量的含义是：
 
-在 Grafana 里看：
+- `SAMPLE_OTLP_TRACING_EXPORT_ENABLED`
+  - 是否真正把 trace 导出到 OTel Collector
+- `SAMPLE_OTLP_TRACING_ENDPOINT`
+  - OTel Collector 的 OTLP HTTP 地址
 
-- `Reliable Message Overview` / `Reliable Message Drilldown`
-- `Reliable Message Query`：按 `traceId / digest / messageKey` 查候选消息
-- `Reliable Message Timeline`：按 `digest` 看单条消息完整阶段时间线
-- `Explore`：查 logs、看 traces、做 trace/log 联动
+### 6.3 之后看哪里
 
-在 HertzBeat 里看：
+接下来建议直接看：
 
-- Spring Boot Actuator
-- Kafka / Pulsar / MongoDB / Redis
-- 告警与通知
+- [../observability/README.md](../observability/README.md)
+- [../../docker/observability-stack/README.md](../../docker/observability-stack/README.md)
 
-如果你想做“能看全”的演示，建议保持：
+那里会继续告诉你：
 
-- Grafana：主排障平台
-- HertzBeat：主告警平台
+- Grafana 里看哪个 dashboard
+- Loki 里怎么查 `rm.send.* / rm.consume.* / rm.compensation.*`
+- Tempo 里怎么按 `traceId` 下钻
 
-## 业务查询推荐顺序
+## 7. 常见问题
 
-建议在 Grafana 查询时固定按下面顺序：
+### 7.1 为什么 sample 默认把补偿关掉
 
-1. 先用 `traceId` 查一次业务请求关联到的消息集合  
-2. 再用 `digest` 精确定位单条消息  
-3. 再用 `messageKey + type/subtype` 做业务检索补充
+因为补偿依赖 Redisson。  
+第一次接入时更重要的是先把：
 
-注意：`traceId` 不是消息唯一主键；真正的单消息精确定位键仍是 `digest`。
+- 发送
+- 消费
+- 日志
+- 指标
+
+这条主链路跑通，所以 sample 默认先把 `compensation.enabled=false`。
+
+### 7.2 为什么 sample 里同时保留 expert API 和 native access
+
+因为这两条路径容易被混淆，但当前框架要表达的是两件不同的事情：
+
+- expert API
+  - 仍然走框架可靠语义
+  - 只是允许你显式使用 provider 术语
+- native access
+  - 明确允许你绕开框架链路
+  - 只适合少数必须直接下钻原生 SDK 的场景
+
+### 7.3 为什么 consumer sample 要同时展示注解模式和接口模式
+
+因为这两条路径在当前设计里都是真正支持的主能力：
+
+- 注解模式适合绝大多数业务
+- 接口模式适合显式控制、复杂监听定义和 provider expert 订阅场景
