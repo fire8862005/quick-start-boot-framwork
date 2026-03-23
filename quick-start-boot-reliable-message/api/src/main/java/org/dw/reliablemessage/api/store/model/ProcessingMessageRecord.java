@@ -65,6 +65,11 @@ public record ProcessingMessageRecord(
                 messageKey, nextRetryTimes, dead, ReliableMessageStatus.COMPENSATE, STATE_DISPATCHING, messageJson, traceParent, traceState, Instant.now(), createdAt);
     }
 
+    public ProcessingMessageRecord touchDispatching() {
+        return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
+                messageKey, retryTimes, dead, status, state, messageJson, traceParent, traceState, Instant.now(), createdAt);
+    }
+
     public ProcessingMessageRecord markFailed() {
         return new ProcessingMessageRecord(id, messageId, version, sourceMessageId, topic, partition, offset, type, subtype,
                 messageKey, retryTimes, dead, ReliableMessageStatus.FAIL, STATE_WAITING_COMPENSATION, messageJson, traceParent, traceState, Instant.now(), createdAt);

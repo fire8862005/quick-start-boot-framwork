@@ -140,6 +140,10 @@ public class ConsumerRuntimeOrchestrator {
         LinkedBlockingQueue<RecordCompletion> completions = new LinkedBlockingQueue<>();
         for (int index = 0; index < records.size(); index++) {
             TransportMessageRecord record = records.get(index);
+            if (partitionCommitGate.shouldBlockDispatch(registeredListener.definition().getGroup(), record)) {
+                completions.offer(new RecordCompletion(index, null, RecordProcessResult.PREVIOUS_FAILURE_BLOCKED));
+                continue;
+            }
             dispatchRecord(registeredListener,
                     record,
                     partitionCommitGate.register(registeredListener.definition().getGroup(), record),
@@ -237,14 +241,25 @@ public class ConsumerRuntimeOrchestrator {
                     }
                     try {
                         invokeBusinessHandler(registeredListener, decodedMessage);
-                        consumerStateStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id());
                         ReliableMessageTraceEventLogger.info("rm.consume.handle_success",
                                 buildMessageFields(registeredListener, record, decodedMessage, "0", "success"),
                                 "可靠消息消费处理成功");
-                        processResult = RecordProcessResult.SUCCESS;
                     } catch (Exception exception) {
                         markConsumerMessageFailed(candidateConsumerMessageRecord);
                         throw exception;
+                    }
+                    try {
+                        consumerStateStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id());
+                        processResult = RecordProcessResult.SUCCESS;
+                    } catch (Exception exception) {
+                        code = "reliable-message.consume-confirm";
+                        result = "消费处理成功，但消费确认落库失败";
+                        processResult = RecordProcessResult.CONFIRM_PENDING;
+                        ReliableMessageTraceEventLogger.error("rm.consume.confirm_fail",
+                                buildMessageFields(registeredListener, record, decodedMessage, code, result),
+                                "可靠消息消费确认落库失败，主业务已执行成功",
+                                exception);
+                        return processResult;
                     }
                 }
             } catch (ReliableMessageDecodeException decodeException) {
@@ -663,6 +678,11 @@ public class ConsumerRuntimeOrchestrator {
 
         private final Map<PartitionCommitKey, PartitionCommitState> states = new ConcurrentHashMap<>();
 
+        private boolean shouldBlockDispatch(String groupId, TransportMessageRecord record) {
+            PartitionCommitState state = states.get(new PartitionCommitKey(groupId, record.topic(), record.partition()));
+            return state != null && state.shouldBlockDispatch(TransportRecordPosition.from(record));
+        }
+
         private RecordCommitToken register(String groupId, TransportMessageRecord record) {
             PartitionCommitKey partitionKey = new PartitionCommitKey(groupId, record.topic(), record.partition());
             return states.computeIfAbsent(partitionKey, unused -> new PartitionCommitState())
@@ -670,6 +690,9 @@ public class ConsumerRuntimeOrchestrator {
         }
 
         private RecordCommitDecision complete(RecordCommitToken token, RecordProcessResult result) {
+            if (token == null) {
+                return new RecordCommitDecision(result, false, result);
+            }
             return states.computeIfAbsent(token.partitionKey(), unused -> new PartitionCommitState())
                     .complete(token.position(), token.sequence(), result);
         }
@@ -699,6 +722,15 @@ public class ConsumerRuntimeOrchestrator {
         private synchronized RecordCommitToken register(PartitionCommitKey partitionKey, TransportRecordPosition position) {
             PositionState state = positions.computeIfAbsent(position, unused -> new PositionState(nextSequence++));
             return new RecordCommitToken(partitionKey, position, state.sequence());
+        }
+
+        private synchronized boolean shouldBlockDispatch(TransportRecordPosition position) {
+            if (unresolvedBySequence.isEmpty()) {
+                return false;
+            }
+            PositionState existing = positions.get(position);
+            long blockerSequence = unresolvedBySequence.firstKey();
+            return existing == null || existing.sequence() != blockerSequence;
         }
 
         private synchronized RecordCommitDecision complete(TransportRecordPosition position,
@@ -769,8 +801,10 @@ public class ConsumerRuntimeOrchestrator {
 
     private enum RecordProcessResult {
         SUCCESS(true, "0", "success"),
+        CONFIRM_PENDING(true, "reliable-message.consume-confirm", "confirm_pending"),
         DUPLICATE(true, "reliable-message.duplicate", "duplicate"),
         IN_PROGRESS(false, "reliable-message.in_progress", "in_progress"),
+        PREVIOUS_FAILURE_BLOCKED(false, "reliable-message.previous-failure-blocked", "previous_failure_blocked"),
         DECODE_FAIL(false, "reliable-message.decode", "decode_fail"),
         HANDLE_FAIL(false, "reliable-message.handle", "handle_fail"),
         CONSUME_FAIL(false, "reliable-message.consume", "consume_fail");

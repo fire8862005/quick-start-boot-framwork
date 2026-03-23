@@ -5,7 +5,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,16 +46,7 @@ class ReliableMessageDispatcherTest {
         ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
-        ReliableMessageDispatcher dispatcher = new ReliableMessageDispatcher(
-                transportSender,
-                producerLogStore,
-                normalizer,
-                digestGenerator,
-                recordFactory,
-                Duration.ofSeconds(5),
-                ReliableMessageObservationCollector.NO_OP,
-                ReliableMessageTraceContextBridge.NO_OP
-        );
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
         ReliableMessage<String> message = buildMessage();
         ProcessingMessageRecord processingRecord = new ProcessingMessageRecord(
                 "digest-pulsar",
@@ -138,6 +132,255 @@ class ReliableMessageDispatcherTest {
                         && ProcessingMessageRecord.STATE_TERMINAL.equals(record.state())));
         verify(producerLogStore).saveArchivedRecord(archivedRecord);
         verify(producerLogStore).deleteProcessingRecord("digest-pulsar");
+    }
+
+    @Test
+    void shouldReturnSuccessWhenSyncRequestLogPersistenceFails() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildAcceptedRequestLog(eq(message), eq("sendSync"), any(Instant.class), anyInt(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(producerLogStore.findProcessingRecord("digest-pulsar")).thenReturn(Optional.of(processingRecord));
+        when(transportSender.send(message)).thenReturn(CompletableFuture.completedFuture(
+                new TransportSendResult("persistent://public/default/demo-order-paid", 0, 1L)
+        ));
+        doThrow(new IllegalStateException("request-log-down")).when(producerLogStore).saveRequestLog(requestLogRecord);
+
+        ReliableMessageSendResult sendResult = dispatcher.sendSync(message, Duration.ofSeconds(3));
+
+        assertThat(sendResult.success()).isTrue();
+        assertThat(sendResult.offset()).isEqualTo(1L);
+    }
+
+    @Test
+    void shouldReturnSuccessWhenArchivePersistenceFailsAfterBrokerAck() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ArchivedMessageRecord archivedRecord = buildArchivedRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildAcceptedRequestLog(eq(message), eq("sendSync"), any(Instant.class), anyInt(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(recordFactory.buildArchivedRecord(any(ProcessingMessageRecord.class))).thenReturn(archivedRecord);
+        when(producerLogStore.findProcessingRecord("digest-pulsar")).thenReturn(Optional.of(processingRecord));
+        when(transportSender.send(message)).thenReturn(CompletableFuture.completedFuture(
+                new TransportSendResult("persistent://public/default/demo-order-paid", 0, 2L)
+        ));
+        doThrow(new IllegalStateException("archive-down")).when(producerLogStore).saveArchivedRecord(archivedRecord);
+
+        ReliableMessageSendResult sendResult = dispatcher.sendSync(message, Duration.ofSeconds(3));
+
+        assertThat(sendResult.success()).isTrue();
+        assertThat(sendResult.offset()).isEqualTo(2L);
+    }
+
+    @Test
+    void shouldContinueAsyncDispatchWhenAcceptedRequestLogPersistenceFails() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildAcceptedRequestLog(eq(message), eq("sendAsync"), any(Instant.class), anyInt(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(producerLogStore.findProcessingRecord("digest-pulsar")).thenReturn(Optional.of(processingRecord));
+        when(transportSender.send(message)).thenReturn(CompletableFuture.completedFuture(
+                new TransportSendResult("persistent://public/default/demo-order-paid", 0, 3L)
+        ));
+        doThrow(new IllegalStateException("request-log-down")).when(producerLogStore).saveRequestLog(requestLogRecord);
+
+        ReliableMessageSendResult sendResult = dispatcher.sendAsync(message).join();
+
+        assertThat(sendResult.success()).isTrue();
+        assertThat(sendResult.offset()).isEqualTo(3L);
+    }
+
+    @Test
+    void shouldRefreshDispatchingRecordWhileSendFutureIsStillRunning() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofMillis(30));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+        CompletableFuture<TransportSendResult> sendFuture = new CompletableFuture<>();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildAcceptedRequestLog(eq(message), eq("sendAsync"), any(Instant.class), anyInt(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(producerLogStore.findProcessingRecord("digest-pulsar")).thenReturn(Optional.of(processingRecord));
+        when(producerLogStore.touchDispatchingRecord("digest-pulsar")).thenReturn(true);
+        when(transportSender.send(message)).thenReturn(sendFuture);
+
+        CompletableFuture<ReliableMessageSendResult> resultFuture = dispatcher.sendAsync(message);
+
+        awaitAssertion(() -> verify(producerLogStore, atLeastOnce()).touchDispatchingRecord("digest-pulsar"));
+        sendFuture.complete(new TransportSendResult("persistent://public/default/demo-order-paid", 0, 4L));
+
+        assertThat(resultFuture.join().success()).isTrue();
+    }
+
+    @Test
+    void shouldReturnFailureResultWhenTransportDispatchFails() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofSeconds(5));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildFailedRequestLog(eq(message), eq("sendSync"), any(Instant.class), anyInt(), anyString(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(transportSender.send(message)).thenReturn(CompletableFuture.failedFuture(new IllegalStateException("send-boom")));
+
+        ReliableMessageSendResult sendResult = dispatcher.sendSync(message, Duration.ofMillis(100));
+
+        assertThat(sendResult.success()).isFalse();
+        assertThat(sendResult.code()).isEqualTo("reliable-message.send");
+        verify(producerLogStore, never()).touchDispatchingRecord("digest-pulsar");
+    }
+
+    private ReliableMessageDispatcher newDispatcher(MessageTransportSender transportSender,
+                                                    ProducerLogStore producerLogStore,
+                                                    ReliableMessageNormalizer normalizer,
+                                                    ReliableMessageDigestGenerator digestGenerator,
+                                                    ReliableMessageRecordFactory recordFactory,
+                                                    Duration heartbeatInterval) {
+        return new ReliableMessageDispatcher(
+                transportSender,
+                producerLogStore,
+                normalizer,
+                digestGenerator,
+                recordFactory,
+                Duration.ofSeconds(5),
+                heartbeatInterval,
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+    }
+
+    private ProcessingMessageRecord buildProcessingRecord() {
+        return new ProcessingMessageRecord(
+                "digest-pulsar",
+                "message-1",
+                0,
+                "message-1",
+                "persistent://public/default/demo-order-paid",
+                null,
+                null,
+                "ORDER_PAID",
+                "DEFAULT",
+                "ORD-1",
+                0,
+                false,
+                ReliableMessageStatus.READY,
+                ProcessingMessageRecord.STATE_DISPATCHING,
+                "{\"payload\":\"ok\"}",
+                null,
+                null,
+                Instant.now(),
+                Instant.now()
+        );
+    }
+
+    private ArchivedMessageRecord buildArchivedRecord() {
+        return new ArchivedMessageRecord(
+                "digest-pulsar",
+                null,
+                "message-1",
+                "message-1",
+                "persistent://public/default/demo-order-paid",
+                0,
+                null,
+                null,
+                "ORDER_PAID",
+                "DEFAULT",
+                "ORD-1",
+                false,
+                ReliableMessageStatus.NORMAL,
+                "{\"payload\":\"ok\"}",
+                Instant.now(),
+                Instant.now()
+        );
+    }
+
+    private ProducerRequestLogRecord buildRequestLog() {
+        return new ProducerRequestLogRecord(
+                "req-1",
+                "sendSync",
+                "node-1",
+                "digest-pulsar",
+                "message-1",
+                "message-1",
+                "persistent://public/default/demo-order-paid",
+                "pulsar-sample",
+                "127.0.0.1",
+                "ORDER_PAID",
+                "DEFAULT",
+                "ORD-1",
+                ReliableMessageStatus.READY,
+                "{}",
+                "0",
+                "OK",
+                Instant.now(),
+                1,
+                Instant.now()
+        );
+    }
+
+    private void awaitAssertion(Runnable assertion) {
+        long deadline = System.currentTimeMillis() + 3_000L;
+        AssertionError lastAssertionError = null;
+        while (System.currentTimeMillis() < deadline) {
+            try {
+                assertion.run();
+                return;
+            } catch (AssertionError assertionError) {
+                lastAssertionError = assertionError;
+                try {
+                    Thread.sleep(25L);
+                } catch (InterruptedException interruptedException) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+        }
+        if (lastAssertionError != null) {
+            throw lastAssertionError;
+        }
     }
 
     private ReliableMessage<String> buildMessage() {

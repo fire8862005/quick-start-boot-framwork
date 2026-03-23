@@ -17,6 +17,7 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
     private final ReliableMessageProperties properties;
     private volatile boolean running;
     private volatile ScheduledFuture<?> scheduledFuture;
+    private volatile Throwable lastFailure;
 
     public ReliableMessageCompensationLifecycle(ReliableMessageCompensationService compensationService,
                                                 ScheduledExecutorService scheduledExecutorService,
@@ -33,11 +34,12 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
         }
         long interval = properties.getCompensation().getScanInterval().toMillis();
         this.scheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(
-                compensationService::scanAndCompensate,
+                this::safeScanAndCompensate,
                 interval,
                 interval,
                 TimeUnit.MILLISECONDS
         );
+        lastFailure = null;
         running = true;
     }
 
@@ -55,7 +57,10 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
 
     @Override
     public boolean isRunning() {
-        return running;
+        return running
+                && scheduledFuture != null
+                && !scheduledFuture.isCancelled()
+                && !scheduledFuture.isDone();
     }
 
     @Override
@@ -66,5 +71,18 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
     @Override
     public int getPhase() {
         return 3000;
+    }
+
+    public Throwable getLastFailure() {
+        return lastFailure;
+    }
+
+    private void safeScanAndCompensate() {
+        try {
+            compensationService.scanAndCompensate();
+            lastFailure = null;
+        } catch (Throwable throwable) {
+            lastFailure = throwable;
+        }
     }
 }

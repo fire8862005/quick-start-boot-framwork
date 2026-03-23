@@ -166,7 +166,7 @@ public class ReliableMessageCompensationService {
         }
         if (record.status() == ReliableMessageStatus.FAIL || record.status() == ReliableMessageStatus.COMPENSATE) {
             int retryTimes = record.retryTimes() == null ? 0 : record.retryTimes();
-            return retryTimes > maxRetryTimes || age.compareTo(deadAfter) >= 0;
+            return retryTimes >= maxRetryTimes || age.compareTo(deadAfter) >= 0;
         }
         return record.status() == ReliableMessageStatus.DEAD;
     }

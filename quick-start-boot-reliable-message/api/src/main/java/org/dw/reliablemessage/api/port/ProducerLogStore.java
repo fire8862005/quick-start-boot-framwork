@@ -21,6 +21,21 @@ public interface ProducerLogStore {
 
     void updateProcessingRecord(ProcessingMessageRecord record);
 
+    /**
+     * 发送仍在进行时刷新 dispatching 记录活动时间，避免补偿线程把活跃发送误判成僵尸记录。
+     *
+     * @return true 表示仍存在可刷新的 dispatching 记录
+     */
+    default boolean touchDispatchingRecord(String digest) {
+        return findProcessingRecord(digest)
+                .filter(ProcessingMessageRecord::isDispatching)
+                .map(record -> {
+                    updateProcessingRecord(record.touchDispatching());
+                    return true;
+                })
+                .orElse(false);
+    }
+
     void deleteProcessingRecord(String digest);
 
     void saveArchivedRecord(ArchivedMessageRecord record);

@@ -11,13 +11,17 @@ import static org.mockito.Mockito.when;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
+import org.dw.reliablemessage.api.store.model.DeadMessageRecord;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
+import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.core.gateway.ReliableMessageDispatcher;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.junit.jupiter.api.Test;
@@ -79,5 +83,135 @@ class ReliableMessageCompensationServiceTest {
         verify(producerLogStore, never()).deleteProcessingRecord(anyString());
         verifyNoInteractions(dispatcher);
         verify(executionLock).unlock("lock-a");
+    }
+
+    @Test
+    void shouldMoveToDeadWhenRetryTimesReachConfiguredMaximum() {
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        DeadMessageRecord deadRecord = new DeadMessageRecord(
+                "digest-dead",
+                null,
+                "message-1",
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                true,
+                ReliableMessageStatus.DEAD,
+                "{\"topic\":\"topic-a\"}",
+                Instant.now(),
+                Instant.now().minusSeconds(10)
+        );
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord(
+                "digest-dead",
+                "message-1",
+                0,
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                1,
+                false,
+                ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{\"topic\":\"topic-a\"}",
+                null,
+                null,
+                Instant.now().minusSeconds(10),
+                Instant.now().minusSeconds(20)
+        );
+        when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(recordFactory.buildDeadRecord(org.mockito.ArgumentMatchers.any())).thenReturn(deadRecord);
+
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(
+                producerLogStore,
+                executionLock,
+                dispatcher,
+                recordFactory,
+                "lock-a",
+                Duration.ofSeconds(5),
+                Duration.ofMinutes(1),
+                1,
+                20,
+                Duration.ofMillis(100),
+                Duration.ofSeconds(1),
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+
+        service.scanAndCompensate();
+
+        verify(producerLogStore).saveDeadRecord(deadRecord);
+        verify(producerLogStore).deleteProcessingRecord("digest-dead");
+        verifyNoInteractions(dispatcher);
+    }
+
+    @Test
+    void shouldPropagateRetryFailureStateWhenResendCompletesWithFailureResult() {
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord(
+                "digest-retry",
+                "message-1",
+                0,
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                0,
+                false,
+                ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{\"topic\":\"topic-a\"}",
+                null,
+                null,
+                Instant.now().minusSeconds(10),
+                Instant.now().minusSeconds(20)
+        );
+        when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(producerLogStore.findProcessingRecord("digest-retry")).thenReturn(Optional.of(candidate.withRetryStatus(1)));
+        when(dispatcher.resend(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.failure("digest-retry", "send-fail", "boom")));
+
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(
+                producerLogStore,
+                executionLock,
+                dispatcher,
+                recordFactory,
+                "lock-a",
+                Duration.ofSeconds(5),
+                Duration.ofMinutes(1),
+                3,
+                20,
+                Duration.ofMillis(100),
+                Duration.ofSeconds(1),
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+
+        service.scanAndCompensate();
+
+        verify(producerLogStore).updateProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
+                record.status() == ReliableMessageStatus.COMPENSATE && record.retryTimes() == 1));
+        verify(producerLogStore).updateProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
+                record.status() == ReliableMessageStatus.FAIL
+                        && ProcessingMessageRecord.STATE_WAITING_COMPENSATION.equals(record.state())));
     }
 }

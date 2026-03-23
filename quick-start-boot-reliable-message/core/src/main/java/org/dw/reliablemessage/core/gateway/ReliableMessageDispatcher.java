@@ -37,6 +37,7 @@ public class ReliableMessageDispatcher {
     private final ReliableMessageDigestGenerator digestGenerator;
     private final ReliableMessageRecordFactory recordFactory;
     private final Duration defaultTimeout;
+    private final Duration dispatchHeartbeatInterval;
     private final ReliableMessageObservationCollector observationCollector;
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
@@ -48,12 +49,26 @@ public class ReliableMessageDispatcher {
                                      Duration defaultTimeout,
                                      ReliableMessageObservationCollector observationCollector,
                                      ReliableMessageTraceContextBridge traceContextBridge) {
+        this(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, defaultTimeout,
+                resolveDispatchHeartbeatInterval(defaultTimeout), observationCollector, traceContextBridge);
+    }
+
+    ReliableMessageDispatcher(MessageTransportSender transportSender,
+                              ProducerLogStore producerLogStore,
+                              ReliableMessageNormalizer normalizer,
+                              ReliableMessageDigestGenerator digestGenerator,
+                              ReliableMessageRecordFactory recordFactory,
+                              Duration defaultTimeout,
+                              Duration dispatchHeartbeatInterval,
+                              ReliableMessageObservationCollector observationCollector,
+                              ReliableMessageTraceContextBridge traceContextBridge) {
         this.transportSender = transportSender;
         this.producerLogStore = producerLogStore;
         this.normalizer = normalizer;
         this.digestGenerator = digestGenerator;
         this.recordFactory = recordFactory;
         this.defaultTimeout = defaultTimeout;
+        this.dispatchHeartbeatInterval = dispatchHeartbeatInterval;
         this.observationCollector = observationCollector == null
                 ? ReliableMessageObservationCollector.NO_OP
                 : observationCollector;
@@ -73,7 +88,12 @@ public class ReliableMessageDispatcher {
                 .withTraceContext(traceContext.get(ReliableMessageTraceLogKeys.TRACE_PARENT), traceContext.get(ReliableMessageTraceLogKeys.TRACE_STATE));
         try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
             producerLogStore.saveProcessingRecord(processingRecord);
-            producerLogStore.saveRequestLog(recordFactory.buildAcceptedRequestLog(normalized, "sendAsync", requestTime, 0, params));
+            saveRequestLogSafely(
+                    recordFactory.buildAcceptedRequestLog(normalized, "sendAsync", requestTime, 0, params),
+                    buildSendFields(sendContext, normalized, null, null,
+                            "reliable-message.send.request-log", "request-log-fail"),
+                    "异步发送请求日志落库失败"
+            );
             ReliableMessageTraceEventLogger.info("rm.send.accepted", buildSendFields(sendContext, normalized, null, null, "0", "accepted"), "可靠消息发送已受理");
         }
         return dispatch(normalized, false, observationHandle, traceContext, sendContext);
@@ -97,38 +117,49 @@ public class ReliableMessageDispatcher {
                     (timeout == null ? defaultTimeout : timeout).toMillis(),
                     TimeUnit.MILLISECONDS
             );
-            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                if (sendResult.success()) {
-                    producerLogStore.saveRequestLog(recordFactory.buildAcceptedRequestLog(
-                            normalized,
-                            "sendSync",
-                            requestTime,
-                            (int) Duration.between(requestTime, Instant.now()).toMillis(),
-                            params
-                    ));
-                } else {
-                    producerLogStore.saveRequestLog(recordFactory.buildFailedRequestLog(
+            if (sendResult.success()) {
+                saveRequestLogSafely(
+                        recordFactory.buildAcceptedRequestLog(
+                                normalized,
+                                "sendSync",
+                                requestTime,
+                                (int) Duration.between(requestTime, Instant.now()).toMillis(),
+                                params
+                        ),
+                        buildSendFields(sendContext, normalized, sendResult.partition(), sendResult.offset(),
+                                "reliable-message.send.request-log", "request-log-fail"),
+                        "同步发送成功后请求日志落库失败"
+                );
+            } else {
+                saveRequestLogSafely(
+                        recordFactory.buildFailedRequestLog(
+                                normalized,
+                                "sendSync",
+                                requestTime,
+                                (int) Duration.between(requestTime, Instant.now()).toMillis(),
+                                params,
+                                sendResult.message()
+                        ),
+                        buildSendFields(sendContext, normalized, null, null,
+                                "reliable-message.send.request-log", "request-log-fail"),
+                        "同步发送失败后请求日志落库失败"
+                );
+            }
+            return sendResult;
+        } catch (Exception exception) {
+            saveRequestLogSafely(
+                    recordFactory.buildFailedRequestLog(
                             normalized,
                             "sendSync",
                             requestTime,
                             (int) Duration.between(requestTime, Instant.now()).toMillis(),
                             params,
-                            sendResult.message()
-                    ));
-                }
-            }
-            return sendResult;
-        } catch (Exception exception) {
-            try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                producerLogStore.saveRequestLog(recordFactory.buildFailedRequestLog(
-                        normalized,
-                        "sendSync",
-                        requestTime,
-                        (int) Duration.between(requestTime, Instant.now()).toMillis(),
-                        params,
-                        exception.getMessage()
-                ));
-            }
+                            exception.getMessage()
+                    ),
+                    buildSendFields(sendContext, normalized, null, null,
+                            "reliable-message.send.request-log", "request-log-fail"),
+                    "同步发送异常后请求日志落库失败"
+            );
             throw new ReliableMessageSendException("同步发送消息失败", exception, true,
                     Map.of("digest", normalized.getDigest(), "topic", normalized.getTopic()));
         }
@@ -150,11 +181,13 @@ public class ReliableMessageDispatcher {
                                                                   ReliableMessageObservationHandle observationHandle,
                                                                   Map<String, String> traceContext,
                                                                   ReliableMessageSendObservationContext sendContext) {
-        return transportSender.send(normalized).handle((transportSendResult, throwable) -> {
+        CompletableFuture<TransportSendResult> sendFuture = transportSender.send(normalized);
+        scheduleProcessingHeartbeat(normalized.getDigest(), sendFuture);
+        return sendFuture.handle((transportSendResult, throwable) -> {
             try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(traceContext);
                  ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
                 if (throwable == null) {
-                    handleSendSuccess(normalized, transportSendResult);
+                    handleSendSuccess(normalized, transportSendResult, sendContext);
                     ReliableMessageTraceEventLogger.info("rm.send.success",
                             buildSendFields(sendContext, normalized, transportSendResult.partition(), transportSendResult.offset(), "0", "success"),
                             "可靠消息发送成功");
@@ -162,7 +195,7 @@ public class ReliableMessageDispatcher {
                     return ReliableMessageSendResult.success(normalized.getDigest(),
                             transportSendResult.partition(), transportSendResult.offset());
                 }
-                handleSendFailure(normalized, throwable, compensationMode);
+                handleSendFailure(normalized, throwable, compensationMode, sendContext);
                 ReliableMessageTraceEventLogger.error("rm.send.fail",
                         buildSendFields(sendContext, normalized, null, null, "reliable-message.send", throwable.getMessage()),
                         "可靠消息发送失败",
@@ -174,21 +207,42 @@ public class ReliableMessageDispatcher {
         });
     }
 
-    private void handleSendSuccess(ReliableMessage<?> normalized, TransportSendResult sendResult) {
+    private void handleSendSuccess(ReliableMessage<?> normalized,
+                                   TransportSendResult sendResult,
+                                   ReliableMessageSendObservationContext sendContext) {
         producerLogStore.findProcessingRecord(normalized.getDigest()).ifPresent(record -> {
             ProcessingMessageRecord successRecord = record.withSendSuccess(sendResult.partition(), sendResult.offset());
-            producerLogStore.updateProcessingRecord(successRecord);
-            producerLogStore.saveArchivedRecord(recordFactory.buildArchivedRecord(successRecord));
-            producerLogStore.deleteProcessingRecord(successRecord.id());
+            try {
+                producerLogStore.updateProcessingRecord(successRecord);
+                producerLogStore.saveArchivedRecord(recordFactory.buildArchivedRecord(successRecord));
+                producerLogStore.deleteProcessingRecord(successRecord.id());
+            } catch (Exception exception) {
+                ReliableMessageTraceEventLogger.error("rm.send.persistence_fail",
+                        buildSendFields(sendContext, normalized, sendResult.partition(), sendResult.offset(),
+                                "reliable-message.send.persistence", exception.getMessage()),
+                        "可靠消息发送成功后持久化发送结果失败",
+                        exception);
+            }
         });
     }
 
-    private void handleSendFailure(ReliableMessage<?> normalized, Throwable throwable, boolean compensationMode) {
+    private void handleSendFailure(ReliableMessage<?> normalized,
+                                   Throwable throwable,
+                                   boolean compensationMode,
+                                   ReliableMessageSendObservationContext sendContext) {
         producerLogStore.findProcessingRecord(normalized.getDigest()).ifPresent(record -> {
             ProcessingMessageRecord failedRecord = compensationMode
                     ? record.markFailed()
                     : record.withStatus(ReliableMessageStatus.FAIL);
-            producerLogStore.updateProcessingRecord(failedRecord);
+            try {
+                producerLogStore.updateProcessingRecord(failedRecord);
+            } catch (Exception persistenceException) {
+                ReliableMessageTraceEventLogger.error("rm.send.persistence_fail",
+                        buildSendFields(sendContext, normalized, null, null,
+                                "reliable-message.send.persistence", persistenceException.getMessage()),
+                        "可靠消息发送失败后持久化失败状态失败",
+                        persistenceException);
+            }
         });
     }
 
@@ -243,5 +297,44 @@ public class ReliableMessageDispatcher {
             traceContext.put(ReliableMessageTraceLogKeys.TRACE_STATE, traceState);
         }
         return traceContext;
+    }
+
+    private void saveRequestLogSafely(org.dw.reliablemessage.api.store.model.ProducerRequestLogRecord requestLog,
+                                      Map<String, String> fields,
+                                      String message) {
+        try {
+            producerLogStore.saveRequestLog(requestLog);
+        } catch (Exception exception) {
+            ReliableMessageTraceEventLogger.error("rm.send.request_log_fail", fields, message, exception);
+        }
+    }
+
+    private void scheduleProcessingHeartbeat(String digest, CompletableFuture<?> sendFuture) {
+        if (dispatchHeartbeatInterval == null
+                || dispatchHeartbeatInterval.isZero()
+                || dispatchHeartbeatInterval.isNegative()) {
+            return;
+        }
+        CompletableFuture.runAsync(() -> {
+            if (sendFuture.isDone()) {
+                return;
+            }
+            try {
+                producerLogStore.touchDispatchingRecord(digest);
+            } catch (Exception ignored) {
+                // 心跳刷新失败不影响当前发送结果，只作为补偿恢复的增强信号。
+            }
+            if (!sendFuture.isDone()) {
+                scheduleProcessingHeartbeat(digest, sendFuture);
+            }
+        }, CompletableFuture.delayedExecutor(dispatchHeartbeatInterval.toMillis(), TimeUnit.MILLISECONDS));
+    }
+
+    private static Duration resolveDispatchHeartbeatInterval(Duration defaultTimeout) {
+        if (defaultTimeout == null || defaultTimeout.isZero() || defaultTimeout.isNegative()) {
+            return Duration.ofSeconds(1);
+        }
+        long millis = Math.max(250L, Math.min(TimeUnit.SECONDS.toMillis(30), defaultTimeout.toMillis() / 3));
+        return Duration.ofMillis(millis);
     }
 }

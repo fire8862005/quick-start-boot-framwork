@@ -419,10 +419,14 @@ class ConsumerRuntimeOrchestratorTest {
             stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 50, digestGenerator, recordFactory);
             java.util.concurrent.atomic.AtomicBoolean failSecondOnce = new java.util.concurrent.atomic.AtomicBoolean(true);
+            java.util.concurrent.atomic.AtomicInteger thirdRecordInvocationCount = new java.util.concurrent.atomic.AtomicInteger();
             RegisteredListener listener = buildListener("listener-cross-batch", "topic-cross-batch", "group-cross-batch", message -> {
                 TestPayload payload = (TestPayload) message.getPayload();
                 if ("ORD-2".equals(payload.orderNo()) && failSecondOnce.getAndSet(false)) {
                     throw new IllegalStateException("boom");
+                }
+                if ("ORD-3".equals(payload.orderNo())) {
+                    thirdRecordInvocationCount.incrementAndGet();
                 }
             });
 
@@ -484,6 +488,7 @@ class ConsumerRuntimeOrchestratorTest {
                 assertThat(secondBatchAck.acknowledgedAll()).isFalse();
                 assertThat(thirdBatchAck.acknowledgedAll()).isTrue();
                 assertThat(fourthBatchAck.acknowledgedAll()).isTrue();
+                assertThat(thirdRecordInvocationCount.get()).isEqualTo(1);
             });
         } finally {
             executor.shutdownNow();
@@ -512,10 +517,14 @@ class ConsumerRuntimeOrchestratorTest {
             java.util.Set<String> failOnceOrders = java.util.concurrent.ConcurrentHashMap.newKeySet();
             failOnceOrders.add("ORD-1");
             failOnceOrders.add("ORD-2");
+            java.util.concurrent.atomic.AtomicInteger thirdRecordInvocationCount = new java.util.concurrent.atomic.AtomicInteger();
             RegisteredListener listener = buildListener("listener-multi-block", "topic-multi-block", "group-multi-block", message -> {
                 TestPayload payload = (TestPayload) message.getPayload();
                 if (failOnceOrders.remove(payload.orderNo())) {
                     throw new IllegalStateException("boom-" + payload.orderNo());
+                }
+                if ("ORD-3".equals(payload.orderNo())) {
+                    thirdRecordInvocationCount.incrementAndGet();
                 }
             });
 
@@ -590,6 +599,7 @@ class ConsumerRuntimeOrchestratorTest {
                 assertThat(thirdBatchAck.acknowledgedAll()).isFalse();
                 assertThat(fourthBatchAck.acknowledgedAll()).isTrue();
                 assertThat(fifthBatchAck.acknowledgedAll()).isTrue();
+                assertThat(thirdRecordInvocationCount.get()).isEqualTo(1);
             });
         } finally {
             executor.shutdownNow();
@@ -790,6 +800,66 @@ class ConsumerRuntimeOrchestratorTest {
 
             verify(consumerStateStore).markConsumerMessageFailed(consumerMessageRecord.id());
             verify(consumerStateStore).saveConsumerWorkRecord(any());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldAckRecordWhenBusinessSucceededButConfirmPersistenceFailed() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-confirm-fail", TestPayload.class))
+                    .thenReturn(buildMessage("topic-confirm-fail", "digest-confirm-fail", new TestPayload("ORD-C", "confirm-fail")));
+            ConsumerMessageRecord consumerMessageRecord = new ConsumerMessageRecord(
+                    "digest-confirm-fail-topic-confirm-fail-group-confirm-fail",
+                    "digest-confirm-fail",
+                    "message-confirm-fail",
+                    "topic-confirm-fail",
+                    0,
+                    "group-confirm-fail",
+                    0L,
+                    "ORD-C",
+                    java.time.Instant.now()
+            );
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(consumerMessageRecord);
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenAnswer(invocation -> new ConsumerWorkRecord("work-confirm-fail", "digest-confirm-fail", "message-confirm-fail",
+                            "topic-confirm-fail", 0, "group-confirm-fail", 0L,
+                            "TYPE", "DEFAULT", invocation.getArgument(7, String.class), invocation.getArgument(8, String.class),
+                            "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenReturn(new ConsumerOffsetRecord("topic-confirm-fail-0-group-confirm-fail", "topic-confirm-fail", 0,
+                            "group-confirm-fail", 1L, null, java.time.Instant.now(), java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            org.mockito.Mockito.doThrow(new IllegalStateException("confirm-down"))
+                    .when(consumerStateStore).markConsumerMessageConsumed(consumerMessageRecord.id());
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+            java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-confirm-fail", "topic-confirm-fail", "group-confirm-fail", message -> invoked.set(true)),
+                    new TransportMessageBatch(
+                            List.of(buildRecord("topic-confirm-fail", 0L, "record-confirm-fail")),
+                            acknowledgment
+                    )
+            );
+
+            awaitAssertion(() -> {
+                assertThat(invoked.get()).isTrue();
+                assertThat(acknowledgment.acknowledgedAll()).isTrue();
+                verify(consumerStateStore).saveOffset(any());
+                verify(consumerStateStore, never()).markConsumerMessageFailed(anyString());
+                verify(consumerStateStore).saveConsumerWorkRecord(org.mockito.ArgumentMatchers.argThat(record ->
+                        "reliable-message.consume-confirm".equals(record.code())));
+            });
         } finally {
             executor.shutdownNow();
         }

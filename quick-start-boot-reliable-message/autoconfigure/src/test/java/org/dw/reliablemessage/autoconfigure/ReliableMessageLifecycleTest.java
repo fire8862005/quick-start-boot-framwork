@@ -1,12 +1,19 @@
 package org.dw.reliablemessage.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
@@ -74,5 +81,41 @@ class ReliableMessageLifecycleTest {
         assertThat(lifecycle.isAutoStartup()).isTrue();
         assertThat(lifecycle.getPhase()).isEqualTo(3000);
         lifecycle.stop();
+    }
+
+    @Test
+    void shouldCaptureCompensationFailureWithoutStoppingScheduler() {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        @SuppressWarnings("unchecked")
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        @SuppressWarnings("unchecked")
+        ScheduledFuture<?> scheduledFuture = mock(ScheduledFuture.class);
+        AtomicReference<Runnable> scheduledTask = new AtomicReference<>();
+        ReliableMessageCompensationService compensationService = mock(ReliableMessageCompensationService.class);
+        doReturn(scheduledFuture).when(scheduler)
+                .scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
+        when(scheduledFuture.isCancelled()).thenReturn(false);
+        when(scheduledFuture.isDone()).thenReturn(false);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            scheduledTask.set(invocation.getArgument(0, Runnable.class));
+            return scheduledFuture;
+        }).when(scheduler).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
+        org.mockito.Mockito.doThrow(new IllegalStateException("boom")).doNothing()
+                .when(compensationService).scanAndCompensate();
+
+        ReliableMessageCompensationLifecycle lifecycle = new ReliableMessageCompensationLifecycle(
+                compensationService,
+                scheduler,
+                properties
+        );
+
+        lifecycle.start();
+        scheduledTask.get().run();
+        assertThat(lifecycle.isRunning()).isTrue();
+        assertThat(lifecycle.getLastFailure()).isNotNull();
+        assertThat(lifecycle.getLastFailure()).hasMessage("boom");
+
+        scheduledTask.get().run();
+        assertThat(lifecycle.getLastFailure()).isNull();
     }
 }

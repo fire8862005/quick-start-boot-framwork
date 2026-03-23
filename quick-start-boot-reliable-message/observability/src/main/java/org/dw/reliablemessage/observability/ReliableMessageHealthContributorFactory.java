@@ -68,6 +68,13 @@ public final class ReliableMessageHealthContributorFactory {
         if (lifecycle == null) {
             return Health.unknown().withDetail("reason", "compensation-disabled-or-not-configured").build();
         }
+        if (lifecycle.getLastFailure() != null) {
+            return Health.down()
+                    .withDetail("reason", "compensation-last-run-failed")
+                    .withDetail("error", lifecycle.getLastFailure().getClass().getName())
+                    .withDetail("message", lifecycle.getLastFailure().getMessage())
+                    .build();
+        }
         return lifecycle.isRunning()
                 ? Health.up().build()
                 : Health.down().withDetail("reason", "compensation-not-running").build();

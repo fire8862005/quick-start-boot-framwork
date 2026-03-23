@@ -14,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 /**
  * MongoDB 生产日志存储实现。
@@ -48,6 +49,17 @@ public class MongoProducerLogStore implements ProducerLogStore {
     }
 
     @Override
+    public boolean touchDispatchingRecord(String digest) {
+        return mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(digest)
+                        .and("state").is(ProcessingMessageRecord.STATE_DISPATCHING)),
+                new Update().set("updatedAt", java.time.Instant.now()),
+                ProcessingMessageRecord.class,
+                ReliableMessageCollections.PROCESSING_LOG
+        ).getMatchedCount() > 0;
+    }
+
+    @Override
     public void deleteProcessingRecord(String digest) {
         Query query = Query.query(Criteria.where("_id").is(digest));
         mongoTemplate.remove(query, ProcessingMessageRecord.class, ReliableMessageCollections.PROCESSING_LOG);
@@ -68,8 +80,7 @@ public class MongoProducerLogStore implements ProducerLogStore {
         Query query = Query.query(Criteria.where("status").in(
                         ReliableMessageStatus.READY,
                         ReliableMessageStatus.FAIL,
-                        ReliableMessageStatus.COMPENSATE,
-                        ReliableMessageStatus.DEAD))
+                        ReliableMessageStatus.COMPENSATE))
                 .with(Sort.by(Sort.Direction.ASC, "createdAt"))
                 .limit(limit);
         return mongoTemplate.find(query, ProcessingMessageRecord.class, ReliableMessageCollections.PROCESSING_LOG);
