@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,6 +15,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 
 /**
  * 逻辑发布器 businessDigest 解析器。
@@ -23,6 +27,8 @@ import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationExceptio
 public class PublisherBusinessDigestResolver {
 
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\{([^{}]+)}");
+    private static final Log LOGGER = LogFactory.getLog(PublisherBusinessDigestResolver.class);
+    private static final Set<String> WARNED_PUBLISHERS = ConcurrentHashMap.newKeySet();
 
     private final ObjectMapper objectMapper;
 
@@ -48,6 +54,7 @@ public class PublisherBusinessDigestResolver {
                 throw new ReliableMessageConfigurationException(
                         "逻辑发布器缺少 businessDigestTemplate，请显式声明稳定业务语义键: " + publisher.publisherName());
             }
+            warnMissingTemplateIfNecessary(publisher);
             return defaultSemanticKey(messageKey, payload);
         }
         return renderTemplate(template, publisher, messageKey, payload);
@@ -166,5 +173,16 @@ public class PublisherBusinessDigestResolver {
 
     private String normalize(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private void warnMissingTemplateIfNecessary(ResolvedPublisherDefinition publisher) {
+        if (!WARNED_PUBLISHERS.add(publisher.publisherName())) {
+            return;
+        }
+        LOGGER.warn("逻辑发布器未显式配置 businessDigestTemplate，将退回到默认兜底策略。"
+                + "publisherName=" + publisher.publisherName()
+                + ", type=" + publisher.type()
+                + ", subtype=" + publisher.subtype()
+                + "。如果业务存在相同 messageKey/payload 仍代表不同合法消息的场景，请尽快补齐模板。");
     }
 }

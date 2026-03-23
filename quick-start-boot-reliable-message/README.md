@@ -530,6 +530,7 @@ quick:
 
 1. 兼容默认策略
    - 未配置模板时，按 `sourceSystem + publisherName + type + subtype + messageKey + 规范化 payload` 生成稳定哈希
+   - 同时框架会输出 warning，明确提醒应用尽快补齐模板
 2. 显式模板策略
    - 通过 `publishers.<publisher-name>.business-digest-template` 指定
 
@@ -549,6 +550,7 @@ quick:
   reliable-message:
     producer:
       # 打开后，命名发布器如果没有 businessDigestTemplate 就直接失败。
+      # 默认关闭时，会走兜底策略，但框架会打印 warning。
       strict-business-digest: false
     publishers:
       orderPaid:
@@ -583,6 +585,15 @@ quick:
 
 如果你的业务存在“同一个 `messageKey` + 同一个 payload` 也可能代表两条不同合法消息”的场景，
 那默认兼容策略仍然不够，需要显式提供 `businessDigestTemplate`，或者直接手工设置 `businessDigest`。
+
+当前推荐口径是：
+
+- 应用默认应显式配置 `business-digest-template`
+- 如果暂时没配置
+  - 框架会继续兜底，避免主链路直接不可用
+  - 但会输出 warning，提醒尽快补齐
+- 如果你希望在接入阶段就强制收口
+  - 可以把 `strict-business-digest` 打开
 
 ### 5.2 顶层配置模型
 
