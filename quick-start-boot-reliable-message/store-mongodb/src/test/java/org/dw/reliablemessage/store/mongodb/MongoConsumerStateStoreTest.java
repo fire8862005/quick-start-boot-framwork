@@ -13,13 +13,17 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 
 import com.mongodb.client.result.UpdateResult;
 
+import org.dw.reliablemessage.api.port.ConsumerParkedRecordQuery;
 import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.core.support.ReliableMessageCollections;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -226,6 +230,7 @@ class MongoConsumerStateStoreTest {
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
         ConsumerParkedRecord parkedRecord = new ConsumerParkedRecord(
                 "parked-1",
+                "claim-1",
                 "digest-1",
                 "message-1",
                 "topic-1",
@@ -241,12 +246,131 @@ class MongoConsumerStateStoreTest {
                 "{}",
                 "traceparent-value",
                 "tracestate-value",
+                "",
+                null,
+                ConsumerParkedStatus.PARKED,
+                null,
                 Instant.now()
         );
 
         consumerStateStore.saveConsumerParkedRecord(parkedRecord);
 
         verify(mongoTemplate).save(parkedRecord, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+    }
+
+    @Test
+    void shouldFindParkedRecordById() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerParkedRecord parkedRecord = new ConsumerParkedRecord(
+                "parked-find",
+                "claim-find",
+                "digest-find",
+                "message-find",
+                "topic-find",
+                0,
+                "group-find",
+                1L,
+                "listener-find",
+                "ORD-find",
+                "TYPE",
+                "DEFAULT",
+                "reliable-message.handle",
+                "boom",
+                "{}",
+                "",
+                "",
+                "",
+                null,
+                ConsumerParkedStatus.PARKED,
+                null,
+                Instant.now()
+        );
+        when(mongoTemplate.findById("parked-find", ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG))
+                .thenReturn(parkedRecord);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        Optional<ConsumerParkedRecord> result = consumerStateStore.findParkedRecord("parked-find");
+
+        assertThat(result).contains(parkedRecord);
+    }
+
+    @Test
+    void shouldFindParkedRecordsByQuery() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerParkedRecord parkedRecord = new ConsumerParkedRecord(
+                "parked-list",
+                "claim-list",
+                "digest-list",
+                "message-list",
+                "topic-list",
+                0,
+                "group-list",
+                2L,
+                "listener-list",
+                "ORD-list",
+                "TYPE",
+                "DEFAULT",
+                "reliable-message.handle",
+                "boom",
+                "{}",
+                "",
+                "",
+                "",
+                null,
+                ConsumerParkedStatus.PARKED,
+                null,
+                Instant.now()
+        );
+        when(mongoTemplate.find(any(Query.class), eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                .thenReturn(List.of(parkedRecord));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        List<ConsumerParkedRecord> result = consumerStateStore.findParkedRecords(
+                new ConsumerParkedRecordQuery("digest-list", "listener-list", "group-list", ConsumerParkedStatus.PARKED, 10)
+        );
+
+        assertThat(result).containsExactly(parkedRecord);
+    }
+
+    @Test
+    void shouldAcquireParkedReplayLease() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean acquired = consumerStateStore.tryAcquireParkedReplay("parked-lease", "ops-node", Instant.now(), Duration.ofMinutes(5));
+
+        assertThat(acquired).isTrue();
+    }
+
+    @Test
+    void shouldReleaseParkedReplayLease() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        consumerStateStore.releaseParkedReplay("parked-release", "ops-node");
+
+        verify(mongoTemplate).updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG));
+    }
+
+    @Test
+    void shouldMarkParkedRecordReplayed() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean replayed = consumerStateStore.markParkedRecordReplayed("parked-replayed", "ops-node", Instant.now());
+
+        assertThat(replayed).isTrue();
     }
 
     private ConsumerMessageRecord buildClaim(String id, Instant now) {

@@ -7,6 +7,7 @@ import java.time.Instant;
  */
 public record ConsumerParkedRecord(
         String id,
+        String claimId,
         String digest,
         String messageId,
         String topic,
@@ -22,6 +23,14 @@ public record ConsumerParkedRecord(
         String messageJson,
         String traceParent,
         String traceState,
+        String replayOwner,
+        Instant replayStartedAt,
+        ConsumerParkedStatus status,
+        Instant replayedAt,
         Instant createdAt
 ) {
+
+    public ConsumerParkedRecord {
+        status = status == null ? ConsumerParkedStatus.PARKED : status;
+    }
 }

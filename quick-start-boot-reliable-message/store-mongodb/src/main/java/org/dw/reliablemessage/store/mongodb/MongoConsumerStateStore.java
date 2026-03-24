@@ -2,19 +2,23 @@ package org.dw.reliablemessage.store.mongodb;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import com.mongodb.client.result.UpdateResult;
 
+import org.dw.reliablemessage.api.port.ConsumerParkedRecordQuery;
 import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.support.ReliableMessageCollections;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -123,6 +127,77 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     @Override
     public void saveConsumerParkedRecord(ConsumerParkedRecord record) {
         mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+    }
+
+    @Override
+    public Optional<ConsumerParkedRecord> findParkedRecord(String parkedId) {
+        return Optional.ofNullable(mongoTemplate.findById(
+                parkedId,
+                ConsumerParkedRecord.class,
+                ReliableMessageCollections.CONSUMER_PARKED_LOG
+        ));
+    }
+
+    @Override
+    public List<ConsumerParkedRecord> findParkedRecords(ConsumerParkedRecordQuery query) {
+        Query mongoQuery = new Query().limit(query.limit()).with(Sort.by(Sort.Direction.DESC, "createdAt"));
+        if (query.digest() != null && !query.digest().isBlank()) {
+            mongoQuery.addCriteria(Criteria.where("digest").is(query.digest()));
+        }
+        if (query.listenerId() != null && !query.listenerId().isBlank()) {
+            mongoQuery.addCriteria(Criteria.where("listenerId").is(query.listenerId()));
+        }
+        if (query.groupId() != null && !query.groupId().isBlank()) {
+            mongoQuery.addCriteria(Criteria.where("groupId").is(query.groupId()));
+        }
+        if (query.status() != null) {
+            mongoQuery.addCriteria(Criteria.where("status").is(query.status().name()));
+        }
+        return mongoTemplate.find(mongoQuery, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+    }
+
+    @Override
+    public boolean tryAcquireParkedReplay(String parkedId,
+                                          String replayOwner,
+                                          Instant replayStartedAt,
+                                          Duration replayLockTimeout) {
+        Instant leaseThreshold = replayStartedAt.minus(replayLockTimeout == null ? Duration.ofMinutes(5) : replayLockTimeout);
+        Query query = Query.query(Criteria.where("_id").is(parkedId)
+                .and("status").is(ConsumerParkedStatus.PARKED.name()))
+                .addCriteria(new Criteria().orOperator(
+                        Criteria.where("replayStartedAt").exists(false),
+                        Criteria.where("replayStartedAt").lt(leaseThreshold)
+                ));
+        Update update = new Update()
+                .set("replayOwner", replayOwner)
+                .set("replayStartedAt", replayStartedAt);
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG)
+                .getModifiedCount() > 0;
+    }
+
+    @Override
+    public void releaseParkedReplay(String parkedId, String replayOwner) {
+        Query query = Query.query(Criteria.where("_id").is(parkedId)
+                .and("status").is(ConsumerParkedStatus.PARKED.name())
+                .and("replayOwner").is(replayOwner));
+        Update update = new Update()
+                .unset("replayOwner")
+                .unset("replayStartedAt");
+        mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+    }
+
+    @Override
+    public boolean markParkedRecordReplayed(String parkedId, String replayOwner, Instant replayedAt) {
+        Query query = Query.query(Criteria.where("_id").is(parkedId)
+                .and("status").is(ConsumerParkedStatus.PARKED.name())
+                .and("replayOwner").is(replayOwner));
+        Update update = new Update()
+                .set("status", ConsumerParkedStatus.REPLAYED.name())
+                .set("replayedAt", replayedAt)
+                .unset("replayOwner")
+                .unset("replayStartedAt");
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG)
+                .getModifiedCount() > 0;
     }
 
     @Override

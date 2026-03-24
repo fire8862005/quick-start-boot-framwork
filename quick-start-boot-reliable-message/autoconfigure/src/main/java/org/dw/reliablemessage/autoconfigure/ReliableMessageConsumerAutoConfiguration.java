@@ -1,7 +1,6 @@
 package org.dw.reliablemessage.autoconfigure;
 
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
@@ -60,8 +59,11 @@ public class ReliableMessageConsumerAutoConfiguration {
 
     @Bean("reliableMessageBusinessExecutor")
     @ConditionalOnMissingBean(name = "reliableMessageBusinessExecutor")
-    public ExecutorService reliableMessageBusinessExecutor(ReliableMessageProperties properties) {
-        return Executors.newFixedThreadPool(properties.getConsumer().getBusinessExecutorThreads(), runnable -> {
+    public ReliableMessageBusinessExecutor reliableMessageBusinessExecutor(ReliableMessageProperties properties) {
+        return new ReliableMessageBusinessExecutor(
+                properties.getConsumer().getBusinessExecutorThreads(),
+                properties.getConsumer().getBusinessExecutorQueueCapacity(),
+                runnable -> {
             Thread thread = new Thread(runnable, "reliable-message-business");
             thread.setDaemon(true);
             return thread;

@@ -180,6 +180,30 @@ public class MicrometerReliableMessageObservationCollector implements ReliableMe
         counter(ReliableMessageMetricNames.PARKED_TOTAL, tagContext.lowCardinalityTags()).increment();
     }
 
+    @Override
+    public void recordParkedReplay(String provider, String topic, String type, String subtype) {
+        QuickObservabilityTagContext tagContext = new QuickObservabilityTagContext(DOMAIN, OBSERVATION_CONSUME)
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_PROVIDER, normalize(provider))
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_MODE, "parked_replay")
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_TYPE, normalize(type))
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_SUBTYPE, normalize(subtype))
+                .highCardinalityTag("topic", topic);
+        applyCustomizers(tagContext);
+        counter(ReliableMessageMetricNames.PARKED_REPLAY_TOTAL, tagContext.lowCardinalityTags()).increment();
+    }
+
+    @Override
+    public void recordParkedReplayFail(String provider, String topic, String type, String subtype) {
+        QuickObservabilityTagContext tagContext = new QuickObservabilityTagContext(DOMAIN, OBSERVATION_CONSUME)
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_PROVIDER, normalize(provider))
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_MODE, "parked_replay_fail")
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_TYPE, normalize(type))
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_SUBTYPE, normalize(subtype))
+                .highCardinalityTag("topic", topic);
+        applyCustomizers(tagContext);
+        counter(ReliableMessageMetricNames.PARKED_REPLAY_FAIL_TOTAL, tagContext.lowCardinalityTags()).increment();
+    }
+
     private Counter counter(String name, Map<String, String> lowTags) {
         return Counter.builder(name).tags(flattenTags(lowTags)).register(meterRegistry);
     }

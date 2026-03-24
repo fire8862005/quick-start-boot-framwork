@@ -8,12 +8,14 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.TreeMap;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -69,6 +71,9 @@ public class ConsumerRuntimeOrchestrator {
     private final PartitionCommitGate partitionCommitGate = new PartitionCommitGate();
     private final List<MessageTransportConsumerHandle> containers = new ArrayList<>();
     private final Set<CompletableFuture<?>> inFlightTasks = ConcurrentHashMap.newKeySet();
+    private final Map<String, MessageTransportConsumerHandle> handlesByListenerId = new ConcurrentHashMap<>();
+    private final Map<String, ListenerRuntimeState> runtimeStatesByListenerId = new ConcurrentHashMap<>();
+    private final Map<String, RegisteredListener> listenersById = new ConcurrentHashMap<>();
     private volatile boolean running;
 
     public ConsumerRuntimeOrchestrator(MessageTransportConsumerBinder consumerBinder,
@@ -106,8 +111,22 @@ public class ConsumerRuntimeOrchestrator {
             return;
         }
         assertConsumerInfrastructureAvailable(registry);
-        containers.addAll(consumerBinder.bind(registry, this::handleBatch,
-                new ReliableConsumerRebalanceListener(consumerStateStore, recordFactory)));
+        List<RegisteredListener> listeners = registry.listeners();
+        List<MessageTransportConsumerHandle> handles = consumerBinder.bind(registry, this::handleBatch,
+                new ReliableConsumerRebalanceListener(consumerStateStore, recordFactory));
+        if (handles.size() != listeners.size()) {
+            throw new ReliableMessageConfigurationException("消费传输绑定器返回的 handle 数量与监听器数量不一致");
+        }
+        containers.addAll(handles);
+        listenersById.clear();
+        handlesByListenerId.clear();
+        runtimeStatesByListenerId.clear();
+        for (int index = 0; index < listeners.size(); index++) {
+            RegisteredListener listener = listeners.get(index);
+            listenersById.put(listener.definition().getId(), listener);
+            handlesByListenerId.put(listener.definition().getId(), handles.get(index));
+            runtimeStatesByListenerId.put(listener.definition().getId(), new ListenerRuntimeState(listener.definition().getId()));
+        }
         containers.forEach(MessageTransportConsumerHandle::start);
         running = !containers.isEmpty();
     }
@@ -117,8 +136,10 @@ public class ConsumerRuntimeOrchestrator {
             return;
         }
         containers.forEach(MessageTransportConsumerHandle::stop);
+        runtimeStatesByListenerId.values().forEach(ListenerRuntimeState::markStopped);
         waitForInFlightTasks();
         containers.clear();
+        handlesByListenerId.clear();
         running = false;
     }
 
@@ -128,6 +149,55 @@ public class ConsumerRuntimeOrchestrator {
 
     public int getInFlightTaskCount() {
         return inFlightTasks.size();
+    }
+
+    public synchronized boolean pauseListener(String listenerId) {
+        MessageTransportConsumerHandle handle = handlesByListenerId.get(listenerId);
+        if (handle == null) {
+            return false;
+        }
+        handle.pause();
+        runtimeState(listenerId).markPaused(true);
+        return true;
+    }
+
+    public synchronized boolean resumeListener(String listenerId) {
+        MessageTransportConsumerHandle handle = handlesByListenerId.get(listenerId);
+        if (handle == null) {
+            return false;
+        }
+        handle.resume();
+        runtimeState(listenerId).markPaused(false);
+        return true;
+    }
+
+    public List<ListenerRuntimeSnapshot> listenerSnapshots() {
+        List<ListenerRuntimeSnapshot> snapshots = new ArrayList<>();
+        listenersById.values().forEach(listener -> {
+            String listenerId = listener.definition().getId();
+            MessageTransportConsumerHandle handle = handlesByListenerId.get(listenerId);
+            ListenerRuntimeState state = runtimeStatesByListenerId.get(listenerId);
+            if (state == null) {
+                return;
+            }
+            snapshots.add(state.snapshot(
+                    handle != null && handle.isRunning(),
+                    handle != null && handle.isPaused()
+            ));
+        });
+        return snapshots;
+    }
+
+    public int getBlockedListenerCount() {
+        return (int) runtimeStatesByListenerId.values().stream()
+                .filter(ListenerRuntimeState::isCurrentlyBlocked)
+                .count();
+    }
+
+    public int getBlockedPartitionCount() {
+        return runtimeStatesByListenerId.values().stream()
+                .mapToInt(ListenerRuntimeState::blockedPartitionCount)
+                .sum();
     }
 
     private void handleBatch(RegisteredListener registeredListener, TransportMessageBatch batch) {
@@ -160,19 +230,44 @@ public class ConsumerRuntimeOrchestrator {
                                 RecordCommitToken commitToken,
                                 int index,
                                 LinkedBlockingQueue<RecordCompletion> completions) {
-        CompletableFuture<RecordProcessResult> future = CompletableFuture.supplyAsync(
-                () -> processRecord(registeredListener, record),
-                businessExecutor
-        );
+        ListenerRuntimeState runtimeState = runtimeState(registeredListener.definition().getId());
+        runtimeState.incrementInflight();
+        CompletableFuture<RecordProcessResult> future;
+        try {
+            future = CompletableFuture.supplyAsync(
+                    () -> processRecord(registeredListener, record),
+                    businessExecutor
+            );
+        } catch (RejectedExecutionException rejectedExecutionException) {
+            runtimeState.decrementInflight();
+            handleDispatchRejected(registeredListener, record, rejectedExecutionException);
+            completions.offer(new RecordCompletion(index, commitToken, RecordProcessResult.CONSUME_FAIL));
+            return;
+        }
         inFlightTasks.add(future);
         future.whenComplete((processResult, throwable) -> {
             inFlightTasks.remove(future);
+            runtimeState.decrementInflight();
             completions.offer(new RecordCompletion(
                     index,
                     commitToken,
                     throwable == null && processResult != null ? processResult : RecordProcessResult.CONSUME_FAIL
             ));
         });
+    }
+
+    private void handleDispatchRejected(RegisteredListener registeredListener,
+                                        TransportMessageRecord record,
+                                        RejectedExecutionException rejectedExecutionException) {
+        String code = "reliable-message.consume";
+        String result = "business-executor-rejected";
+        try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(record.attributes())) {
+            ReliableMessageTraceEventLogger.error("rm.consume.dispatch_rejected",
+                    buildReceiveFields(registeredListener, record, code, result),
+                    "可靠消息业务线程池已满，本次投递转为消费失败",
+                    rejectedExecutionException);
+            saveConsumerWorkRecord(registeredListener, record, null, Instant.now(), code, result);
+        }
     }
 
     private void awaitBatchCompletion(int expectedRecords,
@@ -427,13 +522,13 @@ public class ConsumerRuntimeOrchestrator {
             return false;
         }
         try {
-            ConsumerParkedRecord parkedRecord = buildParkedRecord(registeredListener, record, decodedMessage, code, result);
             ConsumerMessageRecord parkedClaimRecord = buildParkedClaimRecord(
                     registeredListener,
                     record,
                     decodedMessage,
                     claimedRecord
             );
+            ConsumerParkedRecord parkedRecord = buildParkedRecord(registeredListener, record, decodedMessage, parkedClaimRecord, code, result);
             consumerStateStore.saveConsumerParkedRecord(parkedRecord);
             consumerStateStore.parkConsumerMessageRecord(parkedClaimRecord);
             ReliableMessageTraceEventLogger.warn("rm.consume.parked",
@@ -508,6 +603,7 @@ public class ConsumerRuntimeOrchestrator {
     private ConsumerParkedRecord buildParkedRecord(RegisteredListener registeredListener,
                                                    TransportMessageRecord record,
                                                    org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                                   ConsumerMessageRecord parkedClaimRecord,
                                                    String code,
                                                    String result) {
         String traceParent = readTraceAttribute(record, ReliableMessageTraceLogKeys.TRACE_PARENT);
@@ -515,6 +611,7 @@ public class ConsumerRuntimeOrchestrator {
         if (decodedMessage != null) {
             return recordFactory.buildConsumerParkedRecord(
                     decodedMessage,
+                    parkedClaimRecord.id(),
                     record.topic(),
                     record.partition(),
                     registeredListener.definition().getGroup(),
@@ -530,6 +627,7 @@ public class ConsumerRuntimeOrchestrator {
         if (rawMessage != null) {
             return recordFactory.buildConsumerParkedRecord(
                     rawMessage,
+                    parkedClaimRecord.id(),
                     record.topic(),
                     record.partition(),
                     registeredListener.definition().getGroup(),
@@ -543,6 +641,7 @@ public class ConsumerRuntimeOrchestrator {
         }
         return recordFactory.buildRawConsumerParkedRecord(
                 record.topic(),
+                parkedClaimRecord.id(),
                 record.partition(),
                 registeredListener.definition().getGroup(),
                 record.offset(),
@@ -621,6 +720,18 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
+    private ListenerRuntimeState runtimeState(String listenerId) {
+        return runtimeStatesByListenerId.computeIfAbsent(listenerId, ListenerRuntimeState::new);
+    }
+
+    private void refreshBlockedPartitions(RegisteredListener registeredListener) {
+        Set<Integer> blockedPartitions = partitionCommitGate.snapshotBlockedPartitions(
+                registeredListener.definition().getGroup(),
+                registeredListener.definition().getTopic()
+        );
+        runtimeState(registeredListener.definition().getId()).retainBlockedPartitions(blockedPartitions);
+    }
+
     private static final class ReliableConsumerRebalanceListener implements TransportConsumerRebalanceListener {
 
         private final ConsumerStateStore consumerStateStore;
@@ -683,6 +794,7 @@ public class ConsumerRuntimeOrchestrator {
         private synchronized void markCompleted(RecordCompletion completion) {
             decisions[completion.index()] = partitionCommitGate.complete(completion.token(), completion.result());
             commitContiguousOffsets();
+            refreshBlockedPartitions(registeredListener);
         }
 
         private void commitContiguousOffsets() {
@@ -765,6 +877,14 @@ public class ConsumerRuntimeOrchestrator {
                         buildBlockedFields(blockedRecord, groupId, blockedResult),
                         "可靠消息消费结果阻断了连续区间 ack 提交");
             }
+            runtimeState(registeredListener.definition().getId()).markBlocked(new ListenerBlockedSnapshot(
+                    blockedResult.code(),
+                    blockedRecord.topic(),
+                    blockedRecord.partition(),
+                    blockedRecord.offset(),
+                    extractDigest(blockedRecord),
+                    Instant.now()
+            ));
             blockedIndexLogged = blockedIndex;
         }
 
@@ -948,6 +1068,19 @@ public class ConsumerRuntimeOrchestrator {
                 states.remove(partitionKey, state);
             }
         }
+
+        private Set<Integer> snapshotBlockedPartitions(String groupId, String topic) {
+            Set<Integer> blockedPartitions = new HashSet<>();
+            states.forEach((partitionKey, state) -> {
+                if (!partitionKey.groupId().equals(groupId) || !partitionKey.topic().equals(topic)) {
+                    return;
+                }
+                if (state.hasUnresolvedFailure()) {
+                    blockedPartitions.add(partitionKey.partition());
+                }
+            });
+            return blockedPartitions;
+        }
     }
 
     /**
@@ -1003,6 +1136,10 @@ public class ConsumerRuntimeOrchestrator {
                 unresolvedBySequence.remove(removed.sequence());
             }
             return positions.isEmpty();
+        }
+
+        private synchronized boolean hasUnresolvedFailure() {
+            return !unresolvedBySequence.isEmpty();
         }
     }
 
@@ -1072,6 +1209,91 @@ public class ConsumerRuntimeOrchestrator {
 
         private String observationResult() {
             return observationResult;
+        }
+    }
+
+    private String extractDigest(TransportMessageRecord record) {
+        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
+        String digest = attributes.get("x-reliable-message-digest");
+        return digest == null ? "" : digest;
+    }
+
+    public record ListenerBlockedSnapshot(
+            String code,
+            String topic,
+            Integer partition,
+            Long offset,
+            String digest,
+            Instant happenedAt
+    ) {
+    }
+
+    public record ListenerRuntimeSnapshot(
+            String listenerId,
+            boolean running,
+            boolean paused,
+            int inflight,
+            boolean blocked,
+            int blockedPartitionCount,
+            ListenerBlockedSnapshot lastBlocked
+    ) {
+    }
+
+    private static final class ListenerRuntimeState {
+
+        private final String listenerId;
+        private final java.util.concurrent.atomic.AtomicInteger inflight = new java.util.concurrent.atomic.AtomicInteger();
+        private final Map<Integer, ListenerBlockedSnapshot> blockedByPartition = new ConcurrentHashMap<>();
+        private volatile ListenerBlockedSnapshot lastBlocked;
+        private volatile boolean paused;
+
+        private ListenerRuntimeState(String listenerId) {
+            this.listenerId = listenerId;
+        }
+
+        private void incrementInflight() {
+            inflight.incrementAndGet();
+        }
+
+        private void decrementInflight() {
+            inflight.updateAndGet(current -> Math.max(0, current - 1));
+        }
+
+        private void markBlocked(ListenerBlockedSnapshot snapshot) {
+            blockedByPartition.put(snapshot.partition(), snapshot);
+            lastBlocked = snapshot;
+        }
+
+        private void retainBlockedPartitions(Set<Integer> partitions) {
+            blockedByPartition.keySet().removeIf(partition -> !partitions.contains(partition));
+        }
+
+        private void markPaused(boolean paused) {
+            this.paused = paused;
+        }
+
+        private void markStopped() {
+            this.paused = false;
+        }
+
+        private boolean isCurrentlyBlocked() {
+            return !blockedByPartition.isEmpty();
+        }
+
+        private int blockedPartitionCount() {
+            return blockedByPartition.size();
+        }
+
+        private ListenerRuntimeSnapshot snapshot(boolean running, boolean pausedFromHandle) {
+            return new ListenerRuntimeSnapshot(
+                    listenerId,
+                    running,
+                    pausedFromHandle || paused,
+                    inflight.get(),
+                    isCurrentlyBlocked(),
+                    blockedPartitionCount(),
+                    lastBlocked
+            );
         }
     }
 }

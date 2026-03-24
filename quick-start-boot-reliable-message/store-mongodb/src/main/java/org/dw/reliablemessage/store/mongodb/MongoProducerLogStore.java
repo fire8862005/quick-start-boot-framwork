@@ -85,4 +85,19 @@ public class MongoProducerLogStore implements ProducerLogStore {
                 .limit(limit);
         return mongoTemplate.find(query, ProcessingMessageRecord.class, ReliableMessageCollections.PROCESSING_LOG);
     }
+
+    @Override
+    public long countProcessingBacklog() {
+        return mongoTemplate.count(new Query(), ReliableMessageCollections.PROCESSING_LOG);
+    }
+
+    @Override
+    public long countCompensationBacklog() {
+        Query query = Query.query(Criteria.where("status").in(
+                ReliableMessageStatus.READY,
+                ReliableMessageStatus.FAIL,
+                ReliableMessageStatus.COMPENSATE
+        ));
+        return mongoTemplate.count(query, ReliableMessageCollections.PROCESSING_LOG);
+    }
 }

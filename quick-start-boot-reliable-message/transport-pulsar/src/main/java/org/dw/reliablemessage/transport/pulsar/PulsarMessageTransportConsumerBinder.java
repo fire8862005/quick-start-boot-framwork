@@ -78,6 +78,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         private final List<Consumer<String>> consumers = new CopyOnWriteArrayList<>();
         private final List<AtomicReference<TransportConsumerPosition>> positions = new CopyOnWriteArrayList<>();
         private final AtomicBoolean running = new AtomicBoolean(false);
+        private final AtomicBoolean paused = new AtomicBoolean(false);
         private final AtomicReference<Throwable> fatalError = new AtomicReference<>();
         private ExecutorService executor;
 
@@ -98,6 +99,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             fatalError.set(null);
             validateDefinition(listener.definition());
             running.set(true);
+            paused.set(false);
             executor = Executors.newFixedThreadPool(listener.definition().getConcurrency(), runnable -> {
                 Thread thread = new Thread(runnable, "reliable-message-pulsar-consumer");
                 thread.setDaemon(true);
@@ -126,12 +128,57 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 return;
             }
             running.set(false);
+            paused.set(false);
             cleanupResources(true);
         }
 
         @Override
         public boolean isRunning() {
             return running.get() && fatalError.get() == null;
+        }
+
+        @Override
+        public synchronized void pause() {
+            if (!running.get() || paused.get()) {
+                return;
+            }
+            paused.set(true);
+            cleanupResources(true);
+        }
+
+        @Override
+        public synchronized void resume() {
+            if (!running.get() || !paused.get()) {
+                return;
+            }
+            paused.set(false);
+            fatalError.set(null);
+            validateDefinition(listener.definition());
+            executor = Executors.newFixedThreadPool(listener.definition().getConcurrency(), runnable -> {
+                Thread thread = new Thread(runnable, "reliable-message-pulsar-consumer");
+                thread.setDaemon(true);
+                return thread;
+            });
+            for (int index = 0; index < listener.definition().getConcurrency(); index++) {
+                AtomicReference<TransportConsumerPosition> positionRef = new AtomicReference<>();
+                Consumer<String> consumer = createConsumer(listener.definition());
+                consumers.add(consumer);
+                positions.add(positionRef);
+                if (shouldUseFrameworkCursorRestore(listener.definition())) {
+                    TransportTopicPartition topicPartition = new TransportTopicPartition(listener.definition().getTopic(), parsePartition(listener.definition().getTopic()));
+                    rebalanceListener.onPartitionsAssigned(
+                            new PulsarTransportSeekableConsumer(listener.definition().getId(), consumer, positionRef),
+                            List.of(topicPartition),
+                            listener.definition().getGroup()
+                    );
+                }
+                executor.submit(() -> pollLoop(consumer, positionRef));
+            }
+        }
+
+        @Override
+        public boolean isPaused() {
+            return paused.get();
         }
 
         private void pollLoop(Consumer<String> consumer, AtomicReference<TransportConsumerPosition> positionRef) {
@@ -216,6 +263,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         private void onFatalFailure(Exception exception) {
             fatalError.compareAndSet(null, exception);
             running.set(false);
+            paused.set(false);
             cleanupResources(false);
         }
 

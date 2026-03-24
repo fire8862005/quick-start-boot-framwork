@@ -319,6 +319,14 @@ quick:
       auto-startup: true
       # 连续区间 ack 的批量阈值；小于等于 0 时退化为逐条提交。
       batch-commit-size: 50
+      # 业务线程池线程数；默认取 max(4, CPU 核数)。
+      business-executor-threads: 8
+      # 业务线程池队列容量；1 期开始改成有界队列，避免旧版无界队列静默堆积。
+      business-executor-queue-capacity: 1000
+
+    ops:
+      # 1 期运维止血入口默认关闭；显式开启后才会注册 Actuator Endpoint。
+      enabled: false
 
     kafka:
       bindings:
@@ -761,6 +769,7 @@ quick:
   - 进入停车场后，消费 claim 会切到独立的 `PARKED` 语义，不再和可自动重试的 `FAILED` 混用
   - `IN_PROGRESS`、`CONSUME_FAIL` 仍然保持阻断
   - 失败消息需要后续人工回放，不提供自动重放
+  - 1 期人工回放只支持单条、按 `parkedId` 执行，并且要求集群级防重放
 
 默认 `BLOCK` 下，消费运行时按“按处理结果决定是否进入连续区间 ack”收敛，语义如下：
 
@@ -782,6 +791,9 @@ quick:
    - 便于日志平台和 Grafana 时间线直接看出“为什么后面的消息还没 ack”
 4. 当订阅显式改成 `PARK_AND_ADVANCE` 时，会额外记录 `rm.consume.parked`
    - 表示该条消息已经进入停车场，当前分区后续 ack 不再继续被它连坐
+5. 停车后的人工回放入口走 Actuator
+   - `pause/resume/triggerCompensationNow` 只作用于当前实例
+   - `replayParked` 按 `parkedId` 单条回放，并通过停车记录租约做集群级防重放
 
 ## 7. provider 能力分层与扩展边界
 

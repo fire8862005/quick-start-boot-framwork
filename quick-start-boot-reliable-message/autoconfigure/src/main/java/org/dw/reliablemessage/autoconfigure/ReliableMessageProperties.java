@@ -62,6 +62,10 @@ public class ReliableMessageProperties {
      * 补偿任务相关配置。
      */
     private final Compensation compensation = new Compensation();
+    /**
+     * 运维止血入口相关配置。
+     */
+    private final Ops ops = new Ops();
 
     public boolean isEnabled() {
         return enabled;
@@ -113,6 +117,10 @@ public class ReliableMessageProperties {
 
     public Compensation getCompensation() {
         return compensation;
+    }
+
+    public Ops getOps() {
+        return ops;
     }
 
     /**
@@ -314,6 +322,12 @@ public class ReliableMessageProperties {
          * 批量提交 offset 的条数阈值。
          */
         private int batchCommitSize = 50;
+        /**
+         * 业务线程池队列容量。
+         * <p>
+         * 默认值固定为 `1000`，用于替代旧版无界队列，避免积压时静默放大内存占用。
+         */
+        private int businessExecutorQueueCapacity = 1000;
 
         public int getDefaultConcurrency() {
             return defaultConcurrency;
@@ -361,6 +375,48 @@ public class ReliableMessageProperties {
 
         public void setBatchCommitSize(int batchCommitSize) {
             this.batchCommitSize = batchCommitSize;
+        }
+
+        public int getBusinessExecutorQueueCapacity() {
+            return businessExecutorQueueCapacity;
+        }
+
+        public void setBusinessExecutorQueueCapacity(int businessExecutorQueueCapacity) {
+            this.businessExecutorQueueCapacity = businessExecutorQueueCapacity;
+        }
+    }
+
+    /**
+     * Actuator 运维止血入口配置。
+     */
+    public static class Ops {
+        /**
+         * 是否启用运维入口。
+         * <p>
+         * 默认关闭，只有显式开启并开放 Actuator 端点后才会暴露。
+         */
+        private boolean enabled;
+        /**
+         * 人工回放执行权的租约时长。
+         * <p>
+         * 多实例场景下通过停车记录上的回放租约避免同一 parkedId 被并发重放。
+         */
+        private Duration replayLockTimeout = Duration.ofMinutes(5);
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public Duration getReplayLockTimeout() {
+            return replayLockTimeout;
+        }
+
+        public void setReplayLockTimeout(Duration replayLockTimeout) {
+            this.replayLockTimeout = replayLockTimeout;
         }
     }
 

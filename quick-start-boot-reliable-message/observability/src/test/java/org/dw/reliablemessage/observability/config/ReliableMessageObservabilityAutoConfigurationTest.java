@@ -13,6 +13,8 @@ import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollec
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration;
 import org.dw.reliablemessage.observability.MicrometerReliableMessageObservationCollector;
+import org.dw.reliablemessage.observability.ReliableMessageOpsEndpoint;
+import org.dw.reliablemessage.observability.ReliableMessageOpsService;
 import org.dw.reliablemessage.observability.OpenTelemetryReliableMessageTraceContextBridge;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.actuate.health.HealthContributor;
@@ -92,6 +94,20 @@ class ReliableMessageObservabilityAutoConfigurationTest {
                     assertThat(mdcSupport).isNotNull();
                     assertThat(ReflectionTestUtils.getField(mdcSupport, "enabled")).isEqualTo(false);
                 });
+    }
+
+    @Test
+    void shouldCreateOpsEndpointOnlyWhenExplicitlyEnabled() {
+        contextRunner.withPropertyValues("quick.reliable-message.ops.enabled=true")
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ReliableMessageOpsService.class);
+                    assertThat(context).hasSingleBean(ReliableMessageOpsEndpoint.class);
+                });
+
+        contextRunner.run(context -> {
+            assertThat(context).doesNotHaveBean(ReliableMessageOpsService.class);
+            assertThat(context).doesNotHaveBean(ReliableMessageOpsEndpoint.class);
+        });
     }
 
     @Configuration(proxyBeanMethods = false)

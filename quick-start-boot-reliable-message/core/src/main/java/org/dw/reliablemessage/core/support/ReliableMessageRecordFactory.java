@@ -8,6 +8,7 @@ import org.dw.reliablemessage.api.store.model.ArchivedMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.api.store.model.DeadMessageRecord;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
@@ -214,6 +215,7 @@ public class ReliableMessageRecordFactory {
      * 基于完整消息对象构造停车场记录。
      */
     public ConsumerParkedRecord buildConsumerParkedRecord(ReliableMessage<?> message,
+                                                          String claimId,
                                                           String topic,
                                                           Integer partition,
                                                           String groupId,
@@ -222,11 +224,12 @@ public class ReliableMessageRecordFactory {
                                                           String code,
                                                           String result,
                                                           String traceParent,
-                                                          String traceState) {
+                String traceState) {
         return new ConsumerParkedRecord(
                 buildConsumerParkedRecordId(message.getDigest(),
                         message.getHeader() == null ? null : message.getHeader().messageId(),
                         topic, partition, groupId, offset, listenerId),
+                textOrEmpty(claimId),
                 textOrEmpty(message.getDigest()),
                 message.getHeader() == null ? "" : textOrEmpty(message.getHeader().messageId()),
                 topic,
@@ -242,6 +245,10 @@ public class ReliableMessageRecordFactory {
                 digestGenerator.serialize(message),
                 textOrEmpty(traceParent),
                 textOrEmpty(traceState),
+                "",
+                null,
+                ConsumerParkedStatus.PARKED,
+                null,
                 Instant.now()
         );
     }
@@ -250,6 +257,7 @@ public class ReliableMessageRecordFactory {
      * 当解码过程连基础消息结构都拿不到时，退回到原始载荷构造停车记录。
      */
     public ConsumerParkedRecord buildRawConsumerParkedRecord(String topic,
+                                                             String claimId,
                                                              Integer partition,
                                                              String groupId,
                                                              Long offset,
@@ -266,6 +274,7 @@ public class ReliableMessageRecordFactory {
                                                              String traceState) {
         return new ConsumerParkedRecord(
                 buildConsumerParkedRecordId(digest, messageId, topic, partition, groupId, offset, listenerId),
+                textOrEmpty(claimId),
                 textOrEmpty(digest),
                 textOrEmpty(messageId),
                 topic,
@@ -281,6 +290,10 @@ public class ReliableMessageRecordFactory {
                 messageJson,
                 textOrEmpty(traceParent),
                 textOrEmpty(traceState),
+                "",
+                null,
+                ConsumerParkedStatus.PARKED,
+                null,
                 Instant.now()
         );
     }

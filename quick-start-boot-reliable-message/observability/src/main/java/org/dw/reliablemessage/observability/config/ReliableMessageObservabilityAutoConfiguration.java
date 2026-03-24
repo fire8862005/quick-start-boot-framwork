@@ -11,13 +11,22 @@ import org.dw.observability.autoconfigure.QuickMdcSupport;
 import org.dw.observability.autoconfigure.QuickObservabilityProperties;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageCompensationLifecycle;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageBusinessExecutor;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerLifecycle;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageProperties;
+import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
+import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
+import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.dw.reliablemessage.observability.MicrometerReliableMessageObservationCollector;
 import org.dw.reliablemessage.observability.OpenTelemetryReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.observability.ReliableMessageHealthContributorFactory;
+import org.dw.reliablemessage.observability.ReliableMessageOpsEndpoint;
+import org.dw.reliablemessage.observability.ReliableMessageOpsService;
 import org.dw.reliablemessage.observability.ReliableMessageRuntimeMeterBinder;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.health.HealthContributor;
@@ -84,12 +93,16 @@ public class ReliableMessageObservabilityAutoConfiguration {
             ApplicationContext applicationContext,
             ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
             ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
+            ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
+            ObjectProvider<ProducerLogStore> producerLogStoreProvider,
             ObjectProvider<ReliableMessageConsumerLifecycle> consumerLifecycleProvider,
             ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider) {
         return new ReliableMessageRuntimeMeterBinder(
                 applicationContext,
                 listenerRegistrarProvider,
                 orchestratorProvider,
+                businessExecutorProvider,
+                producerLogStoreProvider,
                 consumerLifecycleProvider,
                 compensationLifecycleProvider
         );
@@ -108,6 +121,45 @@ public class ReliableMessageObservabilityAutoConfiguration {
                 consumerLifecycleProvider,
                 compensationLifecycleProvider
         );
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "org.springframework.boot.actuate.endpoint.annotation.Endpoint")
+    @ConditionalOnProperty(prefix = "quick.reliable-message.ops", name = "enabled", havingValue = "true")
+    @ConditionalOnMissingBean
+    public ReliableMessageOpsService reliableMessageOpsService(
+            ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
+            ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
+            ObjectProvider<ReliableMessageCompensationService> compensationServiceProvider,
+            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
+            ObjectProvider<ProducerLogStore> producerLogStoreProvider,
+            ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
+            ReliableMessageDigestGenerator digestGenerator,
+            ReliableMessageRecordFactory recordFactory,
+            ReliableMessageTraceContextBridge traceContextBridge,
+            ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
+            ReliableMessageProperties properties) {
+        return new ReliableMessageOpsService(
+                orchestratorProvider,
+                listenerRegistrarProvider,
+                compensationServiceProvider,
+                consumerStateStoreProvider,
+                producerLogStoreProvider,
+                businessExecutorProvider,
+                digestGenerator,
+                recordFactory,
+                traceContextBridge,
+                observationCollectorProvider,
+                properties
+        );
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "org.springframework.boot.actuate.endpoint.annotation.Endpoint")
+    @ConditionalOnProperty(prefix = "quick.reliable-message.ops", name = "enabled", havingValue = "true")
+    @ConditionalOnMissingBean
+    public ReliableMessageOpsEndpoint reliableMessageOpsEndpoint(ReliableMessageOpsService reliableMessageOpsService) {
+        return new ReliableMessageOpsEndpoint(reliableMessageOpsService);
     }
 
     private QuickMdcSupport fallbackQuickMdcSupport(Environment environment) {

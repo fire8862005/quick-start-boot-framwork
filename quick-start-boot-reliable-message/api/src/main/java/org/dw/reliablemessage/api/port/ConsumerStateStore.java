@@ -1,6 +1,8 @@
 package org.dw.reliablemessage.api.port;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
@@ -77,6 +79,48 @@ public interface ConsumerStateStore {
      */
     default void saveConsumerParkedRecord(ConsumerParkedRecord record) {
         throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 saveConsumerParkedRecord");
+    }
+
+    /**
+     * 按 parkedId 查询单条停车记录。
+     */
+    default Optional<ConsumerParkedRecord> findParkedRecord(String parkedId) {
+        return Optional.empty();
+    }
+
+    /**
+     * 按条件查询停车记录列表。
+     */
+    default List<ConsumerParkedRecord> findParkedRecords(ConsumerParkedRecordQuery query) {
+        return List.of();
+    }
+
+    /**
+     * 尝试为停车记录获取一次人工回放执行权。
+     *
+     * @return true 表示当前实例已成功拿到本次回放执行权
+     */
+    default boolean tryAcquireParkedReplay(String parkedId,
+                                           String replayOwner,
+                                           Instant replayStartedAt,
+                                           Duration replayLockTimeout) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 tryAcquireParkedReplay");
+    }
+
+    /**
+     * 在人工回放失败后释放本次回放执行权，允许后续再次回放。
+     */
+    default void releaseParkedReplay(String parkedId, String replayOwner) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 releaseParkedReplay");
+    }
+
+    /**
+     * 把停车记录标记为已回放完成。
+     *
+     * @return true 表示状态切换成功
+     */
+    default boolean markParkedRecordReplayed(String parkedId, String replayOwner, Instant replayedAt) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 markParkedRecordReplayed");
     }
 
     void saveConsumerWorkRecord(ConsumerWorkRecord record);

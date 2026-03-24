@@ -101,13 +101,16 @@ quick:
     observability:
       # reliable-message 领域观测总开关；默认 true。
       enabled: true
+    ops:
+      # 1 期运维止血入口；默认关闭，显式打开后才会注册 Actuator 端点。
+      enabled: true
 
 management:
   endpoints:
     web:
-      # 建议至少开放这三个端点，便于本地联调和平台采集。
+      # 如果你准备使用 1 期运维止血入口，记得把 reliableMessageOps 一并开放出来。
       exposure:
-        include: health,metrics,prometheus
+        include: health,metrics,prometheus,reliableMessageOps
   endpoint:
     health:
       # 联调期建议打开详情，便于看到 reliableMessage 子健康项。
@@ -146,6 +149,8 @@ management:
   - `quick.reliable.message.duplicate.total`
   - `quick.reliable.message.consume.parked.total`
   - `quick.reliable.message.consume.parked.duplicate.total`
+  - `quick.reliable.message.consume.parked.replay.total`
+  - `quick.reliable.message.consume.parked.replay.fail.total`
 - 补偿与死信
   - `quick.reliable.message.compensation.scan.total`
   - `quick.reliable.message.compensation.retry.total`
@@ -153,6 +158,14 @@ management:
 - 运行态
   - `quick.reliable.message.listener.count`
   - `quick.reliable.message.inflight.count`
+  - `quick.reliable.message.business.queue.size`
+  - `quick.reliable.message.business.active.count`
+  - `quick.reliable.message.business.pool.size`
+  - `quick.reliable.message.business.rejected.total`
+  - `quick.reliable.message.consumer.blocked.listener.count`
+  - `quick.reliable.message.consumer.blocked.partition.count`
+  - `quick.reliable.message.producer.processing.backlog`
+  - `quick.reliable.message.compensation.backlog`
   - `quick.reliable.message.producer.running`
   - `quick.reliable.message.consumer.running`
   - `quick.reliable.message.compensation.running`
@@ -165,6 +178,45 @@ Actuator health 会新增 `reliableMessage` 复合健康项，当前包含：
 - `consumer`
 - `compensation`
 - `listenerRegistry`
+
+#### 1 期运维止血入口
+
+当前会额外注册一个 Actuator Endpoint：`reliableMessageOps`。  
+它只做“当前实例级止血”，不把框架扩成复杂控制台：
+
+- `pauseListener`
+  - 暂停当前实例上的某个 listener
+- `resumeListener`
+  - 恢复当前实例上的某个 listener
+- `triggerCompensationNow`
+  - 立刻在当前实例触发一次补偿扫描
+- `parked`
+  - 按 `digest / listenerId / group / status` 只读查询停车记录
+- `replayParked`
+  - 按 `parkedId` 单条人工回放
+  - 多实例下会先抢停车记录上的回放租约，避免同一条停车消息被并发重放
+
+示例：
+
+```bash
+# 查看当前实例的 listener 运行态、线程池快照和 backlog。
+curl http://localhost:8080/actuator/reliableMessageOps
+
+# 查询当前仍在停车场中的消息。
+curl "http://localhost:8080/actuator/reliableMessageOps/parked?status=PARKED&limit=20"
+
+# 暂停当前实例上的某个 listener。
+curl -X POST "http://localhost:8080/actuator/reliableMessageOps/pauseListener?listenerId=orderPaidListener"
+
+# 恢复当前实例上的某个 listener。
+curl -X POST "http://localhost:8080/actuator/reliableMessageOps/resumeListener?listenerId=orderPaidListener"
+
+# 手工触发一次当前实例补偿扫描。
+curl -X POST "http://localhost:8080/actuator/reliableMessageOps/triggerCompensationNow"
+
+# 按 parkedId 回放一条停车消息。
+curl -X POST "http://localhost:8080/actuator/reliableMessageOps/replayParked?parkedId=<parked-id>"
+```
 
 #### 结构化日志键
 
@@ -207,6 +259,8 @@ Actuator health 会新增 `reliableMessage` 复合健康项，当前包含：
 | 消费 | `rm.consume.blocked` | 某条失败消息阻断了连续区间 ack |
 | 消费 | `rm.consume.parked` | 当前失败消息已写入停车场，并放行后续连续区间 ack |
 | 消费 | `rm.consume.parked_duplicate` | 重复投递再次命中已停车消息，本次不再执行业务，仅放行提交 |
+| 消费 | `rm.consume.parked_replay` | 停车消息人工回放成功 |
+| 消费 | `rm.consume.parked_replay_fail` | 停车消息人工回放失败 |
 | 补偿 | `rm.compensation.scan` | 补偿扫描启动 |
 | 补偿 | `rm.compensation.retry` | 消息进入补偿重试 |
 | 补偿 | `rm.compensation.dead` | 消息进入死信 |
@@ -354,5 +408,10 @@ Provider 侧的实现方式是：
   - 先查 `rm.consume.parked` 和 `quick.reliable.message.consume.parked.total`
 - 查“停车后的消息后来又被重复投递了多少次”
   - 先看 `rm.consume.parked_duplicate` 和 `quick.reliable.message.consume.parked.duplicate.total`
+- 查“停车消息人工回放是否已经成功或失败”
+  - 先看 `rm.consume.parked_replay`、`rm.consume.parked_replay_fail`
+- 想人工止血但又不想重启
+  - 先用 `reliableMessageOps` Endpoint 做当前实例级 `pause/resume/triggerCompensationNow`
+  - 停车消息回放用 `replayParked(parkedId)`；该动作会做集群级防重放
 - 查单条消息完整轨迹
   - 直接按 `digest` 看 `Reliable Message Timeline`

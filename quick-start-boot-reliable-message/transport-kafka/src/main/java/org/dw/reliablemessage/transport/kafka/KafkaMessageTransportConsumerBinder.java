@@ -163,6 +163,7 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
     private static final class KafkaMessageTransportConsumerHandle implements MessageTransportConsumerHandle {
 
         private final MessageListenerContainer container;
+        private volatile boolean paused;
 
         private KafkaMessageTransportConsumerHandle(MessageListenerContainer container) {
             this.container = container;
@@ -171,16 +172,35 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         @Override
         public void start() {
             container.start();
+            paused = false;
         }
 
         @Override
         public void stop() {
             container.stop();
+            paused = false;
         }
 
         @Override
         public boolean isRunning() {
             return container.isRunning();
+        }
+
+        @Override
+        public void pause() {
+            container.pause();
+            paused = true;
+        }
+
+        @Override
+        public void resume() {
+            container.resume();
+            paused = false;
+        }
+
+        @Override
+        public boolean isPaused() {
+            return paused;
         }
     }
 

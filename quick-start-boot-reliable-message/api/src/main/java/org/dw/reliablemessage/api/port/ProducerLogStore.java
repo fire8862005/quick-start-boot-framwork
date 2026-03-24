@@ -43,4 +43,22 @@ public interface ProducerLogStore {
     void saveDeadRecord(DeadMessageRecord record);
 
     List<ProcessingMessageRecord> findCompensationCandidates(int limit);
+
+    /**
+     * 当前 processing log 中仍未归档的记录数量。
+     * <p>
+     * 默认返回 0，便于非 Mongo 实现按需渐进支持。
+     */
+    default long countProcessingBacklog() {
+        return 0L;
+    }
+
+    /**
+     * 当前等待补偿处理的记录数量。
+     * <p>
+     * 默认返回 0，便于非 Mongo 实现按需渐进支持。
+     */
+    default long countCompensationBacklog() {
+        return 0L;
+    }
 }

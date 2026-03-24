@@ -37,6 +37,7 @@ import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -1395,41 +1396,46 @@ class ConsumerRuntimeOrchestratorTest {
                         java.time.Instant.now(),
                         java.time.Instant.now()
                 ));
-        when(recordFactory.buildConsumerParkedRecord(any(), anyString(), anyInt(), anyString(), any(), anyString(), anyString(), anyString(), anyString(), anyString()))
+        when(recordFactory.buildConsumerParkedRecord(any(), anyString(), anyString(), anyInt(), anyString(), any(), anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenAnswer(invocation -> {
                     ReliableMessage<?> message = invocation.getArgument(0, ReliableMessage.class);
                     return new ConsumerParkedRecord(
                             message.getDigest() + "-parked",
+                            invocation.getArgument(1, String.class),
                             message.getDigest(),
                             message.getHeader() == null ? "" : message.getHeader().messageId(),
-                            invocation.getArgument(1, String.class),
-                            invocation.getArgument(2, Integer.class),
-                            invocation.getArgument(3, String.class),
-                            invocation.getArgument(4, Long.class),
-                            invocation.getArgument(5, String.class),
+                            invocation.getArgument(2, String.class),
+                            invocation.getArgument(3, Integer.class),
+                            invocation.getArgument(4, String.class),
+                            invocation.getArgument(5, Long.class),
+                            invocation.getArgument(6, String.class),
                             message.getMessageKey(),
                             message.getType(),
                             message.getSubtype(),
-                            invocation.getArgument(6, String.class),
                             invocation.getArgument(7, String.class),
-                            "{}",
                             invocation.getArgument(8, String.class),
+                            "{}",
                             invocation.getArgument(9, String.class),
+                            invocation.getArgument(10, String.class),
+                            "",
+                            null,
+                            ConsumerParkedStatus.PARKED,
+                            null,
                             java.time.Instant.now()
-                    );
+                        );
                 });
-        when(recordFactory.buildRawConsumerParkedRecord(anyString(), anyInt(), anyString(), any(), anyString(), anyString(), anyString(),
+        when(recordFactory.buildRawConsumerParkedRecord(anyString(), anyString(), anyInt(), anyString(), any(), anyString(), anyString(), anyString(),
                 anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenAnswer(invocation -> new ConsumerParkedRecord(
                         invocation.getArgument(0, String.class) + "-parked",
-                        invocation.getArgument(5, String.class),
+                        invocation.getArgument(1, String.class),
                         invocation.getArgument(6, String.class),
-                        invocation.getArgument(0, String.class),
-                        invocation.getArgument(1, Integer.class),
-                        invocation.getArgument(2, String.class),
-                        invocation.getArgument(3, Long.class),
-                        invocation.getArgument(4, String.class),
                         invocation.getArgument(7, String.class),
+                        invocation.getArgument(0, String.class),
+                        invocation.getArgument(2, Integer.class),
+                        invocation.getArgument(3, String.class),
+                        invocation.getArgument(4, Long.class),
+                        invocation.getArgument(5, String.class),
                         invocation.getArgument(8, String.class),
                         invocation.getArgument(9, String.class),
                         invocation.getArgument(10, String.class),
@@ -1437,6 +1443,11 @@ class ConsumerRuntimeOrchestratorTest {
                         invocation.getArgument(12, String.class),
                         invocation.getArgument(13, String.class),
                         invocation.getArgument(14, String.class),
+                        invocation.getArgument(15, String.class),
+                        "",
+                        null,
+                        ConsumerParkedStatus.PARKED,
+                        null,
                         java.time.Instant.now()
                 ));
     }

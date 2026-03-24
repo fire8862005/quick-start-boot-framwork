@@ -68,4 +68,16 @@ public interface ReliableMessageObservationCollector {
      */
     default void recordParked(String provider, String topic, String type, String subtype) {
     }
+
+    /**
+     * 记录一次停车消息人工回放成功。
+     */
+    default void recordParkedReplay(String provider, String topic, String type, String subtype) {
+    }
+
+    /**
+     * 记录一次停车消息人工回放失败。
+     */
+    default void recordParkedReplayFail(String provider, String topic, String type, String subtype) {
+    }
 }
