@@ -197,10 +197,9 @@ public class ReliableMessageOpsService {
             org.dw.reliablemessage.api.model.ReliableMessage<?> message =
                     digestGenerator.deserialize(parkedRecord.messageJson(), listener.definition().getPayloadType());
             try (ReliableMessageTraceContextBridge.TraceScope ignored = traceContextBridge.openScope(buildReplayTraceContext(parkedRecord))) {
+                leaseGuard.assertActive(parkedId);
                 listener.invoker().invoke(message);
-                if (leaseGuard.lost()) {
-                    throw new IllegalStateException("停车消息人工回放租约已失效，当前实例不再确认本次回放结果: " + parkedId);
-                }
+                leaseGuard.assertActive(parkedId);
                 consumerStateStore.markConsumerMessageConsumed(claimId);
                 replayed = consumerStateStore.markParkedRecordReplayed(parkedId, instanceReplayOwner, Instant.now());
                 if (!replayed) {
@@ -404,19 +403,22 @@ public class ReliableMessageOpsService {
                         lost.set(true);
                     }
                 } catch (Exception exception) {
+                    lost.set(true);
                     ReliableMessageTraceEventLogger.warn("rm.consume.parked_replay_lease_renew_retry",
                             Map.of(
                                     ReliableMessageTraceLogKeys.CODE, REPLAY_CODE,
                                     ReliableMessageTraceLogKeys.RESULT, "parked-replay-lease-renew-retry"
                             ),
-                            "停车消息回放租约续租失败，将按下个心跳继续重试");
+                            "停车消息回放租约续租失败，当前实例将保守终止本次回放确认");
                 }
             }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
             return new ParkedReplayLeaseGuard(scheduler, renewFuture, lost);
         }
 
-        private boolean lost() {
-            return lost.get();
+        private void assertActive(String parkedId) {
+            if (lost.get()) {
+                throw new IllegalStateException("停车消息人工回放租约已失效，当前实例不再确认本次回放结果: " + parkedId);
+            }
         }
 
         @Override

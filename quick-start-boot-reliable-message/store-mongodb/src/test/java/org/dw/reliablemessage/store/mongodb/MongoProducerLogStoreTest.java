@@ -6,10 +6,17 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import org.dw.reliablemessage.core.support.ReliableMessageCollections;
+import java.time.Instant;
+
+import com.mongodb.client.result.UpdateResult;
+
+import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
+import org.dw.reliablemessage.store.mongodb.document.ProcessingMessageDocument;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 /**
  * MongoDB 生产日志存储测试。
@@ -19,7 +26,7 @@ class MongoProducerLogStoreTest {
     @Test
     void shouldCountProcessingBacklog() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        when(mongoTemplate.count(any(Query.class), eq(ReliableMessageCollections.PROCESSING_LOG)))
+        when(mongoTemplate.count(any(Query.class), eq(ProcessingMessageDocument.class)))
                 .thenReturn(7L);
         MongoProducerLogStore producerLogStore = new MongoProducerLogStore(mongoTemplate);
 
@@ -29,10 +36,64 @@ class MongoProducerLogStoreTest {
     @Test
     void shouldCountCompensationBacklog() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        when(mongoTemplate.count(any(Query.class), eq(ReliableMessageCollections.PROCESSING_LOG)))
+        when(mongoTemplate.count(any(Query.class), eq(ProcessingMessageDocument.class)))
                 .thenReturn(4L);
         MongoProducerLogStore producerLogStore = new MongoProducerLogStore(mongoTemplate);
 
         assertThat(producerLogStore.countCompensationBacklog()).isEqualTo(4L);
+    }
+
+    @Test
+    void shouldCompareAndSetProcessingRecord() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ProcessingMessageDocument.class)))
+                .thenReturn(updateResult);
+        MongoProducerLogStore producerLogStore = new MongoProducerLogStore(mongoTemplate);
+
+        boolean updated = producerLogStore.tryUpdateProcessingRecord(buildRecord("digest-a"), buildRecord("digest-a").withRetryStatus(1));
+
+        assertThat(updated).isTrue();
+    }
+
+    @Test
+    void shouldReturnFalseWhenCompareAndSetSnapshotMismatch() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(0L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ProcessingMessageDocument.class)))
+                .thenReturn(updateResult);
+        MongoProducerLogStore producerLogStore = new MongoProducerLogStore(mongoTemplate);
+
+        boolean updated = producerLogStore.tryUpdateProcessingRecord(buildRecord("digest-b"), buildRecord("digest-b").withRetryStatus(1));
+
+        assertThat(updated).isFalse();
+    }
+
+    private ProcessingMessageRecord buildRecord(String digest) {
+        Instant now = Instant.now();
+        return new ProcessingMessageRecord(
+                digest,
+                "biz-" + digest,
+                "message-" + digest,
+                0,
+                "message-" + digest,
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                0,
+                false,
+                ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{}",
+                "",
+                "",
+                now,
+                now.minusSeconds(5)
+        );
     }
 }

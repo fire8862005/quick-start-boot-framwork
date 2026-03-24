@@ -139,6 +139,7 @@ flowchart TB
 - 监听器注册、生命周期、消费运行时都在框架内部统一编排
 - Kafka / Pulsar 只是 transport family，不把可靠语义散落到业务侧
 - Mongo、锁和可观测性都作为可靠消息公共运行时的基础设施
+- 补偿扫描在集群场景下会对分布式锁做续租，并且对 processing record 用 compare-and-set 推进状态，避免多个实例基于旧快照重复补偿同一条消息
 
 ### 3.2 发送时序
 

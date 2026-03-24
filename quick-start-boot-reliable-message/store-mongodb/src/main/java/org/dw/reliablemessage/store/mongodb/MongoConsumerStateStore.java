@@ -16,7 +16,10 @@ import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
-import org.dw.reliablemessage.core.support.ReliableMessageCollections;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerMessageDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerOffsetDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerParkedDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerWorkDocument;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -40,8 +43,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         String id = digest + "-" + topic + "-" + group;
         return mongoTemplate.exists(Query.query(Criteria.where("_id").is(id)
                         .and("state").is(ConsumerMessageState.CONSUMED.name())),
-                ConsumerMessageRecord.class,
-                ReliableMessageCollections.CONSUMER_LOG);
+                ConsumerMessageDocument.class);
     }
 
     @Override
@@ -60,7 +62,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
 
     @Override
     public void saveConsumerMessageRecord(ConsumerMessageRecord record) {
-        mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_LOG);
+        mongoTemplate.save(ConsumerMessageDocument.fromRecord(record));
     }
 
     @Override
@@ -70,8 +72,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 new Update()
                         .set("state", ConsumerMessageState.CONSUMED.name())
                         .set("updatedAt", Instant.now()),
-                ConsumerMessageRecord.class,
-                ReliableMessageCollections.CONSUMER_LOG
+                ConsumerMessageDocument.class
         );
         if (updateResult.getMatchedCount() == 0) {
             throw new IllegalStateException("未找到可完成的消费 claim: " + id);
@@ -85,64 +86,60 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 new Update()
                         .set("state", ConsumerMessageState.FAILED.name())
                         .set("updatedAt", Instant.now()),
-                ConsumerMessageRecord.class,
-                ReliableMessageCollections.CONSUMER_LOG
+                ConsumerMessageDocument.class
         );
     }
 
     @Override
     public void parkConsumerMessageRecord(ConsumerMessageRecord record) {
-        ConsumerMessageRecord existing = mongoTemplate.findById(
+        ConsumerMessageDocument existing = mongoTemplate.findById(
                 record.id(),
-                ConsumerMessageRecord.class,
-                ReliableMessageCollections.CONSUMER_LOG
+                ConsumerMessageDocument.class
         );
         if (existing == null) {
-            mongoTemplate.save(record.withState(ConsumerMessageState.PARKED), ReliableMessageCollections.CONSUMER_LOG);
+            mongoTemplate.save(ConsumerMessageDocument.fromRecord(record.withState(ConsumerMessageState.PARKED)));
             return;
         }
-        ConsumerMessageState state = ConsumerMessageState.from(existing.state());
+        ConsumerMessageRecord existingRecord = existing.toRecord();
+        ConsumerMessageState state = ConsumerMessageState.from(existingRecord.state());
         if (state == ConsumerMessageState.CONSUMED) {
             throw new IllegalStateException("已消费完成的 claim 不允许再进入停车场: " + record.id());
         }
         if (state == ConsumerMessageState.PARKED) {
-            mongoTemplate.save(mergeState(existing, record, ConsumerMessageState.PARKED), ReliableMessageCollections.CONSUMER_LOG);
+            mongoTemplate.save(ConsumerMessageDocument.fromRecord(
+                    mergeState(existingRecord, record, ConsumerMessageState.PARKED)
+            ));
             return;
         }
-        mongoTemplate.save(mergeState(existing, record, ConsumerMessageState.PARKED), ReliableMessageCollections.CONSUMER_LOG);
+        mongoTemplate.save(ConsumerMessageDocument.fromRecord(
+                mergeState(existingRecord, record, ConsumerMessageState.PARKED)
+        ));
     }
 
     @Override
     public void deleteConsumerMessageRecord(String id) {
-        mongoTemplate.remove(Query.query(Criteria.where("_id").is(id)),
-                ConsumerMessageRecord.class,
-                ReliableMessageCollections.CONSUMER_LOG);
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is(id)), ConsumerMessageDocument.class);
     }
 
     @Override
     public void saveConsumerWorkRecord(ConsumerWorkRecord record) {
-        mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_WORK_LOG);
+        mongoTemplate.save(ConsumerWorkDocument.fromRecord(record));
     }
 
     @Override
     public void saveConsumerParkedRecord(ConsumerParkedRecord record) {
-        mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+        mongoTemplate.save(ConsumerParkedDocument.fromRecord(record));
     }
 
     @Override
     public void deleteConsumerParkedRecord(String parkedId) {
-        mongoTemplate.remove(Query.query(Criteria.where("_id").is(parkedId)),
-                ConsumerParkedRecord.class,
-                ReliableMessageCollections.CONSUMER_PARKED_LOG);
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is(parkedId)), ConsumerParkedDocument.class);
     }
 
     @Override
     public Optional<ConsumerParkedRecord> findParkedRecord(String parkedId) {
-        return Optional.ofNullable(mongoTemplate.findById(
-                parkedId,
-                ConsumerParkedRecord.class,
-                ReliableMessageCollections.CONSUMER_PARKED_LOG
-        ));
+        return Optional.ofNullable(mongoTemplate.findById(parkedId, ConsumerParkedDocument.class))
+                .map(ConsumerParkedDocument::toRecord);
     }
 
     @Override
@@ -160,7 +157,9 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         if (query.status() != null) {
             mongoQuery.addCriteria(Criteria.where("status").is(query.status().name()));
         }
-        return mongoTemplate.find(mongoQuery, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+        return mongoTemplate.find(mongoQuery, ConsumerParkedDocument.class).stream()
+                .map(ConsumerParkedDocument::toRecord)
+                .toList();
     }
 
     @Override
@@ -178,7 +177,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         Update update = new Update()
                 .set("replayOwner", replayOwner)
                 .set("replayStartedAt", replayStartedAt);
-        return mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG)
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class)
                 .getModifiedCount() > 0;
     }
 
@@ -190,7 +189,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         Update update = new Update()
                 .unset("replayOwner")
                 .unset("replayStartedAt");
-        mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+        mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class);
     }
 
     @Override
@@ -200,7 +199,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 .and("replayOwner").is(replayOwner));
         Update update = new Update()
                 .set("replayStartedAt", replayStartedAt);
-        return mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG)
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class)
                 .getModifiedCount() > 0;
     }
 
@@ -214,25 +213,25 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 .set("replayedAt", replayedAt)
                 .unset("replayOwner")
                 .unset("replayStartedAt");
-        return mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG)
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class)
                 .getModifiedCount() > 0;
     }
 
     @Override
     public Optional<ConsumerOffsetRecord> findOffset(String topic, int partition, String group) {
         String id = topic + "-" + partition + "-" + group;
-        return Optional.ofNullable(mongoTemplate.findById(id, ConsumerOffsetRecord.class,
-                ReliableMessageCollections.CONSUMER_OFFSET_LOG));
+        return Optional.ofNullable(mongoTemplate.findById(id, ConsumerOffsetDocument.class))
+                .map(ConsumerOffsetDocument::toRecord);
     }
 
     @Override
     public void saveOffset(ConsumerOffsetRecord record) {
-        mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_OFFSET_LOG);
+        mongoTemplate.save(ConsumerOffsetDocument.fromRecord(record));
     }
 
     private boolean tryInsertClaim(ConsumerMessageRecord record) {
         try {
-            mongoTemplate.insert(record, ReliableMessageCollections.CONSUMER_LOG);
+            mongoTemplate.insert(ConsumerMessageDocument.fromRecord(record));
             return true;
         } catch (DuplicateKeyException duplicateKeyException) {
             return false;
@@ -242,10 +241,9 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     private ConsumerMessageClaimResult resolveExistingClaim(ConsumerMessageRecord record, Duration processingTimeout) {
         int maxAttempts = 3;
         for (int attempt = 0; attempt < maxAttempts; attempt++) {
-            ConsumerMessageRecord existing = mongoTemplate.findById(
+            ConsumerMessageDocument existing = mongoTemplate.findById(
                     record.id(),
-                    ConsumerMessageRecord.class,
-                    ReliableMessageCollections.CONSUMER_LOG
+                    ConsumerMessageDocument.class
             );
             if (existing == null) {
                 if (tryInsertClaim(record)) {
@@ -253,19 +251,20 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 }
                 continue;
             }
-            ConsumerMessageState state = ConsumerMessageState.from(existing.state());
+            ConsumerMessageRecord existingRecord = existing.toRecord();
+            ConsumerMessageState state = ConsumerMessageState.from(existingRecord.state());
             if (state == ConsumerMessageState.CONSUMED) {
                 return ConsumerMessageClaimResult.ALREADY_CONSUMED;
             }
             if (state == ConsumerMessageState.PARKED) {
                 return ConsumerMessageClaimResult.ALREADY_PARKED;
             }
-            if (state == ConsumerMessageState.FAILED && tryTakeOverClaim(record, existing, ConsumerMessageState.FAILED)) {
+            if (state == ConsumerMessageState.FAILED && tryTakeOverClaim(record, existingRecord, ConsumerMessageState.FAILED)) {
                 return ConsumerMessageClaimResult.ACQUIRED;
             }
             if (state == ConsumerMessageState.PROCESSING
-                    && isClaimExpired(existing, processingTimeout, record.updatedAt())
-                    && tryTakeOverClaim(record, existing, ConsumerMessageState.PROCESSING)) {
+                    && isClaimExpired(existingRecord, processingTimeout, record.updatedAt())
+                    && tryTakeOverClaim(record, existingRecord, ConsumerMessageState.PROCESSING)) {
                 return ConsumerMessageClaimResult.ACQUIRED;
             }
             if (state == ConsumerMessageState.PROCESSING) {
@@ -294,8 +293,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         UpdateResult updateResult = mongoTemplate.updateFirst(
                 query,
                 buildProcessingClaimUpdate(record),
-                ConsumerMessageRecord.class,
-                ReliableMessageCollections.CONSUMER_LOG
+                ConsumerMessageDocument.class
         );
         return updateResult.getModifiedCount() > 0;
     }

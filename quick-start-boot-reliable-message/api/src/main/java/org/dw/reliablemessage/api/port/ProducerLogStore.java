@@ -22,6 +22,18 @@ public interface ProducerLogStore {
     void updateProcessingRecord(ProcessingMessageRecord record);
 
     /**
+     * 基于当前记录快照做一次 compare-and-set 更新。
+     * <p>
+     * 主要用于补偿扫描场景，避免多个扫描线程基于同一份旧快照把记录重复推进到补偿发送态。
+     *
+     * @return true 表示当前快照仍然有效且状态切换成功
+     */
+    default boolean tryUpdateProcessingRecord(ProcessingMessageRecord current, ProcessingMessageRecord next) {
+        updateProcessingRecord(next);
+        return true;
+    }
+
+    /**
      * 发送仍在进行时刷新 dispatching 记录活动时间，避免补偿线程把活跃发送误判成僵尸记录。
      *
      * @return true 表示仍存在可刷新的 dispatching 记录

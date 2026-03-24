@@ -5,6 +5,11 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
@@ -82,7 +87,7 @@ public class ReliableMessageCompensationService {
                 observationHandle.stop("skipped", "lock-not-acquired", null);
                 return;
             }
-            try {
+            try (CompensationScanLeaseGuard leaseGuard = CompensationScanLeaseGuard.start(executionLock, lockName, leaseTimeout)) {
                 List<ProcessingMessageRecord> candidates = producerLogStore.findCompensationCandidates(batchSize);
                 observationCollector.recordCompensationScan(resolveProvider(candidates), candidates.size());
                 ReliableMessageTraceEventLogger.info("rm.compensation.scan",
@@ -93,8 +98,10 @@ public class ReliableMessageCompensationService {
                         ),
                         "可靠消息补偿扫描完成");
                 for (ProcessingMessageRecord candidate : candidates) {
+                    leaseGuard.assertActive();
                     handle(candidate);
                 }
+                leaseGuard.assertActive();
                 observationHandle.stop("success", "0", null);
             } catch (Exception exception) {
                 observationHandle.stop("fail", "reliable-message.compensation.scan", exception);
@@ -118,7 +125,9 @@ public class ReliableMessageCompensationService {
             return;
         }
         ProcessingMessageRecord retryRecord = record.withRetryStatus(record.retryTimes() == null ? 1 : record.retryTimes() + 1);
-        producerLogStore.updateProcessingRecord(retryRecord);
+        if (!producerLogStore.tryUpdateProcessingRecord(record, retryRecord)) {
+            return;
+        }
         try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(buildTraceContext(retryRecord))) {
             ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
                     buildCompensationContext("retry", retryRecord)
@@ -183,7 +192,9 @@ public class ReliableMessageCompensationService {
 
     private void moveToDead(ProcessingMessageRecord record) {
         ProcessingMessageRecord deadRecord = record.markDead();
-        producerLogStore.updateProcessingRecord(deadRecord);
+        if (!producerLogStore.tryUpdateProcessingRecord(record, deadRecord)) {
+            return;
+        }
         producerLogStore.saveDeadRecord(recordFactory.buildDeadRecord(deadRecord));
         producerLogStore.deleteProcessingRecord(deadRecord.id());
         ReliableMessageTraceEventLogger.warn("rm.compensation.dead", buildCompensationFields(deadRecord, "0", "dead"), "可靠消息进入死信");
@@ -242,5 +253,74 @@ public class ReliableMessageCompensationService {
             return "unknown";
         }
         return ReliableMessageProviderDetector.detect(candidates.get(0).topic(), "");
+    }
+
+    /**
+     * 补偿扫描是“拿到分布式锁后整批遍历候选”的模型。
+     * 如果扫描时间超过租约，而锁又没有续租，就会出现两个实例同时基于不同批次快照推进补偿。
+     * 这里在扫描期间持续续租；一旦续租失败，则保守地中断本轮扫描，避免继续处理陈旧快照。
+     */
+    private static final class CompensationScanLeaseGuard implements AutoCloseable {
+
+        private final ScheduledExecutorService scheduler;
+        private final ScheduledFuture<?> renewFuture;
+        private final AtomicBoolean lost;
+
+        private CompensationScanLeaseGuard(ScheduledExecutorService scheduler,
+                                           ScheduledFuture<?> renewFuture,
+                                           AtomicBoolean lost) {
+            this.scheduler = scheduler;
+            this.renewFuture = renewFuture;
+            this.lost = lost;
+        }
+
+        private static CompensationScanLeaseGuard start(DistributedExecutionLock executionLock,
+                                                        String lockName,
+                                                        Duration leaseTimeout) {
+            if (leaseTimeout == null || leaseTimeout.isZero() || leaseTimeout.isNegative()) {
+                return new CompensationScanLeaseGuard(null, null, new AtomicBoolean(false));
+            }
+            long renewIntervalMillis = Math.max(10L, Math.min(leaseTimeout.toMillis() / 3L, 30_000L));
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "reliable-message-compensation-lock-renew");
+                thread.setDaemon(true);
+                return thread;
+            });
+            AtomicBoolean lost = new AtomicBoolean(false);
+            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    boolean renewed = executionLock.renewLock(lockName, leaseTimeout.toMillis());
+                    if (!renewed) {
+                        lost.set(true);
+                    }
+                } catch (Exception exception) {
+                    lost.set(true);
+                    ReliableMessageTraceEventLogger.error("rm.compensation.lock_renew_fail",
+                            Map.of(
+                                    ReliableMessageTraceLogKeys.CODE, "reliable-message.compensation.lock-renew",
+                                    ReliableMessageTraceLogKeys.RESULT, "lock-renew-fail"
+                            ),
+                            "可靠消息补偿扫描续租失败，本轮扫描将保守中止",
+                            exception);
+                }
+            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
+            return new CompensationScanLeaseGuard(scheduler, renewFuture, lost);
+        }
+
+        private void assertActive() {
+            if (lost.get()) {
+                throw new IllegalStateException("可靠消息补偿扫描锁租约已失效，本轮扫描停止继续处理候选记录");
+            }
+        }
+
+        @Override
+        public void close() {
+            if (renewFuture != null) {
+                renewFuture.cancel(true);
+            }
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+            }
+        }
     }
 }

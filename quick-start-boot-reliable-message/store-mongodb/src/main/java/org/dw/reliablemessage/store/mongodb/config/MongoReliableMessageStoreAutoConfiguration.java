@@ -15,6 +15,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.data.mongodb.core.convert.MongoConverter;
 import org.springframework.data.mongodb.core.MongoTemplate;
 
 /**
@@ -39,6 +40,14 @@ public class MongoReliableMessageStoreAutoConfiguration {
     @Conditional(ConsumerStarterCondition.class)
     public ConsumerStateStore consumerStateStore(MongoTemplate mongoTemplate) {
         return new MongoConsumerStateStore(mongoTemplate);
+    }
+
+    @Bean
+    @ConditionalOnBean({MongoTemplate.class, MongoConverter.class})
+    @ConditionalOnMissingBean
+    public MongoReliableMessageIndexInitializer mongoReliableMessageIndexInitializer(MongoTemplate mongoTemplate,
+                                                                                     MongoConverter mongoConverter) {
+        return new MongoReliableMessageIndexInitializer(mongoTemplate, mongoConverter);
     }
 
     static class ProducerStarterCondition extends AnyNestedCondition {

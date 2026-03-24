@@ -259,6 +259,58 @@ class ReliableMessageOpsServiceTest {
     }
 
     @Test
+    void shouldFailReplayWhenLeaseRenewThrows() throws Exception {
+        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
+        ConsumerParkedRecord parkedRecord = buildParkedRecord();
+        CountDownLatch renewalAttempted = new CountDownLatch(1);
+        RegisteredListener listener = buildRegisteredListener(message -> {
+            if (!renewalAttempted.await(1, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("lease-renew-not-attempted");
+            }
+            Thread.sleep(80L);
+        });
+        ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
+        when(registrar.getListenerRegistry()).thenReturn(new ListenerRegistry(List.of(listener)));
+        when(consumerStateStore.findParkedRecord("parked-1")).thenReturn(Optional.of(parkedRecord));
+        when(consumerStateStore.tryAcquireParkedReplay(eq("parked-1"), any(), any(), any())).thenReturn(true);
+        when(consumerStateStore.renewParkedReplay(eq("parked-1"), any(), any())).thenAnswer(invocation -> {
+            renewalAttempted.countDown();
+            throw new IllegalStateException("mongo-down");
+        });
+        when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
+        when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(buildMessage());
+        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString(), anyString()))
+                .thenReturn(new ConsumerWorkRecord("work-5", "", "", "topic-a", 0, "group-a", 1L,
+                        "", "", "reliable-message.parked-replay", "parked-replay-fail", "{}",
+                        Instant.now(), 1, Instant.now()));
+
+        ReliableMessageOpsService service = newService(
+                emptyProvider(),
+                provider(registrar),
+                emptyProvider(),
+                provider(consumerStateStore),
+                emptyProvider(),
+                emptyProvider(),
+                digestGenerator,
+                recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP,
+                provider(observationCollector),
+                properties(Duration.ofMillis(60))
+        );
+
+        Map<String, Object> result = service.replayParked("parked-1");
+
+        assertThat(result).containsEntry("status", "fail");
+        verify(consumerStateStore, never()).markConsumerMessageConsumed("claim-1");
+        verify(consumerStateStore, never()).markParkedRecordReplayed(eq("parked-1"), any(), any());
+        verify(consumerStateStore).releaseParkedReplay(eq("parked-1"), any());
+        verify(observationCollector).recordParkedReplayFail("kafka", "topic-a", "TYPE", "DEFAULT");
+    }
+
+    @Test
     void shouldExposeCurrentStateAndParkedQuery() {
         ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
         ProducerLogStore producerLogStore = mock(ProducerLogStore.class);

@@ -24,12 +24,14 @@ import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
-import org.dw.reliablemessage.core.support.ReliableMessageCollections;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+
+import org.dw.reliablemessage.store.mongodb.document.ConsumerMessageDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerParkedDocument;
 
 /**
  * MongoDB 消费状态存储测试。
@@ -40,10 +42,10 @@ class MongoConsumerStateStoreTest {
     void shouldReturnAlreadyConsumedWhenExistingClaimIsConsumed() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         ConsumerMessageRecord claim = buildClaim("claim-consumed", Instant.now());
-        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+        when(mongoTemplate.insert(any(ConsumerMessageDocument.class)))
                 .thenThrow(new DuplicateKeyException("dup"));
-        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
-                .thenReturn(new ConsumerMessageRecord(
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(new ConsumerMessageRecord(
                         claim.id(),
                         claim.digest(),
                         claim.messageId(),
@@ -55,31 +57,31 @@ class MongoConsumerStateStoreTest {
                         claim.createdAt(),
                         ConsumerMessageState.CONSUMED.name(),
                         claim.updatedAt()
-                ));
+                )));
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
         ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ALREADY_CONSUMED);
         verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerMessageRecord.class), anyString());
+                eq(ConsumerMessageDocument.class));
     }
 
     @Test
     void shouldReturnInProgressWhenExistingClaimIsFreshProcessing() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         ConsumerMessageRecord claim = buildClaim("claim-processing", Instant.now());
-        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+        when(mongoTemplate.insert(any(ConsumerMessageDocument.class)))
                 .thenThrow(new DuplicateKeyException("dup"));
-        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
-                .thenReturn(claim);
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(claim));
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
         ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
         verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerMessageRecord.class), anyString());
+                eq(ConsumerMessageDocument.class));
     }
 
     @Test
@@ -101,12 +103,13 @@ class MongoConsumerStateStoreTest {
         );
         UpdateResult updateResult = mock(UpdateResult.class);
         when(updateResult.getModifiedCount()).thenReturn(1L);
-        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+        when(mongoTemplate.insert(any(ConsumerMessageDocument.class)))
                 .thenThrow(new DuplicateKeyException("dup"));
-        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
-                .thenReturn(failedClaim);
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(failedClaim));
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                eq(ConsumerMessageDocument.class))
+                )
                 .thenReturn(updateResult);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
@@ -119,10 +122,10 @@ class MongoConsumerStateStoreTest {
     void shouldReturnAlreadyParkedWhenExistingClaimIsParked() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         ConsumerMessageRecord claim = buildClaim("claim-parked", Instant.now());
-        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+        when(mongoTemplate.insert(any(ConsumerMessageDocument.class)))
                 .thenThrow(new DuplicateKeyException("dup"));
-        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
-                .thenReturn(new ConsumerMessageRecord(
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(new ConsumerMessageRecord(
                         claim.id(),
                         claim.digest(),
                         claim.messageId(),
@@ -134,7 +137,7 @@ class MongoConsumerStateStoreTest {
                         claim.createdAt(),
                         ConsumerMessageState.PARKED.name(),
                         claim.updatedAt()
-                ));
+                )));
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
         ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
@@ -162,12 +165,13 @@ class MongoConsumerStateStoreTest {
         );
         UpdateResult updateResult = mock(UpdateResult.class);
         when(updateResult.getModifiedCount()).thenReturn(1L);
-        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+        when(mongoTemplate.insert(any(ConsumerMessageDocument.class)))
                 .thenThrow(new DuplicateKeyException("dup"));
-        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
-                .thenReturn(expiredClaim);
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(expiredClaim));
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                eq(ConsumerMessageDocument.class))
+                )
                 .thenReturn(updateResult);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
@@ -182,7 +186,8 @@ class MongoConsumerStateStoreTest {
         UpdateResult updateResult = mock(UpdateResult.class);
         when(updateResult.getMatchedCount()).thenReturn(0L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                eq(ConsumerMessageDocument.class))
+                )
                 .thenReturn(updateResult);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
@@ -197,15 +202,14 @@ class MongoConsumerStateStoreTest {
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
         ConsumerMessageRecord existing = buildClaim("claim-existing-park", Instant.now().minusSeconds(10));
         ConsumerMessageRecord latest = buildClaim("claim-existing-park", Instant.now());
-        when(mongoTemplate.findById(existing.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
-                .thenReturn(existing);
+        when(mongoTemplate.findById(existing.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(existing));
 
         consumerStateStore.parkConsumerMessageRecord(latest);
 
-        verify(mongoTemplate).save(argThat((ConsumerMessageRecord record) ->
-                        ConsumerMessageState.PARKED.name().equals(record.state())
-                                && existing.id().equals(record.id())),
-                eq(ReliableMessageCollections.CONSUMER_LOG));
+        verify(mongoTemplate).save(argThat((ConsumerMessageDocument document) ->
+                ConsumerMessageState.PARKED.name().equals(document.state())
+                        && existing.id().equals(document.id())));
     }
 
     @Test
@@ -213,15 +217,14 @@ class MongoConsumerStateStoreTest {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
         ConsumerMessageRecord claim = buildClaim("claim-insert-park", Instant.now());
-        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
                 .thenReturn(null);
 
         consumerStateStore.parkConsumerMessageRecord(claim);
 
-        verify(mongoTemplate).save(argThat((ConsumerMessageRecord record) ->
-                        ConsumerMessageState.PARKED.name().equals(record.state())
-                                && claim.id().equals(record.id())),
-                eq(ReliableMessageCollections.CONSUMER_LOG));
+        verify(mongoTemplate).save(argThat((ConsumerMessageDocument document) ->
+                ConsumerMessageState.PARKED.name().equals(document.state())
+                        && claim.id().equals(document.id())));
     }
 
     @Test
@@ -255,7 +258,7 @@ class MongoConsumerStateStoreTest {
 
         consumerStateStore.saveConsumerParkedRecord(parkedRecord);
 
-        verify(mongoTemplate).save(parkedRecord, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+        verify(mongoTemplate).save(ConsumerParkedDocument.fromRecord(parkedRecord));
     }
 
     @Test
@@ -285,8 +288,8 @@ class MongoConsumerStateStoreTest {
                 null,
                 Instant.now()
         );
-        when(mongoTemplate.findById("parked-find", ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG))
-                .thenReturn(parkedRecord);
+        when(mongoTemplate.findById("parked-find", ConsumerParkedDocument.class))
+                .thenReturn(ConsumerParkedDocument.fromRecord(parkedRecord));
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
         Optional<ConsumerParkedRecord> result = consumerStateStore.findParkedRecord("parked-find");
@@ -321,8 +324,8 @@ class MongoConsumerStateStoreTest {
                 null,
                 Instant.now()
         );
-        when(mongoTemplate.find(any(Query.class), eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
-                .thenReturn(List.of(parkedRecord));
+        when(mongoTemplate.find(any(Query.class), eq(ConsumerParkedDocument.class)))
+                .thenReturn(List.of(ConsumerParkedDocument.fromRecord(parkedRecord)));
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
         List<ConsumerParkedRecord> result = consumerStateStore.findParkedRecords(
@@ -338,7 +341,8 @@ class MongoConsumerStateStoreTest {
         UpdateResult updateResult = mock(UpdateResult.class);
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                eq(ConsumerParkedDocument.class))
+                )
                 .thenReturn(updateResult);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
@@ -354,8 +358,7 @@ class MongoConsumerStateStoreTest {
 
         consumerStateStore.releaseParkedReplay("parked-release", "ops-node");
 
-        verify(mongoTemplate).updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG));
+        verify(mongoTemplate).updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class));
     }
 
     @Test
@@ -364,7 +367,8 @@ class MongoConsumerStateStoreTest {
         UpdateResult updateResult = mock(UpdateResult.class);
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                eq(ConsumerParkedDocument.class))
+                )
                 .thenReturn(updateResult);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
@@ -379,7 +383,8 @@ class MongoConsumerStateStoreTest {
         UpdateResult updateResult = mock(UpdateResult.class);
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
-                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                eq(ConsumerParkedDocument.class))
+                )
                 .thenReturn(updateResult);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
@@ -395,7 +400,7 @@ class MongoConsumerStateStoreTest {
 
         consumerStateStore.deleteConsumerParkedRecord("parked-delete");
 
-        verify(mongoTemplate).remove(any(Query.class), eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG));
+        verify(mongoTemplate).remove(any(Query.class), eq(ConsumerParkedDocument.class));
     }
 
     private ConsumerMessageRecord buildClaim(String id, Instant now) {
