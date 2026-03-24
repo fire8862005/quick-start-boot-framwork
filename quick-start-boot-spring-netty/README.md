@@ -389,7 +389,7 @@ mvn -f quick-start-boot-spring-netty/pom.xml test
 编码门禁：
 
 ```bash
-python .\scripts\encoding_guard.py --preset active-source
+python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --preset active-source
 ```
 
 并发基准与压测：

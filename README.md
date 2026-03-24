@@ -356,7 +356,7 @@ quick:
 
 ## 编码检查门禁
 
-为避免仓库再次出现 UTF-8、BOM、乱码字符或 mojibake 问题，当前仓库统一使用 `scripts/encoding_guard.py` 作为编码检查门禁。
+为避免仓库再次出现 UTF-8、BOM、乱码字符或 mojibake 问题，当前仓库统一使用全局 `encoding_guard` 工具作为编码检查门禁。
 
 ### 检查内容
 
@@ -368,22 +368,22 @@ quick:
 
 ### 安装 Git 提交门禁
 
-执行以下命令安装 Git 钩子：
+执行以下命令安装全局 Git 钩子：
 
 ```powershell
-python .\scripts\install_git_hooks.py
+python "$env:USERPROFILE\.codex\tools\encoding_guard\install_global_git_hooks.py"
 ```
 
 也可以手动执行：
 
 ```powershell
-git config core.hooksPath .githooks
+git config --global core.hooksPath "$env:USERPROFILE\.codex\githooks"
 ```
 
-安装后，每次 `git commit` 前都会自动执行：
+安装后，每次 `git commit` 前都会自动执行全局门禁：
 
 ```powershell
-python .\scripts\encoding_guard.py --staged --check-question-runs
+python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --staged --check-question-runs
 ```
 
 ### 代理改码后的固定动作
@@ -393,7 +393,7 @@ python .\scripts\encoding_guard.py --staged --check-question-runs
 示例：
 
 ```powershell
-python .\scripts\encoding_guard.py --check-question-runs path\to\changed-file.java path\to\another-file.md
+python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --check-question-runs path\to\changed-file.java path\to\another-file.md
 ```
 
 ### 避免中文被替换成问号
@@ -406,19 +406,19 @@ python .\scripts\encoding_guard.py --check-question-runs path\to\changed-file.ja
 全仓扫描：
 
 ```powershell
-python .\scripts\encoding_guard.py --preset active-source
+python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --preset active-source
 ```
 
 按目录扫描：
 
 ```powershell
-python .\scripts\encoding_guard.py --recursive quick-start-boot-core\src scripts
+python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --recursive quick-start-boot-core\src scripts
 ```
 
 如需显式声明连续问号检查（默认已启用）：
 
 ```powershell
-python .\scripts\encoding_guard.py --preset active-source --check-question-runs
+python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --preset active-source --check-question-runs
 ```
 
 ## 开发约定

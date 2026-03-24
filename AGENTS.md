@@ -6,11 +6,11 @@
 ## 1. 编码门禁（硬约束）
 
 - 本仓库任意代码文件或文本文件修改后，代理在回复完成前必须执行：
-  - `python .\scripts\encoding_guard.py --check-question-runs <本次变更文件...>`
+  - `python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --check-question-runs <本次变更文件...>`
 - 优先精确检查本次变更文件；只有当同一批次改动文件较多时，才使用目录级扫描：
-  - `python .\scripts\encoding_guard.py --preset active-source`
-- 保持 Git 提交门禁启用：使用 `python .\scripts\install_git_hooks.py` 安装钩子；提交时会通过 `.githooks/pre-commit` 自动执行：
-  - `python .\scripts\encoding_guard.py --staged --check-question-runs`
+  - `python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --preset active-source`
+- 保持 Git 提交门禁启用：使用 `python "$env:USERPROFILE\.codex\tools\encoding_guard\install_global_git_hooks.py"` 安装全局钩子；提交时会通过全局 `pre-commit` 自动执行：
+  - `python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --staged --check-question-runs`
 - 本仓库不使用 watcher 方式做编码检查。
 - 当一次重构涉及模块结构调整、目录迁移或包重组时，代理在**最终提交或推送前**必须额外清理该模块内的无用目录、空目录、旧包路径和 `target` 等构建产物，避免仓库中残留失效结构误导后续维护者。
 
