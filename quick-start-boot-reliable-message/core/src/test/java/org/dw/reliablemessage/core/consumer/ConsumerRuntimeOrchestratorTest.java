@@ -851,6 +851,57 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     @Test
+    void shouldRollbackParkedRecordWhenClaimParkingFails() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> switch (invocation.getArgument(0, String.class)) {
+                case "record-ok-1" -> buildMessage("topic-park-rollback", "digest-ok-1", new TestPayload("ORD-1", "first"));
+                case "record-fail" -> buildMessage("topic-park-rollback", "digest-fail", new TestPayload("ORD-2", "second"));
+                default -> throw new IllegalArgumentException("unknown record");
+            });
+            stubDefaultRecordFactories(recordFactory);
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            org.mockito.Mockito.doThrow(new IllegalStateException("claim-park-down"))
+                    .when(consumerStateStore).parkConsumerMessageRecord(any());
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 50, digestGenerator, recordFactory);
+            TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
+
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-park-rollback", "topic-park-rollback", "group-park-rollback",
+                            ConsumerFailurePolicy.PARK_AND_ADVANCE,
+                            message -> {
+                                if ("ORD-2".equals(((TestPayload) message.getPayload()).orderNo())) {
+                                    throw new IllegalStateException("boom");
+                                }
+                            }),
+                    new TransportMessageBatch(
+                            List.of(
+                                    buildRecord("topic-park-rollback", 0L, "record-ok-1"),
+                                    buildRecord("topic-park-rollback", 1L, "record-fail")
+                            ),
+                            acknowledgment
+                    )
+            );
+
+            awaitAssertion(() -> {
+                verify(consumerStateStore).saveConsumerParkedRecord(argThat(record -> "digest-fail-parked".equals(record.id())));
+                verify(consumerStateStore).parkConsumerMessageRecord(any());
+                verify(consumerStateStore).deleteConsumerParkedRecord("digest-fail-parked");
+                verify(consumerStateStore).saveOffset(argThat(offsetRecord -> offsetRecord.offset() == 1L));
+                assertThat(acknowledgment.acknowledgedAll()).isFalse();
+                assertThat(acknowledgment.indexes()).containsExactly(0);
+            });
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldNotBlockFollowingBatchAfterEarlierRecordWasParked() {
         ExecutorService executor = newBusinessExecutor();
         try {

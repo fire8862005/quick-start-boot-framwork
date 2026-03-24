@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +32,7 @@ import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
 import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
+import org.dw.reliablemessage.core.transport.TransportMessageBatch;
 import org.dw.reliablemessage.core.transport.TransportMessageRecord;
 import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
 import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
@@ -162,6 +164,59 @@ class PulsarMessageTransportConsumerBinderTest {
                         "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01")
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar")
                 .containsEntry("x-reliable-message-digest", "digest-p");
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    void shouldKeepConsumerAliveForInflightAckWhenPaused() throws Exception {
+        PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
+        Consumer<String> consumer = mock(Consumer.class);
+        Message<String> message = mock(Message.class);
+        MessageId messageId = mock(MessageId.class);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), anyList()))
+                .thenReturn(consumer);
+        when(message.getTopicName()).thenReturn("persistent://public/default/demo-order-paid");
+        when(message.getMessageId()).thenReturn(messageId);
+        when(messageId.toByteArray()).thenReturn(new byte[]{9, 9, 9});
+        when(message.getValue()).thenReturn("{\"demo\":true}");
+        when(message.getProperties()).thenReturn(Map.of());
+        when(consumer.receive(anyInt(), any(TimeUnit.class))).thenReturn(message).thenAnswer(invocation -> {
+            Thread.sleep(50L);
+            return null;
+        });
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
+                consumerFactory,
+                Duration.ofMillis(20),
+                List.of()
+        );
+        AtomicReference<TransportMessageBatch> batchRef = new AtomicReference<>();
+        CountDownLatch latch = new CountDownLatch(1);
+        MessageTransportBatchListener batchListener = (listener, batch) -> {
+            batchRef.set(batch);
+            latch.countDown();
+        };
+        MessageTransportConsumerHandle handle = binder.bind(
+                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), rm -> { }))),
+                batchListener,
+                new NoOpRebalanceListener()
+        ).get(0);
+
+        handle.start();
+
+        assertThat(latch.await(2, TimeUnit.SECONDS)).isTrue();
+        handle.pause();
+
+        assertThat(handle.isRunning()).isTrue();
+        assertThat(handle.isPaused()).isTrue();
+        verify(consumer, never()).close();
+        batchRef.get().acknowledgment().acknowledge();
+        verify(consumer).acknowledge(message);
+
+        handle.resume();
+
+        assertThat(handle.isPaused()).isFalse();
+        handle.stop();
+        verify(consumer, atLeastOnce()).close();
     }
 
     private ListenerDefinition sharedListenerDefinition() {

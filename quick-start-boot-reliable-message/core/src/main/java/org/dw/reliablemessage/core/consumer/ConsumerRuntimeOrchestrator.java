@@ -521,6 +521,8 @@ public class ConsumerRuntimeOrchestrator {
         if (!shouldParkFailure(registeredListener, failureResult)) {
             return false;
         }
+        ConsumerParkedRecord parkedRecord = null;
+        boolean parkedRecordSaved = false;
         try {
             ConsumerMessageRecord parkedClaimRecord = buildParkedClaimRecord(
                     registeredListener,
@@ -528,8 +530,9 @@ public class ConsumerRuntimeOrchestrator {
                     decodedMessage,
                     claimedRecord
             );
-            ConsumerParkedRecord parkedRecord = buildParkedRecord(registeredListener, record, decodedMessage, parkedClaimRecord, code, result);
+            parkedRecord = buildParkedRecord(registeredListener, record, decodedMessage, parkedClaimRecord, code, result);
             consumerStateStore.saveConsumerParkedRecord(parkedRecord);
+            parkedRecordSaved = true;
             consumerStateStore.parkConsumerMessageRecord(parkedClaimRecord);
             ReliableMessageTraceEventLogger.warn("rm.consume.parked",
                     buildParkedFields(registeredListener, parkedRecord),
@@ -542,11 +545,30 @@ public class ConsumerRuntimeOrchestrator {
             );
             return true;
         } catch (Exception exception) {
+            if (parkedRecordSaved && parkedRecord != null) {
+                rollbackParkedRecord(registeredListener, parkedRecord);
+            }
             ReliableMessageTraceEventLogger.error("rm.consume.park_fail",
                     buildParkFailureFields(registeredListener, record, decodedMessage, code, result),
                     "可靠消息停车落库失败，当前记录继续保持阻断",
                     exception);
             return false;
+        }
+    }
+
+    /**
+     * 停车流程先写 parked record，再切 claim 到 PARKED。
+     * 如果第二步失败，这里必须尽力回滚第一步，避免留下“看起来可回放、实际上 claim 还没 parked”的脏记录。
+     */
+    private void rollbackParkedRecord(RegisteredListener registeredListener,
+                                      ConsumerParkedRecord parkedRecord) {
+        try {
+            consumerStateStore.deleteConsumerParkedRecord(parkedRecord.id());
+        } catch (Exception rollbackException) {
+            ReliableMessageTraceEventLogger.error("rm.consume.park_rollback_fail",
+                    buildParkedFields(registeredListener, parkedRecord),
+                    "停车 claim 切换失败后，已写入的 parked record 回滚删除失败",
+                    rollbackException);
         }
     }
 

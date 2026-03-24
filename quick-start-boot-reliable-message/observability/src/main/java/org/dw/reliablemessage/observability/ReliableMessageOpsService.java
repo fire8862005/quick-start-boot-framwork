@@ -1,11 +1,17 @@
 package org.dw.reliablemessage.observability;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
@@ -174,7 +180,12 @@ public class ReliableMessageOpsService {
 
         Instant begin = Instant.now();
         boolean replayed = false;
-        try {
+        try (ParkedReplayLeaseGuard leaseGuard = ParkedReplayLeaseGuard.start(
+                consumerStateStore,
+                parkedId,
+                instanceReplayOwner,
+                properties.getOps().getReplayLockTimeout()
+        )) {
             RegisteredListener listener = listenerRegistrar.getListenerRegistry().getRequired(parkedRecord.listenerId());
             String claimId = resolveClaimId(parkedRecord, listener);
             if (consumerStateStore.isConsumed(parkedRecord.digest(), parkedRecord.topic(), parkedRecord.groupId())) {
@@ -187,6 +198,9 @@ public class ReliableMessageOpsService {
                     digestGenerator.deserialize(parkedRecord.messageJson(), listener.definition().getPayloadType());
             try (ReliableMessageTraceContextBridge.TraceScope ignored = traceContextBridge.openScope(buildReplayTraceContext(parkedRecord))) {
                 listener.invoker().invoke(message);
+                if (leaseGuard.lost()) {
+                    throw new IllegalStateException("停车消息人工回放租约已失效，当前实例不再确认本次回放结果: " + parkedId);
+                }
                 consumerStateStore.markConsumerMessageConsumed(claimId);
                 replayed = consumerStateStore.markParkedRecordReplayed(parkedId, instanceReplayOwner, Instant.now());
                 if (!replayed) {
@@ -350,6 +364,70 @@ public class ReliableMessageOpsService {
 
     private Map<String, Object> actionResult(String status, String message) {
         return Map.of("status", status, "message", message);
+    }
+
+    /**
+     * 长时间人工回放期间持续刷新租约，避免其他实例把仍在执行的 replay 误判成超时并再次接管。
+     */
+    private static final class ParkedReplayLeaseGuard implements AutoCloseable {
+
+        private final ScheduledExecutorService scheduler;
+        private final ScheduledFuture<?> renewFuture;
+        private final AtomicBoolean lost;
+
+        private ParkedReplayLeaseGuard(ScheduledExecutorService scheduler,
+                                       ScheduledFuture<?> renewFuture,
+                                       AtomicBoolean lost) {
+            this.scheduler = scheduler;
+            this.renewFuture = renewFuture;
+            this.lost = lost;
+        }
+
+        private static ParkedReplayLeaseGuard start(ConsumerStateStore consumerStateStore,
+                                                    String parkedId,
+                                                    String replayOwner,
+                                                    Duration replayLockTimeout) {
+            if (replayLockTimeout == null || replayLockTimeout.isZero() || replayLockTimeout.isNegative()) {
+                return new ParkedReplayLeaseGuard(null, null, new AtomicBoolean(false));
+            }
+            long renewIntervalMillis = Math.max(10L, Math.min(replayLockTimeout.toMillis() / 3L, 30_000L));
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "reliable-message-parked-replay-renew");
+                thread.setDaemon(true);
+                return thread;
+            });
+            AtomicBoolean lost = new AtomicBoolean(false);
+            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    boolean renewed = consumerStateStore.renewParkedReplay(parkedId, replayOwner, Instant.now());
+                    if (!renewed) {
+                        lost.set(true);
+                    }
+                } catch (Exception exception) {
+                    ReliableMessageTraceEventLogger.warn("rm.consume.parked_replay_lease_renew_retry",
+                            Map.of(
+                                    ReliableMessageTraceLogKeys.CODE, REPLAY_CODE,
+                                    ReliableMessageTraceLogKeys.RESULT, "parked-replay-lease-renew-retry"
+                            ),
+                            "停车消息回放租约续租失败，将按下个心跳继续重试");
+                }
+            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
+            return new ParkedReplayLeaseGuard(scheduler, renewFuture, lost);
+        }
+
+        private boolean lost() {
+            return lost.get();
+        }
+
+        @Override
+        public void close() {
+            if (renewFuture != null) {
+                renewFuture.cancel(true);
+            }
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+            }
+        }
     }
 
     public record ParkedRecordView(

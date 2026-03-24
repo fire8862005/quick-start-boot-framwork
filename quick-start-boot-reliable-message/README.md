@@ -793,7 +793,10 @@ quick:
    - 表示该条消息已经进入停车场，当前分区后续 ack 不再继续被它连坐
 5. 停车后的人工回放入口走 Actuator
    - `pause/resume/triggerCompensationNow` 只作用于当前实例
-   - `replayParked` 按 `parkedId` 单条回放，并通过停车记录租约做集群级防重放
+   - Kafka 的 `pause/resume` 走原生 container pause/resume；Pulsar 走“保留 consumer、暂停继续 receive”的软暂停，避免 pause 期间把在途 ack 一并打断
+   - `replayParked` 按 `parkedId` 单条回放，并通过停车记录租约 + 续租心跳做集群级防重放
+6. 停车流程会先写停车记录，再切 claim 到 `PARKED`
+   - 如果第二步失败，框架会回滚刚写入的停车记录，避免留下“记录看起来可回放，但 claim 实际还没 parked”的脏数据
 
 ## 7. provider 能力分层与扩展边界
 

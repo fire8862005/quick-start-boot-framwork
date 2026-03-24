@@ -186,6 +186,7 @@ Actuator health 会新增 `reliableMessage` 复合健康项，当前包含：
 
 - `pauseListener`
   - 暂停当前实例上的某个 listener
+  - Kafka 走原生 container pause；Pulsar 走软暂停，只停止继续 receive，不会主动关闭 consumer 打断在途 ack
 - `resumeListener`
   - 恢复当前实例上的某个 listener
 - `triggerCompensationNow`
@@ -194,7 +195,7 @@ Actuator health 会新增 `reliableMessage` 复合健康项，当前包含：
   - 按 `digest / listenerId / group / status` 只读查询停车记录
 - `replayParked`
   - 按 `parkedId` 单条人工回放
-  - 多实例下会先抢停车记录上的回放租约，避免同一条停车消息被并发重放
+  - 多实例下会先抢停车记录上的回放租约，并在长回放期间持续续租，避免同一条停车消息被并发重放
 
 示例：
 
@@ -412,6 +413,6 @@ Provider 侧的实现方式是：
   - 先看 `rm.consume.parked_replay`、`rm.consume.parked_replay_fail`
 - 想人工止血但又不想重启
   - 先用 `reliableMessageOps` Endpoint 做当前实例级 `pause/resume/triggerCompensationNow`
-  - 停车消息回放用 `replayParked(parkedId)`；该动作会做集群级防重放
+  - 停车消息回放用 `replayParked(parkedId)`；该动作会做“先抢租约、回放中续租、结束后释放/完结”的集群级防重放
 - 查单条消息完整轨迹
   - 直接按 `digest` 看 `Reliable Message Timeline`

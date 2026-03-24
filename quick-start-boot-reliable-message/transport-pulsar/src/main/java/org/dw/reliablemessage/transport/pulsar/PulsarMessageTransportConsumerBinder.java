@@ -8,7 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -80,6 +81,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         private final AtomicBoolean running = new AtomicBoolean(false);
         private final AtomicBoolean paused = new AtomicBoolean(false);
         private final AtomicReference<Throwable> fatalError = new AtomicReference<>();
+        private final Object pauseMonitor = new Object();
         private ExecutorService executor;
 
         private PulsarMessageTransportConsumerHandle(RegisteredListener listener,
@@ -100,11 +102,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             validateDefinition(listener.definition());
             running.set(true);
             paused.set(false);
-            executor = Executors.newFixedThreadPool(listener.definition().getConcurrency(), runnable -> {
-                Thread thread = new Thread(runnable, "reliable-message-pulsar-consumer");
-                thread.setDaemon(true);
-                return thread;
-            });
+            executor = createExecutor(listener.definition().getConcurrency());
             for (int index = 0; index < listener.definition().getConcurrency(); index++) {
                 AtomicReference<TransportConsumerPosition> positionRef = new AtomicReference<>();
                 Consumer<String> consumer = createConsumer(listener.definition());
@@ -129,6 +127,9 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             }
             running.set(false);
             paused.set(false);
+            synchronized (pauseMonitor) {
+                pauseMonitor.notifyAll();
+            }
             cleanupResources(true);
         }
 
@@ -143,7 +144,6 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 return;
             }
             paused.set(true);
-            cleanupResources(true);
         }
 
         @Override
@@ -152,27 +152,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 return;
             }
             paused.set(false);
-            fatalError.set(null);
-            validateDefinition(listener.definition());
-            executor = Executors.newFixedThreadPool(listener.definition().getConcurrency(), runnable -> {
-                Thread thread = new Thread(runnable, "reliable-message-pulsar-consumer");
-                thread.setDaemon(true);
-                return thread;
-            });
-            for (int index = 0; index < listener.definition().getConcurrency(); index++) {
-                AtomicReference<TransportConsumerPosition> positionRef = new AtomicReference<>();
-                Consumer<String> consumer = createConsumer(listener.definition());
-                consumers.add(consumer);
-                positions.add(positionRef);
-                if (shouldUseFrameworkCursorRestore(listener.definition())) {
-                    TransportTopicPartition topicPartition = new TransportTopicPartition(listener.definition().getTopic(), parsePartition(listener.definition().getTopic()));
-                    rebalanceListener.onPartitionsAssigned(
-                            new PulsarTransportSeekableConsumer(listener.definition().getId(), consumer, positionRef),
-                            List.of(topicPartition),
-                            listener.definition().getGroup()
-                    );
-                }
-                executor.submit(() -> pollLoop(consumer, positionRef));
+            synchronized (pauseMonitor) {
+                pauseMonitor.notifyAll();
             }
         }
 
@@ -184,6 +165,10 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         private void pollLoop(Consumer<String> consumer, AtomicReference<TransportConsumerPosition> positionRef) {
             while (running.get()) {
                 try {
+                    waitIfPaused();
+                    if (!running.get()) {
+                        return;
+                    }
                     Message<String> message = consumer.receive((int) pollTimeout.toMillis(), TimeUnit.MILLISECONDS);
                     if (message == null) {
                         continue;
@@ -264,7 +249,46 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             fatalError.compareAndSet(null, exception);
             running.set(false);
             paused.set(false);
+            synchronized (pauseMonitor) {
+                pauseMonitor.notifyAll();
+            }
             cleanupResources(false);
+        }
+
+        /**
+         * Pulsar 没有像 Kafka container 那样的现成 pause/resume 句柄，
+         * 这里采用“保留 consumer 与分配关系，只暂停继续 receive”的软暂停语义，
+         * 这样 pause 期间在途业务处理仍可继续 ack，不会因为关闭 consumer 造成额外重复投递。
+         */
+        private void waitIfPaused() {
+            while (running.get() && paused.get()) {
+                synchronized (pauseMonitor) {
+                    if (!running.get() || !paused.get()) {
+                        return;
+                    }
+                    try {
+                        pauseMonitor.wait(Math.max(50L, pollTimeout.toMillis()));
+                    } catch (InterruptedException interruptedException) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            }
+        }
+
+        private ExecutorService createExecutor(int concurrency) {
+            return new ThreadPoolExecutor(
+                    concurrency,
+                    concurrency,
+                    60L,
+                    TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(Math.max(1, concurrency)),
+                    runnable -> {
+                        Thread thread = new Thread(runnable, "reliable-message-pulsar-consumer");
+                        thread.setDaemon(true);
+                        return thread;
+                    }
+            );
         }
 
         private void cleanupResources(boolean awaitTermination) {

@@ -130,6 +130,13 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     }
 
     @Override
+    public void deleteConsumerParkedRecord(String parkedId) {
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is(parkedId)),
+                ConsumerParkedRecord.class,
+                ReliableMessageCollections.CONSUMER_PARKED_LOG);
+    }
+
+    @Override
     public Optional<ConsumerParkedRecord> findParkedRecord(String parkedId) {
         return Optional.ofNullable(mongoTemplate.findById(
                 parkedId,
@@ -184,6 +191,17 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 .unset("replayOwner")
                 .unset("replayStartedAt");
         mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG);
+    }
+
+    @Override
+    public boolean renewParkedReplay(String parkedId, String replayOwner, Instant replayStartedAt) {
+        Query query = Query.query(Criteria.where("_id").is(parkedId)
+                .and("status").is(ConsumerParkedStatus.PARKED.name())
+                .and("replayOwner").is(replayOwner));
+        Update update = new Update()
+                .set("replayStartedAt", replayStartedAt);
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedRecord.class, ReliableMessageCollections.CONSUMER_PARKED_LOG)
+                .getModifiedCount() > 0;
     }
 
     @Override

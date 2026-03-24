@@ -82,6 +82,15 @@ public interface ConsumerStateStore {
     }
 
     /**
+     * 删除一条已经写入但尚未完成 claim 切换的停车记录。
+     * <p>
+     * 该能力只用于停车流程的失败回滚，避免留下“停车记录已存在，但 claim 仍未进入 PARKED”的脏数据。
+     */
+    default void deleteConsumerParkedRecord(String parkedId) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 deleteConsumerParkedRecord");
+    }
+
+    /**
      * 按 parkedId 查询单条停车记录。
      */
     default Optional<ConsumerParkedRecord> findParkedRecord(String parkedId) {
@@ -112,6 +121,15 @@ public interface ConsumerStateStore {
      */
     default void releaseParkedReplay(String parkedId, String replayOwner) {
         throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 releaseParkedReplay");
+    }
+
+    /**
+     * 在人工回放仍在执行时续租执行权，避免长回放被其他实例误接管。
+     *
+     * @return true 表示当前实例仍持有本次回放执行权
+     */
+    default boolean renewParkedReplay(String parkedId, String replayOwner, Instant replayStartedAt) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 renewParkedReplay");
     }
 
     /**

@@ -359,6 +359,21 @@ class MongoConsumerStateStoreTest {
     }
 
     @Test
+    void shouldRenewParkedReplayLease() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean renewed = consumerStateStore.renewParkedReplay("parked-renew", "ops-node", Instant.now());
+
+        assertThat(renewed).isTrue();
+    }
+
+    @Test
     void shouldMarkParkedRecordReplayed() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         UpdateResult updateResult = mock(UpdateResult.class);
@@ -371,6 +386,16 @@ class MongoConsumerStateStoreTest {
         boolean replayed = consumerStateStore.markParkedRecordReplayed("parked-replayed", "ops-node", Instant.now());
 
         assertThat(replayed).isTrue();
+    }
+
+    @Test
+    void shouldDeleteParkedRecord() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        consumerStateStore.deleteConsumerParkedRecord("parked-delete");
+
+        verify(mongoTemplate).remove(any(Query.class), eq(ConsumerParkedRecord.class), eq(ReliableMessageCollections.CONSUMER_PARKED_LOG));
     }
 
     private ConsumerMessageRecord buildClaim(String id, Instant now) {
