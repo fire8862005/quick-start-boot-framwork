@@ -2,6 +2,7 @@ package org.dw.reliablemessage.autoconfigure;
 
 import java.util.Objects;
 
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.springframework.core.env.Environment;
 
@@ -57,7 +58,8 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
                 resolveText(kafkaSubscription.getClientIdPrefix()),
                 "",
                 concurrency,
-                kafkaSubscription.getTimeout() != null ? kafkaSubscription.getTimeout() : logicalSubscription.getTimeout()
+                kafkaSubscription.getTimeout() != null ? kafkaSubscription.getTimeout() : logicalSubscription.getTimeout(),
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy()
         );
     }
 

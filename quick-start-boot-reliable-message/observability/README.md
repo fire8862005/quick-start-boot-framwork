@@ -144,6 +144,8 @@ management:
   - `quick.reliable.message.decode.fail.total`
   - `quick.reliable.message.handle.fail.total`
   - `quick.reliable.message.duplicate.total`
+  - `quick.reliable.message.consume.parked.total`
+  - `quick.reliable.message.consume.parked.duplicate.total`
 - 补偿与死信
   - `quick.reliable.message.compensation.scan.total`
   - `quick.reliable.message.compensation.retry.total`
@@ -203,6 +205,8 @@ Actuator health 会新增 `reliableMessage` 复合健康项，当前包含：
 | 消费 | `rm.consume.handle_fail` | 业务处理失败或消费基础设施失败 |
 | 消费 | `rm.consume.ack_committed` | 当前 record 已进入 ack / commit |
 | 消费 | `rm.consume.blocked` | 某条失败消息阻断了连续区间 ack |
+| 消费 | `rm.consume.parked` | 当前失败消息已写入停车场，并放行后续连续区间 ack |
+| 消费 | `rm.consume.parked_duplicate` | 重复投递再次命中已停车消息，本次不再执行业务，仅放行提交 |
 | 补偿 | `rm.compensation.scan` | 补偿扫描启动 |
 | 补偿 | `rm.compensation.retry` | 消息进入补偿重试 |
 | 补偿 | `rm.compensation.dead` | 消息进入死信 |
@@ -346,5 +350,9 @@ Provider 侧的实现方式是：
   - 先看 `Reliable Message Query`
 - 查“为什么没 ack / 为什么卡住”
   - 先查 `rm.consume.blocked`、`rm.consume.handle_fail`、`rm.consume.decode_fail`
+- 查“为什么后面的消息没再被前面失败消息拖住”
+  - 先查 `rm.consume.parked` 和 `quick.reliable.message.consume.parked.total`
+- 查“停车后的消息后来又被重复投递了多少次”
+  - 先看 `rm.consume.parked_duplicate` 和 `quick.reliable.message.consume.parked.duplicate.total`
 - 查单条消息完整轨迹
   - 直接按 `digest` 看 `Reliable Message Timeline`

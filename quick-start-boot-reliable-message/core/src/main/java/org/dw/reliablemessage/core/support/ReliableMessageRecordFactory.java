@@ -7,6 +7,7 @@ import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 import org.dw.reliablemessage.api.store.model.ArchivedMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.api.store.model.DeadMessageRecord;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
@@ -145,14 +146,44 @@ public class ReliableMessageRecordFactory {
     public ConsumerMessageRecord buildConsumerMessageRecord(ReliableMessage<?> message, String topic,
                                                             Integer partition, String groupId, Long offset) {
         return new ConsumerMessageRecord(
-                message.getDigest() + "-" + topic + "-" + groupId,
+                buildConsumerMessageRecordId(
+                        message.getDigest(),
+                        message.getHeader() == null ? null : message.getHeader().messageId(),
+                        topic,
+                        partition,
+                        groupId,
+                        offset
+                ),
                 message.getDigest(),
-                message.getHeader().messageId(),
+                message.getHeader() == null ? "" : message.getHeader().messageId(),
                 topic,
                 partition,
                 groupId,
                 offset,
                 message.getMessageKey(),
+                Instant.now()
+        );
+    }
+
+    /**
+     * 当还拿不到完整的 payload 类型时，基于消息身份字段补一条消费 claim 记录。
+     */
+    public ConsumerMessageRecord buildRawConsumerMessageRecord(String digest,
+                                                               String messageId,
+                                                               String topic,
+                                                               Integer partition,
+                                                               String groupId,
+                                                               Long offset,
+                                                               String messageKey) {
+        return new ConsumerMessageRecord(
+                buildConsumerMessageRecordId(digest, messageId, topic, partition, groupId, offset),
+                textOrEmpty(digest),
+                textOrEmpty(messageId),
+                topic,
+                partition,
+                groupId,
+                offset,
+                textOrEmpty(messageKey),
                 Instant.now()
         );
     }
@@ -175,6 +206,81 @@ public class ReliableMessageRecordFactory {
                 digestGenerator.serialize(message),
                 requestTime,
                 costTimeMs,
+                Instant.now()
+        );
+    }
+
+    /**
+     * 基于完整消息对象构造停车场记录。
+     */
+    public ConsumerParkedRecord buildConsumerParkedRecord(ReliableMessage<?> message,
+                                                          String topic,
+                                                          Integer partition,
+                                                          String groupId,
+                                                          Long offset,
+                                                          String listenerId,
+                                                          String code,
+                                                          String result,
+                                                          String traceParent,
+                                                          String traceState) {
+        return new ConsumerParkedRecord(
+                buildConsumerParkedRecordId(message.getDigest(),
+                        message.getHeader() == null ? null : message.getHeader().messageId(),
+                        topic, partition, groupId, offset, listenerId),
+                textOrEmpty(message.getDigest()),
+                message.getHeader() == null ? "" : textOrEmpty(message.getHeader().messageId()),
+                topic,
+                partition,
+                groupId,
+                offset,
+                textOrEmpty(listenerId),
+                textOrEmpty(message.getMessageKey()),
+                textOrEmpty(message.getType()),
+                textOrEmpty(message.getSubtype()),
+                code,
+                result,
+                digestGenerator.serialize(message),
+                textOrEmpty(traceParent),
+                textOrEmpty(traceState),
+                Instant.now()
+        );
+    }
+
+    /**
+     * 当解码过程连基础消息结构都拿不到时，退回到原始载荷构造停车记录。
+     */
+    public ConsumerParkedRecord buildRawConsumerParkedRecord(String topic,
+                                                             Integer partition,
+                                                             String groupId,
+                                                             Long offset,
+                                                             String listenerId,
+                                                             String digest,
+                                                             String messageId,
+                                                             String messageKey,
+                                                             String type,
+                                                             String subtype,
+                                                             String code,
+                                                             String result,
+                                                             String messageJson,
+                                                             String traceParent,
+                                                             String traceState) {
+        return new ConsumerParkedRecord(
+                buildConsumerParkedRecordId(digest, messageId, topic, partition, groupId, offset, listenerId),
+                textOrEmpty(digest),
+                textOrEmpty(messageId),
+                topic,
+                partition,
+                groupId,
+                offset,
+                textOrEmpty(listenerId),
+                textOrEmpty(messageKey),
+                textOrEmpty(type),
+                textOrEmpty(subtype),
+                code,
+                result,
+                messageJson,
+                textOrEmpty(traceParent),
+                textOrEmpty(traceState),
                 Instant.now()
         );
     }
@@ -222,5 +328,41 @@ public class ReliableMessageRecordFactory {
         String id = topic + "-" + partition + "-" + groupId;
         Instant now = Instant.now();
         return new ConsumerOffsetRecord(id, topic, partition, groupId, offset, cursor, now, now);
+    }
+
+    private String buildConsumerParkedRecordId(String digest,
+                                               String messageId,
+                                               String topic,
+                                               Integer partition,
+                                               String groupId,
+                                               Long offset,
+                                               String listenerId) {
+        String identity = !textOrEmpty(digest).isBlank()
+                ? digest
+                : (!textOrEmpty(messageId).isBlank() ? messageId : UniqueIdGeneratorUtil.generateStringId());
+        return identity
+                + "-" + textOrEmpty(topic)
+                + "-" + textOrEmpty(groupId)
+                + "-" + (partition == null ? "na" : partition)
+                + "-" + (offset == null ? "na" : offset)
+                + "-" + textOrEmpty(listenerId);
+    }
+
+    private String buildConsumerMessageRecordId(String digest,
+                                                String messageId,
+                                                String topic,
+                                                Integer partition,
+                                                String groupId,
+                                                Long offset) {
+        String identity = !textOrEmpty(digest).isBlank()
+                ? digest
+                : (!textOrEmpty(messageId).isBlank()
+                ? messageId
+                : topic + "-" + (partition == null ? "na" : partition) + "-" + (offset == null ? "na" : offset));
+        return identity + "-" + textOrEmpty(topic) + "-" + textOrEmpty(groupId);
+    }
+
+    private String textOrEmpty(String value) {
+        return value == null ? "" : value;
     }
 }

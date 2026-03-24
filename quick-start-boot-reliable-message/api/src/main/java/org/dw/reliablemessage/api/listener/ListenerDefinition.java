@@ -20,6 +20,7 @@ public final class ListenerDefinition implements Serializable {
     private final String subscriptionType;
     private final int concurrency;
     private final Duration timeout;
+    private final ConsumerFailurePolicy failurePolicy;
     private final Class<?> payloadType;
 
     private ListenerDefinition(Builder builder) {
@@ -34,6 +35,7 @@ public final class ListenerDefinition implements Serializable {
         this.subscriptionType = trimToEmpty(builder.subscriptionType);
         this.concurrency = builder.concurrency;
         this.timeout = builder.timeout;
+        this.failurePolicy = builder.failurePolicy;
         this.payloadType = Objects.requireNonNull(builder.payloadType, "payloadType must not be null");
         if (this.subscription.isBlank() && this.topic.isBlank()) {
             throw new IllegalArgumentException("topic or subscription must not be blank");
@@ -96,6 +98,10 @@ public final class ListenerDefinition implements Serializable {
         return timeout;
     }
 
+    public ConsumerFailurePolicy getFailurePolicy() {
+        return failurePolicy;
+    }
+
     public Class<?> getPayloadType() {
         return payloadType;
     }
@@ -118,6 +124,7 @@ public final class ListenerDefinition implements Serializable {
                 ", subscriptionType='" + subscriptionType + '\'' +
                 ", concurrency=" + concurrency +
                 ", timeout=" + timeout +
+                ", failurePolicy=" + failurePolicy +
                 ", payloadType=" + payloadType +
                 '}';
     }
@@ -125,7 +132,7 @@ public final class ListenerDefinition implements Serializable {
     @Override
     public int hashCode() {
         return Objects.hash(id, mode, beanName, methodName, subscription, topic, group, clientIdPrefix,
-                subscriptionType, concurrency, timeout, payloadType);
+                subscriptionType, concurrency, timeout, failurePolicy, payloadType);
     }
 
     @Override
@@ -147,6 +154,7 @@ public final class ListenerDefinition implements Serializable {
                 && Objects.equals(subscriptionType, other.subscriptionType)
                 && concurrency == other.concurrency
                 && Objects.equals(timeout, other.timeout)
+                && failurePolicy == other.failurePolicy
                 && Objects.equals(payloadType, other.payloadType);
     }
 
@@ -173,6 +181,7 @@ public final class ListenerDefinition implements Serializable {
         private String subscriptionType;
         private int concurrency;
         private Duration timeout;
+        private ConsumerFailurePolicy failurePolicy;
         private final Class<?> payloadType;
 
         private Builder(ListenerMode mode, String beanName, Class<?> payloadType) {
@@ -223,6 +232,11 @@ public final class ListenerDefinition implements Serializable {
 
         public Builder timeout(Duration timeout) {
             this.timeout = timeout;
+            return this;
+        }
+
+        public Builder failurePolicy(ConsumerFailurePolicy failurePolicy) {
+            this.failurePolicy = failurePolicy;
             return this;
         }
 

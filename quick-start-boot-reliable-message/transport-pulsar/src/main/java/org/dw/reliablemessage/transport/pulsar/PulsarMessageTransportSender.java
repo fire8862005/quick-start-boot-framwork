@@ -63,6 +63,7 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         builder.property("x-reliable-message-type", message.getType());
         builder.property("x-reliable-message-subtype", message.getSubtype());
         builder.property("x-reliable-message-digest", message.getDigest());
+        builder.property("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
         builder.property("x-reliable-message-message-key", key);
         return builder.sendAsync()
                 .toCompletableFuture()

@@ -57,4 +57,15 @@ public interface ReliableMessageObservationCollector {
      */
     default void recordDeadLetter(String provider, String topic, String type, String subtype) {
     }
+
+    /**
+     * 记录一次消费停车。
+     *
+     * @param provider provider 名称
+     * @param topic    topic
+     * @param type     业务类型
+     * @param subtype  业务子类型
+     */
+    default void recordParked(String provider, String topic, String type, String subtype) {
+    }
 }

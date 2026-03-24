@@ -20,6 +20,7 @@ import java.util.concurrent.TimeoutException;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
 import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.listener.ListenerMode;
 import org.dw.reliablemessage.api.observability.ReliableMessageConsumeObservationContext;
@@ -30,6 +31,7 @@ import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -196,7 +198,9 @@ public class ConsumerRuntimeOrchestrator {
         Instant begin = Instant.now();
         String code = "0";
         String result = "OK";
+        String observationResult = RecordProcessResult.SUCCESS.observationResult();
         org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage = null;
+        ConsumerMessageRecord candidateConsumerMessageRecord = null;
         RecordProcessResult processResult = RecordProcessResult.SUCCESS;
         try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(record.attributes())) {
             ReliableMessageConsumeObservationContext observationContext = new ReliableMessageConsumeObservationContext(
@@ -215,7 +219,7 @@ public class ConsumerRuntimeOrchestrator {
                 decodedMessage = decodeMessage(registeredListener, record);
                 observationHandle.enrichMessage(decodedMessage);
                 try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                    ConsumerMessageRecord candidateConsumerMessageRecord = recordFactory.buildConsumerMessageRecord(
+                    candidateConsumerMessageRecord = recordFactory.buildConsumerMessageRecord(
                             decodedMessage, record.topic(), record.partition(), registeredListener.definition().getGroup(), record.offset());
                     ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(
                             candidateConsumerMessageRecord,
@@ -224,15 +228,27 @@ public class ConsumerRuntimeOrchestrator {
                     if (claimResult == ConsumerMessageClaimResult.ALREADY_CONSUMED) {
                         code = "reliable-message.duplicate";
                         result = "消息已消费，忽略重复投递";
+                        observationResult = RecordProcessResult.DUPLICATE.observationResult();
                         processResult = RecordProcessResult.DUPLICATE;
                         ReliableMessageTraceEventLogger.warn("rm.consume.duplicate",
                                 buildMessageFields(registeredListener, record, decodedMessage, code, result),
                                 "可靠消息命中重复消费");
                         return processResult;
                     }
+                    if (claimResult == ConsumerMessageClaimResult.ALREADY_PARKED) {
+                        code = "reliable-message.parked";
+                        result = "消息已进入停车场，忽略重复投递";
+                        observationResult = RecordProcessResult.PARKED_DUPLICATE.observationResult();
+                        processResult = RecordProcessResult.PARKED_DUPLICATE;
+                        ReliableMessageTraceEventLogger.warn("rm.consume.parked_duplicate",
+                                buildMessageFields(registeredListener, record, decodedMessage, code, result),
+                                "可靠消息已命中停车场，本次投递直接放行提交");
+                        return processResult;
+                    }
                     if (claimResult == ConsumerMessageClaimResult.IN_PROGRESS) {
                         code = "reliable-message.in_progress";
                         result = "消息仍在处理中，本次投递暂不放行提交";
+                        observationResult = RecordProcessResult.IN_PROGRESS.observationResult();
                         processResult = RecordProcessResult.IN_PROGRESS;
                         ReliableMessageTraceEventLogger.warn("rm.consume.in_progress",
                                 buildMessageFields(registeredListener, record, decodedMessage, code, result),
@@ -245,15 +261,19 @@ public class ConsumerRuntimeOrchestrator {
                                 buildMessageFields(registeredListener, record, decodedMessage, "0", "success"),
                                 "可靠消息消费处理成功");
                     } catch (Exception exception) {
-                        markConsumerMessageFailed(candidateConsumerMessageRecord);
+                        if (!shouldParkFailure(registeredListener, RecordProcessResult.HANDLE_FAIL)) {
+                            markConsumerMessageFailed(candidateConsumerMessageRecord);
+                        }
                         throw exception;
                     }
                     try {
                         consumerStateStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id());
+                        observationResult = RecordProcessResult.SUCCESS.observationResult();
                         processResult = RecordProcessResult.SUCCESS;
                     } catch (Exception exception) {
                         code = "reliable-message.consume-confirm";
                         result = "消费处理成功，但消费确认落库失败";
+                        observationResult = RecordProcessResult.CONFIRM_PENDING.observationResult();
                         processResult = RecordProcessResult.CONFIRM_PENDING;
                         ReliableMessageTraceEventLogger.error("rm.consume.confirm_fail",
                                 buildMessageFields(registeredListener, record, decodedMessage, code, result),
@@ -265,22 +285,33 @@ public class ConsumerRuntimeOrchestrator {
             } catch (ReliableMessageDecodeException decodeException) {
                 code = decodeException.getCode();
                 result = decodeException.getMessage();
+                observationResult = RecordProcessResult.DECODE_FAIL.observationResult();
                 processResult = RecordProcessResult.DECODE_FAIL;
                 ReliableMessageTraceEventLogger.error("rm.consume.decode_fail",
                         buildReceiveFields(registeredListener, record, code, result),
                         "可靠消息解码失败",
                         decodeException);
+                if (tryParkFailedRecord(registeredListener, record, null, null, code, result, processResult)) {
+                    observationResult = RecordProcessResult.PARKED.observationResult();
+                    processResult = RecordProcessResult.PARKED;
+                }
             } catch (ReliableMessageHandleException handleException) {
                 code = handleException.getCode();
                 result = handleException.getMessage();
+                observationResult = RecordProcessResult.HANDLE_FAIL.observationResult();
                 processResult = RecordProcessResult.HANDLE_FAIL;
                 ReliableMessageTraceEventLogger.error("rm.consume.handle_fail",
                         buildMessageFields(registeredListener, record, decodedMessage, code, result),
                         "可靠消息业务处理失败",
                         handleException);
+                if (tryParkFailedRecord(registeredListener, record, decodedMessage, candidateConsumerMessageRecord, code, result, processResult)) {
+                    observationResult = RecordProcessResult.PARKED.observationResult();
+                    processResult = RecordProcessResult.PARKED;
+                }
             } catch (Exception exception) {
                 code = "reliable-message.consume";
                 result = exception.getMessage();
+                observationResult = RecordProcessResult.CONSUME_FAIL.observationResult();
                 processResult = RecordProcessResult.CONSUME_FAIL;
                 ReliableMessageTraceEventLogger.error("rm.consume.handle_fail",
                         buildMessageFields(registeredListener, record, decodedMessage, code, result),
@@ -288,7 +319,7 @@ public class ConsumerRuntimeOrchestrator {
                         exception);
             } finally {
                 try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
-                    observationHandle.stop(processResult.observationResult(), code, "0".equals(code) ? null : new IllegalStateException(result));
+                    observationHandle.stop(observationResult, code, "0".equals(code) ? null : new IllegalStateException(result));
                 }
                 saveConsumerWorkRecord(registeredListener, record, decodedMessage, begin, code, result);
             }
@@ -383,6 +414,173 @@ public class ConsumerRuntimeOrchestrator {
             return;
         }
         consumerStateStore.markConsumerMessageFailed(consumerMessageRecord.id());
+    }
+
+    private boolean tryParkFailedRecord(RegisteredListener registeredListener,
+                                        TransportMessageRecord record,
+                                        org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                        ConsumerMessageRecord claimedRecord,
+                                        String code,
+                                        String result,
+                                        RecordProcessResult failureResult) {
+        if (!shouldParkFailure(registeredListener, failureResult)) {
+            return false;
+        }
+        try {
+            ConsumerParkedRecord parkedRecord = buildParkedRecord(registeredListener, record, decodedMessage, code, result);
+            ConsumerMessageRecord parkedClaimRecord = buildParkedClaimRecord(
+                    registeredListener,
+                    record,
+                    decodedMessage,
+                    claimedRecord
+            );
+            consumerStateStore.saveConsumerParkedRecord(parkedRecord);
+            consumerStateStore.parkConsumerMessageRecord(parkedClaimRecord);
+            ReliableMessageTraceEventLogger.warn("rm.consume.parked",
+                    buildParkedFields(registeredListener, parkedRecord),
+                    "可靠消息已写入停车场，并放行后续连续区间 ack");
+            observationCollector.recordParked(
+                    ReliableMessageProviderDetector.detect(parkedRecord.topic(), registeredListener.definition().getSubscriptionType()),
+                    parkedRecord.topic(),
+                    parkedRecord.type(),
+                    parkedRecord.subtype()
+            );
+            return true;
+        } catch (Exception exception) {
+            ReliableMessageTraceEventLogger.error("rm.consume.park_fail",
+                    buildParkFailureFields(registeredListener, record, decodedMessage, code, result),
+                    "可靠消息停车落库失败，当前记录继续保持阻断",
+                    exception);
+            return false;
+        }
+    }
+
+    private boolean shouldParkFailure(RegisteredListener registeredListener, RecordProcessResult failureResult) {
+        ConsumerFailurePolicy failurePolicy = resolveFailurePolicy(registeredListener);
+        if (failurePolicy != ConsumerFailurePolicy.PARK_AND_ADVANCE) {
+            return false;
+        }
+        return failureResult == RecordProcessResult.DECODE_FAIL || failureResult == RecordProcessResult.HANDLE_FAIL;
+    }
+
+    private ConsumerFailurePolicy resolveFailurePolicy(RegisteredListener registeredListener) {
+        ConsumerFailurePolicy configured = registeredListener.definition().getFailurePolicy();
+        return configured == null ? ConsumerFailurePolicy.BLOCK : configured;
+    }
+
+    private ConsumerMessageRecord buildParkedClaimRecord(RegisteredListener registeredListener,
+                                                         TransportMessageRecord record,
+                                                         org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                                         ConsumerMessageRecord claimedRecord) {
+        if (claimedRecord != null) {
+            return claimedRecord.withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
+        }
+        if (decodedMessage != null) {
+            return recordFactory.buildConsumerMessageRecord(
+                    decodedMessage,
+                    record.topic(),
+                    record.partition(),
+                    registeredListener.definition().getGroup(),
+                    record.offset()
+            ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
+        }
+        org.dw.reliablemessage.api.model.ReliableMessage<?> rawMessage = tryDeserializeRawMessage(record.payload());
+        if (rawMessage != null) {
+            return recordFactory.buildConsumerMessageRecord(
+                    rawMessage,
+                    record.topic(),
+                    record.partition(),
+                    registeredListener.definition().getGroup(),
+                    record.offset()
+            ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
+        }
+        return recordFactory.buildRawConsumerMessageRecord(
+                readFrameworkAttribute(record, "x-reliable-message-digest"),
+                readFrameworkAttribute(record, "x-reliable-message-message-id"),
+                record.topic(),
+                record.partition(),
+                registeredListener.definition().getGroup(),
+                record.offset(),
+                readFrameworkAttribute(record, "x-reliable-message-message-key")
+        ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
+    }
+
+    private ConsumerParkedRecord buildParkedRecord(RegisteredListener registeredListener,
+                                                   TransportMessageRecord record,
+                                                   org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                                   String code,
+                                                   String result) {
+        String traceParent = readTraceAttribute(record, ReliableMessageTraceLogKeys.TRACE_PARENT);
+        String traceState = readTraceAttribute(record, ReliableMessageTraceLogKeys.TRACE_STATE);
+        if (decodedMessage != null) {
+            return recordFactory.buildConsumerParkedRecord(
+                    decodedMessage,
+                    record.topic(),
+                    record.partition(),
+                    registeredListener.definition().getGroup(),
+                    record.offset(),
+                    registeredListener.definition().getId(),
+                    code,
+                    result,
+                    traceParent,
+                    traceState
+            );
+        }
+        org.dw.reliablemessage.api.model.ReliableMessage<?> rawMessage = tryDeserializeRawMessage(record.payload());
+        if (rawMessage != null) {
+            return recordFactory.buildConsumerParkedRecord(
+                    rawMessage,
+                    record.topic(),
+                    record.partition(),
+                    registeredListener.definition().getGroup(),
+                    record.offset(),
+                    registeredListener.definition().getId(),
+                    code,
+                    result,
+                    traceParent,
+                    traceState
+            );
+        }
+        return recordFactory.buildRawConsumerParkedRecord(
+                record.topic(),
+                record.partition(),
+                registeredListener.definition().getGroup(),
+                record.offset(),
+                registeredListener.definition().getId(),
+                readFrameworkAttribute(record, "x-reliable-message-digest"),
+                "",
+                readFrameworkAttribute(record, "x-reliable-message-message-key"),
+                readFrameworkAttribute(record, "x-reliable-message-type"),
+                readFrameworkAttribute(record, "x-reliable-message-subtype"),
+                code,
+                result,
+                record.payload(),
+                traceParent,
+                traceState
+        );
+    }
+
+    private org.dw.reliablemessage.api.model.ReliableMessage<?> tryDeserializeRawMessage(String payload) {
+        if (payload == null || payload.isBlank()) {
+            return null;
+        }
+        try {
+            return digestGenerator.deserialize(payload);
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private String readTraceAttribute(TransportMessageRecord record, String key) {
+        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
+        String value = attributes.get(key);
+        return value == null ? "" : value;
+    }
+
+    private String readFrameworkAttribute(TransportMessageRecord record, String key) {
+        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
+        String value = attributes.get(key);
+        return value == null ? "" : value;
     }
 
     private void saveOffsets(String group, Map<TransportTopicPartition, TransportConsumerPosition> offsets) {
@@ -644,6 +842,49 @@ public class ConsumerRuntimeOrchestrator {
         return fields;
     }
 
+    private Map<String, String> buildParkedFields(RegisteredListener registeredListener,
+                                                  ConsumerParkedRecord parkedRecord) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put(ReliableMessageTraceLogKeys.PROVIDER,
+                ReliableMessageProviderDetector.detect(parkedRecord.topic(), registeredListener.definition().getSubscriptionType()));
+        fields.put(ReliableMessageTraceLogKeys.TOPIC, parkedRecord.topic());
+        fields.put(ReliableMessageTraceLogKeys.SUBSCRIPTION, registeredListener.definition().getSubscription());
+        fields.put(ReliableMessageTraceLogKeys.LISTENER_ID, parkedRecord.listenerId());
+        fields.put(ReliableMessageTraceLogKeys.GROUP, parkedRecord.groupId());
+        if (parkedRecord.partition() != null) {
+            fields.put(ReliableMessageTraceLogKeys.PARTITION, String.valueOf(parkedRecord.partition()));
+        }
+        if (parkedRecord.offset() != null) {
+            fields.put(ReliableMessageTraceLogKeys.OFFSET, String.valueOf(parkedRecord.offset()));
+        }
+        if (parkedRecord.digest() != null && !parkedRecord.digest().isBlank()) {
+            fields.put(ReliableMessageTraceLogKeys.DIGEST, parkedRecord.digest());
+        }
+        if (parkedRecord.messageKey() != null && !parkedRecord.messageKey().isBlank()) {
+            fields.put(ReliableMessageTraceLogKeys.MESSAGE_KEY, parkedRecord.messageKey());
+        }
+        if (parkedRecord.type() != null && !parkedRecord.type().isBlank()) {
+            fields.put(ReliableMessageTraceLogKeys.TYPE, parkedRecord.type());
+        }
+        if (parkedRecord.subtype() != null && !parkedRecord.subtype().isBlank()) {
+            fields.put(ReliableMessageTraceLogKeys.SUBTYPE, parkedRecord.subtype());
+        }
+        fields.put(ReliableMessageTraceLogKeys.CODE, parkedRecord.code());
+        fields.put(ReliableMessageTraceLogKeys.RESULT, "parked");
+        return fields;
+    }
+
+    private Map<String, String> buildParkFailureFields(RegisteredListener registeredListener,
+                                                       TransportMessageRecord record,
+                                                       org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                                       String code,
+                                                       String result) {
+        if (decodedMessage != null) {
+            return buildMessageFields(registeredListener, record, decodedMessage, code, result);
+        }
+        return buildReceiveFields(registeredListener, record, code, result);
+    }
+
     private static void copyIfPresent(Map<String, String> source, Map<String, String> target, String sourceKey, String targetKey) {
         String value = source.get(sourceKey);
         if (value != null && !value.isBlank()) {
@@ -803,6 +1044,8 @@ public class ConsumerRuntimeOrchestrator {
         SUCCESS(true, "0", "success"),
         CONFIRM_PENDING(true, "reliable-message.consume-confirm", "confirm_pending"),
         DUPLICATE(true, "reliable-message.duplicate", "duplicate"),
+        PARKED(true, "reliable-message.parked", "parked"),
+        PARKED_DUPLICATE(true, "reliable-message.parked", "parked_duplicate"),
         IN_PROGRESS(false, "reliable-message.in_progress", "in_progress"),
         PREVIOUS_FAILURE_BLOCKED(false, "reliable-message.previous-failure-blocked", "previous_failure_blocked"),
         DECODE_FAIL(false, "reliable-message.decode", "decode_fail"),

@@ -111,6 +111,9 @@ public class MicrometerReliableMessageObservationCollector implements ReliableMe
                 if ("handle_fail".equals(result)) {
                     counter(ReliableMessageMetricNames.HANDLE_FAIL_TOTAL, lowTags).increment();
                 }
+                if ("parked_duplicate".equals(result)) {
+                    counter(ReliableMessageMetricNames.PARKED_DUPLICATE_TOTAL, lowTags).increment();
+                }
             }
         };
     }
@@ -163,6 +166,18 @@ public class MicrometerReliableMessageObservationCollector implements ReliableMe
                 .highCardinalityTag("topic", topic);
         applyCustomizers(tagContext);
         counter(ReliableMessageMetricNames.DEAD_TOTAL, tagContext.lowCardinalityTags()).increment();
+    }
+
+    @Override
+    public void recordParked(String provider, String topic, String type, String subtype) {
+        QuickObservabilityTagContext tagContext = new QuickObservabilityTagContext(DOMAIN, OBSERVATION_CONSUME)
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_PROVIDER, normalize(provider))
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_MODE, "parked")
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_TYPE, normalize(type))
+                .lowCardinalityTag(QuickObservationConventions.LOW_CARDINALITY_SUBTYPE, normalize(subtype))
+                .highCardinalityTag("topic", topic);
+        applyCustomizers(tagContext);
+        counter(ReliableMessageMetricNames.PARKED_TOTAL, tagContext.lowCardinalityTags()).increment();
     }
 
     private Counter counter(String name, Map<String, String> lowTags) {

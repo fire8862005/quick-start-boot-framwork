@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,6 +19,7 @@ import com.mongodb.client.result.UpdateResult;
 import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.core.support.ReliableMessageCollections;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -110,6 +112,33 @@ class MongoConsumerStateStoreTest {
     }
 
     @Test
+    void shouldReturnAlreadyParkedWhenExistingClaimIsParked() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerMessageRecord claim = buildClaim("claim-parked", Instant.now());
+        when(mongoTemplate.insert(any(ConsumerMessageRecord.class), eq(ReliableMessageCollections.CONSUMER_LOG)))
+                .thenThrow(new DuplicateKeyException("dup"));
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(new ConsumerMessageRecord(
+                        claim.id(),
+                        claim.digest(),
+                        claim.messageId(),
+                        claim.topic(),
+                        claim.partition(),
+                        claim.groupId(),
+                        claim.offset(),
+                        claim.messageKey(),
+                        claim.createdAt(),
+                        ConsumerMessageState.PARKED.name(),
+                        claim.updatedAt()
+                ));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
+
+        assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ALREADY_PARKED);
+    }
+
+    @Test
     void shouldTakeOverExpiredProcessingClaim() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         Instant expiredTime = Instant.now().minusSeconds(30);
@@ -156,6 +185,68 @@ class MongoConsumerStateStoreTest {
         assertThatThrownBy(() -> consumerStateStore.markConsumerMessageConsumed("missing-claim"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("missing-claim");
+    }
+
+    @Test
+    void shouldPromoteExistingClaimToParkedState() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+        ConsumerMessageRecord existing = buildClaim("claim-existing-park", Instant.now().minusSeconds(10));
+        ConsumerMessageRecord latest = buildClaim("claim-existing-park", Instant.now());
+        when(mongoTemplate.findById(existing.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(existing);
+
+        consumerStateStore.parkConsumerMessageRecord(latest);
+
+        verify(mongoTemplate).save(argThat((ConsumerMessageRecord record) ->
+                        ConsumerMessageState.PARKED.name().equals(record.state())
+                                && existing.id().equals(record.id())),
+                eq(ReliableMessageCollections.CONSUMER_LOG));
+    }
+
+    @Test
+    void shouldInsertParkedClaimWhenClaimDoesNotExist() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+        ConsumerMessageRecord claim = buildClaim("claim-insert-park", Instant.now());
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageRecord.class, ReliableMessageCollections.CONSUMER_LOG))
+                .thenReturn(null);
+
+        consumerStateStore.parkConsumerMessageRecord(claim);
+
+        verify(mongoTemplate).save(argThat((ConsumerMessageRecord record) ->
+                        ConsumerMessageState.PARKED.name().equals(record.state())
+                                && claim.id().equals(record.id())),
+                eq(ReliableMessageCollections.CONSUMER_LOG));
+    }
+
+    @Test
+    void shouldSaveParkedRecordIntoDedicatedCollection() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+        ConsumerParkedRecord parkedRecord = new ConsumerParkedRecord(
+                "parked-1",
+                "digest-1",
+                "message-1",
+                "topic-1",
+                0,
+                "group-1",
+                1L,
+                "listener-1",
+                "ORD-1",
+                "TYPE",
+                "DEFAULT",
+                "reliable-message.handle",
+                "boom",
+                "{}",
+                "traceparent-value",
+                "tracestate-value",
+                Instant.now()
+        );
+
+        consumerStateStore.saveConsumerParkedRecord(parkedRecord);
+
+        verify(mongoTemplate).save(parkedRecord, ReliableMessageCollections.CONSUMER_PARKED_LOG);
     }
 
     private ConsumerMessageRecord buildClaim(String id, Instant now) {

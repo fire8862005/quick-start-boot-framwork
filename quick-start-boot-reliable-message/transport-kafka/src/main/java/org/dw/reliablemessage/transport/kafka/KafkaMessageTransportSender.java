@@ -63,6 +63,7 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
         putHeader(record, "x-reliable-message-type", message.getType());
         putHeader(record, "x-reliable-message-subtype", message.getSubtype());
         putHeader(record, "x-reliable-message-digest", message.getDigest());
+        putHeader(record, "x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
         putHeader(record, "x-reliable-message-message-key", key);
         return kafkaTemplate.send(record)
                 .thenApply(this::mapResult);

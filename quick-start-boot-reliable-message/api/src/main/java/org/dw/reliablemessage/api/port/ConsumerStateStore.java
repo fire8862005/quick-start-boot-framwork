@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 
 /**
@@ -55,9 +56,27 @@ public interface ConsumerStateStore {
     }
 
     /**
+     * 把当前消息 claim 切到 PARKED，表示后续自动投递不再继续抢占处理。
+     * <p>
+     * 默认实现直接抛错，避免订阅打开 PARK_AND_ADVANCE 后出现“已推进 ack，但 claim 仍可继续重试”的语义错配。
+     */
+    default void parkConsumerMessageRecord(ConsumerMessageRecord record) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 parkConsumerMessageRecord");
+    }
+
+    /**
      * 兼容旧实现的 claim 删除接口。
      */
     default void deleteConsumerMessageRecord(String id) {
+    }
+
+    /**
+     * 保存一条消费停车记录。
+     * <p>
+     * 默认实现直接抛错，避免订阅打开 PARK_AND_ADVANCE 后出现“未落停车记录却仍推进 ack”的假阳性。
+     */
+    default void saveConsumerParkedRecord(ConsumerParkedRecord record) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 saveConsumerParkedRecord");
     }
 
     void saveConsumerWorkRecord(ConsumerWorkRecord record);

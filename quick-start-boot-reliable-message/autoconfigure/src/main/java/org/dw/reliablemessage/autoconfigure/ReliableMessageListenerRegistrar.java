@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.listener.ListenerMode;
@@ -83,6 +84,7 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                         .subscriptionType(subscription.subscriptionType())
                         .concurrency(resolveConcurrency(subscription))
                         .timeout(resolveTimeout(subscription))
+                        .failurePolicy(resolveFailurePolicy(subscription))
                         .build();
                 listeners.add(new RegisteredListener(definition,
                         new AnnotatedMethodListenerInvoker(applicationContext, beanName, method)));
@@ -126,6 +128,7 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                 .subscriptionType(resolveSubscriptionType(definition, subscription))
                 .concurrency(concurrency)
                 .timeout(timeout)
+                .failurePolicy(definition.getFailurePolicy() != null ? definition.getFailurePolicy() : resolveFailurePolicy(subscription))
                 .build();
     }
 
@@ -251,6 +254,13 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
             return subscription.timeout();
         }
         return properties.getConsumer().getDefaultTimeout();
+    }
+
+    private ConsumerFailurePolicy resolveFailurePolicy(ResolvedSubscriptionDefinition subscription) {
+        if (subscription != null && subscription.failurePolicy() != null) {
+            return subscription.failurePolicy();
+        }
+        return ConsumerFailurePolicy.BLOCK;
     }
 
     private String resolveClientIdPrefix(ListenerDefinition definition, ResolvedSubscriptionDefinition subscription) {

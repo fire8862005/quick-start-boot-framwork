@@ -306,6 +306,9 @@ quick:
         # 逻辑订阅只放共通运行特征。
         concurrency: 1
         timeout: 15s
+        # 默认 BLOCK 表示前一条失败仍会阻断同分区后续连续区间 ack。
+        # 只有明确接受失败消息旁路的订阅，才建议改成 PARK_AND_ADVANCE。
+        failure-policy: BLOCK
 
     producer:
       # 同步发送默认超时；业务未显式覆盖时生效。
@@ -395,7 +398,7 @@ public class OrderPaidListener {
 - 发送侧自动补齐 `messageId / sourceSystem`
 - 命名发布器模式下，发送侧会优先生成稳定 `businessDigest`，再据此生成 `digest`
 - 发送侧自动写 request log / processing log
-- 消费侧自动做去重 claim、工作日志和连续区间 ack
+- 消费侧自动做去重 claim、工作日志和连续区间 ack；必要时可按订阅切到停车并推进策略
 - 打开 observability starter 后，自动暴露指标、业务事件日志和 trace 关联
 
 ### 4.2 Pulsar 接入只需要替换 provider 依赖和 provider 配置
@@ -747,7 +750,19 @@ quick:
 
 ### 6.3 当前消费去重与 ack 语义
 
-当前消费运行时已经按“按处理结果决定是否进入连续区间 ack”收敛，语义如下：
+当前消费运行时已经收敛成“双策略、默认阻断”：
+
+- `BLOCK`
+  - 默认策略
+  - 任何未解决失败都会继续阻断同分区后续连续区间 ack
+- `PARK_AND_ADVANCE`
+  - 仅对显式配置的订阅生效
+  - 当前只会把 `DECODE_FAIL`、`HANDLE_FAIL` 写入停车场后再放行后续 ack
+  - 进入停车场后，消费 claim 会切到独立的 `PARKED` 语义，不再和可自动重试的 `FAILED` 混用
+  - `IN_PROGRESS`、`CONSUME_FAIL` 仍然保持阻断
+  - 失败消息需要后续人工回放，不提供自动重放
+
+默认 `BLOCK` 下，消费运行时按“按处理结果决定是否进入连续区间 ack”收敛，语义如下：
 
 | 处理结果 | 是否记为已完成 | 是否允许进入连续区间 ack | 说明 |
 | --- | --- | --- | --- |
@@ -765,6 +780,8 @@ quick:
    - 避免失败消息被错误标记为“已经消费完成”
 3. 当失败记录阻断连续提交时，会记录 `rm.consume.blocked`
    - 便于日志平台和 Grafana 时间线直接看出“为什么后面的消息还没 ack”
+4. 当订阅显式改成 `PARK_AND_ADVANCE` 时，会额外记录 `rm.consume.parked`
+   - 表示该条消息已经进入停车场，当前分区后续 ack 不再继续被它连坐
 
 ## 7. provider 能力分层与扩展边界
 

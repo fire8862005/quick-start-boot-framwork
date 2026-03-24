@@ -11,6 +11,7 @@ import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.support.ReliableMessageCollections;
 import org.springframework.dao.DuplicateKeyException;
@@ -86,6 +87,28 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     }
 
     @Override
+    public void parkConsumerMessageRecord(ConsumerMessageRecord record) {
+        ConsumerMessageRecord existing = mongoTemplate.findById(
+                record.id(),
+                ConsumerMessageRecord.class,
+                ReliableMessageCollections.CONSUMER_LOG
+        );
+        if (existing == null) {
+            mongoTemplate.save(record.withState(ConsumerMessageState.PARKED), ReliableMessageCollections.CONSUMER_LOG);
+            return;
+        }
+        ConsumerMessageState state = ConsumerMessageState.from(existing.state());
+        if (state == ConsumerMessageState.CONSUMED) {
+            throw new IllegalStateException("已消费完成的 claim 不允许再进入停车场: " + record.id());
+        }
+        if (state == ConsumerMessageState.PARKED) {
+            mongoTemplate.save(mergeState(existing, record, ConsumerMessageState.PARKED), ReliableMessageCollections.CONSUMER_LOG);
+            return;
+        }
+        mongoTemplate.save(mergeState(existing, record, ConsumerMessageState.PARKED), ReliableMessageCollections.CONSUMER_LOG);
+    }
+
+    @Override
     public void deleteConsumerMessageRecord(String id) {
         mongoTemplate.remove(Query.query(Criteria.where("_id").is(id)),
                 ConsumerMessageRecord.class,
@@ -95,6 +118,11 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     @Override
     public void saveConsumerWorkRecord(ConsumerWorkRecord record) {
         mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_WORK_LOG);
+    }
+
+    @Override
+    public void saveConsumerParkedRecord(ConsumerParkedRecord record) {
+        mongoTemplate.save(record, ReliableMessageCollections.CONSUMER_PARKED_LOG);
     }
 
     @Override
@@ -135,6 +163,9 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
             ConsumerMessageState state = ConsumerMessageState.from(existing.state());
             if (state == ConsumerMessageState.CONSUMED) {
                 return ConsumerMessageClaimResult.ALREADY_CONSUMED;
+            }
+            if (state == ConsumerMessageState.PARKED) {
+                return ConsumerMessageClaimResult.ALREADY_PARKED;
             }
             if (state == ConsumerMessageState.FAILED && tryTakeOverClaim(record, existing, ConsumerMessageState.FAILED)) {
                 return ConsumerMessageClaimResult.ACQUIRED;
@@ -205,6 +236,24 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 createdAt,
                 ConsumerMessageState.PROCESSING.name(),
                 now
+        );
+    }
+
+    private ConsumerMessageRecord mergeState(ConsumerMessageRecord existing,
+                                             ConsumerMessageRecord latest,
+                                             ConsumerMessageState targetState) {
+        return new ConsumerMessageRecord(
+                existing.id(),
+                latest.digest() == null || latest.digest().isBlank() ? existing.digest() : latest.digest(),
+                latest.messageId() == null || latest.messageId().isBlank() ? existing.messageId() : latest.messageId(),
+                latest.topic() == null || latest.topic().isBlank() ? existing.topic() : latest.topic(),
+                latest.partition() == null ? existing.partition() : latest.partition(),
+                latest.groupId() == null || latest.groupId().isBlank() ? existing.groupId() : latest.groupId(),
+                latest.offset() == null ? existing.offset() : latest.offset(),
+                latest.messageKey() == null || latest.messageKey().isBlank() ? existing.messageKey() : latest.messageKey(),
+                existing.createdAt() == null ? Instant.now() : existing.createdAt(),
+                targetState.name(),
+                Instant.now()
         );
     }
 }

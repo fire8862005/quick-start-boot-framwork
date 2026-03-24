@@ -2,6 +2,8 @@ package org.dw.reliablemessage.autoconfigure;
 
 import java.time.Duration;
 
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
+
 /**
  * 已解析完成的逻辑订阅定义。
  *
@@ -11,6 +13,7 @@ import java.time.Duration;
  * @param subscriptionType provider-specific 订阅类型；Kafka 为空，Pulsar 对应 subscription-type
  * @param concurrency    有效并发度
  * @param timeout        有效业务超时
+ * @param failurePolicy  消费失败时对连续区间 ack 的处理策略
  */
 public record ResolvedSubscriptionDefinition(
         String topic,
@@ -18,6 +21,7 @@ public record ResolvedSubscriptionDefinition(
         String clientIdPrefix,
         String subscriptionType,
         Integer concurrency,
-        Duration timeout
+        Duration timeout,
+        ConsumerFailurePolicy failurePolicy
 ) {
 }

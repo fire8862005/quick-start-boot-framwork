@@ -14,6 +14,8 @@ public final class ReliableMessageMetricNames {
     public static final String DECODE_FAIL_TOTAL = "quick.reliable.message.decode.fail.total";
     public static final String HANDLE_FAIL_TOTAL = "quick.reliable.message.handle.fail.total";
     public static final String DUPLICATE_TOTAL = "quick.reliable.message.duplicate.total";
+    public static final String PARKED_TOTAL = "quick.reliable.message.consume.parked.total";
+    public static final String PARKED_DUPLICATE_TOTAL = "quick.reliable.message.consume.parked.duplicate.total";
 
     public static final String COMPENSATION_SCAN_TOTAL = "quick.reliable.message.compensation.scan.total";
     public static final String COMPENSATION_RETRY_TOTAL = "quick.reliable.message.compensation.retry.total";

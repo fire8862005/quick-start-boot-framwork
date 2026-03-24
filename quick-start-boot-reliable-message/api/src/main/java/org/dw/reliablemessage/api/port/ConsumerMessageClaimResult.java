@@ -16,6 +16,11 @@ public enum ConsumerMessageClaimResult {
     ALREADY_CONSUMED,
 
     /**
+     * 该消息已经进入停车场，本次投递不再自动处理，但可按已隔离消息放行提交。
+     */
+    ALREADY_PARKED,
+
+    /**
      * 该消息仍在处理中或 claim 尚未过期，本次投递不能直接放行。
      */
     IN_PROGRESS

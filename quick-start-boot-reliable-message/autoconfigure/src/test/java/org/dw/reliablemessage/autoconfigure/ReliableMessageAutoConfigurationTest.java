@@ -17,6 +17,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.listener.ReliableMessageHandler;
 import org.dw.reliablemessage.api.listener.ReliableMessageListener;
@@ -156,6 +157,26 @@ class ReliableMessageAutoConfigurationTest {
                             .definition();
                     assertThat(definition.getConcurrency()).isEqualTo(3);
                     assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(35));
+                    assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.BLOCK);
+                });
+    }
+
+    @Test
+    void shouldResolveAnnotatedFailurePolicyFromLogicalSubscription() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.kafka.subscriptions.payment.group=payment-group",
+                        "quick.reliable-message.subscriptions.payment.failure-policy=PARK_AND_ADVANCE"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("payment-topic", "payment-group")
+                            .definition();
+                    assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.PARK_AND_ADVANCE);
                 });
     }
 
@@ -271,6 +292,45 @@ class ReliableMessageAutoConfigurationTest {
                             .definition();
                     assertThat(definition.getConcurrency()).isEqualTo(1);
                     assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(18));
+                    assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.BLOCK);
+                });
+    }
+
+    @Test
+    void shouldResolveHandlerFailurePolicyFromLogicalSubscriptionWhenDefinitionDoesNotSetIt() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, HandlerDefinitionSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.inventory.topic=inventory-topic",
+                        "quick.reliable-message.kafka.subscriptions.inventory.binding=inventory",
+                        "quick.reliable-message.kafka.subscriptions.inventory.group=inventory-group",
+                        "quick.reliable-message.subscriptions.inventory.failure-policy=PARK_AND_ADVANCE"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("inventory-topic", "inventory-group")
+                            .definition();
+                    assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.PARK_AND_ADVANCE);
+                });
+    }
+
+    @Test
+    void shouldPreferExplicitHandlerFailurePolicyOverLogicalSubscription() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, HandlerFailurePolicyOverrideConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.inventory.topic=inventory-topic",
+                        "quick.reliable-message.kafka.subscriptions.inventory.binding=inventory",
+                        "quick.reliable-message.kafka.subscriptions.inventory.group=inventory-group",
+                        "quick.reliable-message.subscriptions.inventory.failure-policy=PARK_AND_ADVANCE"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("inventory-topic", "inventory-group")
+                            .definition();
+                    assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.BLOCK);
                 });
     }
 
@@ -967,6 +1027,24 @@ class ReliableMessageAutoConfigurationTest {
                     .id("subscriptionHandlerDefinition")
                     .subscription("inventory")
                     .concurrency(1)
+                    .build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class HandlerFailurePolicyOverrideConfiguration {
+
+        @Bean("overrideHandler")
+        SubscriptionHandler overrideHandler() {
+            return new SubscriptionHandler();
+        }
+
+        @Bean
+        ListenerDefinition overrideHandlerDefinition() {
+            return ListenerDefinition.forHandler("overrideHandler", HandlerPayload.class)
+                    .id("overrideHandlerDefinition")
+                    .subscription("inventory")
+                    .failurePolicy(ConsumerFailurePolicy.BLOCK)
                     .build();
         }
     }

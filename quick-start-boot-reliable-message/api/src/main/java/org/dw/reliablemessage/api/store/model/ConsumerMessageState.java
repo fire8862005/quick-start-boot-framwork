@@ -18,7 +18,12 @@ public enum ConsumerMessageState {
     /**
      * 上一次处理已经失败，后续投递允许重新抢占处理。
      */
-    FAILED;
+    FAILED,
+
+    /**
+     * 当前消息已经被旁路隔离到停车场，后续投递不再自动重试，等待人工回放。
+     */
+    PARKED;
 
     public static ConsumerMessageState from(String value) {
         if (value == null || value.isBlank()) {

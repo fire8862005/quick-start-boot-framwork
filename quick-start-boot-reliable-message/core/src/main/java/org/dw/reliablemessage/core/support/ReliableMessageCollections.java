@@ -10,6 +10,7 @@ public final class ReliableMessageCollections {
     public static final String ARCHIVED_LOG = "reliable_message_archived_log";
     public static final String DEAD_LOG = "reliable_message_dead_log";
     public static final String CONSUMER_LOG = "reliable_message_consumer_log";
+    public static final String CONSUMER_PARKED_LOG = "reliable_message_consumer_parked_log";
     public static final String CONSUMER_WORK_LOG = "reliable_message_consumer_work_log";
     public static final String CONSUMER_OFFSET_LOG = "reliable_message_consumer_offset_log";
 

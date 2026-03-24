@@ -74,4 +74,43 @@ class MicrometerReliableMessageObservationCollectorTest {
         assertThat(meterRegistry.get(ReliableMessageMetricNames.DUPLICATE_TOTAL).counter().count()).isEqualTo(1.0D);
         assertThat(MDC.get(ReliableMessageMdcKeys.DIGEST)).isNull();
     }
+
+    @Test
+    void shouldRecordParkedMetric() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        MicrometerReliableMessageObservationCollector collector = new MicrometerReliableMessageObservationCollector(
+                meterRegistry,
+                ObservationRegistry.create(),
+                new QuickMdcSupport(true),
+                List.of()
+        );
+
+        collector.recordParked("kafka", "demo-topic", "ORDER_PAID", "DEFAULT");
+
+        assertThat(meterRegistry.get(ReliableMessageMetricNames.PARKED_TOTAL).counter().count()).isEqualTo(1.0D);
+    }
+
+    @Test
+    void shouldRecordParkedDuplicateMetric() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        MicrometerReliableMessageObservationCollector collector = new MicrometerReliableMessageObservationCollector(
+                meterRegistry,
+                ObservationRegistry.create(),
+                new QuickMdcSupport(true),
+                List.of()
+        );
+        ReliableMessageObservationHandle handle = collector.startConsume(new ReliableMessageConsumeObservationContext(
+                "handler", "kafka", "inventorySync", "listener-parked", "demo-topic", "inventory-group"
+        ));
+        ReliableMessage<String> message = ReliableMessage.of("demo-topic", "INVENTORY_SYNC", "DEFAULT", "ORD-3", "payload");
+        message.setDigest("digest-3");
+        message.setHeader(new ReliableMessageHeader("msg-3", "msg-3", "sample", "127.0.0.1", Instant.now()));
+
+        handle.enrichMessage(message);
+        try (ReliableMessageObservationHandle.ObservationScope ignored = handle.openScope()) {
+            handle.stop("parked_duplicate", "reliable-message.parked", null);
+        }
+
+        assertThat(meterRegistry.get(ReliableMessageMetricNames.PARKED_DUPLICATE_TOTAL).counter().count()).isEqualTo(1.0D);
+    }
 }

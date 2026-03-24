@@ -4,6 +4,8 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -195,6 +197,13 @@ public class ReliableMessageProperties {
          * 默认业务处理超时时间。
          */
         private Duration timeout;
+        /**
+         * 消费失败时对连续区间 ack 的处理策略。
+         * <p>
+         * 默认 `BLOCK` 表示保留当前严格阻断语义；
+         * 切到 `PARK_AND_ADVANCE` 后，框架会先写停车记录，再放行后续 ack。
+         */
+        private ConsumerFailurePolicy failurePolicy = ConsumerFailurePolicy.BLOCK;
 
         public Integer getConcurrency() {
             return concurrency;
@@ -210,6 +219,14 @@ public class ReliableMessageProperties {
 
         public void setTimeout(Duration timeout) {
             this.timeout = timeout;
+        }
+
+        public ConsumerFailurePolicy getFailurePolicy() {
+            return failurePolicy;
+        }
+
+        public void setFailurePolicy(ConsumerFailurePolicy failurePolicy) {
+            this.failurePolicy = failurePolicy;
         }
     }
 

@@ -31,4 +31,20 @@ public record ConsumerMessageRecord(
         this(id, digest, messageId, topic, partition, groupId, offset, messageKey,
                 createdAt, ConsumerMessageState.PROCESSING.name(), createdAt);
     }
+
+    public ConsumerMessageRecord withState(ConsumerMessageState newState) {
+        return new ConsumerMessageRecord(
+                id,
+                digest,
+                messageId,
+                topic,
+                partition,
+                groupId,
+                offset,
+                messageKey,
+                createdAt,
+                newState.name(),
+                Instant.now()
+        );
+    }
 }

@@ -2,6 +2,7 @@ package org.dw.reliablemessage.autoconfigure;
 
 import java.util.Objects;
 
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.pulsar.api.spec.PulsarSubscriptionType;
 import org.springframework.core.env.Environment;
@@ -61,7 +62,8 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
                 "",
                 subscriptionType,
                 concurrency,
-                pulsarSubscription.getTimeout() != null ? pulsarSubscription.getTimeout() : logicalSubscription.getTimeout()
+                pulsarSubscription.getTimeout() != null ? pulsarSubscription.getTimeout() : logicalSubscription.getTimeout(),
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy()
         );
     }
 
