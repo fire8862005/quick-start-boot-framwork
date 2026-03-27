@@ -757,7 +757,47 @@ quick:
 2. 引用逻辑订阅糖衣
    - `ListenerDefinition.forHandler(...).subscription("...")`
 
-### 6.3 当前消费去重与 ack 语义
+### 6.3 监听器 Bean 编写注意事项
+
+这里说的“监听器 Bean”包括两类：
+
+- 注解模式：声明了 `@ReliableMessageListener` 方法的 Spring Bean
+- 接口模式：实现了 `ReliableMessageHandler<T>` 的 Spring Bean
+
+这两类 Bean 默认都是普通 Spring 单例 Bean。当前运行时下，同一个 Bean 实例可能被并发调用，并发主要来自：
+
+- `subscriptions.<name>.concurrency`
+- `consumer.business-executor-threads`
+- 同一 consumer group / subscription-name 下的多实例横向扩容
+
+需要特别注意的一点是：
+
+- 即使把 `concurrency` 设为 `1`
+- 单实例内也不应直接假定“监听器一定严格单线程”
+- 因为一批消息进入业务线程池后，仍可能出现并发处理
+
+因此推荐把监听器写成下面这种风格：
+
+- Bean 本身尽量无状态
+- 每条消息的临时变量只放在方法局部变量中
+- 共享状态优先放到数据库、Redis、线程安全缓存或其他明确支持并发的组件里
+- 把“消费逻辑”与“内存状态管理”分开，监听器只做编排和调用
+
+下面这些写法要尽量避免：
+
+- 在监听器成员变量里保存“上一条消息”的临时状态
+- 用普通 `HashMap`、`ArrayList`、`StringBuilder` 做共享可变状态
+- 在 Bean 内维护“攒满 N 条再刷库”的内存批次，而没有任何并发保护
+- 用成员变量累加计数、拼装上下文或缓存 payload，默认假设只有一个线程访问
+
+如果确实要临时收紧单实例并发，可以同时评估：
+
+- `subscriptions.<name>.concurrency=1`
+- `consumer.business-executor-threads=1`
+
+但这只是“缩小并发窗口”的运行时手段，不应替代线程安全设计；一旦后续恢复并发或增加实例数，依赖单线程假设的监听器仍会重新暴露风险。
+
+### 6.4 当前消费去重与 ack 语义
 
 当前消费运行时已经收敛成“双策略、默认阻断”：
 

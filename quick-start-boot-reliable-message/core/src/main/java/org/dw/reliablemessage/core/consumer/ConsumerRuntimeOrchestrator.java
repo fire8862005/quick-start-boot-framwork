@@ -108,7 +108,10 @@ public class ConsumerRuntimeOrchestrator {
             return;
         }
         if (registry.listeners().isEmpty()) {
-            return;
+            throw new ReliableMessageConfigurationException(
+                    "未检测到任何 reliable-message 监听器，当前实例无法启动消费链路。"
+                            + "请至少声明一个 @ReliableMessageListener 或 ListenerDefinition；"
+                            + "若当前实例无需消费，请移除 consumer starter 或关闭 quick.reliable-message.enabled");
         }
         assertConsumerInfrastructureAvailable(registry);
         List<RegisteredListener> listeners = registry.listeners();

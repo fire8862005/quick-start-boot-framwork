@@ -22,9 +22,6 @@ public class ReliableMessageConsumerLifecycle implements SmartLifecycle {
 
     @Override
     public synchronized void start() {
-        if (listenerRegistrar.getListenerRegistry().size() == 0) {
-            return;
-        }
         consumerRuntimeOrchestrator.start(listenerRegistrar.getListenerRegistry());
     }
 

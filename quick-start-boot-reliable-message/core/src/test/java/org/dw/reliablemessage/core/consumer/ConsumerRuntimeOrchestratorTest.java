@@ -1,6 +1,7 @@
 package org.dw.reliablemessage.core.consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -57,6 +58,35 @@ import org.springframework.test.util.ReflectionTestUtils;
  * 消费运行时编排器测试。
  */
 class ConsumerRuntimeOrchestratorTest {
+
+    @Test
+    void shouldFailFastWhenNoRegisteredListeners() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
+            ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
+                    consumerBinder,
+                    mock(ConsumerStateStore.class),
+                    mock(ReliableMessageDigestGenerator.class),
+                    mock(ReliableMessageRecordFactory.class),
+                    executor,
+                    Duration.ofSeconds(5),
+                    Duration.ofMillis(100),
+                    1,
+                    ReliableMessageObservationCollector.NO_OP,
+                    ReliableMessageTraceContextBridge.NO_OP
+            );
+
+            assertThatThrownBy(() -> orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(List.of())))
+                    .isInstanceOf(org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException.class)
+                    .hasMessageContaining("未检测到任何 reliable-message 监听器")
+                    .hasMessageContaining("@ReliableMessageListener")
+                    .hasMessageContaining("ListenerDefinition");
+            verify(consumerBinder, never()).bind(any(), any(), any());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
 
     @Test
     void shouldSkipBusinessInvocationWhenMessageAlreadyConsumed() {
