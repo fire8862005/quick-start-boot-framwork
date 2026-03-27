@@ -8,6 +8,7 @@
 ```text
 mongodb/
   docker-compose.yml
+  Dockerfile
   mongoInit.sh
   run-backup.sh
   run-reset-restore.sh
