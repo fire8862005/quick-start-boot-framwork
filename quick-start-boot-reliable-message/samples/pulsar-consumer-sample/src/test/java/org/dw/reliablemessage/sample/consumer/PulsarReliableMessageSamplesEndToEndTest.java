@@ -116,7 +116,7 @@ class PulsarReliableMessageSamplesEndToEndTest {
     private ConfigurableApplicationContext startProducerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessagePulsarProducerSampleApplication.class)
                 .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(sharedProperties("pulsar-producer-sample-test", otlpCaptureServer)));
+                .run(asCommandLineArguments(producerProperties("pulsar-producer-sample-test", otlpCaptureServer)));
     }
 
     private ConfigurableApplicationContext startConsumerSample(OtlpCaptureServer otlpCaptureServer) {
@@ -173,6 +173,14 @@ class PulsarReliableMessageSamplesEndToEndTest {
         properties.put("management.otlp.tracing.endpoint", otlpCaptureServer.endpoint());
         properties.put("management.otlp.metrics.export.enabled", "false");
         properties.put("management.otlp.logging.export.enabled", "false");
+        return properties;
+    }
+
+    private Map<String, Object> producerProperties(String sourceSystem, OtlpCaptureServer otlpCaptureServer) {
+        Map<String, Object> properties = sharedProperties(sourceSystem, otlpCaptureServer);
+        // 端到端测试会在 consumer sample 的测试类路径里顺手拉起 producer sample，
+        // 这里显式关闭自动启动消费，避免 producer-only 应用被测试类路径里的 consumer starter 误触发。
+        properties.put("quick.reliable-message.consumer.auto-startup", "false");
         return properties;
     }
 
