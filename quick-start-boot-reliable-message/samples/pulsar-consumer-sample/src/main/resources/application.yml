@@ -24,9 +24,12 @@ quick:
       orderPaid:
         concurrency: 1
         timeout: 15s
+        # 可选值：BLOCK / PARK_AND_ADVANCE；示例先固定为默认阻断策略，便于观察失败与停车语义的区别。
+        failure-policy: BLOCK
       inventoryNotify:
         concurrency: 1
         timeout: 15s
+        failure-policy: BLOCK
     compensation:
       enabled: false
     consumer:
@@ -48,10 +51,13 @@ quick:
         orderPaid:
           binding: orderPaid
           subscription-name: order-paid-sub
+          # 可选值：EXCLUSIVE / SHARED / FAILOVER / KEY_SHARED。
+          # 这里显式写 SHARED，方便对照 README 和启动校验理解“Pulsar 合法值该怎么填”。
           subscription-type: SHARED
         inventoryNotify:
           binding: inventoryNotify
           subscription-name: inventory-notify-sub
+          # 并发度大于 1 时，当前框架只接受 SHARED 或 KEY_SHARED；示例先保持 SHARED。
           subscription-type: SHARED
 
 management:

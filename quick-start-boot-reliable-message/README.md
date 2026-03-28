@@ -307,6 +307,8 @@ quick:
         # 逻辑订阅只放共通运行特征。
         concurrency: 1
         timeout: 15s
+        # 可选值：BLOCK / PARK_AND_ADVANCE。
+        # 推荐直接写枚举常量名；写成其他值会在启动阶段绑定或校验失败。
         # 默认 BLOCK 表示前一条失败仍会阻断同分区后续连续区间 ack。
         # 只有明确接受失败消息旁路的订阅，才建议改成 PARK_AND_ADVANCE。
         failure-policy: BLOCK
@@ -317,6 +319,8 @@ quick:
 
     consumer:
       # 收发一体应用一般保持自动启动即可。
+      # 只有当你准备“自己控制消费启动时机”时，才建议改成 false；
+      # 单独改成 false 但不补手动 start 代码，效果就是“服务已启动但不会消费”。
       auto-startup: true
       # 连续区间 ack 的批量阈值；小于等于 0 时退化为逐条提交。
       batch-commit-size: 50
@@ -467,6 +471,8 @@ quick:
           binding: orderPaid
           # 这里才是 Pulsar broker 侧真正的 subscription identity。
           subscription-name: order-paid-sub
+          # 可选值：EXCLUSIVE / SHARED / FAILOVER / KEY_SHARED。
+          # 推荐直接写枚举常量名；并发大于 1 时必须是 SHARED 或 KEY_SHARED。
           subscription-type: SHARED
 
     compensation:
@@ -536,7 +542,93 @@ quick:
   - 如果你也想要稳定幂等语义
   - 应显式设置 `businessDigest`
 
-### 5.1.2 命名发布器怎么生成 `businessDigest`
+### 5.1.2 枚举型配置值怎么填
+
+像 `failure-policy=BLOCK` 这类配置，本质上不是自由文本，而是框架预定义的固定候选值。
+为了避免把“示例字符串”误解成“可以随便写”，建议直接按枚举常量名填写：
+
+- 全大写
+- 多单词之间保留下划线
+- 不写中文说明词
+- 不自行发明缩写或近义词
+
+当前最常见的两类枚举型配置如下。
+
+#### `failure-policy`
+
+配置路径：
+
+- `quick.reliable-message.subscriptions.<name>.failure-policy`
+
+合法值：
+
+- `BLOCK`
+  - 默认值
+  - 表示前面存在未解决失败记录时，继续阻断同分区后续连续区间 ack
+- `PARK_AND_ADVANCE`
+  - 表示在符合条件的失败场景下，先写停车记录，再放行后续 ack
+  - 只适合明确接受失败消息旁路的订阅
+
+推荐写法：
+
+```yaml
+quick:
+  reliable-message:
+    subscriptions:
+      orderPaid:
+        # 推荐直接写枚举常量名，不要写 block、park-and-advance 这类自由变体。
+        failure-policy: BLOCK
+```
+
+#### `subscription-type`
+
+配置路径：
+
+- `quick.reliable-message.pulsar.subscriptions.<name>.subscription-type`
+
+合法值：
+
+- `EXCLUSIVE`
+- `SHARED`
+- `FAILOVER`
+- `KEY_SHARED`
+
+推荐写法：
+
+```yaml
+quick:
+  reliable-message:
+    pulsar:
+      subscriptions:
+        orderPaid:
+          subscription-name: order-paid-sub
+          # 推荐直接写枚举常量名；并发大于 1 时必须使用 SHARED 或 KEY_SHARED。
+          subscription-type: SHARED
+```
+
+这里还有一条当前实现已经固定的约束：
+
+- 当 `concurrency > 1` 时
+- `subscription-type` 不能写 `EXCLUSIVE` 或 `FAILOVER`
+- 否则框架会在启动阶段直接报配置异常
+
+#### 写错会发生什么
+
+当前框架不会把这些字段当成“任意字符串先放着”，而是在启动阶段做绑定或校验：
+
+- `failure-policy`
+  - 走 Spring 配置绑定
+  - 不在合法枚举里的值会导致绑定失败
+- `subscription-type`
+  - 当前实现会在 Pulsar 订阅解析阶段做显式校验
+  - 不在合法值里的写法会直接抛配置异常
+
+所以最简单的使用建议就是：
+
+- 看到这类字段时，优先照 README 里的枚举常量名直接填
+- 把示例值理解成“固定候选项”，不要理解成“随便给个字符串也行”
+
+### 5.1.3 命名发布器怎么生成 `businessDigest`
 
 命名发布器发送路径现在支持两种策略：
 
@@ -715,6 +807,164 @@ quick:
 - Pulsar subscription identity：`projection-sub`
 - Pulsar 订阅模式：`SHARED`
 - 当前应用实例里仍由 `concurrency` 决定消费并发
+
+### 5.5 `consumer.auto-startup` 什么时候才有意义
+
+先给结论：
+
+- 大多数收发一体应用，保持默认 `true` 即可
+- 只有当你明确需要“延迟启动消费”时，`false` 才有意义
+
+当前框架下它的真实语义是：
+
+- `true`
+  - Spring 容器启动完成后，框架会自动拉起消费生命周期
+- `false`
+  - 消费相关 Bean 仍然会创建
+  - 监听器也仍然会注册
+  - 只是框架不会在启动阶段自动调用消费生命周期的 `start()`
+
+这意味着：
+
+- 它不是“关闭消费模块”的总开关
+- 它也不等价于移除 consumer starter
+- 如果你只是把它改成 `false`，但没有补任何手动启动代码，最终效果就是“服务起来了，但一直不消费”
+
+当前版本还要额外注意两个边界：
+
+1. `auto-startup=false` 只解决“默认不自动消费”
+   - 不会自动提供“稍后再启动”的入口
+2. 现有运维止血入口只覆盖 `pause/resume`
+   - 也就是“先已经启动，再临时暂停/恢复”
+   - 不是“从未启动状态切到启动状态”
+
+因此，`auto-startup=false` 真正适合下面这类场景：
+
+- 先预热本地缓存、字典、规则表，再开始消费
+- 先等待数据库、Redis、下游 RPC / HTTP 服务健康，再开始消费
+- 先完成 Flyway / Liquibase 迁移，再开始消费
+- 蓝绿发布、灰度发布或人工放量时，先让实例以 standby 方式启动，确认后再放行消费
+
+#### 推荐落地方式：应用启动后，按业务条件手动 `start()`
+
+当前框架最推荐的做法，是注入 `ReliableMessageConsumerLifecycle`，在你自己的应用代码里决定何时调用 `start()`。
+
+先把配置改成：
+
+```yaml
+quick:
+  reliable-message:
+    consumer:
+      # 改成 false 后，框架只是不自动启动；
+      # 你仍然需要在业务代码里决定“什么时候开始消费”。
+      auto-startup: false
+```
+
+再补一个最小可运行示例：
+
+```java
+@Configuration
+public class ReliableMessageDelayedStartupConfiguration {
+
+    @Bean
+    ApplicationRunner reliableMessageStartupRunner(
+            ReliableMessageConsumerLifecycle consumerLifecycle,
+            CacheWarmupService cacheWarmupService,
+            DownstreamHealthChecker downstreamHealthChecker) {
+        return args -> {
+            // 先完成本地缓存或规则预热，避免一启动就处理到“依赖还没准备好”的消息。
+            cacheWarmupService.preload();
+
+            // 再确认关键下游已经可用；如果数据库、Redis 或 RPC 还没 ready，
+            // 此时先不启动消费，比“消费后立即失败重试”更可控。
+            downstreamHealthChecker.awaitReady();
+
+            // 条件满足后，再显式拉起 reliable-message 消费生命周期。
+            consumerLifecycle.start();
+        };
+    }
+}
+```
+
+这段代码为什么这样写：
+
+- `ReliableMessageConsumerLifecycle`
+  - 是当前框架对消费生命周期的统一封装
+  - 手动调用 `start()` 就等于把原本的“自动启动”改成“由业务控制时机启动”
+- `ApplicationRunner`
+  - 适合做“应用启动完成后的一次性预热和放行”
+  - 比在 Bean 构造阶段或 `@PostConstruct` 里直接启动更清晰，也更容易排查启动顺序
+- `cacheWarmupService.preload()`
+  - 表示你可以先把本地依赖准备好，再放行消费
+- `downstreamHealthChecker.awaitReady()`
+  - 表示你可以把“外部依赖必须 ready”显式写进启动流程，而不是让监听器在第一批消息里被动失败
+
+#### 如果你需要“外部开关放行”，可以再包一层启动门闩
+
+如果你的需求不是“应用启动后立刻开始消费”，而是“等配置中心、数据库标记位或人工开关放行后再启动”，可以这样写：
+
+```java
+@Component
+public class ReliableMessageStartGate {
+
+    private final ReliableMessageConsumerLifecycle consumerLifecycle;
+    private final AtomicBoolean started = new AtomicBoolean(false);
+
+    public ReliableMessageStartGate(ReliableMessageConsumerLifecycle consumerLifecycle) {
+        this.consumerLifecycle = consumerLifecycle;
+    }
+
+    @Scheduled(fixedDelay = 5000)
+    public void tryStart() {
+        // started 先做本地幂等，避免定时任务重复触发 start。
+        if (!started.get() && allowConsumeNow()) {
+            if (started.compareAndSet(false, true)) {
+                consumerLifecycle.start();
+            }
+        }
+    }
+
+    private boolean allowConsumeNow() {
+        // 这里可以替换成：
+        // 1. 配置中心开关
+        // 2. Redis / 数据库标记位
+        // 3. K8s 环境变量或平台侧放量信号
+        return true;
+    }
+}
+```
+
+这类写法适合：
+
+- 灰度实例先启动服务，再逐批放量
+- 某些实例平时不消费，只在人工确认后接管流量
+- 集群切换时，先保证新实例 ready，再手动放开消费
+
+#### 不建议这样理解 `auto-startup=false`
+
+下面这些理解在当前框架里都不准确：
+
+- “把它改成 false，等同于关闭消费模块”
+  - 不对；关闭模块应该用 `quick.reliable-message.enabled=false`，或直接移除 consumer starter
+- “改成 false 以后，可以直接靠现有 Actuator 再启动”
+  - 不对；当前内置入口是 `pause/resume`，不是“从未启动切到启动”
+- “改成 false 但不写任何启动代码，框架会自己在合适时机恢复”
+  - 不对；当前框架不会替你补这一层“启动门闩”
+
+#### 推荐决策
+
+如果你现在在评估是否启用这个特性，可以直接按下面判断：
+
+- 没有明确的延迟消费需求
+  - 保持 `auto-startup=true`
+- 有明确的“先预热 / 先等依赖 / 先等开关放行”需求
+  - 改成 `false`
+  - 同时补一段显式 `consumerLifecycle.start()` 的业务控制代码
+
+一句话总结就是：
+
+- `auto-startup` 的价值不在“关闭消费”
+- 而在“把消费启动权交给你的业务应用代码”
 
 ## 6. 消费模型、方法签名与失败语义
 

@@ -22,6 +22,8 @@ quick:
         # 逻辑订阅承载公共运行特征，group/topic 由 Kafka 绑定补齐。
         concurrency: 1
         timeout: 15s
+        # 可选值：BLOCK / PARK_AND_ADVANCE；收发一体示例先固定为默认阻断策略，便于本地验证主链路。
+        failure-policy: BLOCK
     producer:
       default-source-system: aggregate-sample
       default-subtype: DEFAULT

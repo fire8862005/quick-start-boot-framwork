@@ -168,6 +168,15 @@ mvn -pl quick-start-boot-reliable-message/samples/kafka-consumer-sample -am spri
 | 接口模式显式写全 | `ConsumerSampleConfiguration#inventorySyncListenerDefinition` | 通过 `KafkaSubscriptionSpec` 显式写 `topic / group / concurrency / timeout` |
 | 接口模式订阅糖衣 | `ConsumerSampleConfiguration#inventoryNotifyListenerDefinition` | 通过 `ListenerDefinition.subscription("inventoryNotify")` 复用逻辑订阅配置 |
 
+如果你想直接看“枚举型配置应该怎么填”，当前 sample 里可以对应这样看：
+
+- `failure-policy`
+  - 看 `kafka-consumer-sample/src/main/resources/application.yml`
+  - 逻辑订阅里已经显式写了 `BLOCK`
+- `subscription-type`
+  - Kafka sample 不涉及这个属性
+  - 需要看 `pulsar-consumer-sample/src/main/resources/application.yml`
+
 #### 如何验证它真的消费到了
 
 1. 先启动 `kafka-consumer-sample`
@@ -303,6 +312,14 @@ mvn -pl quick-start-boot-reliable-message/samples/pulsar-consumer-sample -am spr
 | 注解模式 | `AnnotatedOrderPaidListener` | 统一主路径，只写逻辑订阅名 |
 | 接口模式显式写全 | `ConsumerSampleConfiguration#inventorySyncListenerDefinition` | 通过 `PulsarSubscriptionSpec` 显式写 `tenant / namespace / topic / subscription-name / subscription-type` |
 | 接口模式订阅糖衣 | `ConsumerSampleConfiguration#inventoryNotifyListenerDefinition` | 继续复用逻辑订阅配置 |
+
+如果你想验证“Pulsar 枚举型配置到底怎么填”，可以直接看这个 sample 的 `application.yml`：
+
+- `failure-policy`
+  - 逻辑订阅里显式写成了 `BLOCK`
+- `subscription-type`
+  - provider 订阅里显式写成了 `SHARED`
+  - 配置旁边也补了合法值和并发约束注释
 
 #### 如何验证 Pulsar 消费成功
 

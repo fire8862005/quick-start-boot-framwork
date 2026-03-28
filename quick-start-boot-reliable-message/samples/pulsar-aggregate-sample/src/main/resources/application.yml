@@ -30,6 +30,8 @@ quick:
       aggregateOrderPaid:
         concurrency: 1
         timeout: 15s
+        # 可选值：BLOCK / PARK_AND_ADVANCE；收发一体示例先固定为默认阻断策略，便于本地验证主链路。
+        failure-policy: BLOCK
     pulsar:
       bindings:
         aggregateOrderPaid:
@@ -44,6 +46,7 @@ quick:
         aggregateOrderPaid:
           binding: aggregateOrderPaid
           subscription-name: aggregate-order-paid-sub
+          # 可选值：EXCLUSIVE / SHARED / FAILOVER / KEY_SHARED；示例显式写 SHARED，便于验证枚举值写法。
           subscription-type: SHARED
     compensation:
       enabled: false

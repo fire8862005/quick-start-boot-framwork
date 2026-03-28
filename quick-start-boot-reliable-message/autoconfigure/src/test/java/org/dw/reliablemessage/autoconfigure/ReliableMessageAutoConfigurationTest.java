@@ -30,6 +30,7 @@ import org.dw.reliablemessage.kafka.api.KafkaReliableMessageOperations;
 import org.dw.reliablemessage.kafka.api.nativeaccess.KafkaNativeAccess;
 import org.dw.reliablemessage.pulsar.api.PulsarReliableMessageOperations;
 import org.dw.reliablemessage.pulsar.api.nativeaccess.PulsarNativeAccess;
+import org.dw.reliablemessage.pulsar.api.spec.PulsarSubscriptionType;
 import org.dw.reliablemessage.lock.redisson.config.RedissonReliableMessageLockAutoConfiguration;
 import org.dw.reliablemessage.store.mongodb.config.MongoReliableMessageStoreAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageConsumerTransportAutoConfiguration;
@@ -48,6 +49,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -494,6 +496,40 @@ class ReliableMessageAutoConfigurationTest {
                     assertThat(definition.getSubscriptionType()).isEqualTo("SHARED");
                     assertThat(definition.getConcurrency()).isEqualTo(2);
                     assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(20));
+                });
+    }
+
+    @Test
+    void shouldBindPulsarSubscriptionTypeAsEnum() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                .withUserConfiguration(PulsarConsumerInfrastructureConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.pulsar.subscriptions.payment.subscription-type=KEY_SHARED"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ReliableMessageProperties properties = context.getBean(ReliableMessageProperties.class);
+                    assertThat(properties.getPulsar().getSubscriptions().get("payment").getSubscriptionType())
+                            .isEqualTo(PulsarSubscriptionType.KEY_SHARED);
+                });
+    }
+
+    @Test
+    void shouldFailFastWhenPulsarSubscriptionTypeIsInvalid() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                .withUserConfiguration(PulsarConsumerInfrastructureConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.pulsar.subscriptions.payment.subscription-type=NOT_A_TYPE"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(context.getStartupFailure()).hasMessageContaining("Could not bind properties");
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("NOT_A_TYPE");
                 });
     }
 

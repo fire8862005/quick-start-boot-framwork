@@ -90,15 +90,11 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
 
     private String resolveSubscriptionType(String subscriptionName,
                                            ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription) {
-        String configuredType = resolveText(pulsarSubscription.getSubscriptionType());
-        if (configuredType.isBlank()) {
+        PulsarSubscriptionType configuredType = pulsarSubscription.getSubscriptionType();
+        if (configuredType == null) {
             return PulsarSubscriptionType.EXCLUSIVE.name();
         }
-        try {
-            return PulsarSubscriptionType.valueOf(configuredType.toUpperCase()).name();
-        } catch (IllegalArgumentException exception) {
-            throw new ReliableMessageConfigurationException("Pulsar 订阅绑定配置了未知 subscription-type: " + subscriptionName + " -> " + configuredType);
-        }
+        return configuredType.name();
     }
 
     private void validateConcurrency(String subscriptionName, Integer concurrency, String subscriptionType) {

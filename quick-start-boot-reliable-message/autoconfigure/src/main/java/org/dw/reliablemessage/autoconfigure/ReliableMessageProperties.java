@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
+import org.dw.reliablemessage.pulsar.api.spec.PulsarSubscriptionType;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -207,6 +208,10 @@ public class ReliableMessageProperties {
         private Duration timeout;
         /**
          * 消费失败时对连续区间 ack 的处理策略。
+         * <p>
+         * 可选值：
+         * 1. {@code BLOCK}
+         * 2. {@code PARK_AND_ADVANCE}
          * <p>
          * 默认 `BLOCK` 表示保留当前严格阻断语义；
          * 切到 `PARK_AND_ADVANCE` 后，框架会先写停车记录，再放行后续 ack。
@@ -932,7 +937,19 @@ public class ReliableMessageProperties {
             private String namespace = "";
             private String topic = "";
             private String subscriptionName = "";
-            private String subscriptionType = "";
+            /**
+             * Pulsar 订阅类型。
+             * <p>
+             * 可选值：
+             * 1. {@code EXCLUSIVE}
+             * 2. {@code SHARED}
+             * 3. {@code FAILOVER}
+             * 4. {@code KEY_SHARED}
+             * <p>
+             * 默认按 `EXCLUSIVE` 处理；当并发度大于 1 时，必须使用
+             * {@code SHARED} 或 {@code KEY_SHARED}。
+             */
+            private PulsarSubscriptionType subscriptionType = PulsarSubscriptionType.EXCLUSIVE;
             private Integer concurrency;
             private Duration timeout;
 
@@ -976,11 +993,11 @@ public class ReliableMessageProperties {
                 this.subscriptionName = subscriptionName;
             }
 
-            public String getSubscriptionType() {
+            public PulsarSubscriptionType getSubscriptionType() {
                 return subscriptionType;
             }
 
-            public void setSubscriptionType(String subscriptionType) {
+            public void setSubscriptionType(PulsarSubscriptionType subscriptionType) {
                 this.subscriptionType = subscriptionType;
             }
 

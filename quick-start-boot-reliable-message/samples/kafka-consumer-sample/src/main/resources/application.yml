@@ -18,9 +18,13 @@ quick:
         # 逻辑订阅只承载共通字段；Kafka 术语下沉到 kafka 命名空间。
         concurrency: 1
         timeout: 15s
+        # 可选值：BLOCK / PARK_AND_ADVANCE；示例保持默认阻断语义，便于观察失败会如何连带阻断后续 ack。
+        failure-policy: BLOCK
       inventoryNotify:
         concurrency: 1
         timeout: 15s
+        # 接口模式订阅糖衣也走同一套逻辑订阅配置，因此 failure-policy 同样写在这里。
+        failure-policy: BLOCK
     compensation:
       # 示例默认只演示消费接入链路，补偿依赖 Redisson，按需开启。
       enabled: false
