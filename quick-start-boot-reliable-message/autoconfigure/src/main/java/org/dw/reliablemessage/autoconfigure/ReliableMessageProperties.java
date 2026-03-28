@@ -19,6 +19,20 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "quick.reliable-message")
 public class ReliableMessageProperties {
 
+    private static int requirePositive(int value, String property) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(property + " 必须大于 0，当前值=" + value);
+        }
+        return value;
+    }
+
+    private static int requirePositiveOrZero(int value, String property) {
+        if (value < 0) {
+            throw new IllegalArgumentException(property + " 不能小于 0，当前值=" + value);
+        }
+        return value;
+    }
+
     /**
      * 模块总开关。
      */
@@ -339,7 +353,7 @@ public class ReliableMessageProperties {
         }
 
         public void setDefaultConcurrency(int defaultConcurrency) {
-            this.defaultConcurrency = defaultConcurrency;
+            this.defaultConcurrency = requirePositive(defaultConcurrency, "quick.reliable-message.consumer.default-concurrency");
         }
 
         public boolean isAutoStartup() {
@@ -355,7 +369,9 @@ public class ReliableMessageProperties {
         }
 
         public void setBusinessExecutorThreads(int businessExecutorThreads) {
-            this.businessExecutorThreads = businessExecutorThreads;
+            this.businessExecutorThreads = requirePositive(
+                    businessExecutorThreads,
+                    "quick.reliable-message.consumer.business-executor-threads");
         }
 
         public Duration getDefaultTimeout() {
@@ -387,7 +403,9 @@ public class ReliableMessageProperties {
         }
 
         public void setBusinessExecutorQueueCapacity(int businessExecutorQueueCapacity) {
-            this.businessExecutorQueueCapacity = businessExecutorQueueCapacity;
+            this.businessExecutorQueueCapacity = requirePositive(
+                    businessExecutorQueueCapacity,
+                    "quick.reliable-message.consumer.business-executor-queue-capacity");
         }
     }
 
@@ -1097,7 +1115,9 @@ public class ReliableMessageProperties {
         }
 
         public void setMaxRetryTimes(int maxRetryTimes) {
-            this.maxRetryTimes = maxRetryTimes;
+            this.maxRetryTimes = requirePositiveOrZero(
+                    maxRetryTimes,
+                    "quick.reliable-message.compensation.max-retry-times");
         }
 
         public int getBatchSize() {
@@ -1105,7 +1125,7 @@ public class ReliableMessageProperties {
         }
 
         public void setBatchSize(int batchSize) {
-            this.batchSize = batchSize;
+            this.batchSize = requirePositive(batchSize, "quick.reliable-message.compensation.batch-size");
         }
 
         public String getLockName() {

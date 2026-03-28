@@ -392,6 +392,50 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
+    void shouldFailWhenDefaultConcurrencyIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.consumer.default-concurrency=0")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.consumer.default-concurrency")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenBusinessExecutorThreadsIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.consumer.business-executor-threads=0")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.consumer.business-executor-threads")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenBusinessExecutorQueueCapacityIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.consumer.business-executor-queue-capacity=0")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.consumer.business-executor-queue-capacity")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationBatchSizeIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.batch-size=0")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.batch-size")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
     void shouldNotRequireDistributedLockWhenCompensationDisabled() {
         contextRunner.withUserConfiguration(KafkaAndMongoOnlyConfiguration.class)
                 .run(context -> {
