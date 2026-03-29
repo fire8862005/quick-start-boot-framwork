@@ -8,6 +8,20 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "quick.reliable-message.benchmark")
 public class ReliableMessageBenchmarkProperties {
 
+    private static String requireNonBlank(String value, String property) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(property + " 不能为空");
+        }
+        return value;
+    }
+
+    private static int requirePositive(int value, String property) {
+        if (value <= 0) {
+            throw new IllegalArgumentException(property + " 必须大于 0，当前值=" + value);
+        }
+        return value;
+    }
+
     /**
      * benchmark 发送主题。
      */
@@ -26,7 +40,7 @@ public class ReliableMessageBenchmarkProperties {
     }
 
     public void setTopic(String topic) {
-        this.topic = topic;
+        this.topic = requireNonBlank(topic, "quick.reliable-message.benchmark.topic");
     }
 
     public String getGroup() {
@@ -34,7 +48,7 @@ public class ReliableMessageBenchmarkProperties {
     }
 
     public void setGroup(String group) {
-        this.group = group;
+        this.group = requireNonBlank(group, "quick.reliable-message.benchmark.group");
     }
 
     public int getListenerConcurrency() {
@@ -42,6 +56,8 @@ public class ReliableMessageBenchmarkProperties {
     }
 
     public void setListenerConcurrency(int listenerConcurrency) {
-        this.listenerConcurrency = listenerConcurrency;
+        this.listenerConcurrency = requirePositive(
+                listenerConcurrency,
+                "quick.reliable-message.benchmark.listener-concurrency");
     }
 }

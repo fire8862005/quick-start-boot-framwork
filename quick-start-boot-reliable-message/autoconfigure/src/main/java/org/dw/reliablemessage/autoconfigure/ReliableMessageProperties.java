@@ -19,6 +19,13 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties(prefix = "quick.reliable-message")
 public class ReliableMessageProperties {
 
+    private static String requireNonBlank(String value, String property) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(property + " 不能为空");
+        }
+        return value;
+    }
+
     private static int requirePositive(int value, String property) {
         if (value <= 0) {
             throw new IllegalArgumentException(property + " 必须大于 0，当前值=" + value);
@@ -29,6 +36,13 @@ public class ReliableMessageProperties {
     private static int requirePositiveOrZero(int value, String property) {
         if (value < 0) {
             throw new IllegalArgumentException(property + " 不能小于 0，当前值=" + value);
+        }
+        return value;
+    }
+
+    private static Duration requirePositive(Duration value, String property) {
+        if (value == null || value.isZero() || value.isNegative()) {
+            throw new IllegalArgumentException(property + " 必须大于 0，当前值=" + value);
         }
         return value;
     }
@@ -95,7 +109,7 @@ public class ReliableMessageProperties {
     }
 
     public void setSourceSystem(String sourceSystem) {
-        this.sourceSystem = sourceSystem;
+        this.sourceSystem = requireNonBlank(sourceSystem, "quick.reliable-message.source-system");
     }
 
     public Map<String, Publisher> getPublishers() {
@@ -293,7 +307,7 @@ public class ReliableMessageProperties {
         }
 
         public void setDefaultSubtype(String defaultSubtype) {
-            this.defaultSubtype = defaultSubtype;
+            this.defaultSubtype = requireNonBlank(defaultSubtype, "quick.reliable-message.producer.default-subtype");
         }
 
         public Duration getDefaultSyncTimeout() {
@@ -301,7 +315,7 @@ public class ReliableMessageProperties {
         }
 
         public void setDefaultSyncTimeout(Duration defaultSyncTimeout) {
-            this.defaultSyncTimeout = defaultSyncTimeout;
+            this.defaultSyncTimeout = requirePositive(defaultSyncTimeout, "quick.reliable-message.producer.default-sync-timeout");
         }
 
         public boolean isStrictBusinessDigest() {
@@ -379,7 +393,7 @@ public class ReliableMessageProperties {
         }
 
         public void setDefaultTimeout(Duration defaultTimeout) {
-            this.defaultTimeout = defaultTimeout;
+            this.defaultTimeout = requirePositive(defaultTimeout, "quick.reliable-message.consumer.default-timeout");
         }
 
         public Duration getPollTimeout() {
@@ -387,7 +401,7 @@ public class ReliableMessageProperties {
         }
 
         public void setPollTimeout(Duration pollTimeout) {
-            this.pollTimeout = pollTimeout;
+            this.pollTimeout = requirePositive(pollTimeout, "quick.reliable-message.consumer.poll-timeout");
         }
 
         public int getBatchCommitSize() {
@@ -439,7 +453,7 @@ public class ReliableMessageProperties {
         }
 
         public void setReplayLockTimeout(Duration replayLockTimeout) {
-            this.replayLockTimeout = replayLockTimeout;
+            this.replayLockTimeout = requirePositive(replayLockTimeout, "quick.reliable-message.ops.replay-lock-timeout");
         }
     }
 
@@ -1091,7 +1105,7 @@ public class ReliableMessageProperties {
         }
 
         public void setScanInterval(Duration scanInterval) {
-            this.scanInterval = scanInterval;
+            this.scanInterval = requirePositive(scanInterval, "quick.reliable-message.compensation.scan-interval");
         }
 
         public Duration getReadyResendDelay() {
@@ -1099,7 +1113,9 @@ public class ReliableMessageProperties {
         }
 
         public void setReadyResendDelay(Duration readyResendDelay) {
-            this.readyResendDelay = readyResendDelay;
+            this.readyResendDelay = requirePositive(
+                    readyResendDelay,
+                    "quick.reliable-message.compensation.ready-resend-delay");
         }
 
         public Duration getDeadAfter() {
@@ -1107,7 +1123,7 @@ public class ReliableMessageProperties {
         }
 
         public void setDeadAfter(Duration deadAfter) {
-            this.deadAfter = deadAfter;
+            this.deadAfter = requirePositive(deadAfter, "quick.reliable-message.compensation.dead-after");
         }
 
         public int getMaxRetryTimes() {
@@ -1133,7 +1149,7 @@ public class ReliableMessageProperties {
         }
 
         public void setLockName(String lockName) {
-            this.lockName = lockName;
+            this.lockName = requireNonBlank(lockName, "quick.reliable-message.compensation.lock-name");
         }
 
         public Duration getLockWaitTimeout() {
@@ -1141,7 +1157,9 @@ public class ReliableMessageProperties {
         }
 
         public void setLockWaitTimeout(Duration lockWaitTimeout) {
-            this.lockWaitTimeout = lockWaitTimeout;
+            this.lockWaitTimeout = requirePositive(
+                    lockWaitTimeout,
+                    "quick.reliable-message.compensation.lock-wait-timeout");
         }
 
         public Duration getLockLeaseTimeout() {
@@ -1149,7 +1167,9 @@ public class ReliableMessageProperties {
         }
 
         public void setLockLeaseTimeout(Duration lockLeaseTimeout) {
-            this.lockLeaseTimeout = lockLeaseTimeout;
+            this.lockLeaseTimeout = requirePositive(
+                    lockLeaseTimeout,
+                    "quick.reliable-message.compensation.lock-lease-timeout");
         }
     }
 }

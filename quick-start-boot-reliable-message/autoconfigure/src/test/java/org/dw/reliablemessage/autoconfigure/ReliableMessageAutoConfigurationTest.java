@@ -436,6 +436,138 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
+    void shouldFailWhenSourceSystemIsBlank() {
+        contextRunner.withPropertyValues("quick.reliable-message.source-system=")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.source-system")
+                            .contains("不能为空");
+                });
+    }
+
+    @Test
+    void shouldFailWhenDefaultSubtypeIsBlank() {
+        contextRunner.withPropertyValues("quick.reliable-message.producer.default-subtype=")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.producer.default-subtype")
+                            .contains("不能为空");
+                });
+    }
+
+    @Test
+    void shouldFailWhenDefaultSyncTimeoutIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.producer.default-sync-timeout=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.producer.default-sync-timeout")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenDefaultTimeoutIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.consumer.default-timeout=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.consumer.default-timeout")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenPollTimeoutIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.consumer.poll-timeout=0ms")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.consumer.poll-timeout")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenReplayLockTimeoutIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.ops.replay-lock-timeout=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.ops.replay-lock-timeout")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationScanIntervalIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.scan-interval=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.scan-interval")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationReadyResendDelayIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.ready-resend-delay=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.ready-resend-delay")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationDeadAfterIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.dead-after=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.dead-after")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationLockNameIsBlank() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.lock-name=")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.lock-name")
+                            .contains("不能为空");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationLockWaitTimeoutIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.lock-wait-timeout=0ms")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.lock-wait-timeout")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
+    void shouldFailWhenCompensationLockLeaseTimeoutIsNotPositive() {
+        contextRunner.withPropertyValues("quick.reliable-message.compensation.lock-lease-timeout=0s")
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.compensation.lock-lease-timeout")
+                            .contains("必须大于 0");
+                });
+    }
+
+    @Test
     void shouldNotRequireDistributedLockWhenCompensationDisabled() {
         contextRunner.withUserConfiguration(KafkaAndMongoOnlyConfiguration.class)
                 .run(context -> {
