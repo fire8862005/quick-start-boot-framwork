@@ -43,35 +43,74 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
     public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
         String payload = digestGenerator.serialize(message);
         RabbitmqDestination destination = RabbitmqDestination.parse(message.getTopic()).requireProducerDestination();
-        Message amqpMessage = buildMessage(message, payload);
+        Map<String, String> effectiveHeaders = resolveEffectiveHeaders();
+        Message amqpMessage = buildMessage(message, payload, effectiveHeaders);
         byte[] originalBody = amqpMessage.getBody();
         for (RabbitmqProducerMessageHook hook : hooks) {
             hook.customize(amqpMessage, message);
         }
         validateMessageInvariants(amqpMessage, originalBody);
+        restoreFrameworkProperties(amqpMessage, message, effectiveHeaders);
         rabbitTemplate.send(destination.exchange(), destination.routingKey(), amqpMessage);
         return CompletableFuture.completedFuture(new TransportSendResult(message.getTopic(), null, null));
     }
 
-    private Message buildMessage(ReliableMessage<?> message, String payload) {
+    private Message buildMessage(ReliableMessage<?> message,
+                                 String payload,
+                                 Map<String, String> effectiveHeaders) {
         MessageBuilder builder = MessageBuilder.withBody(payload.getBytes(StandardCharsets.UTF_8));
-        builder.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-        builder.setContentEncoding(StandardCharsets.UTF_8.name());
-        builder.setMessageId(message.getHeader() == null ? null : message.getHeader().messageId());
-        builder.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
-        builder.setHeader("x-reliable-message-type", message.getType());
-        builder.setHeader("x-reliable-message-subtype", message.getSubtype());
-        builder.setHeader("x-reliable-message-digest", message.getDigest());
-        builder.setHeader("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
-        builder.setHeader("x-reliable-message-message-key", message.getMessageKey());
+        applyFrameworkProperties(builder, message);
+        effectiveHeaders.forEach(builder::setHeader);
+        return builder.build();
+    }
+
+    private Map<String, String> resolveEffectiveHeaders() {
         Map<String, String> effectiveHeaders = new LinkedHashMap<>();
         RabbitmqSendContextHolder.RabbitmqSendContext context = RabbitmqSendContextHolder.get();
         if (context != null && context.headers() != null) {
             effectiveHeaders.putAll(context.headers());
         }
         effectiveHeaders.putAll(traceContextBridge.captureCurrentContext());
-        effectiveHeaders.forEach(builder::setHeader);
-        return builder.build();
+        return effectiveHeaders;
+    }
+
+    private void restoreFrameworkProperties(Message message,
+                                            ReliableMessage<?> source,
+                                            Map<String, String> effectiveHeaders) {
+        MessageProperties properties = message.getMessageProperties();
+        properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        properties.setContentEncoding(StandardCharsets.UTF_8.name());
+        properties.setMessageId(source.getHeader() == null ? null : source.getHeader().messageId());
+        properties.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+        applyFrameworkHeaders(properties, source);
+        effectiveHeaders.forEach(properties::setHeader);
+    }
+
+    private void applyFrameworkProperties(MessageBuilder builder,
+                                          ReliableMessage<?> message) {
+        builder.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        builder.setContentEncoding(StandardCharsets.UTF_8.name());
+        builder.setMessageId(message.getHeader() == null ? null : message.getHeader().messageId());
+        builder.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+        applyFrameworkHeaders(builder, message);
+    }
+
+    private void applyFrameworkHeaders(MessageBuilder builder,
+                                       ReliableMessage<?> message) {
+        builder.setHeader("x-reliable-message-type", message.getType());
+        builder.setHeader("x-reliable-message-subtype", message.getSubtype());
+        builder.setHeader("x-reliable-message-digest", message.getDigest());
+        builder.setHeader("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
+        builder.setHeader("x-reliable-message-message-key", message.getMessageKey());
+    }
+
+    private void applyFrameworkHeaders(MessageProperties properties,
+                                       ReliableMessage<?> message) {
+        properties.setHeader("x-reliable-message-type", message.getType());
+        properties.setHeader("x-reliable-message-subtype", message.getSubtype());
+        properties.setHeader("x-reliable-message-digest", message.getDigest());
+        properties.setHeader("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
+        properties.setHeader("x-reliable-message-message-key", message.getMessageKey());
     }
 
     private void validateMessageInvariants(Message message, byte[] originalBody) {

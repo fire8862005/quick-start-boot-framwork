@@ -21,6 +21,7 @@ import org.apache.rocketmq.common.message.MessageQueue;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.TransportSendResult;
 import org.dw.reliablemessage.rocketmq.api.hook.RocketmqProducerMessageHook;
@@ -138,5 +139,56 @@ class RocketmqMessageTransportSenderTest {
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(producer).send(messageCaptor.capture(), any(SendCallback.class));
         assertThat(messageCaptor.getValue().getUserProperty("x-custom")).isEqualTo("yes");
+    }
+
+    @Test
+    void shouldRestoreFrameworkAndTracePropertiesAfterProducerHook() throws Exception {
+        RocketMQTemplate template = mock(RocketMQTemplate.class);
+        DefaultMQProducer producer = mock(DefaultMQProducer.class);
+        when(template.getProducer()).thenReturn(producer);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
+        doAnswer(invocation -> {
+            SendCallback callback = invocation.getArgument(1);
+            callback.onSuccess(new SendResult(
+                    SendStatus.SEND_OK,
+                    "msg-1",
+                    "offset-msg-1",
+                    new MessageQueue("demo-topic", "broker-a", 1),
+                    1L
+            ));
+            return null;
+        }).when(producer).send(any(Message.class), any(SendCallback.class));
+        ReliableMessageTraceContextBridge traceContextBridge = new ReliableMessageTraceContextBridge() {
+            @Override
+            public java.util.Map<String, String> captureCurrentContext() {
+                return java.util.Map.of(
+                        ReliableMessageTraceLogKeys.TRACE_PARENT, "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
+                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rocket"
+                );
+            }
+        };
+        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(
+                template,
+                digestGenerator,
+                List.of((mqMessage, source) -> {
+                    mqMessage.putUserProperty("x-reliable-message-digest", "tampered");
+                    mqMessage.putUserProperty(ReliableMessageTraceLogKeys.TRACE_PARENT, "tampered-trace");
+                }),
+                traceContextBridge
+        );
+        ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic",
+                "TYPE", "DEFAULT", "key-a", "payload");
+        message.setDigest("digest-a");
+
+        sender.send(message).join();
+
+        ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
+        verify(producer).send(messageCaptor.capture(), any(SendCallback.class));
+        assertThat(messageCaptor.getValue().getUserProperty("x-reliable-message-digest")).isEqualTo("digest-a");
+        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageTraceLogKeys.TRACE_PARENT))
+                .isEqualTo("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
+        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageTraceLogKeys.TRACE_STATE))
+                .isEqualTo("vendor=rocket");
     }
 }

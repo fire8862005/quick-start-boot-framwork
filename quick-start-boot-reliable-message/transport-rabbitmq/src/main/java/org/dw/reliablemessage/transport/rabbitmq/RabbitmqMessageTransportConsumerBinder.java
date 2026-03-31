@@ -1,5 +1,6 @@
 package org.dw.reliablemessage.transport.rabbitmq;
 
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -71,22 +72,44 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         for (RabbitmqConsumerContainerHook hook : hooks) {
             hook.customize(container, registeredListener.definition());
         }
-        validateContainerInvariants(container, destination.queue());
+        validateContainerInvariants(container, destination.queue(), registeredListener.definition().getConcurrency());
         return container;
     }
 
     private void validateContainerInvariants(SimpleMessageListenerContainer container,
-                                             String queue) {
+                                             String queue,
+                                             int concurrency) {
+        int expectedConcurrency = Math.max(1, concurrency);
         if (container.getQueueNames() == null
                 || container.getQueueNames().length != 1
                 || !queue.equals(container.getQueueNames()[0])) {
             throw new IllegalStateException("RabbitmqConsumerContainerHook 不允许修改 queue");
+        }
+        Integer concurrentConsumers = readContainerConcurrency(container, "concurrentConsumers");
+        Integer maxConcurrentConsumers = readContainerConcurrency(container, "maxConcurrentConsumers");
+        if (concurrentConsumers == null
+                || concurrentConsumers != expectedConcurrency
+                || maxConcurrentConsumers == null
+                || maxConcurrentConsumers != expectedConcurrency) {
+            throw new IllegalStateException("RabbitmqConsumerContainerHook 不允许修改 concurrency");
         }
         if (container.getAcknowledgeMode() != AcknowledgeMode.MANUAL) {
             throw new IllegalStateException("RabbitmqConsumerContainerHook 不允许修改 ackMode");
         }
         if (!(container.getMessageListener() instanceof ChannelAwareMessageListener)) {
             throw new IllegalStateException("RabbitmqConsumerContainerHook 不允许替换框架消息监听器");
+        }
+    }
+
+    private Integer readContainerConcurrency(SimpleMessageListenerContainer container,
+                                             String fieldName) {
+        try {
+            Field field = SimpleMessageListenerContainer.class.getDeclaredField(fieldName);
+            field.setAccessible(true);
+            Object value = field.get(container);
+            return value instanceof Integer integer ? integer : null;
+        } catch (ReflectiveOperationException exception) {
+            return null;
         }
     }
 

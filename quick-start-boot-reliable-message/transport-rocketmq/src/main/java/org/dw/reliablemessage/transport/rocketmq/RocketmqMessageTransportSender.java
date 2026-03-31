@@ -51,7 +51,8 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
     @Override
     public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
         RocketmqDestination destination = RocketmqDestination.parse(message.getTopic());
-        Message rocketMessage = buildMessage(message, destination);
+        Map<String, String> effectiveProperties = resolveEffectiveProperties();
+        Message rocketMessage = buildMessage(message, destination, effectiveProperties);
         String originalTopic = rocketMessage.getTopic();
         String originalTags = rocketMessage.getTags();
         String originalKeys = rocketMessage.getKeys();
@@ -60,6 +61,7 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
             hook.customize(rocketMessage, message);
         }
         validateMessageInvariants(rocketMessage, originalTopic, originalTags, originalKeys, originalBody);
+        restoreFrameworkProperties(rocketMessage, message, effectiveProperties);
         DefaultMQProducer producer = rocketMQTemplate.getProducer();
         if (producer == null) {
             throw new IllegalStateException("RocketMQTemplate 未暴露底层 DefaultMQProducer");
@@ -92,7 +94,9 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         return future;
     }
 
-    private Message buildMessage(ReliableMessage<?> reliableMessage, RocketmqDestination destination) {
+    private Message buildMessage(ReliableMessage<?> reliableMessage,
+                                 RocketmqDestination destination,
+                                 Map<String, String> effectiveProperties) {
         String payload = digestGenerator.serialize(reliableMessage);
         Message message = new Message(
                 destination.topic(),
@@ -100,17 +104,7 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
                 reliableMessage.getMessageKey(),
                 payload.getBytes(StandardCharsets.UTF_8)
         );
-        Map<String, String> effectiveProperties = new LinkedHashMap<>();
-        RocketmqSendContextHolder.RocketmqSendContext context = RocketmqSendContextHolder.get();
-        if (context != null && context.properties() != null) {
-            effectiveProperties.putAll(context.properties());
-        }
-        effectiveProperties.putAll(traceContextBridge.captureCurrentContext());
-        effectiveProperties.put("x-reliable-message-type", reliableMessage.getType());
-        effectiveProperties.put("x-reliable-message-subtype", reliableMessage.getSubtype());
-        effectiveProperties.put("x-reliable-message-digest", reliableMessage.getDigest());
-        effectiveProperties.put("x-reliable-message-message-id", reliableMessage.getHeader() == null ? "" : reliableMessage.getHeader().messageId());
-        effectiveProperties.put("x-reliable-message-message-key", reliableMessage.getMessageKey());
+        applyFrameworkProperties(message, reliableMessage);
         effectiveProperties.forEach((name, value) -> {
             if (name == null || name.isBlank() || value == null || value.isBlank()) {
                 return;
@@ -118,6 +112,47 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
             message.putUserProperty(name, value);
         });
         return message;
+    }
+
+    private Map<String, String> resolveEffectiveProperties() {
+        Map<String, String> effectiveProperties = new LinkedHashMap<>();
+        RocketmqSendContextHolder.RocketmqSendContext context = RocketmqSendContextHolder.get();
+        if (context != null && context.properties() != null) {
+            effectiveProperties.putAll(context.properties());
+        }
+        effectiveProperties.putAll(traceContextBridge.captureCurrentContext());
+        return effectiveProperties;
+    }
+
+    private void restoreFrameworkProperties(Message message,
+                                            ReliableMessage<?> reliableMessage,
+                                            Map<String, String> effectiveProperties) {
+        applyFrameworkProperties(message, reliableMessage);
+        effectiveProperties.forEach((name, value) -> {
+            if (name == null || name.isBlank() || value == null || value.isBlank()) {
+                return;
+            }
+            message.putUserProperty(name, value);
+        });
+    }
+
+    private void applyFrameworkProperties(Message message,
+                                          ReliableMessage<?> reliableMessage) {
+        putFrameworkProperty(message, "x-reliable-message-type", reliableMessage.getType());
+        putFrameworkProperty(message, "x-reliable-message-subtype", reliableMessage.getSubtype());
+        putFrameworkProperty(message, "x-reliable-message-digest", reliableMessage.getDigest());
+        putFrameworkProperty(message, "x-reliable-message-message-id",
+                reliableMessage.getHeader() == null ? "" : reliableMessage.getHeader().messageId());
+        putFrameworkProperty(message, "x-reliable-message-message-key", reliableMessage.getMessageKey());
+    }
+
+    private void putFrameworkProperty(Message message,
+                                      String name,
+                                      String value) {
+        if (name == null || name.isBlank() || value == null || value.isBlank()) {
+            return;
+        }
+        message.putUserProperty(name, value);
     }
 
     private void validateMessageInvariants(Message message,
