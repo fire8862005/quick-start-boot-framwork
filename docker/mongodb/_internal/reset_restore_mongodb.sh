@@ -98,7 +98,7 @@ for db in $EFFECTIVE_DB_NAMES; do
   if [[ "$scope" == "*" || -z "${scope// }" ]]; then
     echo "[INFO] Dropping database (full): $db"
     docker exec "$CONTAINER_NAME" \
-      mongo \
+      mongosh \
       --quiet \
       --username "$MONGO_USER" \
       --password "$MONGO_PASSWORD" \

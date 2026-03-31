@@ -1,0 +1,93 @@
+package org.dw.reliablemessage.transport.rabbitmq;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import org.dw.reliablemessage.api.gateway.ReliableMessageGateway;
+import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
+import org.dw.reliablemessage.rabbitmq.api.spec.RabbitmqPublishSpec;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+/**
+ * RabbitMQ expert API 测试。
+ */
+class DefaultRabbitmqReliableMessageOperationsTest {
+
+    @Test
+    void shouldDelegateSyncSendToReliableMessageGateway() {
+        ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
+        when(gateway.sendSync(any(ReliableMessage.class), any(Duration.class)))
+                .thenReturn(ReliableMessageSendResult.success("digest", null, null));
+        DefaultRabbitmqReliableMessageOperations operations = new DefaultRabbitmqReliableMessageOperations(gateway);
+
+        operations.sendSync(RabbitmqPublishSpec.<String>builder()
+                .exchange("demo.exchange")
+                .routingKey("order.paid")
+                .type("ORDER_PAID")
+                .subtype("EXPERT")
+                .messageKey("ORD-1")
+                .payload("payload")
+                .sourceSystem("test")
+                .timeout(Duration.ofSeconds(3))
+                .build());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<ReliableMessage<String>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
+        verify(gateway).sendSync(messageCaptor.capture(), eq(Duration.ofSeconds(3)));
+        assertThat(messageCaptor.getValue().getTopic()).startsWith("rabbitmq://");
+        assertThat(messageCaptor.getValue().getType()).isEqualTo("ORDER_PAID");
+        assertThat(messageCaptor.getValue().getSubtype()).isEqualTo("EXPERT");
+    }
+
+    @Test
+    void shouldExposeHeadersInRabbitmqSendContextDuringGatewaySend() {
+        ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
+        when(gateway.sendSync(any(ReliableMessage.class), any(Duration.class))).thenAnswer(invocation -> {
+            RabbitmqSendContextHolder.RabbitmqSendContext context = RabbitmqSendContextHolder.get();
+            assertThat(context).isNotNull();
+            assertThat(context.headers()).isEqualTo(Map.of("x-demo", "header"));
+            return ReliableMessageSendResult.success("digest", null, null);
+        });
+        DefaultRabbitmqReliableMessageOperations operations = new DefaultRabbitmqReliableMessageOperations(gateway);
+
+        operations.sendSync(RabbitmqPublishSpec.<String>builder()
+                .exchange("demo.exchange")
+                .routingKey("order.paid")
+                .type("ORDER_PAID")
+                .messageKey("ORD-1")
+                .payload("payload")
+                .header("x-demo", "header")
+                .timeout(Duration.ofSeconds(3))
+                .build());
+
+        assertThat(RabbitmqSendContextHolder.get()).isNull();
+    }
+
+    @Test
+    void shouldDelegateAsyncSendToReliableMessageGateway() {
+        ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
+        when(gateway.sendAsync(any(ReliableMessage.class)))
+                .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", null, null)));
+        DefaultRabbitmqReliableMessageOperations operations = new DefaultRabbitmqReliableMessageOperations(gateway);
+
+        operations.sendAsync(RabbitmqPublishSpec.<String>builder()
+                .exchange("demo.exchange")
+                .routingKey("inventory.sync")
+                .type("INVENTORY_SYNC")
+                .messageKey("ORD-2")
+                .payload("payload")
+                .build());
+
+        verify(gateway).sendAsync(any(ReliableMessage.class));
+    }
+}

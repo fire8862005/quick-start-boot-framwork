@@ -21,9 +21,13 @@
         <module>api</module>
         <module>kafka-api</module>
         <module>pulsar-api</module>
+        <module>rabbitmq-api</module>
+        <module>rocketmq-api</module>
         <module>core</module>
         <module>transport-kafka</module>
         <module>transport-pulsar</module>
+        <module>transport-rabbitmq</module>
+        <module>transport-rocketmq</module>
         <module>store-mongodb</module>
         <module>lock-redisson</module>
         <module>autoconfigure</module>
@@ -35,6 +39,12 @@
         <module>pulsar-producer-starter</module>
         <module>pulsar-consumer-starter</module>
         <module>pulsar-starter</module>
+        <module>rabbitmq-producer-starter</module>
+        <module>rabbitmq-consumer-starter</module>
+        <module>rabbitmq-starter</module>
+        <module>rocketmq-producer-starter</module>
+        <module>rocketmq-consumer-starter</module>
+        <module>rocketmq-starter</module>
         <module>benchmark</module>
         <module>samples</module>
     </modules>
@@ -58,6 +68,16 @@
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rabbitmq-api</artifactId>
+                <version>${quick-start-boot-reliable-message-rabbitmq-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rocketmq-api</artifactId>
+                <version>${quick-start-boot-reliable-message-rocketmq-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-core</artifactId>
                 <version>${quick-start-boot-reliable-message-core.version}</version>
             </dependency>
@@ -70,6 +90,16 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-transport-pulsar</artifactId>
                 <version>${quick-start-boot-reliable-message-transport-pulsar.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-transport-rabbitmq</artifactId>
+                <version>${quick-start-boot-reliable-message-transport-rabbitmq.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-transport-rocketmq</artifactId>
+                <version>${quick-start-boot-reliable-message-transport-rocketmq.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
@@ -125,6 +155,36 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-pulsar-starter</artifactId>
                 <version>${quick-start-boot-reliable-message-pulsar-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rabbitmq-producer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-rabbitmq-producer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rabbitmq-consumer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-rabbitmq-consumer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rabbitmq-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-rabbitmq-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rocketmq-producer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-rocketmq-producer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rocketmq-consumer-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-rocketmq-consumer-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-reliable-message-rocketmq-starter</artifactId>
+                <version>${quick-start-boot-reliable-message-rocketmq-starter.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

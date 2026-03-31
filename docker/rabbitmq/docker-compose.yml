@@ -1,31 +1,35 @@
-version: '3.8'
-
 services:
   rabbitmq-standalone:
-    # 使用官方镜像
-    container_name: rabbitmq-standalone-container
-    hostname: rabbitmq-standalone-host
-    build: .
-    env_file:
-      - .env
-    ports:
-      - "5672:5672"  # AMQP协议端口
-      - "15672:15672" # 管理界面端口(http)
-      - "15671:15671" # 管理界面端口(https)
-    volumes:
-      - "D:/wslDistroStorage/Docker/Data/rabbitmq/data:/var/lib/rabbitmq"
-      - "D:/wslDistroStorage/Docker/Data/rabbitmq/logs:/var/log/rabbitmq"
-      # 挂载插件文件（可选）
-#      - "D:/wslDistroStorage/Docker/Data/rabbitmq/plugins/rabbitmq_delayed_message_exchange-3.12.0.ez:/plugins/rabbitmq_delayed_message_exchange-3.12.0.ez"
+    build:
+      context: ${RABBITMQ_BUILD_CONTEXT}
+      dockerfile: ${RABBITMQ_BUILD_DOCKERFILE}
+    image: ${RABBITMQ_IMAGE}
+    pull_policy: never
+    container_name: ${RABBITMQ_CONTAINER_NAME}
+    hostname: ${RABBITMQ_HOSTNAME}
+    restart: unless-stopped
     networks:
       - common-net
+    environment:
+      # 与 reliable-message RabbitMQ sample / benchmark 默认配置保持一致，
+      # 便于宿主机上的 Spring Boot 应用直接使用 guest/guest 联调。
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_DEFAULT_VHOST}
+    ports:
+      - "${RABBITMQ_AMQP_PORT}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT}:15672"
+    volumes:
+      - "${RABBITMQ_DATA_DIR}:/var/lib/rabbitmq"
+      - "${RABBITMQ_LOG_DIR}:/var/log/rabbitmq"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "status"]
       interval: 10s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
+      timeout: 10s
+      retries: 10
+      start_period: 20s
 
 networks:
   common-net:
-    external: true
+    name: ${COMMON_EXTERNAL_NETWORK}
+    external: true # 引用已存在的外部网络

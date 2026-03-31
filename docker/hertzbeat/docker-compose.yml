@@ -16,6 +16,7 @@
 
 networks:
   common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
     external: true # 引用已存在的外部网络
 
 services:
@@ -44,9 +45,9 @@ services:
 #      - hertzbeat
 
   victoria-metrics:
-    image: victoriametrics/victoria-metrics:v1.95.1
-    container_name: compose-victoria-metrics
-    hostname: victoria-metrics
+    image: ${VICTORIA_METRICS_IMAGE}
+    container_name: ${VICTORIA_METRICS_CONTAINER_NAME}
+    hostname: ${VICTORIA_METRICS_HOSTNAME}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://victoria-metrics:8428/-/healthy"]
@@ -55,22 +56,22 @@ services:
       timeout: 5s
       start_period: 30s
     environment:
-      TZ: Asia/Shanghai
+      TZ: ${VICTORIA_METRICS_TZ}
     ports:
-      - "18428:8428"
+      - "${VICTORIA_METRICS_PORT}:8428"
     volumes:
-      - "D:/wslDistroStorage/Docker/Data/victoriaMetricsData/data:/victoria-metrics-data"
+      - "${VICTORIA_METRICS_DATA_DIR}:/victoria-metrics-data"
     networks:
       - common-net
 
   hertzbeat:
-    image: apache/hertzbeat:1.7.2
-    container_name: compose-hertzbeat
-    hostname: hertzbeat
+    image: ${HERTZBEAT_IMAGE}
+    container_name: ${HERTZBEAT_CONTAINER_NAME}
+    hostname: ${HERTZBEAT_HOSTNAME}
     restart: unless-stopped
     environment:
-      TZ: Asia/Shanghai
-      LANG: zh_CN.UTF-8
+      TZ: ${HERTZBEAT_TZ}
+      LANG: ${HERTZBEAT_LANG}
     depends_on:
       victoria-metrics:
         condition: service_healthy
@@ -79,12 +80,12 @@ services:
 #      - ./conf/sureness.yml:/opt/hertzbeat/config/sureness.yml
 #      - ./logs:/opt/hertzbeat/logs
 #      - ./ext-lib:/opt/hertzbeat/ext-lib
-      - "D:/wslDistroStorage/Docker/Data/hertzbeat/conf/application.yml:/opt/hertzbeat/config/application.yml"
-      - "D:/wslDistroStorage/Docker/Data/hertzbeat/conf/sureness.yml:/opt/hertzbeat/config/sureness.yml"
-      - "D:/wslDistroStorage/Docker/Data/hertzbeat/logs:/opt/hertzbeat/logs"
-      - "D:/wslDistroStorage/Docker/Data/hertzbeat/ext-lib:/opt/hertzbeat/ext-lib"
+      - "${HERTZBEAT_APP_CONFIG}:/opt/hertzbeat/config/application.yml"
+      - "${HERTZBEAT_SURENESS_CONFIG}:/opt/hertzbeat/config/sureness.yml"
+      - "${HERTZBEAT_LOG_DIR}:/opt/hertzbeat/logs"
+      - "${HERTZBEAT_EXT_LIB_DIR}:/opt/hertzbeat/ext-lib"
     ports:
-      - "1157:1157"
-      - "1158:1158"
+      - "${HERTZBEAT_HTTP_PORT}:1157"
+      - "${HERTZBEAT_COLLECTOR_PORT}:1158"
     networks:
       - common-net

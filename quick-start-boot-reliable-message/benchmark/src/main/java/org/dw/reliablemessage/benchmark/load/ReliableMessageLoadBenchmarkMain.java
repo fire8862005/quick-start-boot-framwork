@@ -14,12 +14,13 @@ public final class ReliableMessageLoadBenchmarkMain {
     public static void main(String[] args) throws Exception {
         int cpuCores = Math.max(Runtime.getRuntime().availableProcessors(), 1);
         String profile = System.getProperty("benchmark.profile", "default").trim();
+        ReliableMessageBenchmarkProvider provider = ReliableMessageBenchmarkProvider.from(System.getProperty("benchmark.provider", "kafka"));
         Path outputDirectory = Path.of(System.getProperty(
                 "benchmark.outputDir",
                 "target/benchmark-reports"));
-        List<ReliableMessageBenchmarkScenario> scenarios = resolveScenarios(profile, cpuCores);
+        List<ReliableMessageBenchmarkScenario> scenarios = resolveScenarios(provider, profile, cpuCores);
         ReliableMessageBenchmarkScenarioRunner runner = new ReliableMessageBenchmarkScenarioRunner();
-        System.out.println("profile=" + profile + ", scenarios=" + scenarios.size() + ", outputDir=" + outputDirectory);
+        System.out.println("provider=" + provider.id() + ", profile=" + profile + ", scenarios=" + scenarios.size() + ", outputDir=" + outputDirectory);
         for (ReliableMessageBenchmarkScenario scenario : scenarios) {
             ReliableMessageBenchmarkExecution execution = runner.run(scenario, outputDirectory);
             System.out.println("scenario=" + execution.result().scenario().scenarioId()
@@ -29,13 +30,15 @@ public final class ReliableMessageLoadBenchmarkMain {
         }
     }
 
-    private static List<ReliableMessageBenchmarkScenario> resolveScenarios(String profile, int cpuCores) {
+    private static List<ReliableMessageBenchmarkScenario> resolveScenarios(ReliableMessageBenchmarkProvider provider,
+                                                                           String profile,
+                                                                           int cpuCores) {
         if ("stability".equalsIgnoreCase(profile)) {
-            return ReliableMessageBenchmarkScenario.stabilityScenarios(cpuCores);
+            return ReliableMessageBenchmarkScenario.stabilityScenarios(provider, cpuCores);
         }
         if ("partition".equalsIgnoreCase(profile) || "multi-partition".equalsIgnoreCase(profile)) {
-            return ReliableMessageBenchmarkScenario.partitionScenarios(cpuCores);
+            return ReliableMessageBenchmarkScenario.partitionScenarios(provider, cpuCores);
         }
-        return ReliableMessageBenchmarkScenario.defaultScenarios(cpuCores);
+        return ReliableMessageBenchmarkScenario.defaultScenarios(provider, cpuCores);
     }
 }

@@ -13,12 +13,16 @@
 - `build.dockerfile = Dockerfile`
 - `image = pulsar:dev`
 
+当前目录里的常用可调参数已经统一收口到：
+
+- `.env`
+
 ## 1. 使用场景
 
 适合下面几类场景：
 
 - 本地联调 reliable-message Pulsar family sample
-- 对齐 `quick-start-boot-reliable-message` 当前测试使用的 Pulsar 版本
+- 对齐 `quick-start-boot-reliable-message` 当前 benchmark 和 sample 使用的 Pulsar 版本
 - 需要一份可直接 `docker compose up -d` 的单机 Pulsar
 
 ## 2. 宿主机目录
@@ -53,6 +57,10 @@ docker compose up -d
 - 这份文件的目标是和 reliable-message 当前测试场景保持一致，而不是承载额外演示组件
 - reliable-message sample 默认使用 `public/default`
   - 与这份 standalone 配置可以直接对齐
+- 当前 healthcheck 会直接调用 `pulsar-admin brokers healthcheck`
+  - 比单纯检查端口更接近 broker 实际可用状态
+- 如果你要调整端口、宿主机挂载目录或镜像标签
+  - 建议优先修改同目录 `.env`
 
 ## 5. 停止方式
 

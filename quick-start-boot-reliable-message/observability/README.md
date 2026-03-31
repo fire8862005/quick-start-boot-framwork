@@ -71,7 +71,7 @@ flowchart LR
   - 负责指标、日志、trace 和消息轨迹排障
 - `HertzBeat`
   - 看外部可用性和告警
-  - 负责 Spring Boot、Kafka、Pulsar、MongoDB、Redis、主机等平台侧监控
+  - 负责 Spring Boot、各类 MQ、MongoDB、Redis、主机等平台侧监控
 
 ## 3. 业务应用如何接入
 
@@ -186,7 +186,10 @@ Actuator health 会新增 `reliableMessage` 复合健康项，当前包含：
 
 - `pauseListener`
   - 暂停当前实例上的某个 listener
-  - Kafka 走原生 container pause；Pulsar 走软暂停，只停止继续 receive，不会主动关闭 consumer 打断在途 ack
+  - Kafka 走原生 container pause
+  - Pulsar 走软暂停，只停止继续 receive，不会主动关闭 consumer 打断在途 ack
+  - RocketMQ 走 `DefaultMQPushConsumer.suspend()/resume()`
+  - RabbitMQ 当前没有独立 pause/resume 句柄，因此不承诺这类止血语义
 - `resumeListener`
   - 恢复当前实例上的某个 listener
 - `triggerCompensationNow`
@@ -232,11 +235,11 @@ curl -X POST "http://localhost:8080/actuator/reliableMessageOps/replayParked?par
 | `rm.publisher` | 逻辑发布器名 |
 | `rm.subscription` | 逻辑订阅名 |
 | `rm.listenerId` | 监听器唯一标识 |
-| `rm.provider` | 当前 provider，如 `kafka`、`pulsar` |
-| `rm.topic` | provider 侧 topic |
-| `rm.group` | Kafka group，或用于日志查询的消费身份字段 |
-| `rm.partition` | Kafka 分区 |
-| `rm.offset` | Kafka offset |
+| `rm.provider` | 当前 provider，如 `kafka`、`pulsar`、`rabbitmq`、`rocketmq` |
+| `rm.topic` | provider 侧 destination 标识；Kafka/Pulsar 下接近原生 topic，RabbitMQ/RocketMQ 下是框架内部的 synthetic topic |
+| `rm.group` | provider 侧消费身份字段；Kafka 是 group，Pulsar 是 subscription-name，RabbitMQ 当前映射为 queue，RocketMQ 当前映射为 consumerGroup |
+| `rm.partition` | Kafka 分区；RocketMQ 当前映射 queueId；RabbitMQ 当前固定为 `0` |
+| `rm.offset` | Kafka offset；RocketMQ 当前映射 queueOffset；RabbitMQ 当前映射 deliveryTag |
 | `rm.cursor` | Pulsar cursor / messageId 辅助字段 |
 | `rm.code` | 处理结果码 |
 | `rm.result` | 处理结果 |
@@ -282,6 +285,12 @@ Provider 侧的实现方式是：
 - Pulsar
   - 发送时写入 message properties
   - 消费时从 `Message.getProperties()` 提取回 `TransportMessageRecord.attributes`
+- RabbitMQ
+  - 发送时写入 AMQP message headers
+  - 消费时从 `MessageProperties.headers` 提取回 `TransportMessageRecord.attributes`
+- RocketMQ
+  - 发送时写入 message user properties
+  - 消费时从 `MessageExt.getProperties()` 提取回 `TransportMessageRecord.attributes`
 
 消费运行时会在：
 
@@ -356,7 +365,7 @@ Provider 侧的实现方式是：
 当前方案里 HertzBeat 的角色已经固定为“平台外部监控与告警”：
 
 - 采 Spring Boot Actuator
-- 采 Kafka / Pulsar / MongoDB / Redis
+- 采各类 MQ / MongoDB / Redis
 - 做健康状态、基础指标、告警与通知
 
 它不替代 Grafana 的原因是：

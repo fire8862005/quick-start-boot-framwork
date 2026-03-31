@@ -31,6 +31,10 @@ import org.dw.reliablemessage.kafka.api.nativeaccess.KafkaNativeAccess;
 import org.dw.reliablemessage.pulsar.api.PulsarReliableMessageOperations;
 import org.dw.reliablemessage.pulsar.api.nativeaccess.PulsarNativeAccess;
 import org.dw.reliablemessage.pulsar.api.spec.PulsarSubscriptionType;
+import org.dw.reliablemessage.rabbitmq.api.RabbitmqReliableMessageOperations;
+import org.dw.reliablemessage.rabbitmq.api.nativeaccess.RabbitmqNativeAccess;
+import org.dw.reliablemessage.rocketmq.api.RocketmqReliableMessageOperations;
+import org.dw.reliablemessage.rocketmq.api.nativeaccess.RocketmqNativeAccess;
 import org.dw.reliablemessage.lock.redisson.config.RedissonReliableMessageLockAutoConfiguration;
 import org.dw.reliablemessage.store.mongodb.config.MongoReliableMessageStoreAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageConsumerTransportAutoConfiguration;
@@ -39,9 +43,19 @@ import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageProduce
 import org.dw.reliablemessage.transport.pulsar.config.PulsarReliableMessageConsumerTransportAutoConfiguration;
 import org.dw.reliablemessage.transport.pulsar.config.PulsarReliableMessageNativeAccessAutoConfiguration;
 import org.dw.reliablemessage.transport.pulsar.config.PulsarReliableMessageProducerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.rabbitmq.config.RabbitmqReliableMessageConsumerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.rabbitmq.config.RabbitmqReliableMessageNativeAccessAutoConfiguration;
+import org.dw.reliablemessage.transport.rabbitmq.config.RabbitmqReliableMessageProducerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.rocketmq.config.RocketmqReliableMessageConsumerTransportAutoConfiguration;
+import org.dw.reliablemessage.transport.rocketmq.config.RocketmqReliableMessageNativeAccessAutoConfiguration;
+import org.dw.reliablemessage.transport.rocketmq.config.RocketmqReliableMessageProducerTransportAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.apache.pulsar.client.api.PulsarClient;
+import org.apache.rocketmq.spring.autoconfigure.RocketMQProperties;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.test.context.FilteredClassLoader;
@@ -80,6 +94,12 @@ class ReliableMessageAutoConfigurationTest {
                     PulsarReliableMessageProducerTransportAutoConfiguration.class,
                     PulsarReliableMessageNativeAccessAutoConfiguration.class,
                     PulsarReliableMessageConsumerTransportAutoConfiguration.class,
+                    RabbitmqReliableMessageProducerTransportAutoConfiguration.class,
+                    RabbitmqReliableMessageNativeAccessAutoConfiguration.class,
+                    RabbitmqReliableMessageConsumerTransportAutoConfiguration.class,
+                    RocketmqReliableMessageProducerTransportAutoConfiguration.class,
+                    RocketmqReliableMessageNativeAccessAutoConfiguration.class,
+                    RocketmqReliableMessageConsumerTransportAutoConfiguration.class,
                     MongoReliableMessageStoreAutoConfiguration.class,
                     RedissonReliableMessageLockAutoConfiguration.class))
             .withPropertyValues(
@@ -115,10 +135,77 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
+    void shouldLoadRabbitmqStarterBeansAndRegisterListeners() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar",
+                        "org.dw.reliablemessage.starter.rocketmq"))
+                .withUserConfiguration(RabbitmqInfrastructureConfiguration.class, RabbitmqListenerConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.subscriptions.orderPaid.concurrency=2",
+                        "quick.reliable-message.subscriptions.orderPaid.timeout=12s",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.exchange=demo.exchange",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.routing-key=order.paid",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.queue=order.paid.queue",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.binding-key=order.*",
+                        "quick.reliable-message.rabbitmq.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.publishers.orderPaid.type=ORDER_PAID",
+                        "quick.reliable-message.rabbitmq.publishers.orderPaid.binding=orderPaid"
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ReliableMessageGateway.class);
+                    assertThat(context).hasSingleBean(RabbitmqReliableMessageOperations.class);
+                    assertThat(context).hasSingleBean(RabbitmqNativeAccess.class);
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .listeners()
+                            .get(0)
+                            .definition();
+                    assertThat(definition.getTopic()).startsWith("rabbitmq://");
+                    assertThat(definition.getGroup()).isEqualTo("order.paid.queue");
+                    assertThat(definition.getConcurrency()).isEqualTo(2);
+                });
+    }
+
+    @Test
+    void shouldLoadRocketmqStarterBeansAndRegisterListeners() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar",
+                        "org.dw.reliablemessage.starter.rabbitmq"))
+                .withUserConfiguration(RocketmqInfrastructureConfiguration.class, RocketmqListenerConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.subscriptions.orderPaid.concurrency=2",
+                        "quick.reliable-message.subscriptions.orderPaid.timeout=15s",
+                        "quick.reliable-message.rocketmq.bindings.orderPaid.topic=demo-topic",
+                        "quick.reliable-message.rocketmq.bindings.orderPaid.tag=order-paid",
+                        "quick.reliable-message.rocketmq.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.rocketmq.subscriptions.orderPaid.consumer-group=order-paid-group",
+                        "quick.reliable-message.publishers.orderPaid.type=ORDER_PAID",
+                        "quick.reliable-message.rocketmq.publishers.orderPaid.binding=orderPaid"
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ReliableMessageGateway.class);
+                    assertThat(context).hasSingleBean(RocketmqReliableMessageOperations.class);
+                    assertThat(context).hasSingleBean(RocketmqNativeAccess.class);
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .listeners()
+                            .get(0)
+                            .definition();
+                    assertThat(definition.getTopic()).startsWith("rocketmq://");
+                    assertThat(definition.getGroup()).isEqualTo("order-paid-group");
+                    assertThat(definition.getConcurrency()).isEqualTo(2);
+                });
+    }
+
+    @Test
     void shouldFailWhenMongoTemplateMissing() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka.consumer",
-                        "org.dw.reliablemessage.starter.pulsar.consumer"))
+                        "org.dw.reliablemessage.starter.pulsar.consumer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(KafkaOnlyConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNotNull();
@@ -581,7 +668,9 @@ class ReliableMessageAutoConfigurationTest {
     void shouldAllowProducerOnlyModeWithoutConsumerInfrastructure() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka.consumer",
-                        "org.dw.reliablemessage.starter.pulsar.consumer"))
+                        "org.dw.reliablemessage.starter.pulsar.consumer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(KafkaTemplateAndMongoOnlyConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNull();
@@ -601,7 +690,9 @@ class ReliableMessageAutoConfigurationTest {
     void shouldAllowConsumerOnlyModeWithoutProducerInfrastructure() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka.producer",
-                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                        "org.dw.reliablemessage.starter.pulsar.producer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(ConsumerOnlyInfrastructureConfiguration.class, ConsumerOnlyConfiguration.class)
                 .withPropertyValues(
                         "quick.reliable-message.kafka.bindings.consumerOnly.topic=consumer-only-topic",
@@ -625,7 +716,9 @@ class ReliableMessageAutoConfigurationTest {
     void shouldLoadPulsarProducerStarterBeans() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka",
-                        "org.dw.reliablemessage.starter.pulsar.consumer"))
+                        "org.dw.reliablemessage.starter.pulsar.consumer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(PulsarProducerInfrastructureConfiguration.class)
                 .withPropertyValues(
                         "quick.reliable-message.publishers.orderPaid.type=ORDER_PAID",
@@ -649,7 +742,9 @@ class ReliableMessageAutoConfigurationTest {
     void shouldLoadPulsarConsumerStarterBeansAndResolveSubscription() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka",
-                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                        "org.dw.reliablemessage.starter.pulsar.producer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(PulsarConsumerInfrastructureConfiguration.class, AnnotatedSubscriptionConfiguration.class)
                 .withPropertyValues(
                         "quick.reliable-message.subscriptions.payment.concurrency=2",
@@ -679,7 +774,9 @@ class ReliableMessageAutoConfigurationTest {
     void shouldBindPulsarSubscriptionTypeAsEnum() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka",
-                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                        "org.dw.reliablemessage.starter.pulsar.producer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(PulsarConsumerInfrastructureConfiguration.class)
                 .withPropertyValues(
                         "quick.reliable-message.pulsar.subscriptions.payment.subscription-type=KEY_SHARED"
@@ -696,7 +793,9 @@ class ReliableMessageAutoConfigurationTest {
     void shouldFailFastWhenPulsarSubscriptionTypeIsInvalid() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka",
-                        "org.dw.reliablemessage.starter.pulsar.producer"))
+                        "org.dw.reliablemessage.starter.pulsar.producer",
+                        "org.dw.reliablemessage.starter.rabbitmq",
+                        "org.dw.reliablemessage.starter.rocketmq"))
                 .withUserConfiguration(PulsarConsumerInfrastructureConfiguration.class)
                 .withPropertyValues(
                         "quick.reliable-message.pulsar.subscriptions.payment.subscription-type=NOT_A_TYPE"
@@ -1087,6 +1186,49 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Configuration(proxyBeanMethods = false)
+    static class RabbitmqInfrastructureConfiguration {
+
+        @Bean
+        RabbitTemplate rabbitTemplate() {
+            return mock(RabbitTemplate.class);
+        }
+
+        @Bean
+        ConnectionFactory rabbitConnectionFactory() {
+            return mock(ConnectionFactory.class);
+        }
+
+        @Bean
+        MongoTemplate mongoTemplate() {
+            return mock(MongoTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RocketmqInfrastructureConfiguration {
+
+        @Bean
+        RocketMQTemplate rocketMQTemplate() {
+            RocketMQTemplate template = mock(RocketMQTemplate.class);
+            org.apache.rocketmq.client.producer.DefaultMQProducer producer = mock(org.apache.rocketmq.client.producer.DefaultMQProducer.class);
+            when(template.getProducer()).thenReturn(producer);
+            return template;
+        }
+
+        @Bean
+        RocketMQProperties rocketMQProperties() {
+            RocketMQProperties properties = new RocketMQProperties();
+            properties.setNameServer("127.0.0.1:9876");
+            return properties;
+        }
+
+        @Bean
+        MongoTemplate mongoTemplate() {
+            return mock(MongoTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
     static class DualProviderInfrastructureConfiguration extends RequiredBeansConfiguration {
 
         @Bean
@@ -1430,6 +1572,38 @@ class ReliableMessageAutoConfigurationTest {
     @Retention(RetentionPolicy.RUNTIME)
     @ReliableMessageListener(subscription = "orderPaid")
     @interface OrderPaidSubscription {
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RabbitmqListenerConfiguration {
+
+        @Bean
+        RabbitmqOrderPaidListener rabbitmqOrderPaidListener() {
+            return new RabbitmqOrderPaidListener();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RocketmqListenerConfiguration {
+
+        @Bean
+        RocketmqOrderPaidListener rocketmqOrderPaidListener() {
+            return new RocketmqOrderPaidListener();
+        }
+    }
+
+    static class RabbitmqOrderPaidListener {
+
+        @ReliableMessageListener(subscription = "orderPaid")
+        public void handle(AnnotatedPayload payload) {
+        }
+    }
+
+    static class RocketmqOrderPaidListener {
+
+        @ReliableMessageListener(subscription = "orderPaid")
+        public void handle(AnnotatedPayload payload) {
+        }
     }
 
     record AnnotatedPayload(String content) {

@@ -1,8 +1,9 @@
-#!/bin/bash
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-source "$SCRIPT_DIR/oracle_utils.sh"  # ← 引入公共库
+# shellcheck disable=SC1091
+source "$SCRIPT_DIR/oracle_utils.sh"
 
 echo "🔧 初始化 Oracle PDB 用户和表空间..."
 
@@ -12,7 +13,7 @@ for pair in $SCHEMAS_MAP; do
   user="${pair%%:*}"
   tbs="${pair##*:}"
 
-  exists=$(run_sql "SELECT COUNT(*) FROM dba_tablespaces WHERE tablespace_name = UPPER('$tbs');")
+  exists="$(run_sql "SELECT COUNT(*) FROM dba_tablespaces WHERE tablespace_name = UPPER('$tbs');")"
   if [[ "$exists" == "0" ]]; then
     echo "🆕 创建表空间: $tbs"
     run_sql "CREATE TABLESPACE $tbs DATAFILE '/opt/oracle/oradata/$PDB_SERVICE/${user}.dbf' SIZE 1000M AUTOEXTEND ON NEXT 10M MAXSIZE UNLIMITED;"
@@ -20,7 +21,7 @@ for pair in $SCHEMAS_MAP; do
     echo "ℹ️ 表空间已存在: $tbs"
   fi
 
-  uexists=$(run_sql "SELECT COUNT(*) FROM dba_users WHERE username = UPPER('$user');")
+  uexists="$(run_sql "SELECT COUNT(*) FROM dba_users WHERE username = UPPER('$user');")"
   if [[ "$uexists" == "0" ]]; then
     echo "🆕 创建用户: $user"
     run_sql "CREATE USER $user IDENTIFIED BY $SYS_PASS DEFAULT TABLESPACE $tbs QUOTA UNLIMITED ON $tbs;"
@@ -33,11 +34,11 @@ done
 
 echo "✅ 初始化完成！"
 
-# 动态构建用户名列表（转为大写）
+# 动态构造用户列表，便于最后统一校验。
 user_list=""
 for pair in $SCHEMAS_MAP; do
   user="${pair%%:*}"
-  user_upper=$(echo "$user" | tr '[:lower:]' '[:upper:]')
+  user_upper="$(echo "$user" | tr '[:lower:]' '[:upper:]')"
   if [[ -z "$user_list" ]]; then
     user_list="'$user_upper'"
   else

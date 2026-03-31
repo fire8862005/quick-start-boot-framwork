@@ -1,18 +1,18 @@
 services:
   prometheus:
     # Prometheus 负责抓取各 sample 暴露的 /actuator/prometheus。
-    image: prom/prometheus:v2.53.1
-    container_name: quick-observability-prometheus
+    image: ${PROMETHEUS_IMAGE}
+    container_name: ${PROMETHEUS_CONTAINER_NAME}
     restart: unless-stopped
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
       - --web.enable-lifecycle
     ports:
-      - "19090:9090"
+      - "${PROMETHEUS_PORT}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - D:/wslDistroStorage/Docker/Data/prometheus/data:/prometheus
+      - ${PROMETHEUS_DATA_DIR}:/prometheus
     extra_hosts:
       # 让容器内可以通过 host.docker.internal 回到宿主机采集 sample 指标。
       - "host.docker.internal:host-gateway"
@@ -21,23 +21,23 @@ services:
 
   loki:
     # Loki 存储 Alloy 推送上来的 sample JSON 日志。
-    image: grafana/loki:3.0.0
-    container_name: quick-observability-loki
+    image: ${LOKI_IMAGE}
+    container_name: ${LOKI_CONTAINER_NAME}
     restart: unless-stopped
     command:
       - -config.file=/etc/loki/loki-config.yaml
     ports:
-      - "13100:3100"
+      - "${LOKI_PORT}:3100"
     volumes:
       - ./loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
-      - D:/wslDistroStorage/Docker/Data/loki/data:/loki
+      - ${LOKI_DATA_DIR}:/loki
     networks:
       - observability
 
   alloy:
     # Alloy 统一采集 reliable-message sample 日志，并转发到 Loki。
-    image: grafana/alloy:v1.8.3
-    container_name: quick-observability-alloy
+    image: ${ALLOY_IMAGE}
+    container_name: ${ALLOY_CONTAINER_NAME}
     restart: unless-stopped
     command:
       - run
@@ -47,7 +47,7 @@ services:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
       # sample 日志仍保留在各自工程的默认 ./logs 目录，Alloy 直接挂载 sample 聚合目录采集。
       - ../../quick-start-boot-reliable-message/samples:/var/lib/reliable-message/samples:ro
-      - D:/wslDistroStorage/Docker/Data/alloy/data:/var/lib/alloy/data
+      - ${ALLOY_DATA_DIR}:/var/lib/alloy/data
     networks:
       - observability
     depends_on:
@@ -55,33 +55,33 @@ services:
 
   tempo:
     # Tempo 存储 OTel Collector 转发过来的 traces。
-    image: grafana/tempo:2.5.0
-    container_name: quick-observability-tempo
+    image: ${TEMPO_IMAGE}
+    container_name: ${TEMPO_CONTAINER_NAME}
     restart: unless-stopped
     # Windows / Docker Desktop 下本地文件存储更稳妥地使用 root 运行，避免权限导致启动失败。
     user: "0:0"
     command:
       - -config.file=/etc/tempo/tempo.yaml
     ports:
-      - "13200:3200"
+      - "${TEMPO_PORT}:3200"
     volumes:
       - ./tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
-      - D:/wslDistroStorage/Docker/Data/tempo/data:/tmp/tempo
+      - ${TEMPO_DATA_DIR}:/tmp/tempo
     networks:
       - observability
 
   otel-collector:
     # OTel Collector 作为应用 trace 的统一入口，再转发到 Tempo。
-    image: otel/opentelemetry-collector-contrib:0.104.0
-    container_name: quick-observability-otel-collector
+    image: ${OTEL_COLLECTOR_IMAGE}
+    container_name: ${OTEL_COLLECTOR_CONTAINER_NAME}
     restart: unless-stopped
     command:
       - --config=/etc/otel-collector/config.yaml
     ports:
       # 4318/4317 分别对应 OTLP HTTP / gRPC，13133 用于 Collector 自身健康检查。
-      - "14318:4318"
-      - "14317:4317"
-      - "13133:13133"
+      - "${OTEL_COLLECTOR_HTTP_PORT}:4318"
+      - "${OTEL_COLLECTOR_GRPC_PORT}:4317"
+      - "${OTEL_COLLECTOR_HEALTH_PORT}:13133"
     volumes:
       - ./otel-collector/config.yaml:/etc/otel-collector/config.yaml:ro
     networks:
@@ -91,21 +91,21 @@ services:
 
   grafana:
     # Grafana 统一接 Prometheus、Loki、Tempo，提供 dashboard / explore 能力。
-    image: grafana/grafana:11.1.4
-    container_name: quick-observability-grafana
+    image: ${GRAFANA_IMAGE}
+    container_name: ${GRAFANA_CONTAINER_NAME}
     restart: unless-stopped
     ports:
-      - "13000:3000"
+      - "${GRAFANA_PORT}:3000"
     environment:
       # 本地演示环境固定使用默认账号，便于 sample 和 README 直接对齐。
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_USERS_DEFAULT_THEME: light
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_DEFAULT_THEME: ${GRAFANA_DEFAULT_THEME}
     volumes:
       - ./grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
       - ./grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - D:/wslDistroStorage/Docker/Data/grafana/data:/var/lib/grafana
+      - ${GRAFANA_DATA_DIR}:/var/lib/grafana
     networks:
       - observability
     depends_on:
@@ -116,3 +116,4 @@ services:
 networks:
   # 本地完整可视化栈的内部网络。
   observability:
+    name: ${OBSERVABILITY_NETWORK_NAME}

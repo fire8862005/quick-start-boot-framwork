@@ -1,22 +1,24 @@
 services:
   redis-standalone:
-    container_name: redis-standalone-container
-    image: redis-standalone:dev
+    container_name: ${REDIS_CONTAINER_NAME}
+    image: ${REDIS_IMAGE}
 #    network_mode:
     restart: unless-stopped
-    build: .
+    build:
+      context: ${REDIS_BUILD_CONTEXT}
+      dockerfile: ${REDIS_BUILD_DOCKERFILE}
     networks:
       - common-net
     ports:
-      - '16379:6379'
+      - "${REDIS_HOST_PORT}:6379"
     volumes:
-      - "D:/wslDistroStorage/Docker/Data/redis/data:/data"
-      - "D:/wslDistroStorage/Docker/Data/redis/conf/redis.conf:/usr/local/etc/redis/redis.conf"
-      - "D:/wslDistroStorage/Docker/Data/redis/logs:/logs"
+      - "${REDIS_DATA_DIR}:/data"
+      - "${REDIS_CONF_FILE}:/usr/local/etc/redis/redis.conf"
+      - "${REDIS_LOG_DIR}:/logs"
 #    command:
 #      redis-server /usr/local/etc/redis/redis.conf
 
 networks:
   common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
     external: true # 引用已存在的外部网络
-

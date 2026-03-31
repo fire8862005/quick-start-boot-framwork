@@ -1,0 +1,3 @@
+org.dw.reliablemessage.transport.rabbitmq.config.RabbitmqReliableMessageProducerTransportAutoConfiguration
+org.dw.reliablemessage.transport.rabbitmq.config.RabbitmqReliableMessageConsumerTransportAutoConfiguration
+org.dw.reliablemessage.transport.rabbitmq.config.RabbitmqReliableMessageNativeAccessAutoConfiguration

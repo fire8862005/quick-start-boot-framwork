@@ -1,44 +1,42 @@
-version: '3.8'
-
 services:
   zoo1:
-    image: zookeeper:3.8
-    container_name: zoo1
-    restart: always
+    image: ${ZOOKEEPER_IMAGE}
+    container_name: ${ZOO1_CONTAINER_NAME}
+    restart: ${ZOOKEEPER_CLUSTER_RESTART}
     ports:
-      - "12181:2181"
+      - "${ZOO1_HOST_PORT}:2181"
     environment:
-      ZOO_MY_ID: 1
-      ZOO_SERVERS: server.1=zoo1:2888:3888 server.2=zoo2:2888:3888 server.3=zoo3:2888:3888
+      ZOO_MY_ID: ${ZOO1_MY_ID}
+      ZOO_SERVERS: ${ZOOKEEPER_CLUSTER_SERVERS}
     volumes:
-      - ./data/zoo1/data:/data
-      - ./data/zoo1/datalog:/datalog
+      - ${ZOO1_DATA_DIR}:/data
+      - ${ZOO1_DATALOG_DIR}:/datalog
 
   zoo2:
-    image: zookeeper:3.8
-    container_name: zoo2
-    restart: always
+    image: ${ZOOKEEPER_IMAGE}
+    container_name: ${ZOO2_CONTAINER_NAME}
+    restart: ${ZOOKEEPER_CLUSTER_RESTART}
     ports:
-      - "12182:2181"
+      - "${ZOO2_HOST_PORT}:2181"
     environment:
-      ZOO_MY_ID: 2
-      ZOO_SERVERS: server.1=zoo1:2888:3888 server.2=zoo2:2888:3888 server.3=zoo3:2888:3888
+      ZOO_MY_ID: ${ZOO2_MY_ID}
+      ZOO_SERVERS: ${ZOOKEEPER_CLUSTER_SERVERS}
     volumes:
-      - ./data/zoo2/data:/data
-      - ./data/zoo2/datalog:/datalog
+      - ${ZOO2_DATA_DIR}:/data
+      - ${ZOO2_DATALOG_DIR}:/datalog
 
   zoo3:
-    image: zookeeper:3.8
-    container_name: zoo3
-    restart: always
+    image: ${ZOOKEEPER_IMAGE}
+    container_name: ${ZOO3_CONTAINER_NAME}
+    restart: ${ZOOKEEPER_CLUSTER_RESTART}
     ports:
-      - "12183:2181"
+      - "${ZOO3_HOST_PORT}:2181"
     environment:
-      ZOO_MY_ID: 3
-      ZOO_SERVERS: server.1=zoo1:2888:3888 server.2=zoo2:2888:3888 server.3=zoo3:2888:3888
+      ZOO_MY_ID: ${ZOO3_MY_ID}
+      ZOO_SERVERS: ${ZOOKEEPER_CLUSTER_SERVERS}
     volumes:
-      - ./data/zoo3/data:/data
-      - ./data/zoo3/datalog:/datalog
+      - ${ZOO3_DATA_DIR}:/data
+      - ${ZOO3_DATALOG_DIR}:/datalog
 
 
 #在这个多节点配置中，我们定义了三个服务 (zoo1, zoo2, zoo3)，它们分别代表 Zookeeper 集群中的三个节点。每个节点都有自己的 ZOO_MY_ID 和 ZOO_SERVERS 环境变量设置，用于标识自己在集群中的位置以及如何连接到其他成员。

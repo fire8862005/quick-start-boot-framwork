@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: reliable-message-rabbitmq-aggregate-sample
+  rabbitmq:
+    host: ${sample.rabbitmq.host:localhost}
+    port: ${sample.rabbitmq.port:5672}
+    username: ${sample.rabbitmq.username:guest}
+    password: ${sample.rabbitmq.password:guest}
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+
+server:
+  port: 18123
+
+quick:
+  reliable-message:
+    source-system: rabbitmq-aggregate-sample
+    publishers:
+      aggregateOrderPaid:
+        type: ORDER_PAID
+    subscriptions:
+      aggregateOrderPaid:
+        concurrency: 1
+        timeout: 15s
+        failure-policy: BLOCK
+    producer:
+      default-source-system: rabbitmq-aggregate-sample
+      default-subtype: DEFAULT
+    consumer:
+      auto-startup: true
+      batch-commit-size: 1
+    compensation:
+      enabled: false
+    rabbitmq:
+      bindings:
+        aggregateOrderPaid:
+          exchange: reliable.message.demo.aggregate.exchange
+          routing-key: aggregate.order.paid
+          queue: reliable.message.demo.aggregate.order-paid.queue
+          binding-key: aggregate.order.*
+      publishers:
+        aggregateOrderPaid:
+          binding: aggregateOrderPaid
+      subscriptions:
+        aggregateOrderPaid:
+          binding: aggregateOrderPaid
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  tracing:
+    enabled: true
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      export:
+        enabled: ${SAMPLE_OTLP_TRACING_EXPORT_ENABLED:false}
+      endpoint: ${SAMPLE_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+    metrics:
+      export:
+        enabled: false
+    logging:
+      export:
+        enabled: false

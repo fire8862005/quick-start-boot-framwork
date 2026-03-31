@@ -1,15 +1,21 @@
 services:
   postgres-standalone:
-    container_name: postgres-standalone-container
-    image: postgres:dev
+    container_name: ${POSTGRES_CONTAINER_NAME}
+    image: ${POSTGRES_IMAGE}
     restart: unless-stopped
-    build: .
+    build:
+      context: ${POSTGRES_BUILD_CONTEXT}
+      dockerfile: ${POSTGRES_BUILD_DOCKERFILE}
     networks:
       - common-net
-    env_file:
-      - .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      PGDATA: ${PGDATA}
+      TZ: ${TZ}
     ports:
-      - "15432:5432"
+      - "${POSTGRES_HOST_PORT}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
@@ -17,9 +23,10 @@ services:
       retries: 10
       start_period: 30s
     volumes:
-      - "D:/wslDistroStorage/Docker/Data/postgresql/data:/var/lib/postgresql/data"
-      - "D:/wslDistroStorage/Docker/Data/postgresql/conf/sql:/docker-entrypoint-initdb.d/"
+      - "${POSTGRES_DATA_DIR}:/var/lib/postgresql/data"
+      - "${POSTGRES_INIT_DIR}:/docker-entrypoint-initdb.d/"
 
 networks:
   common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
     external: true # 引用已存在的外部网络

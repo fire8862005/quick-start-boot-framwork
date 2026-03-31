@@ -33,6 +33,14 @@ public class ReliableMessageProviderConstraintValidator implements SmartInitiali
                 "org.springframework.pulsar.core.PulsarProducerFactory",
                 "org.springframework.pulsar.core.PulsarConsumerFactory"
         ));
+        PROVIDER_INFRASTRUCTURE_TYPES.put("rabbitmq", List.of(
+                "org.springframework.amqp.rabbit.core.RabbitTemplate",
+                "org.springframework.amqp.rabbit.connection.ConnectionFactory"
+        ));
+        PROVIDER_INFRASTRUCTURE_TYPES.put("rocketmq", List.of(
+                "org.apache.rocketmq.spring.core.RocketMQTemplate",
+                "org.apache.rocketmq.spring.autoconfigure.RocketMQProperties"
+        ));
     }
 
     private final ApplicationContext applicationContext;

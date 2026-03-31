@@ -19,4 +19,12 @@ public class ReliableMessageConsumerStarterCondition extends AnyNestedCondition 
     @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker")
     static class PulsarConsumerStarter {
     }
+
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker")
+    static class RabbitmqConsumerStarter {
+    }
+
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker")
+    static class RocketmqConsumerStarter {
+    }
 }

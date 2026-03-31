@@ -14,6 +14,8 @@
 
 - Kafka family
 - Pulsar family
+- RabbitMQ family
+- RocketMQ family
 - 平台级与 reliable-message 领域级两层可观测性
 
 当前版本的固定约束也需要先看清楚：
@@ -30,7 +32,7 @@
 | 文档 | 适合谁看 | 主要内容 |
 | --- | --- | --- |
 | [当前文档](./README.md) | 第一次接入的业务方、框架维护者 | 模块定位、架构、最小接入、配置模型、扩展边界 |
-| [samples/README.md](./samples/README.md) | 想直接把 Kafka / Pulsar 示例跑起来的人 | 6 个 sample 的启动方式、接口、验证路径 |
+| [samples/README.md](./samples/README.md) | 想直接把 Kafka / Pulsar / RabbitMQ / RocketMQ 示例跑起来的人 | 12 个 sample 的启动方式、接口、验证路径 |
 | [observability/README.md](./observability/README.md) | 想看指标、日志、trace 和 Grafana 查询的人 | 指标、业务事件日志、trace 透传、双平台可视化 |
 | [benchmark/README.md](./benchmark/README.md) | 想做吞吐、时延、积压评估的人 | benchmark 运行方式、场景矩阵、报告解读 |
 | [docker/observability-stack/README.md](../docker/observability-stack/README.md) | 想本地拉起完整可视化栈的人 | Grafana、Prometheus、Tempo、Loki、Alloy、OTel Collector |
@@ -49,15 +51,17 @@
 - 进阶 provider 能力
   - Kafka：`KafkaReliableMessageOperations`
   - Pulsar：`PulsarReliableMessageOperations`
+  - RabbitMQ：`RabbitmqReliableMessageOperations`
+  - RocketMQ：`RocketmqReliableMessageOperations`
 
 ### 2.2 当前已经稳定下来的能力边界
 
 | 层级 | 面向对象 | 当前推荐入口 | 是否仍走框架可靠语义 |
 | --- | --- | --- | --- |
 | 统一主路径 | 绝大多数业务 | `ReliableMessageGateway`、`@ReliableMessageListener` | 是 |
-| provider expert API | 需要显式写 Kafka / Pulsar 术语的高级场景 | `KafkaReliableMessageOperations`、`PulsarReliableMessageOperations` | 是 |
-| framework controlled hook | 需要少量 provider 横切补充的框架扩展方 | `Kafka*Hook`、`Pulsar*Hook` | 是 |
-| native escape hatch | 明确要直接访问原生 SDK / Factory 的少数场景 | `KafkaNativeAccess`、`PulsarNativeAccess` | 否 |
+| provider expert API | 需要显式写 provider 术语的高级场景 | `KafkaReliableMessageOperations`、`PulsarReliableMessageOperations`、`RabbitmqReliableMessageOperations`、`RocketmqReliableMessageOperations` | 是 |
+| framework controlled hook | 需要少量 provider 横切补充的框架扩展方 | `Kafka*Hook`、`Pulsar*Hook`、`Rabbitmq*Hook`、`Rocketmq*Hook` | 是 |
+| native escape hatch | 明确要直接访问原生 SDK / Factory 的少数场景 | `KafkaNativeAccess`、`PulsarNativeAccess`、`RabbitmqNativeAccess`、`RocketmqNativeAccess` | 否 |
 
 ### 2.3 当前模块结构
 
@@ -78,19 +82,31 @@
 | `pulsar-producer-starter` | `quick-start-boot-reliable-message-pulsar-producer-starter` | Pulsar 只发送 |
 | `pulsar-consumer-starter` | `quick-start-boot-reliable-message-pulsar-consumer-starter` | Pulsar 只消费 |
 | `pulsar-starter` | `quick-start-boot-reliable-message-pulsar-starter` | Pulsar 收发一体 |
+| `transport-rabbitmq` | 无独立 starter | RabbitMQ sender、consumer binder、provider 适配 |
+| `rabbitmq-api` | `quick-start-boot-reliable-message-rabbitmq-api` | RabbitMQ expert API、hook、native access |
+| `rabbitmq-producer-starter` | `quick-start-boot-reliable-message-rabbitmq-producer-starter` | RabbitMQ 只发送 |
+| `rabbitmq-consumer-starter` | `quick-start-boot-reliable-message-rabbitmq-consumer-starter` | RabbitMQ 只消费 |
+| `rabbitmq-starter` | `quick-start-boot-reliable-message-rabbitmq-starter` | RabbitMQ 收发一体 |
+| `transport-rocketmq` | 无独立 starter | RocketMQ sender、consumer binder、provider 适配 |
+| `rocketmq-api` | `quick-start-boot-reliable-message-rocketmq-api` | RocketMQ expert API、hook、native access |
+| `rocketmq-producer-starter` | `quick-start-boot-reliable-message-rocketmq-producer-starter` | RocketMQ 只发送 |
+| `rocketmq-consumer-starter` | `quick-start-boot-reliable-message-rocketmq-consumer-starter` | RocketMQ 只消费 |
+| `rocketmq-starter` | `quick-start-boot-reliable-message-rocketmq-starter` | RocketMQ 收发一体 |
 | `observability` | `quick-start-boot-reliable-message-observability` | 领域指标、健康检查、MDC、trace bridge |
 | `observability-starter` | `quick-start-boot-reliable-message-observability-starter` | reliable-message 可观测性聚合 starter |
-| `samples` | 聚合模块 | Kafka / Pulsar 6 个样例 |
+| `samples` | 聚合模块 | Kafka / Pulsar / RabbitMQ / RocketMQ 12 个样例 |
 | `benchmark` | 聚合模块 | benchmark 与 smoke |
+
+RabbitMQ / RocketMQ 当前也已经补了 producer-only 与 consumer-only 示例工程。
 
 ### 2.4 依赖怎么选
 
-| 业务形态 | Kafka 依赖 | Pulsar 依赖 |
-| --- | --- | --- |
-| 只发送 | `quick-start-boot-reliable-message-kafka-producer-starter` | `quick-start-boot-reliable-message-pulsar-producer-starter` |
-| 只消费 | `quick-start-boot-reliable-message-kafka-consumer-starter` | `quick-start-boot-reliable-message-pulsar-consumer-starter` |
-| 收发一体 | `quick-start-boot-reliable-message-kafka-starter` | `quick-start-boot-reliable-message-pulsar-starter` |
-| 需要指标、日志、trace 观测 | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` |
+| 业务形态 | Kafka 依赖 | Pulsar 依赖 | RabbitMQ 依赖 | RocketMQ 依赖 |
+| --- | --- | --- | --- | --- |
+| 只发送 | `quick-start-boot-reliable-message-kafka-producer-starter` | `quick-start-boot-reliable-message-pulsar-producer-starter` | `quick-start-boot-reliable-message-rabbitmq-producer-starter` | `quick-start-boot-reliable-message-rocketmq-producer-starter` |
+| 只消费 | `quick-start-boot-reliable-message-kafka-consumer-starter` | `quick-start-boot-reliable-message-pulsar-consumer-starter` | `quick-start-boot-reliable-message-rabbitmq-consumer-starter` | `quick-start-boot-reliable-message-rocketmq-consumer-starter` |
+| 收发一体 | `quick-start-boot-reliable-message-kafka-starter` | `quick-start-boot-reliable-message-pulsar-starter` | `quick-start-boot-reliable-message-rabbitmq-starter` | `quick-start-boot-reliable-message-rocketmq-starter` |
+| 需要指标、日志、trace 观测 | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` |
 
 ## 3. 架构图与时序图
 
@@ -102,7 +118,7 @@ flowchart TB
         Gateway["ReliableMessageGateway"]
         Listener["@ReliableMessageListener"]
         Handler["ReliableMessageHandler + ListenerDefinition"]
-        Expert["Kafka / Pulsar Expert API"]
+        Expert["Kafka / Pulsar / RabbitMQ / RocketMQ Expert API"]
     end
 
     subgraph Auto["自动装配与注册"]
@@ -119,6 +135,8 @@ flowchart TB
     subgraph Provider["Provider 适配层"]
         Kafka["transport-kafka"]
         Pulsar["transport-pulsar"]
+        Rabbit["transport-rabbitmq"]
+        Rocket["transport-rocketmq"]
     end
 
     subgraph Infra["基础设施"]
@@ -137,7 +155,7 @@ flowchart TB
 
 - 业务只直接碰业务入口和少量 expert API
 - 监听器注册、生命周期、消费运行时都在框架内部统一编排
-- Kafka / Pulsar 只是 transport family，不把可靠语义散落到业务侧
+- Kafka / Pulsar / RabbitMQ / RocketMQ 都只是 transport family，不把可靠语义散落到业务侧
 - Mongo、锁和可观测性都作为可靠消息公共运行时的基础设施
 - 补偿扫描在集群场景下会对分布式锁做续租，并且对 processing record 用 compare-and-set 推进状态，避免多个实例基于旧快照重复补偿同一条消息
 
@@ -495,6 +513,12 @@ quick:
 | 只发送 Pulsar | `quick-start-boot-reliable-message-pulsar-producer-starter` | 只暴露 Pulsar 发送主路径 |
 | 只消费 Pulsar | `quick-start-boot-reliable-message-pulsar-consumer-starter` | 只暴露 Pulsar 消费主路径 |
 | 收发一体 Pulsar | `quick-start-boot-reliable-message-pulsar-starter` | 统一带齐 Pulsar 收发运行时 |
+| 只发送 RabbitMQ | `quick-start-boot-reliable-message-rabbitmq-producer-starter` | 只暴露 RabbitMQ 发送主路径 |
+| 只消费 RabbitMQ | `quick-start-boot-reliable-message-rabbitmq-consumer-starter` | 只暴露 RabbitMQ 消费主路径 |
+| 收发一体 RabbitMQ | `quick-start-boot-reliable-message-rabbitmq-starter` | 统一带齐 RabbitMQ 收发运行时 |
+| 只发送 RocketMQ | `quick-start-boot-reliable-message-rocketmq-producer-starter` | 只暴露 RocketMQ 发送主路径 |
+| 只消费 RocketMQ | `quick-start-boot-reliable-message-rocketmq-consumer-starter` | 只暴露 RocketMQ 消费主路径 |
+| 收发一体 RocketMQ | `quick-start-boot-reliable-message-rocketmq-starter` | 统一带齐 RocketMQ 收发运行时 |
 
 ## 5. 核心概念与配置模型
 
@@ -507,6 +531,13 @@ quick:
 | `binding` | provider-specific destination 模板 | “Kafka topic / Pulsar tenant+namespace+topic 的复用模板” |
 | `group` | Kafka provider 侧消费身份 | 只属于 Kafka 消费侧 |
 | `subscription-name` | Pulsar provider 侧消费身份 | 只属于 Pulsar 消费侧 |
+| `exchange` | RabbitMQ provider 侧目标交换机 | RabbitMQ 发送 / 绑定目标的一部分 |
+| `routing-key` | RabbitMQ provider 侧路由键 | RabbitMQ 发送路由键 |
+| `queue` | RabbitMQ provider 侧消费身份 | 当前 RabbitMQ 订阅侧会把 queue 映射到统一 `group` 语义 |
+| `binding-key` | RabbitMQ provider 侧绑定键 | RabbitMQ queue 绑定规则 |
+| `consumer-group` | RocketMQ provider 侧消费身份 | 当前 RocketMQ 订阅侧会把 consumerGroup 映射到统一 `group` 语义 |
+| `tag` | RocketMQ provider 侧过滤标签 | RocketMQ topic 下的轻量过滤表达 |
+| `messageGroup` | RocketMQ provider 侧顺序路由键 | 当前 RocketMQ 发送侧用于同组哈希路由，消费侧用于 orderly 模式收敛 |
 | `digest` | 单条消息最精确定位键 | 发送、消费、补偿、日志、查询统一主键 |
 | `businessDigest` | 业务语义稳定指纹 | 同一业务请求的超时重试应保持不变 |
 | `messageKey` | 业务检索键与路由键 | 常用于分区 / 顺序 / 业务检索 |
@@ -723,6 +754,20 @@ quick:
         <publisher-name>: ...
       subscriptions:
         <subscription-name>: ...
+    rabbitmq:
+      bindings:
+        <binding-name>: ...
+      publishers:
+        <publisher-name>: ...
+      subscriptions:
+        <subscription-name>: ...
+    rocketmq:
+      bindings:
+        <binding-name>: ...
+      publishers:
+        <publisher-name>: ...
+      subscriptions:
+        <subscription-name>: ...
     pulsar:
       bindings:
         <binding-name>: ...
@@ -736,6 +781,10 @@ quick:
 
 1. 公共层只承载跨 MQ 共通语义
 2. provider-specific destination identity 下沉到各自命名空间，避免强行做一套对所有 MQ 都不自然的公共术语
+
+`rabbitmq` 与 `rocketmq` 现在也已经进入可运行 provider family，
+但它们和 Kafka / Pulsar 一样，都只抽象可靠消息主路径真正需要的 provider 语义，
+不会复制原生客户端或 broker 的全量配置模型。
 
 ### 5.3 Kafka 配置怎么理解
 
@@ -778,6 +827,45 @@ quick:
 
 自动展开即可。
 
+#### Kafka 属性入口怎么选
+
+当前 Kafka 相关配置建议按 3 层理解：
+
+| 类别 | 该放哪一层 | 典型项 | 当前设计说明 |
+| --- | --- | --- | --- |
+| 框架抽象层 | `quick.reliable-message.*` | `bindings.topic`、`subscriptions.<name>.concurrency`、`subscriptions.<name>.timeout`、`kafka.subscriptions.<name>.group`、`client-id-prefix`、`consumer.auto-startup`、`consumer.batch-commit-size` | 只抽象可靠消息主链路真正需要统一的业务语义、运行时语义和 provider 身份，不复制 Kafka 全量参数模型 |
+| Kafka 原生客户端层 | `spring.kafka.*`、`spring.kafka.properties.*` | `bootstrap-servers`、`key/value serializer`、`acks`、`retries`、`batch.size`、`linger.ms`、`compression.type`、`max.in.flight.requests.per.connection`、`max.poll.records`、`fetch.*`、`security.protocol`、`sasl.*`、`ssl.*` | 当前 transport 直接复用 Spring Boot 提供的 `KafkaTemplate` 与 `ConsumerFactory`，这类参数仍按原生 Kafka 方式配置 |
+| Kafka 基础设施层 | Kafka 平台侧 / 建设脚本 / 运维编排 | topic `partitions`、`replication-factor`、broker 保留策略、ACL、quota | 这类属于 broker / topic 资源管理，不由当前 starter 的配置模型承载 |
+
+因此，这里的设计目标不是“用 `quick.reliable-message.*` 覆盖 Kafka 所有属性”，而是：
+
+1. 把跨 MQ 共通语义抽到统一层
+2. 把 Kafka 必须显式表达的 provider 身份字段保留下来
+3. 把其余 Kafka 原生参数继续交给 Spring Kafka / Kafka 客户端自己负责
+
+#### Kafka 配置归属判断表
+
+如果你在接入时不确定某个 Kafka 相关项该写到哪一层，可以直接按下面这张表判断：
+
+| 你现在想配什么 | 优先写到哪里 | 是否属于应用 `yml` | 说明 |
+| --- | --- | --- | --- |
+| 逻辑发布器 / 逻辑订阅、统一超时、监听并发、批量提交阈值、自动启动 | `quick.reliable-message.*` | 是 | 这类属于框架自己的运行时语义和统一抽象 |
+| Kafka topic 映射、consumer group、`client-id-prefix` | `quick.reliable-message.kafka.*` | 是 | 这类属于 Kafka provider 身份和 destination 绑定 |
+| `bootstrap-servers`、序列化器、`acks`、`retries`、`batch.size`、`linger.ms`、`compression.type`、`max.in.flight.requests.per.connection` | `spring.kafka.producer.*` 或 `spring.kafka.properties.*` | 是 | 这类属于 Kafka producer 原生客户端参数，不再复制到框架配置树 |
+| `max.poll.records`、`fetch.*`、`security.protocol`、`sasl.*`、`ssl.*` | `spring.kafka.consumer.*` 或 `spring.kafka.properties.*` | 是 | 这类属于 Kafka consumer 原生客户端参数，由 Spring Kafka 负责绑定 |
+| topic `partitions`、`replication-factor`、broker 保留策略、ACL、quota | Kafka 平台侧 / 建设脚本 / 运维编排 | 通常否 | 这类属于 broker / topic 资源建设，不属于当前应用运行时配置 |
+| 单条消息的固定分区、单条 header | `KafkaPublishSpec` / expert API | 否，通常不建议做成全局 yml | 这类更像“单次发送行为”，不是应用级静态配置 |
+| 少量容器级横切增强 | `KafkaConsumerContainerHook` | 否 | 适合补少量 container 原生能力，但不能改掉框架固定语义 |
+| 直接下钻原生 `KafkaTemplate`、`ProducerFactory`、`ConsumerFactory` | `KafkaNativeAccess` | 否 | 只有在框架主路径和 expert API 都不覆盖时才建议使用 |
+
+#### Kafka 当前固定语义
+
+下面这些不是“暂时没暴露配置入口”，而是当前实现有意固定的框架语义：
+
+- 框架主链路固定走 `KafkaTemplate<String, String>`，消息体先序列化为字符串，再进入 Kafka
+- 消费端固定使用 `MANUAL_IMMEDIATE` ack，由框架统一做连续区间提交、停车场与 offset 落库
+- `KafkaConsumerContainerHook` 可以补少量容器原生能力，但不能改掉 `topic`、`group`、`client-id-prefix`、`concurrency`、`ackMode`
+
 ### 5.4 Pulsar 配置怎么理解
 
 ```yaml
@@ -808,7 +896,186 @@ quick:
 - Pulsar 订阅模式：`SHARED`
 - 当前应用实例里仍由 `concurrency` 决定消费并发
 
-### 5.5 `consumer.auto-startup` 什么时候才有意义
+#### Pulsar 属性入口怎么选
+
+当前 Pulsar 相关配置也建议按 3 层理解：
+
+| 类别 | 该放哪一层 | 典型项 | 当前设计说明 |
+| --- | --- | --- | --- |
+| 框架抽象层 | `quick.reliable-message.*` | `bindings.tenant/namespace/topic`、`subscriptions.<name>.concurrency`、`subscriptions.<name>.timeout`、`pulsar.subscriptions.<name>.subscription-name`、`subscription-type`、`consumer.auto-startup`、`consumer.batch-commit-size` | 只抽象可靠消息主链路必须稳定表达的业务语义、运行时语义和 Pulsar 订阅身份 |
+| Pulsar 原生客户端层 | `spring.pulsar.*`，以及少量 builder 级扩展用 `Pulsar*Hook` | `spring.pulsar.client.service-url`、`spring.pulsar.admin.service-url`、认证、TLS、producer / consumer 原生 builder 参数 | 当前 transport 直接复用 Spring Boot 提供的 `PulsarProducerFactory`、`PulsarConsumerFactory`；框架不重复复制 Pulsar 客户端的全量参数模型 |
+| Pulsar 基础设施层 | Pulsar 平台侧 / 建设脚本 / 运维编排 | tenant / namespace 创建、topic 分区数、retention、backlog / dispatch 策略、权限策略 | 这类属于 broker 资源建设与治理，不由当前 starter 的配置模型承载 |
+
+因此，这里的设计目标同样不是“用 `quick.reliable-message.*` 覆盖 Pulsar 所有属性”，而是：
+
+1. 让业务主路径保持统一
+2. 让 Pulsar 特有的 destination 和 subscription 身份仍然可显式声明
+3. 把其余原生客户端参数继续交给 Spring Pulsar / Pulsar Client 自己负责
+
+#### Pulsar 配置归属判断表
+
+如果你在接入时不确定某个 Pulsar 相关项该写到哪一层，可以直接按下面这张表判断：
+
+| 你现在想配什么 | 优先写到哪里 | 是否属于应用 `yml` | 说明 |
+| --- | --- | --- | --- |
+| 逻辑发布器 / 逻辑订阅、统一超时、监听并发、批量提交阈值、自动启动 | `quick.reliable-message.*` | 是 | 这类属于框架自己的运行时语义和统一抽象 |
+| Pulsar `tenant` / `namespace` / `topic`、`subscription-name`、`subscription-type` | `quick.reliable-message.pulsar.*` | 是 | 这类属于 Pulsar provider 身份和 destination 绑定 |
+| `service-url`、`admin.service-url`、认证、TLS、producer / consumer 原生客户端参数 | `spring.pulsar.*` | 是 | 这类属于 Spring Pulsar / Pulsar Client 原生参数，不再复制到框架配置树 |
+| 少量 producer / consumer builder 横切增强 | `PulsarProducerBuilderHook` / `PulsarConsumerBuilderHook` | 否 | 适合补 builder 级横切能力，不适合承载主语义 |
+| tenant / namespace 创建、topic 分区数、retention、backlog / dispatch 策略、权限策略 | Pulsar 平台侧 / 建设脚本 / 运维编排 | 通常否 | 这类属于 broker 资源建设与治理，不属于当前应用运行时配置 |
+| 单条消息 property 或少量发送时扩展 | `PulsarPublishSpec` / expert API | 否，通常不建议做成全局 yml | 这类更像“单次发送行为”，不是应用级静态配置 |
+| 直接下钻原生 `PulsarTemplate`、`PulsarProducerFactory`、`PulsarConsumerFactory`、`PulsarClient` | `PulsarNativeAccess` | 否 | 只有在框架主路径和 expert API 都不覆盖时才建议使用 |
+
+#### Pulsar 当前固定语义
+
+下面这些属于当前实现明确固定的框架语义：
+
+- 框架主链路固定走字符串消息体，发送端使用 `Schema.STRING`
+- `subscription-name` 与 `subscription-type` 由框架解析结果统一落到 consumer builder，hook 只能补充横切能力，不能替换订阅身份
+- 当 `concurrency > 1` 时，只允许 `SHARED` 或 `KEY_SHARED`
+- Pulsar 消费确认走 `messageId/cursor` 语义，不是 Kafka 风格的 offset
+- `pause/resume` 采用“保留 consumer、暂停继续 receive”的软暂停语义，避免暂停期间把在途 ack 一并打断
+
+### 5.5 RabbitMQ 配置怎么理解
+
+```yaml
+quick:
+  reliable-message:
+    subscriptions:
+      orderPaidProjection:
+        concurrency: 2
+        timeout: 15s
+    rabbitmq:
+      bindings:
+        orderPaid:
+          exchange: demo.exchange
+          routing-key: order.paid
+          queue: demo.order-paid.queue
+          binding-key: order.*
+      subscriptions:
+        orderPaidProjection:
+          binding: orderPaid
+```
+
+上面这段配置在 RabbitMQ 里的真实含义是：
+
+- 逻辑订阅名：`orderPaidProjection`
+- RabbitMQ exchange：`demo.exchange`
+- RabbitMQ queue：`demo.order-paid.queue`
+- RabbitMQ bindingKey：`order.*`
+- 当前应用实例会按 `concurrency=2` 创建 RabbitMQ 消费线程
+
+当前实现为了复用统一消息模型，会把 RabbitMQ destination 编码到框架内部的 synthetic topic 字符串里；  
+消费侧则把 `queue` 映射到统一 `group` 语义，用来复用监听器注册表和消费状态主键模型。
+
+#### RabbitMQ 属性入口怎么选
+
+当前 RabbitMQ 相关配置建议按 3 层理解：
+
+| 类别 | 该放哪一层 | 典型项 | 当前设计说明 |
+| --- | --- | --- | --- |
+| 框架抽象层 | `quick.reliable-message.*` | `rabbitmq.bindings.exchange/routing-key/queue/binding-key`、`subscriptions.<name>.concurrency`、`subscriptions.<name>.timeout`、`consumer.auto-startup`、`consumer.batch-commit-size` | 只抽象可靠消息主链路真正需要统一的业务语义和 RabbitMQ destination identity |
+| RabbitMQ 原生客户端层 | `spring.rabbitmq.*` | host、port、username、password、publisher-confirm、template retry、连接池等 | 当前 transport 直接复用 Spring Boot 提供的 `RabbitTemplate` 与 `ConnectionFactory` |
+| RabbitMQ 基础设施层 | RabbitMQ 平台侧 / 建设脚本 / 运维编排 | exchange / queue / DLX / TTL / 权限策略 / shovel / federation | 这类属于 broker 资源建设，不由当前 starter 的配置模型承载 |
+
+需要特别注意的一点是：
+
+- 当前消费容器由 `transport-rabbitmq` 直接创建 `SimpleMessageListenerContainer`
+- 因此不要把 `spring.rabbitmq.listener.simple.*` 误解成当前框架主路径的首选入口
+- 真正和可靠消息消费编排绑定的并发、ack、批量提交语义，仍由 `quick.reliable-message.*` 决定
+
+#### RabbitMQ 配置归属判断表
+
+| 你现在想配什么 | 优先写到哪里 | 是否属于应用 `yml` | 说明 |
+| --- | --- | --- | --- |
+| 逻辑发布器 / 逻辑订阅、统一超时、监听并发、批量提交阈值、自动启动 | `quick.reliable-message.*` | 是 | 这类属于框架自己的运行时语义和统一抽象 |
+| RabbitMQ 的 `exchange / routingKey / queue / bindingKey` | `quick.reliable-message.rabbitmq.*` | 是 | 这类属于 RabbitMQ provider 身份和 destination 绑定 |
+| RabbitMQ 连接、认证、模板、confirm / retry 等原生参数 | `spring.rabbitmq.*` | 是 | 这类属于 Spring AMQP / RabbitMQ 客户端原生参数 |
+| 想通过 `spring.rabbitmq.listener.simple.*` 改当前 reliable-message 的消费容器并发或 ack | 当前不要写成主入口 | 是，但不应作为当前主路径入口 | 当前消费容器由 framework transport 自建，不走业务侧 `@RabbitListener` / container factory 主路径 |
+| 单条消息 header | `RabbitmqPublishSpec` / expert API | 否，通常不建议做成全局 yml | 这类更像“单次发送行为”，不是应用级静态配置 |
+| 少量容器级横切增强 | `RabbitmqConsumerContainerHook` | 否 | 适合补容器级横切能力，不适合承载主语义 |
+| 直接下钻原生 `RabbitTemplate`、`ConnectionFactory` | `RabbitmqNativeAccess` | 否 | 只有在框架主路径和 expert API 都不覆盖时才建议使用 |
+
+#### RabbitMQ 当前固定语义
+
+下面这些属于当前实现明确固定的框架语义：
+
+- 框架主链路固定走字符串消息体，发送端统一写入框架 header
+- 消费端固定使用手动 ack，当前 transport 每次按单条消息回调 orchestrator
+- RabbitMQ 消费侧当前没有 `rebalance / seek` 这类语义，offset 恢复不走 Kafka / Pulsar 那套路径
+- `queue` 会映射到统一 `group` 语义，便于复用现有消费去重与状态模型
+- 当前 RabbitMQ handle 只保证 `start / stop / isRunning`，不额外承诺 Kafka / Pulsar 那种 pause/resume 语义
+
+### 5.6 RocketMQ 配置怎么理解
+
+```yaml
+quick:
+  reliable-message:
+    subscriptions:
+      orderPaidProjection:
+        concurrency: 2
+        timeout: 15s
+    rocketmq:
+      bindings:
+        orderPaid:
+          topic: demo-order-paid
+          tag: order-paid
+      subscriptions:
+        orderPaidProjection:
+          binding: orderPaid
+          consumer-group: order-paid-group
+```
+
+上面这段配置在 RocketMQ 里的真实含义是：
+
+- 逻辑订阅名：`orderPaidProjection`
+- RocketMQ topic：`demo-order-paid`
+- RocketMQ tag：`order-paid`
+- RocketMQ consumerGroup：`order-paid-group`
+- 当前应用实例会按 `concurrency=2` 配置 RocketMQ 消费线程
+
+当前实现同样会把 RocketMQ destination 编码到框架内部的 synthetic topic 字符串里；  
+消费侧则把 `consumerGroup` 映射到统一 `group` 字段，以便复用监听器注册和消费状态模型。
+
+#### RocketMQ 属性入口怎么选
+
+当前 RocketMQ 相关配置建议按 3 层理解：
+
+| 类别 | 该放哪一层 | 典型项 | 当前设计说明 |
+| --- | --- | --- | --- |
+| 框架抽象层 | `quick.reliable-message.*` | `rocketmq.bindings.topic/tag`、`rocketmq.publishers.messageGroup`、`rocketmq.subscriptions.consumer-group/messageGroup`、`subscriptions.<name>.concurrency`、`subscriptions.<name>.timeout` | 只抽象可靠消息主链路真正需要统一的业务语义和 RocketMQ destination identity |
+| RocketMQ 原生客户端层 | 官方 `rocketmq.*` 属性与 starter 配置 | `name-server`、`access-channel` 以及官方 starter 提供的基础客户端配置 | 当前发送端复用 `RocketMQTemplate`，消费端复用 `RocketMQProperties` 并自行创建 `DefaultMQPushConsumer` |
+| RocketMQ 基础设施层 | RocketMQ 平台侧 / 建设脚本 / 运维编排 | topic queue 数、重试策略、死信队列、权限策略、namespace 等 | 这类属于 broker 资源建设，不由当前 starter 的配置模型承载 |
+
+需要特别注意的一点是：
+
+- 当前 RocketMQ 消费不是走业务侧 `@RocketMQMessageListener` 主路径
+- framework transport 会自行创建 `DefaultMQPushConsumer`
+- 因此不要把官方 listener container 相关设置直接当成 reliable-message 主路径配置入口
+
+#### RocketMQ 配置归属判断表
+
+| 你现在想配什么 | 优先写到哪里 | 是否属于应用 `yml` | 说明 |
+| --- | --- | --- | --- |
+| 逻辑发布器 / 逻辑订阅、统一超时、监听并发、批量提交阈值、自动启动 | `quick.reliable-message.*` | 是 | 这类属于框架自己的运行时语义和统一抽象 |
+| RocketMQ 的 `topic / tag / consumerGroup / messageGroup` | `quick.reliable-message.rocketmq.*` | 是 | 这类属于 RocketMQ provider 身份和 destination 绑定 |
+| RocketMQ nameserver / accessChannel 等原生客户端配置 | 官方 `rocketmq.*` 属性 | 是 | 这类属于官方 RocketMQ Spring starter / client 配置 |
+| 单条消息 property 或发送时 messageGroup | `RocketmqPublishSpec` / expert API | 否，通常不建议做成全局 yml | 这类更像“单次发送行为”，不是应用级静态配置 |
+| 少量 consumer / producer 客户端横切增强 | `Rocketmq*Hook` | 否 | 适合补客户端级横切能力，不适合承载主语义 |
+| 直接下钻原生 `RocketMQTemplate`、`RocketMQProperties` | `RocketmqNativeAccess` | 否 | 只有在框架主路径和 expert API 都不覆盖时才建议使用 |
+
+#### RocketMQ 当前固定语义
+
+下面这些属于当前实现明确固定的框架语义：
+
+- 框架主链路固定走字符串消息体，发送结果会回填 RocketMQ queueId / queueOffset 到统一发送结果里
+- RocketMQ 发送侧默认走异步发送；当 `messageGroup` 非空时，会使用哈希队列选择保证同组路由稳定
+- RocketMQ 消费侧默认使用 `DefaultMQPushConsumer`
+- 普通模式下通过 `ackIndex` 映射框架的连续区间 ack 语义
+- 当 `messageGroup` 非空时，消费侧会收敛为 orderly + 单条批次，避免顺序消息在消费侧失序
+- 当前 RocketMQ 消费仍不提供 Kafka / Pulsar 那种 `seek / rebalance callback` 语义
+
+### 5.7 `consumer.auto-startup` 什么时候才有意义
 
 先给结论：
 
@@ -1091,7 +1358,7 @@ public class ReliableMessageStartGate {
 
 ## 7. provider 能力分层与扩展边界
 
-### 7.1 Kafka / Pulsar expert API 该做什么
+### 7.1 provider expert API 该做什么
 
 expert API 的定位是：
 
@@ -1113,6 +1380,18 @@ expert API 的定位是：
   - `subscriptionName`
   - `subscriptionType`
   - 单条消息 property
+- RabbitMQ
+  - `exchange`
+  - `routingKey`
+  - `queue`
+  - `bindingKey`
+  - 单条消息 header
+- RocketMQ
+  - `topic`
+  - `tag`
+  - `consumerGroup`
+  - `messageGroup`
+  - 单条消息 property
 
 ### 7.2 Hook 该做什么
 
@@ -1130,6 +1409,16 @@ expert API 的定位是：
     - 适合补 producer builder 横切能力
   - `PulsarConsumerBuilderHook`
     - 适合补 consumer builder 横切能力
+- RabbitMQ
+  - `RabbitmqProducerMessageHook`
+    - 适合补少量消息 header / property 级横切能力
+  - `RabbitmqConsumerContainerHook`
+    - 适合补 RabbitMQ 容器级横切能力
+- RocketMQ
+  - `RocketmqProducerMessageHook`
+    - 适合补少量消息 property 级横切能力
+  - `RocketmqConsumerHook`
+    - 适合补 `DefaultMQPushConsumer` 级横切能力
 
 不应放进 hook 的能力包括：
 
@@ -1137,6 +1426,13 @@ expert API 的定位是：
 - `group`
 - `subscription-name`
 - `subscription-type`
+- `exchange`
+- `routing-key`
+- `queue`
+- `binding-key`
+- `consumer-group`
+- `tag`
+- `messageGroup`
 - `clientIdPrefix`
 - `concurrency`
 - `ackMode`
@@ -1145,7 +1441,8 @@ expert API 的定位是：
 
 ### 7.3 Native access 什么时候才该用
 
-`KafkaNativeAccess`、`PulsarNativeAccess` 只适合下面这类场景：
+`KafkaNativeAccess`、`PulsarNativeAccess`、`RabbitmqNativeAccess`、`RocketmqNativeAccess`
+只适合下面这类场景：
 
 - 框架主路径和 expert API 还没有覆盖的 provider 原生能力
 - 平台方做底层接入扩展
@@ -1208,7 +1505,7 @@ expert API 的定位是：
 建议按下面顺序：
 
 1. 先看本 README 的“最小可运行示例”
-2. 再去 [samples/README.md](./samples/README.md) 选 Kafka 或 Pulsar 样例
+2. 再去 [samples/README.md](./samples/README.md) 选对应 provider 的样例
 3. 如果准备做日志、指标和 trace，可继续看 [observability/README.md](./observability/README.md)
 
 ### 9.2 你是平台维护者或要做能力扩展
@@ -1218,6 +1515,11 @@ expert API 的定位是：
 1. 先看本 README 的“provider 能力分层与扩展边界”
 2. 再看对应 family sample 中的 expert / hook / native 演示
 3. 需要吞吐和时延评估时，再看 [benchmark/README.md](./benchmark/README.md)
+
+如果你准备扩展 RabbitMQ / RocketMQ，需要先明确一件事：
+
+- 它们现在已经进入可运行 provider family
+- 但 aggregate sample、完整运维文档和更深的 benchmark 还没有像 Kafka / Pulsar 那样补齐
 
 ### 9.3 你只想直接跑一遍现成示例
 
@@ -1233,3 +1535,7 @@ expert API 的定位是：
 - Pulsar producer-only
 - Pulsar consumer-only
 - Pulsar aggregate
+- RabbitMQ producer-only
+- RabbitMQ consumer-only
+- RocketMQ producer-only
+- RocketMQ consumer-only

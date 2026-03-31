@@ -23,6 +23,26 @@
         </dependency>
 
         <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-pulsar-starter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-rabbitmq-starter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-reliable-message-rocketmq-starter</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-amqp</artifactId>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter</artifactId>
         </dependency>

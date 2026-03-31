@@ -2,7 +2,7 @@
 
 这个聚合模块用来回答一个很直接的问题：
 
-“如果我现在要接 Kafka 或 Pulsar，框架主路径、expert API、hook、native access 到底怎么用，分别该跑哪个样例？”
+“如果我现在要接 Kafka、Pulsar、RabbitMQ 或 RocketMQ，框架主路径、expert API、hook、native access 到底怎么用，分别该跑哪个样例？”
 
 当前 sample 只描述**当前已经落地的实现**，不再保留历史路径说明。
 
@@ -11,7 +11,7 @@
 | 文档 | 什么时候看 | 主要内容 |
 | --- | --- | --- |
 | [../README.md](../README.md) | 想先理解整体架构、配置模型和扩展边界 | 根 README，总览入口 |
-| [当前文档](./README.md) | 想把 sample 真正跑起来 | 6 个 sample 的端口、命令、接口和验证步骤 |
+| [当前文档](./README.md) | 想把 sample 真正跑起来 | 12 个 sample 的端口、命令、接口和验证步骤 |
 | [../observability/README.md](../observability/README.md) | 想把 sample 接到 Grafana / Loki / Tempo | 指标、业务事件日志、trace 和查询方法 |
 | [../benchmark/README.md](../benchmark/README.md) | 想做吞吐和时延测试 | benchmark 说明 |
 
@@ -27,6 +27,16 @@ Kafka family sample 至少需要：
 Pulsar family sample 至少需要：
 
 - Pulsar
+- MongoDB
+
+RabbitMQ family sample 至少需要：
+
+- RabbitMQ
+- MongoDB
+
+RocketMQ family sample 至少需要：
+
+- RocketMQ nameserver / broker
 - MongoDB
 
 Redis / Redisson 在 sample 里默认没有启用，所以首次联调时：
@@ -50,6 +60,12 @@ Redis / Redisson 在 sample 里默认没有启用，所以首次联调时：
 | `pulsar-producer-sample` | `18111` | Pulsar | 只发送 |
 | `pulsar-consumer-sample` | `18112` | Pulsar | 只消费 |
 | `pulsar-aggregate-sample` | `18113` | Pulsar | 收发一体 |
+| `rabbitmq-producer-sample` | `18121` | RabbitMQ | 只发送 |
+| `rabbitmq-consumer-sample` | `18122` | RabbitMQ | 只消费 |
+| `rabbitmq-aggregate-sample` | `18123` | RabbitMQ | 收发一体 |
+| `rocketmq-producer-sample` | `18131` | RocketMQ | 只发送 |
+| `rocketmq-consumer-sample` | `18132` | RocketMQ | 只消费 |
+| `rocketmq-aggregate-sample` | `18133` | RocketMQ | 收发一体 |
 
 这些端口都已经写死到各自 `application.yml`，目的是：
 
@@ -58,7 +74,7 @@ Redis / Redisson 在 sample 里默认没有启用，所以首次联调时：
 
 ### 2.3 统一的观测端点
 
-6 个 sample 默认都已经开放：
+12 个 sample 默认都已经开放：
 
 - `/actuator/health`
 - `/actuator/metrics`
@@ -79,6 +95,12 @@ Redis / Redisson 在 sample 里默认没有启用，所以首次联调时：
 | `pulsar-producer-sample` | 统一主路径发送、Pulsar expert API、Pulsar Hook、Pulsar native access | Pulsar provider 术语如何进入 expert API |
 | `pulsar-consumer-sample` | 注解模式、接口模式、`PulsarSubscriptionSpec` | `subscription-name / subscription-type` 应该放在哪 |
 | `pulsar-aggregate-sample` | 同一应用里既发送又消费 | Pulsar 收发一体最小接入 |
+| `rabbitmq-producer-sample` | 统一主路径发送、RabbitMQ expert API、RabbitMQ Hook、RabbitMQ native access | RabbitMQ 的 `exchange / routingKey` 应该进哪一层 |
+| `rabbitmq-consumer-sample` | 注解模式、接口模式、`RabbitmqSubscriptionSpec`、逻辑订阅糖衣 | RabbitMQ 的 `queue / bindingKey` 应该放在哪 |
+| `rabbitmq-aggregate-sample` | 同一应用里既发送又消费 | RabbitMQ 收发一体最小接入 |
+| `rocketmq-producer-sample` | 统一主路径发送、RocketMQ expert API、RocketMQ Hook、RocketMQ native access | RocketMQ 的 `tag / messageGroup` 应该进哪一层 |
+| `rocketmq-consumer-sample` | 注解模式、接口模式、`RocketmqSubscriptionSpec`、逻辑订阅糖衣 | RocketMQ 的 `consumerGroup / tag` 应该放在哪 |
+| `rocketmq-aggregate-sample` | 同一应用里既发送又消费 | RocketMQ 收发一体最小接入 |
 
 ## 4. Kafka family 场景
 
@@ -370,7 +392,192 @@ curl "http://localhost:18113/reliable-message/sample/pulsar/aggregate/events"
 - 统一主路径代码和 Kafka 版本基本一致
 - 主要差异只在 provider 依赖和 provider 配置
 
-## 6. 如何把 sample 接到完整可视化栈
+## 6. RabbitMQ family 场景
+
+### 6.1 RabbitMQ producer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/rabbitmq-producer-sample -am spring-boot:run
+```
+
+#### 这个 sample 演示什么
+
+| 接口 | 层级 | 说明 |
+| --- | --- | --- |
+| `POST /reliable-message/sample/rabbitmq/producer/send/order-paid` | 统一主路径 | 通过 `ReliableMessageGateway.sendSync` 发送 |
+| `POST /reliable-message/sample/rabbitmq/producer/send/inventory-sync` | 统一主路径 | 通过 `ReliableMessageGateway.sendAsync` 发送 |
+| `POST /reliable-message/sample/rabbitmq/producer/send/expert/order-paid` | provider expert API | 通过 `RabbitmqReliableMessageOperations` 显式写 `exchange / routingKey` |
+| `POST /reliable-message/sample/rabbitmq/producer/send/expert/order-paid-timeout` | provider expert API | 额外演示 header 与超时 |
+| `POST /reliable-message/sample/rabbitmq/producer/send/native/raw` | native escape hatch | 直接使用 `RabbitmqNativeAccess.rabbitTemplate()` 原生发送 |
+
+这个 sample 还额外做了一件事：
+
+- 启动时会自动声明 `reliable.message.demo.exchange`
+- 以及示例用到的 queue / binding
+
+因此第一次联调时，不需要先手工建 RabbitMQ exchange / queue。
+
+推荐先调统一主路径：
+
+```bash
+curl -X POST "http://localhost:18121/reliable-message/sample/rabbitmq/producer/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-6001\",\"content\":\"rabbitmq-paid\"}"
+```
+
+如果你想看 RabbitMQ provider 术语应该放在哪里，再调 expert API：
+
+```bash
+curl -X POST "http://localhost:18121/reliable-message/sample/rabbitmq/producer/send/expert/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-6002\",\"content\":\"rabbitmq-expert\"}"
+```
+
+### 6.2 RabbitMQ consumer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/rabbitmq-consumer-sample -am spring-boot:run
+```
+
+#### 这个 sample 同时展示什么
+
+| 写法 | 在 sample 里的实现 | 说明 |
+| --- | --- | --- |
+| 注解模式 | `AnnotatedOrderPaidListener` | 统一主路径，只写逻辑订阅名 |
+| 接口模式显式写全 | `RabbitmqConsumerSampleTopologyConfiguration#inventorySyncListenerDefinition` | 通过 `RabbitmqSubscriptionSpec` 显式写 `exchange / queue / bindingKey` |
+| 接口模式订阅糖衣 | `inventoryNotifyListenerDefinition` | 继续复用逻辑订阅配置 |
+
+这个 sample 启动时也会自动声明示例用到的 exchange / queue / binding。  
+最小验证顺序建议是：
+
+1. 启动 `rabbitmq-consumer-sample`
+2. 再启动 `rabbitmq-producer-sample`
+3. 依次调用 producer sample 的 `order-paid`、`inventory-sync`、`inventory-notify`
+4. 查看 consumer sample 健康接口
+
+```bash
+curl "http://localhost:18122/reliable-message/sample/rabbitmq/consumer/health"
+```
+
+### 6.3 RabbitMQ aggregate
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/rabbitmq-aggregate-sample -am spring-boot:run
+```
+
+#### 最小验证方式
+
+发送：
+
+```bash
+curl -X POST "http://localhost:18123/reliable-message/sample/rabbitmq/aggregate/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-6501\",\"content\":\"rabbitmq-aggregate-paid\"}"
+```
+
+查看结果：
+
+```bash
+curl "http://localhost:18123/reliable-message/sample/rabbitmq/aggregate/events"
+```
+
+这个 sample 的重点是：
+
+- 统一主路径代码和 Kafka / Pulsar aggregate 版本保持一致
+- RabbitMQ 侧的 exchange / queue / binding 由 sample 启动时自动声明
+
+### 6.4 RocketMQ producer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/rocketmq-producer-sample -am spring-boot:run
+```
+
+#### 这个 sample 演示什么
+
+| 接口 | 层级 | 说明 |
+| --- | --- | --- |
+| `POST /reliable-message/sample/rocketmq/producer/send/order-paid` | 统一主路径 | 通过 `ReliableMessageGateway.sendSync` 发送 |
+| `POST /reliable-message/sample/rocketmq/producer/send/inventory-sync` | 统一主路径 | 通过 `ReliableMessageGateway.sendAsync` 发送 |
+| `POST /reliable-message/sample/rocketmq/producer/send/expert/order-paid` | provider expert API | 通过 `RocketmqReliableMessageOperations` 显式写 `topic / tag` |
+| `POST /reliable-message/sample/rocketmq/producer/send/expert/order-paid-group` | provider expert API | 演示 `messageGroup` |
+| `POST /reliable-message/sample/rocketmq/producer/send/native/raw` | native escape hatch | 直接使用 `RocketmqNativeAccess.rocketMQTemplate()` 原生发送 |
+
+RocketMQ sample 需要你提前准备：
+
+- nameserver
+- broker
+
+默认配置写的是本机 `localhost:9876`。
+
+推荐先调统一主路径：
+
+```bash
+curl -X POST "http://localhost:18131/reliable-message/sample/rocketmq/producer/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-7001\",\"content\":\"rocketmq-paid\"}"
+```
+
+如果你想看 `messageGroup` 应该进哪一层，再调：
+
+```bash
+curl -X POST "http://localhost:18131/reliable-message/sample/rocketmq/producer/send/expert/order-paid-group" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-7002\",\"content\":\"rocketmq-grouped\"}"
+```
+
+### 6.5 RocketMQ consumer-only
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/rocketmq-consumer-sample -am spring-boot:run
+```
+
+#### 这个 sample 同时展示什么
+
+| 写法 | 在 sample 里的实现 | 说明 |
+| --- | --- | --- |
+| 注解模式 | `AnnotatedOrderPaidListener` | 统一主路径，只写逻辑订阅名 |
+| 接口模式显式写全 | `RocketmqConsumerSampleConfiguration#inventorySyncListenerDefinition` | 通过 `RocketmqSubscriptionSpec` 显式写 `topic / tag / consumerGroup` |
+| 接口模式订阅糖衣 | `inventoryNotifyListenerDefinition` | 继续复用逻辑订阅配置 |
+
+最小验证顺序建议是：
+
+1. 启动 `rocketmq-consumer-sample`
+2. 再启动 `rocketmq-producer-sample`
+3. 依次调用 producer sample 的 `order-paid`、`inventory-sync`、`inventory-notify`
+4. 查看 consumer sample 健康接口
+
+```bash
+curl "http://localhost:18132/reliable-message/sample/rocketmq/consumer/health"
+```
+
+### 6.6 RocketMQ aggregate
+
+#### 启动命令
+
+```bash
+mvn -pl quick-start-boot-reliable-message/samples/rocketmq-aggregate-sample -am spring-boot:run
+```
+
+#### 最小验证方式
+
+发送：
+
+```bash
+curl -X POST "http://localhost:18133/reliable-message/sample/rocketmq/aggregate/send/order-paid" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-7501\",\"content\":\"rocketmq-aggregate-paid\"}"
+```
+
+查看结果：
+
+```bash
+curl "http://localhost:18133/reliable-message/sample/rocketmq/aggregate/events"
+```
+
+这个 sample 的重点是：
+
+- 收发一体主路径在 RocketMQ 下也能保持统一
+- 主要差异只在 provider 依赖和 `rocketmq.*` / `quick.reliable-message.rocketmq.*` 配置
+
+## 7. 如何把 sample 接到完整可视化栈
 
 如果你只想先跑 sample，本节可以先跳过。  
 如果你想看到：
@@ -382,16 +589,16 @@ curl "http://localhost:18113/reliable-message/sample/pulsar/aggregate/events"
 
 那建议继续接上 observability stack。
 
-### 6.1 sample 已经自带了什么
+### 7.1 sample 已经自带了什么
 
-6 个 sample 都已经：
+12 个 sample 都已经：
 
 - 依赖 `quick-start-boot-reliable-message-observability-starter`
 - 开启了 `health / metrics / prometheus`
 - 自带 `logback-spring.xml`
 - 默认把 JSON 日志写到各自 sample 的 `./logs`
 
-### 6.2 如果要把 trace 送到 Tempo，需要先设置环境变量
+### 7.2 如果要把 trace 送到 Tempo，需要先设置环境变量
 
 启动 sample 前先设置：
 
@@ -407,7 +614,7 @@ $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
 - `SAMPLE_OTLP_TRACING_ENDPOINT`
   - OTel Collector 的 OTLP HTTP 地址
 
-### 6.3 之后看哪里
+### 7.3 之后看哪里
 
 接下来建议直接看：
 
@@ -420,9 +627,9 @@ $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
 - Loki 里怎么查 `rm.send.* / rm.consume.* / rm.compensation.*`
 - Tempo 里怎么按 `traceId` 下钻
 
-## 7. 常见问题
+## 8. 常见问题
 
-### 7.1 为什么 sample 默认把补偿关掉
+### 8.1 为什么 sample 默认把补偿关掉
 
 因为补偿依赖 Redisson。  
 第一次接入时更重要的是先把：
@@ -434,7 +641,7 @@ $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
 
 这条主链路跑通，所以 sample 默认先把 `compensation.enabled=false`。
 
-### 7.2 为什么 sample 里同时保留 expert API 和 native access
+### 8.2 为什么 sample 里同时保留 expert API 和 native access
 
 因为这两条路径容易被混淆，但当前框架要表达的是两件不同的事情：
 
@@ -445,7 +652,7 @@ $env:SAMPLE_OTLP_TRACING_ENDPOINT='http://localhost:14318/v1/traces'
   - 明确允许你绕开框架链路
   - 只适合少数必须直接下钻原生 SDK 的场景
 
-### 7.3 为什么 consumer sample 要同时展示注解模式和接口模式
+### 8.3 为什么 consumer sample 要同时展示注解模式和接口模式
 
 因为这两条路径在当前设计里都是真正支持的主能力：
 

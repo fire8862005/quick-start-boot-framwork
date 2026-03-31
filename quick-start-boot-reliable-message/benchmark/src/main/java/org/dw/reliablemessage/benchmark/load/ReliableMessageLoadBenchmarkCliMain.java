@@ -13,7 +13,9 @@ public final class ReliableMessageLoadBenchmarkCliMain {
     public static void main(String[] args) throws Exception {
         int cpuCores = Math.max(Runtime.getRuntime().availableProcessors(), 1);
         int listenerConcurrency = intProperty("benchmark.listenerConcurrency", 1);
+        ReliableMessageBenchmarkProvider provider = ReliableMessageBenchmarkProvider.from(System.getProperty("benchmark.provider", "kafka"));
         ReliableMessageBenchmarkScenario scenario = new ReliableMessageBenchmarkScenario(
+                provider,
                 intProperty("benchmark.senderThreads", Math.min(cpuCores, 4)),
                 listenerConcurrency,
                 intProperty("benchmark.topicPartitions", Math.max(1, listenerConcurrency)),
@@ -31,6 +33,7 @@ public final class ReliableMessageLoadBenchmarkCliMain {
 
         ReliableMessageBenchmarkExecution execution = new ReliableMessageBenchmarkScenarioRunner().run(scenario, outputDirectory);
         ReliableMessageBenchmarkResult result = execution.result();
+        System.out.println("provider=" + provider.id());
         System.out.println("scenario=" + scenario.scenarioId());
         System.out.println("throughput=" + result.throughputPerSecond());
         System.out.println("sent=" + result.sentMessages());

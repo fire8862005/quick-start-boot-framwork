@@ -1,0 +1,82 @@
+package org.dw.reliablemessage.transport.rabbitmq;
+
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+
+import org.dw.reliablemessage.api.model.ReliableMessage;
+import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
+import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
+import org.dw.reliablemessage.core.transport.MessageTransportSender;
+import org.dw.reliablemessage.core.transport.TransportSendResult;
+import org.dw.reliablemessage.rabbitmq.api.hook.RabbitmqProducerMessageHook;
+import org.dw.reliablemessage.rabbitmq.api.spec.RabbitmqDestination;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageBuilder;
+import org.springframework.amqp.core.MessageDeliveryMode;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+
+/**
+ * RabbitMQ 发送实现。
+ */
+public class RabbitmqMessageTransportSender implements MessageTransportSender {
+
+    private final RabbitTemplate rabbitTemplate;
+    private final ReliableMessageDigestGenerator digestGenerator;
+    private final List<RabbitmqProducerMessageHook> hooks;
+    private final ReliableMessageTraceContextBridge traceContextBridge;
+
+    public RabbitmqMessageTransportSender(RabbitTemplate rabbitTemplate,
+                                          ReliableMessageDigestGenerator digestGenerator,
+                                          List<RabbitmqProducerMessageHook> hooks,
+                                          ReliableMessageTraceContextBridge traceContextBridge) {
+        this.rabbitTemplate = rabbitTemplate;
+        this.digestGenerator = digestGenerator;
+        this.hooks = hooks;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
+    }
+
+    @Override
+    public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
+        String payload = digestGenerator.serialize(message);
+        RabbitmqDestination destination = RabbitmqDestination.parse(message.getTopic()).requireProducerDestination();
+        Message amqpMessage = buildMessage(message, payload);
+        byte[] originalBody = amqpMessage.getBody();
+        for (RabbitmqProducerMessageHook hook : hooks) {
+            hook.customize(amqpMessage, message);
+        }
+        validateMessageInvariants(amqpMessage, originalBody);
+        rabbitTemplate.send(destination.exchange(), destination.routingKey(), amqpMessage);
+        return CompletableFuture.completedFuture(new TransportSendResult(message.getTopic(), null, null));
+    }
+
+    private Message buildMessage(ReliableMessage<?> message, String payload) {
+        MessageBuilder builder = MessageBuilder.withBody(payload.getBytes(StandardCharsets.UTF_8));
+        builder.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+        builder.setContentEncoding(StandardCharsets.UTF_8.name());
+        builder.setMessageId(message.getHeader() == null ? null : message.getHeader().messageId());
+        builder.setDeliveryMode(MessageDeliveryMode.PERSISTENT);
+        builder.setHeader("x-reliable-message-type", message.getType());
+        builder.setHeader("x-reliable-message-subtype", message.getSubtype());
+        builder.setHeader("x-reliable-message-digest", message.getDigest());
+        builder.setHeader("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
+        builder.setHeader("x-reliable-message-message-key", message.getMessageKey());
+        Map<String, String> effectiveHeaders = new LinkedHashMap<>();
+        RabbitmqSendContextHolder.RabbitmqSendContext context = RabbitmqSendContextHolder.get();
+        if (context != null && context.headers() != null) {
+            effectiveHeaders.putAll(context.headers());
+        }
+        effectiveHeaders.putAll(traceContextBridge.captureCurrentContext());
+        effectiveHeaders.forEach(builder::setHeader);
+        return builder.build();
+    }
+
+    private void validateMessageInvariants(Message message, byte[] originalBody) {
+        if (!java.util.Arrays.equals(originalBody, message.getBody())) {
+            throw new IllegalStateException("RabbitmqProducerMessageHook 不允许修改 payload");
+        }
+    }
+}

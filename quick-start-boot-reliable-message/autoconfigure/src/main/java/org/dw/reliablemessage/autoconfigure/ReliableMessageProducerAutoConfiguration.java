@@ -35,7 +35,13 @@ import org.springframework.core.env.Environment;
  * 可靠消息生产侧自动装配。
  */
 @AutoConfiguration
-@AutoConfigureAfter(ReliableMessageCommonAutoConfiguration.class)
+@AutoConfigureAfter(name = {
+        "org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration",
+        "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration",
+        "org.springframework.boot.autoconfigure.pulsar.PulsarAutoConfiguration",
+        "org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration",
+        "org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration"
+})
 @Conditional(ReliableMessageProducerStarterCondition.class)
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ReliableMessageProducerAutoConfiguration {
@@ -83,6 +89,7 @@ public class ReliableMessageProducerAutoConfiguration {
 
     @Bean
     @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.springframework.kafka.core.KafkaTemplate")
     @ConditionalOnMissingBean
     public ReliableMessagePublisherResolver kafkaReliableMessagePublisherResolver(ReliableMessageProperties properties,
                                                                                  Environment environment) {
@@ -91,10 +98,29 @@ public class ReliableMessageProducerAutoConfiguration {
 
     @Bean
     @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.producer.ReliableMessagePulsarProducerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.springframework.pulsar.core.PulsarProducerFactory")
     @ConditionalOnMissingBean
     public ReliableMessagePublisherResolver pulsarReliableMessagePublisherResolver(ReliableMessageProperties properties,
                                                                                    Environment environment) {
         return new PulsarConfiguredPublisherResolver(properties, environment);
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.producer.ReliableMessageRabbitmqProducerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.springframework.amqp.rabbit.core.RabbitTemplate")
+    @ConditionalOnMissingBean
+    public ReliableMessagePublisherResolver rabbitmqReliableMessagePublisherResolver(ReliableMessageProperties properties,
+                                                                                     Environment environment) {
+        return new RabbitmqConfiguredPublisherResolver(properties, environment);
+    }
+
+    @Bean
+    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.producer.ReliableMessageRocketmqProducerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.apache.rocketmq.spring.core.RocketMQTemplate")
+    @ConditionalOnMissingBean
+    public ReliableMessagePublisherResolver rocketmqReliableMessagePublisherResolver(ReliableMessageProperties properties,
+                                                                                     Environment environment) {
+        return new RocketmqConfiguredPublisherResolver(properties, environment);
     }
 
     @Bean("reliableMessageCompensationScheduler")

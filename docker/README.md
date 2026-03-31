@@ -2,6 +2,20 @@
 
 本文档是 `docker/` 目录下数据库运维脚本与监控部署资产的统一入口说明，用于快速定位数据库运维和可观测性栈。
 
+## 0. 当前组织约定
+
+当前 `docker/` 下的 compose 目录统一按下面的思路组织：
+
+- 每个可独立启动的目录优先保留一个同目录 `.env`
+- `.env` 负责集中放镜像版本、容器名、宿主机端口、宿主机挂载目录、默认账号等“环境侧差异”
+- `docker-compose.yml` 主要保留服务关系、启动命令、healthcheck 和挂载结构
+
+这样做的目标是：
+
+- 第一次找配置入口时，先看目录里的 `.env`
+- 真正排查服务拓扑或依赖关系时，再看 `docker-compose.yml`
+- 降低“参数散落在 compose 多处”的阅读成本
+
 ## 1. 覆盖范围
 
 当前已统一文档与脚本入口的数据库：
@@ -16,11 +30,15 @@
 
 当前已提供的消息与存储中间件目录：
 - `kafka/`
+- `rabbitmq/`
+- `rocketmq/`
 - `pulsar/`
 - `mongodb/`
 
 对应详细文档：
 - `kafka/README.md`
+- `rabbitmq/README.md`
+- `rocketmq/README.md`
 - `pulsar/README.md`
 - `oracle/README.md`
 - `postgres/README.md`
@@ -61,6 +79,14 @@ MongoDB:
 Kafka:
 - 启动：`cd kafka && docker compose up -d`
 - 停止：`cd kafka && docker compose down`
+
+RabbitMQ:
+- 启动：`cd rabbitmq && docker compose up -d`
+- 停止：`cd rabbitmq && docker compose down`
+
+RocketMQ:
+- 启动：`cd rocketmq && docker compose up -d`
+- 停止：`cd rocketmq && docker compose down`
 
 Pulsar:
 - 启动：`cd pulsar && docker compose up -d`

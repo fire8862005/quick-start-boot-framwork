@@ -1,22 +1,28 @@
 services:
   mysql-standalone:
-    container_name: mysql-standalone-container
-    image: mysql:dev
+    container_name: ${MYSQL_CONTAINER_NAME}
+    image: ${MYSQL_IMAGE}
 #    network_mode:
     restart: unless-stopped
-    build: .
+    build:
+      context: ${MYSQL_BUILD_CONTEXT}
+      dockerfile: ${MYSQL_BUILD_DOCKERFILE}
     networks:
       - common-net
-    env_file:
-      - .env
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     ports:
-      - "13306:3306"
+      - "${MYSQL_HOST_PORT}:3306"
 #    volumes:
-#      - "D:/wslDistroStorage/Docker/Data/mysql:/var/lib/mysql"
+#      - "${MYSQL_DATA_DIR}:/var/lib/mysql"
     command:
-      --max_connections=1000
-      --character-set-server=utf8mb4
-      --collation-server=utf8mb4_general_ci
+      --max_connections=${MYSQL_MAX_CONNECTIONS}
+      --character-set-server=${MYSQL_CHARACTER_SET_SERVER}
+      --collation-server=${MYSQL_COLLATION_SERVER}
 networks:
   common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
     external: true # 引用已存在的外部网络

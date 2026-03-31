@@ -13,6 +13,10 @@
 - `build.dockerfile = Dockerfile`
 - `image = kafka:dev`
 
+当前目录里的常用可调参数已经统一收口到：
+
+- `.env`
+
 ## 1. 使用场景
 
 适合下面几类场景：
@@ -50,6 +54,8 @@ docker compose up -d
 - `KAFKA_ADVERTISED_LISTENERS` 固定为 `PLAINTEXT://localhost:9092`
   - 适合宿主机上的 Spring Boot sample 和 benchmark 直接连本机
 - `CLUSTER_ID` 已固定写入 compose，避免每次首次启动都手工生成
+- 如果你要调整端口、宿主机挂载目录或 Kafka 基础参数
+  - 建议优先修改同目录 `.env`
 
 ## 5. 停止方式
 

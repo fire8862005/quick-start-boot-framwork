@@ -1,0 +1,79 @@
+spring:
+  application:
+    name: reliable-message-rocketmq-producer-sample
+  autoconfigure:
+    exclude:
+      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+
+server:
+  port: 18131
+
+rocketmq:
+  # RocketMQ nameserver 地址；默认指向本机 9876。
+  name-server: ${sample.rocketmq.name-server:localhost:9876}
+  producer:
+    # 官方 starter 创建 RocketMQTemplate 时需要 producer group。
+    group: reliable-message-rocketmq-producer-sample-group
+
+quick:
+  reliable-message:
+    source-system: rocketmq-producer-sample
+    publishers:
+      orderPaid:
+        type: ORDER_PAID
+      inventorySync:
+        type: INVENTORY_SYNC
+      inventoryNotify:
+        type: INVENTORY_NOTIFY
+    producer:
+      default-source-system: rocketmq-producer-sample
+      default-subtype: DEFAULT
+      default-sync-timeout: 15s
+    rocketmq:
+      bindings:
+        orderPaid:
+          topic: reliable-message-demo-order-paid
+          tag: order-paid
+        inventorySync:
+          topic: reliable-message-demo-inventory-sync
+          tag: inventory-sync
+        inventoryNotify:
+          topic: reliable-message-demo-inventory-notify
+          tag: inventory-notify
+      publishers:
+        orderPaid:
+          binding: orderPaid
+        inventorySync:
+          binding: inventorySync
+        inventoryNotify:
+          binding: inventoryNotify
+    compensation:
+      enabled: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  tracing:
+    enabled: true
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      export:
+        enabled: ${SAMPLE_OTLP_TRACING_EXPORT_ENABLED:false}
+      endpoint: ${SAMPLE_OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
+    metrics:
+      export:
+        enabled: false
+    logging:
+      export:
+        enabled: false

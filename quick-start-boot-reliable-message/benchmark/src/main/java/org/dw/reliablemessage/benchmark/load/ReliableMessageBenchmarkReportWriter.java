@@ -34,6 +34,7 @@ public class ReliableMessageBenchmarkReportWriter {
 
                 ## 场景
 
+                - `provider`: %s
                 - `scenarioId`: %s
                 - `senderThreads`: %d
                 - `listenerConcurrency`: %d
@@ -64,6 +65,7 @@ public class ReliableMessageBenchmarkReportWriter {
                 - `p99Millis`: %.4f
                 - `maxMillis`: %.4f
                 """.formatted(
+                result.scenario().provider().id(),
                 result.scenario().scenarioId(),
                 result.scenario().senderThreads(),
                 result.scenario().listenerConcurrency(),

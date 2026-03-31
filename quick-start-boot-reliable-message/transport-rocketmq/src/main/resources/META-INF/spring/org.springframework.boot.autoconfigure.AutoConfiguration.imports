@@ -1,0 +1,3 @@
+org.dw.reliablemessage.transport.rocketmq.config.RocketmqReliableMessageProducerTransportAutoConfiguration
+org.dw.reliablemessage.transport.rocketmq.config.RocketmqReliableMessageConsumerTransportAutoConfiguration
+org.dw.reliablemessage.transport.rocketmq.config.RocketmqReliableMessageNativeAccessAutoConfiguration

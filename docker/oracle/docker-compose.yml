@@ -1,22 +1,25 @@
 services:
   oracle19c-container:
-    container_name: oracle19c
-    image: oracle19c:dev
+    container_name: ${ORACLE_CONTAINER_NAME}
+    image: ${ORACLE_IMAGE}
     restart: unless-stopped
     privileged: true
-    build: .
+    build:
+      context: ${ORACLE_BUILD_CONTEXT}
+      dockerfile: ${ORACLE_BUILD_DOCKERFILE}
     networks:
       - oracle19c-bridge-net
     environment:
-      - TZ=Asia/Shanghai
-      - ORACLE_SID=MYCIM4
-      - ORACLE_PWD=myCIM400
-      - ORACLE_CHARACTERSET=AL32UTF8
+      - TZ=${ORACLE_TZ}
+      - ORACLE_SID=${ORACLE_SID}
+      - ORACLE_PWD=${ORACLE_PWD}
+      - ORACLE_CHARACTERSET=${ORACLE_CHARACTERSET}
     ports:
-      - "11521:1521"
+      - "${ORACLE_HOST_PORT}:1521"
     volumes:
-      - "D:/wslDistroStorage/Docker/Data/oracle19c/data:/opt/oracle/oradata"
+      - "${ORACLE_DATA_DIR}:/opt/oracle/oradata"
 
 networks:
   oracle19c-bridge-net:
+    name: ${ORACLE_NETWORK_NAME}
     driver: bridge

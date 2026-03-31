@@ -24,6 +24,12 @@
         <module>pulsar-producer-sample</module>
         <module>pulsar-consumer-sample</module>
         <module>pulsar-aggregate-sample</module>
+        <module>rabbitmq-producer-sample</module>
+        <module>rabbitmq-consumer-sample</module>
+        <module>rabbitmq-aggregate-sample</module>
+        <module>rocketmq-producer-sample</module>
+        <module>rocketmq-consumer-sample</module>
+        <module>rocketmq-aggregate-sample</module>
     </modules>
 
     <dependencies>

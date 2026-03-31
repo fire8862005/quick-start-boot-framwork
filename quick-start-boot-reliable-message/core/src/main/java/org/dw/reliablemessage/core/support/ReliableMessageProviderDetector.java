@@ -18,6 +18,12 @@ public final class ReliableMessageProviderDetector {
     public static String detect(String topic, String subscriptionType) {
         String normalizedTopic = topic == null ? "" : topic.trim();
         String normalizedSubscriptionType = subscriptionType == null ? "" : subscriptionType.trim();
+        if (normalizedTopic.startsWith("rabbitmq://")) {
+            return "rabbitmq";
+        }
+        if (normalizedTopic.startsWith("rocketmq://")) {
+            return "rocketmq";
+        }
         if (normalizedTopic.startsWith("persistent://") || normalizedTopic.startsWith("non-persistent://")
                 || !normalizedSubscriptionType.isBlank()) {
             return "pulsar";

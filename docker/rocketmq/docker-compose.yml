@@ -1,0 +1,55 @@
+services:
+  rocketmq-namesrv:
+    build:
+      context: ${ROCKETMQ_BUILD_CONTEXT}
+      dockerfile: ${ROCKETMQ_BUILD_DOCKERFILE}
+    image: ${ROCKETMQ_IMAGE}
+    pull_policy: never
+    container_name: ${ROCKETMQ_NAMESRV_CONTAINER_NAME}
+    hostname: ${ROCKETMQ_NAMESRV_HOSTNAME}
+    restart: unless-stopped
+    command: ["sh", "mqnamesrv"]
+    networks:
+      - common-net
+    ports:
+      - "${ROCKETMQ_NAMESRV_PORT}:9876"
+    volumes:
+      - "${ROCKETMQ_NAMESRV_LOG_DIR}:/home/rocketmq/logs"
+    healthcheck:
+      test: ["CMD-SHELL", "ps -ef | grep -q '[m]qnamesrv'"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+  rocketmq-broker:
+    build:
+      context: ${ROCKETMQ_BUILD_CONTEXT}
+      dockerfile: ${ROCKETMQ_BUILD_DOCKERFILE}
+    image: ${ROCKETMQ_IMAGE}
+    pull_policy: never
+    container_name: ${ROCKETMQ_BROKER_CONTAINER_NAME}
+    hostname: ${ROCKETMQ_BROKER_HOSTNAME}
+    restart: unless-stopped
+    depends_on:
+      rocketmq-namesrv:
+        condition: service_healthy
+    command: ["sh", "mqbroker", "-n", "${ROCKETMQ_NAMESRV_HOSTNAME}:9876", "-c", "/home/rocketmq/broker.conf"]
+    networks:
+      - common-net
+    ports:
+      - "${ROCKETMQ_BROKER_PORT}:10911"
+    volumes:
+      - "${ROCKETMQ_BROKER_STORE_DIR}:/home/rocketmq/store"
+      - "${ROCKETMQ_BROKER_LOG_DIR}:/home/rocketmq/logs"
+    healthcheck:
+      test: ["CMD-SHELL", "ps -ef | grep -q '[m]qbroker'"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 20s
+
+networks:
+  common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
+    external: true # 引用已存在的外部网络
