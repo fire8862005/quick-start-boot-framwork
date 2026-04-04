@@ -1,0 +1,86 @@
+package org.dw.ai.orchestration.liteflow.autoconfigure;
+
+import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.core.runtime.AgentRuntimeService;
+import org.dw.ai.orchestration.liteflow.cmp.AgentApprovalComponent;
+import org.dw.ai.orchestration.liteflow.cmp.AgentFinalizeComponent;
+import org.dw.ai.orchestration.liteflow.cmp.AgentMemoryReadComponent;
+import org.dw.ai.orchestration.liteflow.cmp.AgentMemoryWriteComponent;
+import org.dw.ai.orchestration.liteflow.cmp.AgentPromptComponent;
+import org.dw.ai.orchestration.liteflow.cmp.AgentToolLoopComponent;
+import org.dw.ai.orchestration.liteflow.gateway.LiteflowAgentGateway;
+import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.annotation.Bean;
+
+import com.yomahub.liteflow.core.FlowExecutor;
+import com.yomahub.liteflow.springboot.LiteflowProperty;
+
+/**
+ * LiteFlow 编排自动装配。
+ */
+@AutoConfiguration
+@ConditionalOnBean(FlowExecutor.class)
+public class QuickAiLiteflowAutoConfiguration {
+
+    @Bean
+    public static BeanPostProcessor liteflowPropertyDefaultRuleSourcePostProcessor() {
+        return new BeanPostProcessor() {
+            @Override
+            public Object postProcessBeforeInitialization(Object bean, String beanName) {
+                if (bean instanceof LiteflowProperty property) {
+                    if (property.getRuleSource() == null || property.getRuleSource().isBlank()
+                            || "config/flow.xml".equals(property.getRuleSource())) {
+                        property.setRuleSource("classpath:liteflow/flow.el.xml");
+                    }
+                }
+                return bean;
+            }
+        };
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AgentPromptComponent agentPromptComponent() {
+        return new AgentPromptComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AgentMemoryReadComponent agentMemoryReadComponent() {
+        return new AgentMemoryReadComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AgentToolLoopComponent agentToolLoopComponent() {
+        return new AgentToolLoopComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AgentApprovalComponent agentApprovalComponent() {
+        return new AgentApprovalComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AgentMemoryWriteComponent agentMemoryWriteComponent() {
+        return new AgentMemoryWriteComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AgentFinalizeComponent agentFinalizeComponent() {
+        return new AgentFinalizeComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AgentGateway.class)
+    public AgentGateway agentGateway(FlowExecutor flowExecutor, AgentRuntimeService agentRuntimeService) {
+        return new LiteflowAgentGateway(flowExecutor, agentRuntimeService);
+    }
+
+}

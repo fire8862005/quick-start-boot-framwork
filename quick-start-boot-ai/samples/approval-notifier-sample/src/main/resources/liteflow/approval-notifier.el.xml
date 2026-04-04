@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="approval-notifier-demo">
+        THEN(approvalNotifierPromptCmp,SWITCH(agentApprovalCmp).TO(agentToolLoopCmp,agentFinalizeCmp),agentFinalizeCmp);
+    </chain>
+</flow>

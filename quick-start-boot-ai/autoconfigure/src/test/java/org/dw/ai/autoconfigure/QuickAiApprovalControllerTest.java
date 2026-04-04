@@ -1,0 +1,77 @@
+package org.dw.ai.autoconfigure;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentRunView;
+import org.dw.ai.api.model.ApprovalDecision;
+import org.dw.ai.api.model.ApprovalRequest;
+import org.dw.ai.api.model.ResumeCommand;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "quick.ai.approval.web.enabled=true",
+        "quick.ai.approval.web.base-path=/quick-ai/approvals",
+        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
+})
+@AutoConfigureMockMvc
+class QuickAiApprovalControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockBean
+    private AgentGateway agentGateway;
+
+    @Test
+    void shouldExposeApprovalQueryAndCallbacks() throws Exception {
+        ApprovalRequest approvalRequest = new ApprovalRequest("a1", "run-1", "wf-1", "审批标题", "审批消息",
+                LocalDateTime.now(), Map.of());
+        AgentRunView runView = new AgentRunView("run-1", "wf-1", "u1", "s1", AgentRunStatus.WAITING_APPROVAL,
+                "agentApprovalCmp", null, null, LocalDateTime.now(), LocalDateTime.now(), approvalRequest);
+        AgentResponse approved = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
+
+        when(this.agentGateway.getRun("run-1")).thenReturn(runView);
+        when(this.agentGateway.resume(eq("run-1"), eq(ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of()))))
+                .thenReturn(approved);
+        when(this.agentGateway.resume(eq("run-1"), eq(ResumeCommand.approval(ApprovalDecision.REJECTED, Map.of()))))
+                .thenReturn(new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "rejected", null, null));
+
+        this.mockMvc.perform(get("/quick-ai/approvals/run-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.runId").value("run-1"))
+                .andExpect(jsonPath("$.pendingApproval.title").value("审批标题"));
+
+        this.mockMvc.perform(post("/quick-ai/approvals/run-1/approve")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED"));
+
+        this.mockMvc.perform(post("/quick-ai/approvals/run-1/reject")
+                        .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outputText").value("rejected"));
+    }
+
+    @SpringBootApplication(scanBasePackageClasses = QuickAiAutoConfiguration.class)
+    static class TestApplication {
+    }
+
+}

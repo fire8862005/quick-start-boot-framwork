@@ -1,0 +1,84 @@
+server:
+  port: 18083
+
+quick:
+  ai:
+    execution:
+      # 审批通知演示样例的工具循环上限。
+      max-tool-iterations: 4
+      # 审批通知演示样例的记忆召回数量。
+      memory-top-k: 5
+    tool:
+      # 通知演示样例也统一纳入工具治理。
+      default-timeout-millis: 5000
+      strict-approval: false
+      idempotency:
+        enabled: true
+    web:
+      # 启用标准 HTTP / SSE 接口模板，和样例业务接口并存。
+      enabled: true
+      base-path: /quick-ai/api
+    jdbc:
+      # 演示样例默认自动建表，方便首次启动直接跑通。
+      initialize-schema: true
+    approval:
+      # 对外审批回调基础地址；如果配置正确，通知里会展示详情/通过/拒绝链接。
+      public-base-url: ${APPROVAL_PUBLIC_BASE_URL:http://localhost:18083}
+      web:
+        enabled: true
+        base-path: /quick-ai/approvals
+      notification:
+        # 本地演示时默认保留控制台通知，便于观察审批链路。
+        console-enabled: true
+        # 如果你已经有统一通知网关，也可以直接接这个通用 webhook。
+        webhook-url: ${APPROVAL_WEBHOOK_URL:}
+        wecom:
+          # 企业微信机器人演示开关；需要配置真实 webhook 才建议打开。
+          enabled: ${WECOM_APPROVAL_ENABLED:false}
+          webhook-url: ${WECOM_APPROVAL_WEBHOOK_URL:}
+          msg-type: markdown
+          mentioned-list:
+          mentioned-mobile-list:
+          public-base-url: ${APPROVAL_PUBLIC_BASE_URL:http://localhost:18083}
+        feishu:
+          # 飞书机器人演示开关；需要配置真实 webhook 才建议打开。
+          enabled: ${FEISHU_APPROVAL_ENABLED:false}
+          webhook-url: ${FEISHU_APPROVAL_WEBHOOK_URL:}
+          msg-type: post
+          public-base-url: ${APPROVAL_PUBLIC_BASE_URL:http://localhost:18083}
+        dingtalk:
+          # 钉钉机器人演示开关；需要配置真实 webhook 才建议打开。
+          enabled: ${DINGTALK_APPROVAL_ENABLED:false}
+          webhook-url: ${DINGTALK_APPROVAL_WEBHOOK_URL:}
+          msg-type: markdown
+          at-mobiles:
+          at-user-ids:
+          at-all: false
+          public-base-url: ${APPROVAL_PUBLIC_BASE_URL:http://localhost:18083}
+
+spring:
+  datasource:
+    # 演示样例默认连接本机 PostgreSQL；真实演示时请替换成实际数据库。
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/agent_mvp}
+    username: ${DB_USERNAME:agent}
+    password: ${DB_PASSWORD:agent}
+  ai:
+    openai:
+      # 支持 OpenAI-compatible 提供方，例如 OpenAI、DashScope、OneAPI。
+      base-url: ${AI_BASE_URL:https://api.openai.com}
+      api-key: ${AI_API_KEY:}
+      chat:
+        options:
+          model: ${AI_CHAT_MODEL:gpt-4o-mini}
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        dimensions: 1536
+        table-name: vector_store
+
+liteflow:
+  # 规则文件统一放在 classpath:liteflow 目录下，便于直接接入 LiteFlow 默认编排层。
+  rule-source: classpath*:liteflow/*.el.xml

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="if-agent-chat">
+        THEN(IF(ifNeedToolCmp,agentToolLoopCmp,directReplyCmp),agentFinalizeCmp);
+    </chain>
+
+    <chain name="switch-agent-chat">
+        THEN(SWITCH(intentSwitchCmp).TO(timeSubChain,todoSubChain,directReplySubChain),agentFinalizeCmp);
+    </chain>
+
+    <chain name="timeSubChain">
+        THEN(timeSubPromptCmp,agentToolLoopCmp);
+    </chain>
+
+    <chain name="todoSubChain">
+        THEN(todoSubPromptCmp,directReplyCmp);
+    </chain>
+
+    <chain name="directReplySubChain">
+        THEN(directReplyCmp);
+    </chain>
+
+    <chain name="when-agent-chat">
+        THEN(WHEN(parallelToneCmp,parallelAudienceCmp),mergePromptCmp,agentToolLoopCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="subchain-agent-chat">
+        THEN(commonPrepareSubChain,commonExecuteSubChain,agentFinalizeCmp);
+    </chain>
+
+    <chain name="commonPrepareSubChain">
+        THEN(agentMemoryReadCmp,subchainPromptCmp);
+    </chain>
+
+    <chain name="commonExecuteSubChain">
+        THEN(agentToolLoopCmp,agentMemoryWriteCmp);
+    </chain>
+</flow>

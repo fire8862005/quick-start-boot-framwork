@@ -1,0 +1,353 @@
+package org.dw.ai.orchestration.liteflow;
+
+import java.util.List;
+import java.util.Map;
+
+import javax.sql.DataSource;
+
+import org.dw.ai.api.annotation.AgentTool;
+import org.dw.ai.api.annotation.AgentToolParam;
+import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.model.AgentCheckpoint;
+import org.dw.ai.api.model.AgentInterrupt;
+import org.dw.ai.api.model.AgentNodeExecutionRecord;
+import org.dw.ai.api.model.AgentRunRecord;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentToolExecutionRecord;
+import org.dw.ai.api.model.AgentModelChatRequest;
+import org.dw.ai.api.model.AgentModelChatResponse;
+import org.dw.ai.api.model.AgentRequest;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentToolCallRequest;
+import org.dw.ai.api.model.ApprovalDecision;
+import org.dw.ai.api.model.ResumeCommand;
+import org.dw.ai.api.port.CheckpointStore;
+import org.dw.ai.api.port.ModelGateway;
+import org.dw.ai.api.port.RunStore;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.WebApplicationType;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.stereotype.Component;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import com.yomahub.liteflow.annotation.LiteflowComponent;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Testcontainers
+class LiteflowCheckpointResumeRestartIntegrationTest {
+
+    @Container
+    static final PostgreSQLContainer<?> POSTGRESQL = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
+            .withDatabaseName("quick_ai_restart_test")
+            .withUsername("agent")
+            .withPassword("agent");
+
+    @BeforeAll
+    static void beforeAll() {
+        POSTGRESQL.start();
+    }
+
+    @AfterAll
+    static void afterAll() {
+        POSTGRESQL.stop();
+    }
+
+    @Test
+    void shouldResumeAfterRestart() {
+        ConfigurableApplicationContext firstContext = startContext();
+        AgentGateway firstGateway = firstContext.getBean(AgentGateway.class);
+
+        AgentResponse started = firstGateway.start(new AgentRequest("restart-approval-test", "u9", "s9", "需要审批然后继续"));
+        assertThat(started.status().getCode()).isEqualTo("WAITING_APPROVAL");
+        String runId = started.runId();
+        firstContext.close();
+
+        ConfigurableApplicationContext secondContext = startContext();
+        AgentGateway secondGateway = secondContext.getBean(AgentGateway.class);
+        AgentResponse resumed = secondGateway.resume(runId, ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of()));
+
+        assertThat(resumed.status().getCode()).isEqualTo("COMPLETED");
+        assertThat(resumed.outputText()).contains("重启恢复成功");
+        secondContext.close();
+    }
+
+    private ConfigurableApplicationContext startContext() {
+        return new SpringApplicationBuilder(RestartTestApplication.class)
+                .web(WebApplicationType.NONE)
+                .properties(
+                        "spring.datasource.url=" + POSTGRESQL.getJdbcUrl(),
+                        "spring.datasource.username=" + POSTGRESQL.getUsername(),
+                        "spring.datasource.password=" + POSTGRESQL.getPassword(),
+                        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2",
+                        "quick.ai.jdbc.initialize-schema=true",
+                        "liteflow.rule-source=classpath*:liteflow/restart-flow.el.xml",
+                        "liteflow.print-banner=false",
+                        "liteflow.print-execution-log=false")
+                .run();
+    }
+
+    @SpringBootApplication(scanBasePackageClasses = LiteflowCheckpointResumeRestartIntegrationTest.class)
+    @Import({RestartApprovalPromptCmp.class, RestartTools.class})
+    static class RestartTestApplication {
+
+        @Bean
+        ModelGateway modelGateway() {
+            return new RestartModelGateway();
+        }
+
+        @Bean
+        JdbcTemplate jdbcTemplate(DataSource dataSource) {
+            return new JdbcTemplate(dataSource);
+        }
+
+        @Bean
+        JdbcSchemaInitializer jdbcSchemaInitializer(JdbcTemplate jdbcTemplate) {
+            JdbcSchemaInitializer initializer = new JdbcSchemaInitializer(jdbcTemplate);
+            initializer.initialize();
+            return initializer;
+        }
+
+        @Bean
+        CheckpointStore checkpointStore(JdbcTemplate jdbcTemplate) {
+            return new JdbcTestCheckpointStore(jdbcTemplate);
+        }
+
+        @Bean
+        RunStore runStore(JdbcTemplate jdbcTemplate) {
+            return new JdbcTestRunStore(jdbcTemplate);
+        }
+    }
+
+    @LiteflowComponent("restartApprovalPromptCmp")
+    static class RestartApprovalPromptCmp extends AbstractAgentNodeComponent {
+
+        @Override
+        protected void doProcess(AgentFlowContext flowContext) {
+            flowContext.getState().putAttribute("systemPrompt", "审批通过后请调用 echoTool 并返回重启恢复成功。");
+            flowContext.getState().putAttribute("approvalTitle", "重启恢复审批");
+            flowContext.getState().putAttribute("approvalMessage", "请确认重启后继续执行。");
+            flowContext.getState().putAttribute("approvalApprovedTarget", "agentToolLoopCmp");
+            flowContext.getState().putAttribute("approvalRejectedTarget", "agentFinalizeCmp");
+        }
+    }
+
+    static class RestartModelGateway implements ModelGateway {
+
+        @Override
+        public AgentModelChatResponse chat(AgentModelChatRequest request) {
+            boolean hasToolResult = request.messages().stream().anyMatch(message -> message.role().getCode().equals("TOOL"));
+            if (!hasToolResult) {
+                return new AgentModelChatResponse("", List.of(new AgentToolCallRequest("tc-2", "echoTool",
+                        "{\"message\":\"重启恢复成功\"}")), null, null);
+            }
+            return new AgentModelChatResponse("重启恢复成功", List.of(), null, null);
+        }
+
+        @Override
+        public float[] embed(String text) {
+            return new float[] {1.0f};
+        }
+    }
+
+    @Component
+    static class RestartTools {
+
+        @AgentTool(name = "echoTool", description = "回显输入内容")
+        public EchoResult echo(EchoRequest request) {
+            return new EchoResult("tool:" + request.message());
+        }
+    }
+
+    record EchoRequest(@AgentToolParam(description = "消息内容") String message) {
+    }
+
+    record EchoResult(String value) {
+    }
+
+    static class JdbcSchemaInitializer {
+
+        private final JdbcTemplate jdbcTemplate;
+
+        JdbcSchemaInitializer(JdbcTemplate jdbcTemplate) {
+            this.jdbcTemplate = jdbcTemplate;
+        }
+
+        void initialize() {
+            this.jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS agent_run (" +
+                    "run_id VARCHAR(64) PRIMARY KEY," +
+                    "workflow_id VARCHAR(128) NOT NULL," +
+                    "owner_id VARCHAR(128)," +
+                    "session_id VARCHAR(128)," +
+                    "status VARCHAR(32) NOT NULL," +
+                    "current_node_id VARCHAR(128)," +
+                    "output_text TEXT," +
+                    "error_message TEXT," +
+                    "created_at TIMESTAMP NOT NULL," +
+                    "updated_at TIMESTAMP NOT NULL" +
+                    ")");
+            this.jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS agent_node_execution (" +
+                    "execution_id VARCHAR(64) PRIMARY KEY," +
+                    "run_id VARCHAR(64) NOT NULL," +
+                    "workflow_id VARCHAR(128) NOT NULL," +
+                    "node_id VARCHAR(128) NOT NULL," +
+                    "status VARCHAR(32) NOT NULL," +
+                    "route_key VARCHAR(128)," +
+                    "error_message TEXT," +
+                    "started_at TIMESTAMP NOT NULL," +
+                    "finished_at TIMESTAMP" +
+                    ")");
+            this.jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS agent_checkpoint (" +
+                    "checkpoint_id VARCHAR(64) PRIMARY KEY," +
+                    "run_id VARCHAR(64) NOT NULL," +
+                    "workflow_id VARCHAR(128) NOT NULL," +
+                    "node_id VARCHAR(128)," +
+                    "sequence BIGINT NOT NULL," +
+                    "state_json TEXT NOT NULL," +
+                    "created_at TIMESTAMP NOT NULL" +
+                    ")");
+            this.jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS agent_interrupt (" +
+                    "interrupt_id VARCHAR(64) PRIMARY KEY," +
+                    "run_id VARCHAR(64) NOT NULL," +
+                    "node_id VARCHAR(128)," +
+                    "interrupt_type VARCHAR(32) NOT NULL," +
+                    "reason TEXT," +
+                    "created_at TIMESTAMP NOT NULL" +
+                    ")");
+            this.jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS agent_tool_execution (" +
+                    "execution_id VARCHAR(64) PRIMARY KEY," +
+                    "run_id VARCHAR(64) NOT NULL," +
+                    "node_id VARCHAR(128)," +
+                    "tool_call_id VARCHAR(64)," +
+                    "tool_name VARCHAR(128) NOT NULL," +
+                    "arguments_json TEXT," +
+                    "success BOOLEAN NOT NULL," +
+                    "result_json TEXT," +
+                    "error_message TEXT," +
+                    "started_at TIMESTAMP NOT NULL," +
+                    "finished_at TIMESTAMP" +
+                    ")");
+        }
+
+    }
+
+    static class JdbcTestCheckpointStore implements CheckpointStore {
+
+        private final JdbcTemplate jdbcTemplate;
+
+        JdbcTestCheckpointStore(JdbcTemplate jdbcTemplate) {
+            this.jdbcTemplate = jdbcTemplate;
+        }
+
+        @Override
+        public void save(AgentCheckpoint checkpoint) {
+            this.jdbcTemplate.update(
+                    "INSERT INTO agent_checkpoint(checkpoint_id, run_id, workflow_id, node_id, sequence, state_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    checkpoint.checkpointId(), checkpoint.runId(), checkpoint.workflowId(), checkpoint.nodeId(),
+                    checkpoint.sequence(), checkpoint.stateJson(), checkpoint.createdAt());
+        }
+
+        @Override
+        public java.util.Optional<AgentCheckpoint> findLatest(String runId) {
+            return this.jdbcTemplate.query(
+                            "SELECT checkpoint_id, run_id, workflow_id, node_id, sequence, state_json, created_at FROM agent_checkpoint WHERE run_id = ? ORDER BY sequence DESC LIMIT 1",
+                            checkpointRowMapper(), runId)
+                    .stream()
+                    .findFirst();
+        }
+    }
+
+    static class JdbcTestRunStore implements RunStore {
+
+        private final JdbcTemplate jdbcTemplate;
+
+        JdbcTestRunStore(JdbcTemplate jdbcTemplate) {
+            this.jdbcTemplate = jdbcTemplate;
+        }
+
+        @Override
+        public void createRun(AgentRunRecord runRecord) {
+            this.jdbcTemplate.update(
+                    "INSERT INTO agent_run(run_id, workflow_id, owner_id, session_id, status, current_node_id, output_text, error_message, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    runRecord.runId(), runRecord.workflowId(), runRecord.ownerId(), runRecord.sessionId(), runRecord.status().getCode(),
+                    runRecord.currentNodeId(), runRecord.outputText(), runRecord.errorMessage(), runRecord.createdAt(), runRecord.updatedAt());
+        }
+
+        @Override
+        public void updateRun(AgentRunRecord runRecord) {
+            this.jdbcTemplate.update(
+                    "UPDATE agent_run SET status = ?, current_node_id = ?, output_text = ?, error_message = ?, updated_at = ? WHERE run_id = ?",
+                    runRecord.status().getCode(), runRecord.currentNodeId(), runRecord.outputText(), runRecord.errorMessage(),
+                    runRecord.updatedAt(), runRecord.runId());
+        }
+
+        @Override
+        public void saveNodeExecution(AgentNodeExecutionRecord record) {
+            this.jdbcTemplate.update(
+                    "INSERT INTO agent_node_execution(execution_id, run_id, workflow_id, node_id, status, route_key, error_message, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    record.executionId(), record.runId(), record.workflowId(), record.nodeId(), record.status().getCode(),
+                    record.routeKey(), record.errorMessage(), record.startedAt(), record.finishedAt());
+        }
+
+        @Override
+        public void saveToolExecution(AgentToolExecutionRecord record) {
+            this.jdbcTemplate.update(
+                    "INSERT INTO agent_tool_execution(execution_id, run_id, node_id, tool_call_id, tool_name, arguments_json, success, result_json, error_message, started_at, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    record.executionId(), record.runId(), record.nodeId(), record.toolCallId(), record.toolName(), record.argumentsJson(),
+                    record.success(), record.resultJson(), record.errorMessage(), record.startedAt(), record.finishedAt());
+        }
+
+        @Override
+        public void saveInterrupt(AgentInterrupt interrupt) {
+            this.jdbcTemplate.update(
+                    "INSERT INTO agent_interrupt(interrupt_id, run_id, node_id, interrupt_type, reason, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    interrupt.interruptId(), interrupt.runId(), interrupt.nodeId(), interrupt.type().getCode(),
+                    interrupt.reason(), interrupt.createdAt());
+        }
+
+        @Override
+        public java.util.Optional<AgentRunRecord> findRun(String runId) {
+            return this.jdbcTemplate.query(
+                            "SELECT run_id, workflow_id, owner_id, session_id, status, current_node_id, output_text, error_message, created_at, updated_at FROM agent_run WHERE run_id = ?",
+                            runRowMapper(), runId)
+                    .stream()
+                    .findFirst();
+        }
+    }
+
+    private static RowMapper<AgentCheckpoint> checkpointRowMapper() {
+        return (rs, rowNum) -> new AgentCheckpoint(
+                rs.getString("checkpoint_id"),
+                rs.getString("run_id"),
+                rs.getString("workflow_id"),
+                rs.getString("node_id"),
+                rs.getLong("sequence"),
+                rs.getString("state_json"),
+                rs.getTimestamp("created_at").toLocalDateTime());
+    }
+
+    private static RowMapper<AgentRunRecord> runRowMapper() {
+        return (rs, rowNum) -> new AgentRunRecord(
+                rs.getString("run_id"),
+                rs.getString("workflow_id"),
+                rs.getString("owner_id"),
+                rs.getString("session_id"),
+                AgentRunStatus.valueOf(rs.getString("status")),
+                rs.getString("current_node_id"),
+                rs.getString("output_text"),
+                rs.getString("error_message"),
+                rs.getTimestamp("created_at").toLocalDateTime(),
+                rs.getTimestamp("updated_at").toLocalDateTime());
+    }
+
+}

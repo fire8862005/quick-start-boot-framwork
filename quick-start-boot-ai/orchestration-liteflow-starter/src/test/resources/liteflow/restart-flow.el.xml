@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="restart-approval-test">
+        THEN(restartApprovalPromptCmp,SWITCH(agentApprovalCmp).TO(agentToolLoopCmp,agentFinalizeCmp),agentFinalizeCmp);
+    </chain>
+</flow>

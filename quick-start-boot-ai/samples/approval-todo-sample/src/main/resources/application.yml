@@ -1,0 +1,45 @@
+server:
+  port: 18082
+
+quick:
+  ai:
+    execution:
+      max-tool-iterations: 4
+      memory-top-k: 5
+    tool:
+      # 审批待办样例也统一接入工具治理能力。
+      default-timeout-millis: 5000
+      strict-approval: false
+      idempotency:
+        enabled: true
+    web:
+      # 同时开放标准接口，便于直接验证 web starter。
+      enabled: true
+      base-path: /quick-ai/api
+    jdbc:
+      initialize-schema: true
+
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/agent_mvp}
+    username: ${DB_USERNAME:agent}
+    password: ${DB_PASSWORD:agent}
+  ai:
+    openai:
+      base-url: ${AI_BASE_URL:https://api.openai.com}
+      api-key: ${AI_API_KEY:}
+      chat:
+        options:
+          model: ${AI_CHAT_MODEL:gpt-4o-mini}
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      pgvector:
+        initialize-schema: true
+        dimensions: 1536
+        table-name: vector_store
+
+liteflow:
+  # 规则文件统一放在 classpath:liteflow 目录下，便于样例和 starter 直接接入。
+  rule-source: classpath*:liteflow/*.el.xml

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.dw</groupId>
+        <artifactId>quick-start-boot-ai-samples</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>single-agent-chat-sample</artifactId>
+    <name>single-agent-chat-sample</name>
+    <description>单 Agent 聊天样例</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-model-openai-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-memory-pgvector-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-tool-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-evaluation-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-web-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ai-observability-starter</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.springframework.boot</groupId>
+                <artifactId>spring-boot-maven-plugin</artifactId>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -1,0 +1,206 @@
+package org.dw.ai.core.runtime;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+import org.dw.ai.api.model.AgentCheckpoint;
+import org.dw.ai.api.model.AgentEvent;
+import org.dw.ai.api.model.AgentInterrupt;
+import org.dw.ai.api.model.AgentNodeExecutionRecord;
+import org.dw.ai.api.model.AgentNodeStatus;
+import org.dw.ai.api.model.AgentRequest;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunRecord;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentRunView;
+import org.dw.ai.api.model.AgentState;
+import org.dw.ai.api.model.AgentToolExecutionRecord;
+import org.dw.ai.api.model.InterruptType;
+import org.dw.ai.api.model.ResumeCommand;
+import org.dw.ai.api.port.AgentObserver;
+import org.dw.ai.api.port.CheckpointStore;
+import org.dw.ai.api.port.RunStore;
+import org.dw.ai.core.support.AgentIds;
+import quick.start.boot.json.api.JsonOperations;
+
+/**
+ * Agent 运行时服务，统一负责 run、checkpoint、节点执行与中断持久化。
+ */
+public class AgentRuntimeService {
+
+    private final RunStore runStore;
+
+    private final CheckpointStore checkpointStore;
+
+    private final AgentObserver observer;
+
+    private final JsonOperations jsonOperations;
+
+    public AgentRuntimeService(RunStore runStore,
+                               CheckpointStore checkpointStore,
+                               AgentObserver observer,
+                               JsonOperations jsonOperations) {
+        this.runStore = runStore;
+        this.checkpointStore = checkpointStore;
+        this.observer = observer;
+        this.jsonOperations = jsonOperations;
+    }
+
+    public AgentState initializeState(AgentRequest request) {
+        AgentState state = new AgentState();
+        String requestedRunId = request.attributes() == null ? null : String.valueOf(request.attributes().get("runId"));
+        if (requestedRunId == null || requestedRunId.isBlank() || "null".equalsIgnoreCase(requestedRunId)) {
+            requestedRunId = AgentIds.newId();
+        }
+        state.setRunId(requestedRunId);
+        state.setWorkflowId(request.workflowId());
+        state.setOwnerId(request.ownerId());
+        state.setSessionId(request.sessionId());
+        state.setInputText(request.input());
+        state.putAttribute("requestAttributes", request.attributes());
+        state.getMessages().add(new org.dw.ai.api.model.AgentMessage(org.dw.ai.api.model.AgentMessageRole.USER, request.input()));
+        return state;
+    }
+
+    public AgentState restoreState(String runId, ResumeCommand resumeCommand) {
+        AgentCheckpoint checkpoint = this.checkpointStore.findLatest(runId)
+                .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
+        AgentState state = this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class);
+        state.setResumeCommand(resumeCommand);
+        return state;
+    }
+
+    public void createRun(AgentState state) {
+        LocalDateTime now = LocalDateTime.now();
+        AgentRunRecord runRecord = new AgentRunRecord(state.getRunId(), state.getWorkflowId(), state.getOwnerId(),
+                state.getSessionId(), AgentRunStatus.CREATED, null, null, null, now, now);
+        this.runStore.createRun(runRecord);
+        saveCheckpoint(state);
+        publish("agent.run.created", state, Map.of());
+    }
+
+    public void markRunning(AgentState state, String currentNodeId) {
+        state.setCurrentNodeId(currentNodeId);
+        updateRun(state, AgentRunStatus.RUNNING, null);
+    }
+
+    public void markWaitingTool(AgentState state) {
+        updateRun(state, AgentRunStatus.WAITING_TOOL, null);
+    }
+
+    public void beforeNode(AgentState state, String nodeId) {
+        state.setCurrentNodeId(nodeId);
+        saveCheckpoint(state);
+        publish("agent.node.start", state, Map.of("nodeId", nodeId));
+    }
+
+    public void afterNodeSuccess(AgentState state, String nodeId, LocalDateTime startedAt) {
+        this.runStore.saveNodeExecution(new AgentNodeExecutionRecord(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                nodeId,
+                AgentNodeStatus.SUCCEEDED,
+                null,
+                null,
+                startedAt,
+                LocalDateTime.now()));
+        saveCheckpoint(state);
+        publish("agent.node.succeeded", state, Map.of("nodeId", nodeId));
+    }
+
+    public void afterNodeFailed(AgentState state, String nodeId, LocalDateTime startedAt, Exception exception) {
+        this.runStore.saveNodeExecution(new AgentNodeExecutionRecord(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                nodeId,
+                AgentNodeStatus.FAILED,
+                null,
+                exception.getMessage(),
+                startedAt,
+                LocalDateTime.now()));
+        state.setErrorMessage(exception.getMessage());
+        saveCheckpoint(state);
+        publish("agent.node.failed", state, Map.of("nodeId", nodeId, "error", exception.getMessage()));
+    }
+
+    public void afterNodeInterrupted(AgentState state, String nodeId, LocalDateTime startedAt, InterruptType type, String reason) {
+        this.runStore.saveNodeExecution(new AgentNodeExecutionRecord(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                nodeId,
+                AgentNodeStatus.INTERRUPTED,
+                null,
+                reason,
+                startedAt,
+                LocalDateTime.now()));
+        this.runStore.saveInterrupt(new AgentInterrupt(AgentIds.newId(), state.getRunId(), nodeId, type, reason, LocalDateTime.now()));
+        saveCheckpoint(state);
+        publish("agent.node.interrupted", state, Map.of("nodeId", nodeId, "interruptType", type.getCode(), "reason", reason));
+    }
+
+    public void saveToolExecution(AgentToolExecutionRecord record) {
+        this.runStore.saveToolExecution(record);
+    }
+
+    public void saveCheckpoint(AgentState state) {
+        long nextSequence = state.getCheckpointSequence() + 1;
+        state.setCheckpointSequence(nextSequence);
+        this.checkpointStore.save(new AgentCheckpoint(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                state.getCurrentNodeId(),
+                nextSequence,
+                this.jsonOperations.toJson(state),
+                LocalDateTime.now()));
+    }
+
+    public void complete(AgentState state) {
+        updateRun(state, AgentRunStatus.COMPLETED, null);
+    }
+
+    public void interrupt(AgentState state, InterruptType type, String reason) {
+        AgentRunStatus status = type == InterruptType.APPROVAL ? AgentRunStatus.WAITING_APPROVAL : AgentRunStatus.INTERRUPTED;
+        updateRun(state, status, reason);
+    }
+
+    public void fail(AgentState state, String errorMessage) {
+        state.setErrorMessage(errorMessage);
+        updateRun(state, AgentRunStatus.FAILED, errorMessage);
+    }
+
+    public AgentRunView getRunView(String runId) {
+        AgentRunRecord runRecord = this.runStore.findRun(runId)
+                .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
+        AgentState state = this.checkpointStore.findLatest(runId)
+                .map(checkpoint -> this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class))
+                .orElse(null);
+        return new AgentRunView(runRecord.runId(), runRecord.workflowId(), runRecord.ownerId(), runRecord.sessionId(),
+                runRecord.status(), runRecord.currentNodeId(), runRecord.outputText(), runRecord.errorMessage(),
+                runRecord.createdAt(), runRecord.updatedAt(), state == null ? null : state.getPendingApproval());
+    }
+
+    public AgentResponse toResponse(String runId) {
+        AgentRunView runView = getRunView(runId);
+        return new AgentResponse(runView.runId(), runView.workflowId(), runView.status(), runView.currentNodeId(),
+                runView.outputText(), runView.errorMessage(), runView.pendingApproval());
+    }
+
+    private void updateRun(AgentState state, AgentRunStatus status, String errorMessage) {
+        AgentRunRecord existing = this.runStore.findRun(state.getRunId())
+                .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + state.getRunId()));
+        AgentRunRecord updated = new AgentRunRecord(existing.runId(), existing.workflowId(), existing.ownerId(), existing.sessionId(),
+                status, state.getCurrentNodeId(), state.getOutputText(), errorMessage, existing.createdAt(), LocalDateTime.now());
+        this.runStore.updateRun(updated);
+        publish("agent.run.status", state, Map.of("status", status.getCode(), "nodeId", state.getCurrentNodeId()));
+    }
+
+    private void publish(String eventName, AgentState state, Map<String, Object> attributes) {
+        this.observer.observe(new AgentEvent(eventName, state.getRunId(), state.getWorkflowId(), state.getCurrentNodeId(),
+                LocalDateTime.now(), attributes));
+    }
+
+}

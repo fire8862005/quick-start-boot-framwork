@@ -8,11 +8,62 @@
 - `quick-start-boot-annotation-processor`
 - `quick-start-boot-sensitive`
 - `quick-start-boot-json`
+- `quick-start-boot-ai`
 - `quick-start-boot-mqtt`
 - `quick-start-boot-acl`
 - `quick-start-boot-spring-netty`
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
+
+## AI 模块
+
+`quick-start-boot-ai` 当前的定位是：**为 Spring Boot 业务系统提供一套低心智负担、可恢复、可观测的 AI Agent 开发骨架**。
+
+第一版已经落下这些核心能力：
+
+- `workflow`：由 LiteFlow 接管控制流编排，统一串行、条件、并行、子流程与循环
+- `state`：统一 `AgentState` 承载消息、记忆、工具结果、审批结果和业务扩展属性
+- `checkpoint`：每个节点执行前后都可以持久化快照，支持 resume
+- `tool`：业务侧通过 `@AgentTool` 暴露工具，框架内部负责注册、schema 生成、治理与执行
+- `memory`：提供 `AgentMemoryStore` 端口，并支持 PostgreSQL + pgvector 默认实现
+- `approval/interrupt`：支持审批节点与中断恢复
+- `model provider`：内置 OpenAI-compatible、DashScope、Ollama、智谱接入 starter
+- `evaluation/web`：补齐运行评测、prompt trace 与标准 HTTP/SSE 接口模板
+- `starter`：业务方直接引用 starter，并通过 `@AgentTool`、`@LiteflowComponent` 和 LiteFlow 规则文件完成扩展
+
+默认规则文件入口已经收敛为：
+
+- `classpath:liteflow/flow.el.xml`
+
+如果业务侧需要多规则文件，再自行显式配置成：
+
+- `classpath*:liteflow/*.el.xml`
+
+当前 AI 模块的子结构为：
+
+- `quick-start-boot-ai-api`
+- `quick-start-boot-ai-core`
+- `quick-start-boot-ai-autoconfigure`
+- `quick-start-boot-ai-starter`
+- `quick-start-boot-ai-model-openai-starter`
+- `quick-start-boot-ai-model-dashscope-starter`
+- `quick-start-boot-ai-model-ollama-starter`
+- `quick-start-boot-ai-model-zhipu-starter`
+- `quick-start-boot-ai-tool-starter`
+- `quick-start-boot-ai-memory-pgvector-starter`
+- `quick-start-boot-ai-observability-starter`
+- `quick-start-boot-ai-evaluation-starter`
+- `quick-start-boot-ai-orchestration-liteflow-starter`
+- `quick-start-boot-ai-web-starter`
+- `quick-start-boot-ai-approval-notifier-wecom-starter`
+- `quick-start-boot-ai-approval-notifier-feishu-starter`
+- `quick-start-boot-ai-approval-notifier-dingtalk-starter`
+- `quick-start-boot-ai-samples`
+
+如果你第一次接入 AI 模块，推荐先看：
+
+- [quick-start-boot-ai/README.md](quick-start-boot-ai/README.md)
+- [quick-start-boot-ai/samples/README.md](quick-start-boot-ai/samples/README.md)
 
 ## MQTT 模块
 

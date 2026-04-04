@@ -22,6 +22,7 @@
         <module>quick-start-boot-annotation-processor</module>
         <module>quick-start-boot-sensitive</module>
         <module>quick-start-boot-json</module>
+        <module>quick-start-boot-ai</module>
         <module>quick-start-boot-observability</module>
         <module>quick-start-boot-mqtt</module>
         <module>quick-start-boot-reliable-message</module>
@@ -37,6 +38,27 @@
         <quick-start-boot-json-api.version>1.0.0</quick-start-boot-json-api.version>
         <quick-start-boot-json-core.version>1.0.0</quick-start-boot-json-core.version>
         <quick-start-boot-json-autoconfigure.version>1.0.0</quick-start-boot-json-autoconfigure.version>
+        <quick-start-boot-ai.version>${revision}</quick-start-boot-ai.version>
+        <quick-start-boot-ai-api.version>${quick-start-boot-ai.version}</quick-start-boot-ai-api.version>
+        <quick-start-boot-ai-core.version>${quick-start-boot-ai.version}</quick-start-boot-ai-core.version>
+        <quick-start-boot-ai-autoconfigure.version>${quick-start-boot-ai.version}</quick-start-boot-ai-autoconfigure.version>
+        <quick-start-boot-ai-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-starter.version>
+        <quick-start-boot-ai-model-openai-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-model-openai-starter.version>
+        <quick-start-boot-ai-model-dashscope-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-model-dashscope-starter.version>
+        <quick-start-boot-ai-model-ollama-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-model-ollama-starter.version>
+        <quick-start-boot-ai-model-zhipu-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-model-zhipu-starter.version>
+        <quick-start-boot-ai-memory-pgvector-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-memory-pgvector-starter.version>
+        <quick-start-boot-ai-observability-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-observability-starter.version>
+        <quick-start-boot-ai-orchestration-liteflow-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-orchestration-liteflow-starter.version>
+        <quick-start-boot-ai-approval-notifier-wecom-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-approval-notifier-wecom-starter.version>
+        <quick-start-boot-ai-approval-notifier-feishu-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-approval-notifier-feishu-starter.version>
+        <quick-start-boot-ai-approval-notifier-dingtalk-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-approval-notifier-dingtalk-starter.version>
+        <quick-start-boot-ai-tool-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-tool-starter.version>
+        <quick-start-boot-ai-evaluation-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-evaluation-starter.version>
+        <quick-start-boot-ai-web-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-web-starter.version>
+        <quick-start-boot-ai-samples.version>${quick-start-boot-ai.version}</quick-start-boot-ai-samples.version>
+        <spring-ai.version>1.1.2</spring-ai.version>
+        <liteflow.version>2.15.3.2</liteflow.version>
         <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
         <quick-start-boot-acl.version>1.0.0</quick-start-boot-acl.version>
         <quick-start-boot-observability.version>${revision}</quick-start-boot-observability.version>
@@ -171,6 +193,92 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-json-starter</artifactId>
                 <version>${quick-start-boot-json-starter.version}</version>
+            </dependency>
+            <!-- quick-start-boot-ai -->
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-api</artifactId>
+                <version>${quick-start-boot-ai-api.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-core</artifactId>
+                <version>${quick-start-boot-ai-core.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-autoconfigure</artifactId>
+                <version>${quick-start-boot-ai-autoconfigure.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-starter</artifactId>
+                <version>${quick-start-boot-ai-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-model-openai-starter</artifactId>
+                <version>${quick-start-boot-ai-model-openai-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-model-dashscope-starter</artifactId>
+                <version>${quick-start-boot-ai-model-dashscope-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-model-ollama-starter</artifactId>
+                <version>${quick-start-boot-ai-model-ollama-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-model-zhipu-starter</artifactId>
+                <version>${quick-start-boot-ai-model-zhipu-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-memory-pgvector-starter</artifactId>
+                <version>${quick-start-boot-ai-memory-pgvector-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-observability-starter</artifactId>
+                <version>${quick-start-boot-ai-observability-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-orchestration-liteflow-starter</artifactId>
+                <version>${quick-start-boot-ai-orchestration-liteflow-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-approval-notifier-wecom-starter</artifactId>
+                <version>${quick-start-boot-ai-approval-notifier-wecom-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-approval-notifier-feishu-starter</artifactId>
+                <version>${quick-start-boot-ai-approval-notifier-feishu-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-approval-notifier-dingtalk-starter</artifactId>
+                <version>${quick-start-boot-ai-approval-notifier-dingtalk-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-tool-starter</artifactId>
+                <version>${quick-start-boot-ai-tool-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-evaluation-starter</artifactId>
+                <version>${quick-start-boot-ai-evaluation-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ai-web-starter</artifactId>
+                <version>${quick-start-boot-ai-web-starter.version}</version>
             </dependency>
             <!-- quick-start-boot-sensitive -->
             <dependency>

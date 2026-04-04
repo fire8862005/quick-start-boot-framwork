@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="tool-loop-test">
+        THEN(agentMemoryReadCmp,toolLoopPromptCmp,agentToolLoopCmp,agentMemoryWriteCmp,agentFinalizeCmp);
+    </chain>
+    <chain name="approval-test">
+        THEN(approvalPromptCmp,SWITCH(agentApprovalCmp).TO(agentToolLoopCmp,agentFinalizeCmp),agentFinalizeCmp);
+    </chain>
+    <chain name="if-pattern-test">
+        THEN(IF(ifNeedToolCmp,agentToolLoopCmp,directReplyCmp),agentFinalizeCmp);
+    </chain>
+    <chain name="switch-pattern-test">
+        THEN(SWITCH(intentSwitchCmp).TO(timeSubChain,todoSubChain,directReplySubChain),agentFinalizeCmp);
+    </chain>
+    <chain name="timeSubChain">
+        THEN(toolLoopPromptCmp,agentToolLoopCmp);
+    </chain>
+    <chain name="todoSubChain">
+        THEN(directReplyCmp);
+    </chain>
+    <chain name="directReplySubChain">
+        THEN(directReplyCmp);
+    </chain>
+    <chain name="when-pattern-test">
+        THEN(WHEN(parallelToneCmp,parallelAudienceCmp),mergePromptCmp,agentToolLoopCmp,agentFinalizeCmp);
+    </chain>
+    <chain name="subchain-pattern-test">
+        THEN(commonPrepareSubChain,commonExecuteSubChain,agentFinalizeCmp);
+    </chain>
+    <chain name="commonPrepareSubChain">
+        THEN(agentMemoryReadCmp,subchainPromptCmp);
+    </chain>
+    <chain name="commonExecuteSubChain">
+        THEN(agentToolLoopCmp,agentMemoryWriteCmp);
+    </chain>
+</flow>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.dw</groupId>
+        <artifactId>quick-start-boot-ai</artifactId>
+        <version>${revision}</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <packaging>pom</packaging>
+    <artifactId>quick-start-boot-ai-samples</artifactId>
+    <version>${revision}</version>
+    <name>quick-start-boot-ai-samples</name>
+    <description>AI 骨架示例应用聚合模块</description>
+
+    <modules>
+        <module>single-agent-chat-sample</module>
+        <module>approval-todo-sample</module>
+        <module>approval-notifier-sample</module>
+    </modules>
+</project>
