@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentEvent;
 import org.dw.ai.api.model.AgentExecutionOptions;
 import org.dw.ai.api.model.AgentMessage;
@@ -125,7 +126,7 @@ public class AgentToolLoopService {
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             return systemPrompt;
         }
-        String attributePrompt = state.getAttribute("systemPrompt", String.class);
+        String attributePrompt = state.getAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT);
         if (attributePrompt != null && !attributePrompt.isBlank()) {
             state.setSystemPrompt(attributePrompt);
             return attributePrompt;

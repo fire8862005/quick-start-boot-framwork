@@ -7,6 +7,7 @@ import javax.sql.DataSource;
 
 import org.dw.ai.api.annotation.AgentTool;
 import org.dw.ai.api.annotation.AgentToolParam;
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentCheckpoint;
 import org.dw.ai.api.model.AgentInterrupt;
@@ -134,11 +135,11 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "审批通过后请调用 echoTool 并返回重启恢复成功。");
-            flowContext.getState().putAttribute("approvalTitle", "重启恢复审批");
-            flowContext.getState().putAttribute("approvalMessage", "请确认重启后继续执行。");
-            flowContext.getState().putAttribute("approvalApprovedTarget", "agentToolLoopCmp");
-            flowContext.getState().putAttribute("approvalRejectedTarget", "agentFinalizeCmp");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "审批通过后请调用 echoTool 并返回重启恢复成功。");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_TITLE, "重启恢复审批");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_MESSAGE, "请确认重启后继续执行。");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_APPROVED_TARGET, "agentToolLoopCmp");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_REJECTED_TARGET, "agentFinalizeCmp");
         }
     }
 

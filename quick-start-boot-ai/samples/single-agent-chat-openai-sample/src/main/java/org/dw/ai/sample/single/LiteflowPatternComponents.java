@@ -1,5 +1,6 @@
 package org.dw.ai.sample.single;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageRole;
 import org.dw.ai.orchestration.liteflow.AbstractAgentIfComponent;
@@ -8,11 +9,18 @@ import org.dw.ai.orchestration.liteflow.AbstractAgentSwitchComponent;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
 
 import com.yomahub.liteflow.annotation.LiteflowComponent;
+import quick.start.boot.core.attribute.AttributeKey;
 
 /**
  * LiteFlow 样例模式组件。
  */
 public class LiteflowPatternComponents {
+
+    private static final AttributeKey<String> TONE_DATA_KEY =
+            AttributeKey.valueOf("singleAgent.tone", String.class);
+
+    private static final AttributeKey<String> AUDIENCE_DATA_KEY =
+            AttributeKey.valueOf("singleAgent.audience", String.class);
 
     @LiteflowComponent("ifNeedToolCmp")
     public static class IfNeedToolCmp extends AbstractAgentIfComponent {
@@ -56,7 +64,7 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "这是时间子链，请优先调用 getCurrentTime。");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "这是时间子链，请优先调用 getCurrentTime。");
         }
     }
 
@@ -65,7 +73,7 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "这是待办子链，请根据需要调用业务工具。");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "这是待办子链，请根据需要调用业务工具。");
         }
     }
 
@@ -74,7 +82,7 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.setData("tone", "回答风格：简洁");
+            flowContext.setData(TONE_DATA_KEY, "回答风格：简洁");
         }
     }
 
@@ -83,7 +91,7 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.setData("audience", "面向首次接入 AI 骨架的 Spring Boot 开发者");
+            flowContext.setData(AUDIENCE_DATA_KEY, "面向首次接入 AI 骨架的 Spring Boot 开发者");
         }
     }
 
@@ -92,9 +100,9 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            String tone = flowContext.getData("tone");
-            String audience = flowContext.getData("audience");
-            flowContext.getState().putAttribute("systemPrompt",
+            String tone = flowContext.getData(TONE_DATA_KEY);
+            String audience = flowContext.getData(AUDIENCE_DATA_KEY);
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT,
                     (tone == null ? "" : tone + "\n") + (audience == null ? "" : audience));
         }
     }
@@ -104,7 +112,7 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "这是子链路复用样例，请根据上下文回答。");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "这是子链路复用样例，请根据上下文回答。");
         }
     }
 

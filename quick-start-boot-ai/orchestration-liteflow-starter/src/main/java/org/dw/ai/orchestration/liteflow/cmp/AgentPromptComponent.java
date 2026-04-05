@@ -2,6 +2,7 @@ package org.dw.ai.orchestration.liteflow.cmp;
 
 import java.util.stream.Collectors;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.orchestration.liteflow.AbstractAgentNodeComponent;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
@@ -17,7 +18,7 @@ public class AgentPromptComponent extends AbstractAgentNodeComponent {
     @Override
     protected void doProcess(AgentFlowContext flowContext) {
         AgentState state = flowContext.getState();
-        String systemPrompt = state.getAttribute("systemPrompt", String.class);
+        String systemPrompt = state.getAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT);
         if (systemPrompt == null || systemPrompt.isBlank()) {
             systemPrompt = """
                     你是 quick-start-boot-ai 的默认 Agent 组件。

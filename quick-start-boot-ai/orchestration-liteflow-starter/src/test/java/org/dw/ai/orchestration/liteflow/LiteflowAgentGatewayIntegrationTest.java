@@ -5,6 +5,7 @@ import java.util.List;
 import org.dw.ai.api.annotation.AgentMemoryPolicy;
 import org.dw.ai.api.annotation.AgentTool;
 import org.dw.ai.api.annotation.AgentToolParam;
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentMemoryCandidate;
 import org.dw.ai.api.model.AgentModelChatRequest;
@@ -26,6 +27,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import com.yomahub.liteflow.annotation.LiteflowComponent;
+import quick.start.boot.core.attribute.AttributeKey;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,6 +42,12 @@ import static org.assertj.core.api.Assertions.assertThat;
                 + "org.springframework.boot.autoconfigure.sql.init.SqlInitializationAutoConfiguration"
 })
 class LiteflowAgentGatewayIntegrationTest {
+
+    private static final AttributeKey<String> TONE_DATA_KEY =
+            AttributeKey.valueOf("test.tone", String.class);
+
+    private static final AttributeKey<String> AUDIENCE_DATA_KEY =
+            AttributeKey.valueOf("test.audience", String.class);
 
     @Autowired
     private AgentGateway agentGateway;
@@ -136,7 +144,7 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "请在需要时调用 echoTool");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "请在需要时调用 echoTool");
         }
     }
 
@@ -145,11 +153,11 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "审批通过后请调用 echoTool");
-            flowContext.getState().putAttribute("approvalTitle", "审批标题");
-            flowContext.getState().putAttribute("approvalMessage", "审批消息");
-            flowContext.getState().putAttribute("approvalApprovedTarget", "agentToolLoopCmp");
-            flowContext.getState().putAttribute("approvalRejectedTarget", "agentFinalizeCmp");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "审批通过后请调用 echoTool");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_TITLE, "审批标题");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_MESSAGE, "审批消息");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_APPROVED_TARGET, "agentToolLoopCmp");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_REJECTED_TARGET, "agentFinalizeCmp");
         }
     }
 
@@ -196,7 +204,7 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.setData("tone", "回答风格：简洁");
+            flowContext.setData(TONE_DATA_KEY, "回答风格：简洁");
         }
     }
 
@@ -205,7 +213,7 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.setData("audience", "面向 Spring Boot 开发者");
+            flowContext.setData(AUDIENCE_DATA_KEY, "面向 Spring Boot 开发者");
         }
     }
 
@@ -214,9 +222,9 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            String tone = flowContext.getData("tone");
-            String audience = flowContext.getData("audience");
-            flowContext.getState().putAttribute("systemPrompt",
+            String tone = flowContext.getData(TONE_DATA_KEY);
+            String audience = flowContext.getData(AUDIENCE_DATA_KEY);
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT,
                     (tone == null ? "" : tone + "\n") + (audience == null ? "" : audience));
         }
     }
@@ -226,7 +234,7 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().putAttribute("systemPrompt", "这是子链路样例提示词。");
+            flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "这是子链路样例提示词。");
         }
     }
 

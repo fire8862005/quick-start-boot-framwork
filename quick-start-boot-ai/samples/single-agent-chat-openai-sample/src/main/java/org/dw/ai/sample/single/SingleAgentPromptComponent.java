@@ -1,5 +1,6 @@
 package org.dw.ai.sample.single;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.orchestration.liteflow.AbstractAgentNodeComponent;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
 
@@ -13,7 +14,7 @@ public class SingleAgentPromptComponent extends AbstractAgentNodeComponent {
 
     @Override
     protected void doProcess(AgentFlowContext flowContext) {
-        flowContext.getState().putAttribute("systemPrompt", """
+        flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, """
                 你是 quick-start-boot-ai 的单 Agent 聊天样例。
                 请使用中文回答。
                 当问题涉及时间时，优先调用 getCurrentTime。

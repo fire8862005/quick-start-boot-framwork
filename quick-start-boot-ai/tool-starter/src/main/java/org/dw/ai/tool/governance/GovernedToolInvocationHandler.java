@@ -8,6 +8,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentToolApprovalMode;
 import org.dw.ai.api.model.AgentToolCallRequest;
@@ -70,7 +71,7 @@ public class GovernedToolInvocationHandler implements ToolInvocationHandler {
         if (descriptor.idempotent() && this.properties.getIdempotency().isEnabled() && result.success()) {
             this.idempotencyStore.put(idempotencyKey, result);
         }
-        state.putAttribute("lastToolGovernance",
+        state.putAttribute(AgentStateAttributeKeys.LAST_TOOL_GOVERNANCE,
                 descriptor.group() + "|" + descriptor.riskLevel().getCode() + "|" + LocalDateTime.now());
         return result;
     }
@@ -84,8 +85,7 @@ public class GovernedToolInvocationHandler implements ToolInvocationHandler {
     }
 
     private boolean isApproved(AgentState state, String toolName) {
-        Object value = state.getAttribute("toolApprovalGranted:" + toolName);
-        return Boolean.TRUE.equals(value);
+        return Boolean.TRUE.equals(state.getAttribute(AgentStateAttributeKeys.toolApprovalGranted(toolName)));
     }
 
     private String buildIdempotencyKey(AgentState state, AgentToolCallRequest request, AgentToolDescriptor descriptor) {

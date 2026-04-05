@@ -7,6 +7,7 @@ import java.util.Map;
 
 import lombok.Getter;
 import lombok.Setter;
+import quick.start.boot.core.attribute.AttributeKey;
 
 /**
  * 工作流共享状态。
@@ -61,6 +62,17 @@ public class AgentState {
     }
 
     /**
+     * 使用通用属性键设置属性。
+     *
+     * @param key 属性键
+     * @param value 属性值
+     * @param <T> 值类型
+     */
+    public <T> void putAttribute(AttributeKey<T> key, T value) {
+        this.attributes.put(key.name(), value);
+    }
+
+    /**
      * 读取属性。
      *
      * @param key 属性键
@@ -68,6 +80,17 @@ public class AgentState {
      */
     public Object getAttribute(String key) {
         return this.attributes.get(key);
+    }
+
+    /**
+     * 使用通用属性键读取属性。
+     *
+     * @param key 属性键
+     * @param <T> 值类型
+     * @return 属性值
+     */
+    public <T> T getAttribute(AttributeKey<T> key) {
+        return key.cast(this.attributes.get(key.name()));
     }
 
     /**

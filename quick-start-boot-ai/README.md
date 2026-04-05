@@ -402,12 +402,14 @@ public class DemoTools {
 ### 4. 写业务自定义节点
 
 ```java
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
+
 @LiteflowComponent("customPromptCmp")
 public class CustomPromptCmp extends AbstractAgentNodeComponent {
 
     @Override
     protected void doProcess(AgentFlowContext flowContext) {
-        flowContext.getState().putAttribute("systemPrompt", """
+        flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, """
                 你是业务系统的专属助手。
                 请使用中文回答。
                 当工具可以提供更确定的结果时，请优先调用工具。
@@ -421,6 +423,7 @@ public class CustomPromptCmp extends AbstractAgentNodeComponent {
 - 业务方继续写 Spring 组件，不需要理解 LiteFlow 的底层 slot 细节
 - 通过 `AgentFlowContext` 统一拿到 `AgentState`
 - 节点前后的 checkpoint、run 记录和异常转换由框架基类处理
+- 推荐使用 `AgentStateAttributeKeys` 这类统一属性键，不要在业务代码里散落 `"systemPrompt"` 这种裸字符串
 
 ### 5. 常见节点扩展写法
 

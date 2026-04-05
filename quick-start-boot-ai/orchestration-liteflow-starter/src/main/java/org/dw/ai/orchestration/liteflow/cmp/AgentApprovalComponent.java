@@ -3,6 +3,7 @@ package org.dw.ai.orchestration.liteflow.cmp;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.ApprovalDecision;
 import org.dw.ai.api.model.ApprovalRequest;
 import org.dw.ai.api.model.AgentState;
@@ -32,16 +33,16 @@ public class AgentApprovalComponent extends AbstractAgentSwitchComponent {
             ApprovalDecision decision = state.getResumeCommand().approvalDecision();
             state.setResumeCommand(null);
             state.setPendingApproval(null);
-            String approvedTarget = stringAttribute(state, "approvalApprovedTarget", "agentToolLoopCmp");
-            String rejectedTarget = stringAttribute(state, "approvalRejectedTarget", "agentFinalizeCmp");
+            String approvedTarget = stringAttribute(state, AgentStateAttributeKeys.APPROVAL_APPROVED_TARGET, "agentToolLoopCmp");
+            String rejectedTarget = stringAttribute(state, AgentStateAttributeKeys.APPROVAL_REJECTED_TARGET, "agentFinalizeCmp");
             return decision == ApprovalDecision.APPROVED ? approvedTarget : rejectedTarget;
         }
         ApprovalRequest approvalRequest = new ApprovalRequest(
                 org.dw.ai.core.support.AgentIds.newId(),
                 state.getRunId(),
                 state.getWorkflowId(),
-                stringAttribute(state, "approvalTitle", "审批请求"),
-                stringAttribute(state, "approvalMessage", "当前操作需要审批：" + state.getInputText()),
+                stringAttribute(state, AgentStateAttributeKeys.APPROVAL_TITLE, "审批请求"),
+                stringAttribute(state, AgentStateAttributeKeys.APPROVAL_MESSAGE, "当前操作需要审批：" + state.getInputText()),
                 LocalDateTime.now(),
                 Map.of("nodeId", getNodeId()));
         state.setPendingApproval(approvalRequest);
@@ -49,8 +50,10 @@ public class AgentApprovalComponent extends AbstractAgentSwitchComponent {
         throw new AgentInterruptException(InterruptType.APPROVAL, approvalRequest.message(), approvalRequest);
     }
 
-    private String stringAttribute(AgentState state, String key, String defaultValue) {
-        String value = state.getAttribute(key, String.class);
+    private String stringAttribute(AgentState state,
+                                   quick.start.boot.core.attribute.AttributeKey<String> key,
+                                   String defaultValue) {
+        String value = state.getAttribute(key);
         return StringUtils.hasText(value) ? value : defaultValue;
     }
 

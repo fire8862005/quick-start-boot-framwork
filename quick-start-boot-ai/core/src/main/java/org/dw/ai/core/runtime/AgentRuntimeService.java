@@ -3,6 +3,7 @@ package org.dw.ai.core.runtime;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentCheckpoint;
 import org.dw.ai.api.model.AgentEvent;
 import org.dw.ai.api.model.AgentInterrupt;
@@ -57,7 +58,7 @@ public class AgentRuntimeService {
         state.setOwnerId(request.ownerId());
         state.setSessionId(request.sessionId());
         state.setInputText(request.input());
-        state.putAttribute("requestAttributes", request.attributes());
+        state.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
         state.getMessages().add(new org.dw.ai.api.model.AgentMessage(org.dw.ai.api.model.AgentMessageRole.USER, request.input()));
         return state;
     }
