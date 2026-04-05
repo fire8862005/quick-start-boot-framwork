@@ -160,6 +160,37 @@ sequenceDiagram
     Web-->>Caller: 最终回复
 ```
 
+如果你平时主要写的是 `Controller -> Service -> Repository` 这类 Spring Boot 业务代码，可以把这一轮理解成下面这 10 步：
+
+1. 前端或业务系统先调用 `POST /quick-ai/api/runs`，入口类通常是 `QuickAiWebController`，它只负责把 HTTP 请求转成 `AgentRequest`。
+2. `AgentGateway.start(...)` 并不会立刻“自己写 while 循环调模型”，而是先调用 `AgentRuntimeService.initializeState()` 生成本轮共享状态 `AgentState`。
+3. 接着 `AgentRuntimeService.createRun()` 会先落一条运行记录、写第一份 checkpoint，并把本轮 `runId` 固定下来。你可以把它理解成“先创建一张本轮执行工单”。
+4. 然后 `LiteflowAgentGateway` 把这份 `AgentState` 交给 LiteFlow，对应的链路就是 `single-agent-chat` 这条 chain。
+5. 第一个节点 `agentMemoryReadCmp` 会去长期记忆里查和当前输入相关的内容，例如用户偏好、历史事实、任务摘要。它做的事情，本质上就像“先查一下和这次请求有关的业务上下文”。
+6. 业务自己的提示词节点，例如 sample 里的 `singlePromptCmp`，负责写业务规则和角色设定。这里很像你平时在 Service 里拼装查询条件或业务上下文，只不过这里拼的是提示词上下文。
+7. 框架内置的 `agentPromptCmp` 会把“业务提示词”和“召回到的长期记忆”真正合成最终的 `systemPrompt`。也就是说，业务节点写的是原材料，框架节点负责收口成模型真正要吃的内容。
+8. `agentToolLoopCmp` 对应 `AgentToolLoopService`。它会先调一次模型；如果模型只给出最终回答，这一轮就结束；如果模型返回了 tool call，框架就会自动执行工具、回填结果、再调一次模型。你不用自己写 `while(hasToolCalls())`。
+9. 如果这轮对话里提炼出了值得长期保存的信息，例如“以后回答尽量简洁”，`agentMemoryWriteCmp` 会把它写进长期记忆存储。你可以把它理解成“本轮执行结束后，顺手沉淀一份对后续还有价值的摘要”。
+10. 最后 `agentFinalizeCmp` 收口，`AgentRuntimeService.complete()` 把本轮状态更新成 `COMPLETED`，再由 `AgentGateway` 返回 `AgentResponse` 给控制器。
+
+从业务开发视角看，这条链路里你通常只需要关心 4 件事：
+
+1. 写 LiteFlow 规则，决定这轮链路先做什么、后做什么。
+2. 写业务提示词节点，告诉模型当前场景的角色、约束和规则。
+3. 写 `@AgentTool`，给模型可调用的业务能力。
+4. 可选地写 `@AgentMemoryPolicy`，决定哪些信息值得沉淀成长期记忆。
+
+你一般不需要自己写这些基础能力：
+
+1. run 状态流转
+2. checkpoint 保存与恢复
+3. 模型调用与 tool loop
+4. tool 执行记录落库
+5. 中断、审批、恢复
+6. 长期记忆读写
+
+换句话说，这个骨架想帮你做到的是：你还在用 Spring Boot 的开发习惯写业务节点和业务工具，但 Agent 运行时那部分通用脏活，尽量交给框架。
+
 ### 2. 审批 / 中断 / 恢复时序
 
 下面这张图对应 `approval-todo` 这一类链路，重点是“中断后不丢状态，审批通过后继续执行”。
@@ -203,6 +234,35 @@ sequenceDiagram
     Gateway-->>Caller: AgentResponse(COMPLETED)
 ```
 
+如果你只熟悉传统业务审批流，可以把这段逻辑理解成“把一次 Agent 执行拆成两段事务”：
+
+1. 用户先发起一次正常请求，`AgentGateway.start(...)` 和普通单轮执行一样，先创建 run 和记 checkpoint。
+2. 当链路跑到 `agentApprovalCmp` 时，它不会继续往下调模型或调业务工具，而是先构造一份 `ApprovalRequest`。
+3. 这份 `ApprovalRequest` 会交给 `ApprovalGateway`。后面是发控制台通知、Webhook、企业微信、飞书还是钉钉，都只是通知渠道的区别，不改变主流程。
+4. `agentApprovalCmp` 不会返回一个普通结果，而是抛出 `AgentInterruptException`。这个异常的含义不是“系统挂了”，而是“这轮执行被有意挂起了，等待外部决策”。
+5. `LiteflowAgentGateway` 捕获到这个中断后，会把 run 状态更新成 `WAITING_APPROVAL`，再额外写一份 checkpoint。这样即使应用重启，这轮执行也不会丢。
+6. 前端或调用方此时拿到的不是最终业务结果，而是一个“等待审批”的响应，其中会带上 `runId` 和审批信息。
+7. 后续外部系统一旦决定“通过”或“拒绝”，再调用 `resume(runId, ResumeCommand)`。
+8. `AgentGateway.resume(...)` 会先根据 `runId` 从 `CheckpointStore` 里恢复 `AgentState`，再把审批结果注入进去。
+9. 恢复后的链路并不是“从头乱跑一遍”，而是基于恢复出来的状态继续执行，并由 `agentApprovalCmp` 根据 `approvedTarget/rejectedTarget` 选择后续分支。
+10. 通过后继续跑后面的模型和工具节点；拒绝后直接收口结束。最终再把 run 状态更新成 `COMPLETED`。
+
+从业务角度看，审批链路和你熟悉的“先落单据，再走审批，再继续处理”非常像，只是这里审批的对象不是数据库记录本身，而是一轮 Agent 工作流。
+
+你在业务侧真正需要决定的是：
+
+1. 哪些操作必须审批
+2. 审批通过后继续走哪个节点
+3. 审批拒绝后走哪个节点
+4. 审批通知要发到哪里
+
+框架已经帮你做掉的部分是：
+
+1. 挂起时保存状态
+2. 恢复时重建状态
+3. run / checkpoint / interrupt 落库
+4. 把审批决策重新接回 LiteFlow 链路
+
 ### 3. 标准 Web/SSE 接口时序
 
 下面这张图对应 `web-starter` 当前已经提供的标准接口模板。
@@ -236,6 +296,37 @@ sequenceDiagram
 ```
 
 如果你后面要继续扩到“模型 token 级流式输出”，这张图里 `Gateway -> Sse` 之间还需要再增加一层真正的模型流式回调桥接；当前版本已经具备的是“run 级事件流”，不是 provider 原生 token streaming。
+
+如果你把它放到 Spring MVC 的习惯里去理解，这里其实就是“同一套 AgentGateway，给了两种控制器包装方式”：
+
+1. 普通 HTTP
+   `QuickAiWebController` 适合最常见的同步请求响应场景。前端发一次请求，后端等整条链路跑完，再一次性返回 `AgentResponse`。
+2. SSE
+   `QuickAiSseController` 适合你想在页面上实时看到工具执行状态、最终消息或中间事件的场景。它本质上不是把模型 token 一个字一个字往外推，而是把“这轮 run 里发生了什么事件”持续推给前端。
+
+你可以把它进一步理解成：
+
+1. HTTP 接口更像普通业务接口
+   适合后台系统调用、接口联调、自动化测试、后端之间互调。
+2. SSE 接口更像面向前端交互的事件通道
+   适合聊天页面、调试面板、Agent 执行监控页。
+
+当前 SSE 这条链路的工作方式是：
+
+1. 前端先连上 `/runs/stream`
+2. 控制器会为当前 `runId` 注册一个临时事件监听器
+3. `AgentGateway` 正常启动这轮执行
+4. 执行过程中如果发生 `agent.tool.started`、`agent.tool.executed` 这类事件，监听器就把它们转成 `tool_started`、`tool_finished` 等 SSE 事件发给前端
+5. 最终响应完成后，再把 `final_message` 发出去，并注销监听器
+
+所以当前这版 Web/SSE 模板更适合“把一轮 Agent 执行过程可视化”，而不是“做底层模型原生流式 SDK 的一层透明转发”。
+
+对业务系统来说，这套 Web 模板的价值主要在于：
+
+1. 你不需要自己再包一层 HTTP 协议
+2. 你不需要自己处理 runId、resume、approval 这些基础接口
+3. 前端团队可以直接围绕这套标准接口做页面
+4. 你在业务项目里仍然只需要关注 workflow、tool、prompt 和审批规则本身
 
 ## 模块结构
 
@@ -425,6 +516,633 @@ public class CustomPromptCmp extends AbstractAgentNodeComponent {
 - 节点前后的 checkpoint、run 记录和异常转换由框架基类处理
 - 推荐使用 `AgentStateAttributeKeys` 这类统一属性键，不要在业务代码里散落 `"systemPrompt"` 这种裸字符串
 
+### 4.1 业务方怎么和框架内置组件配合
+
+很多刚接触这套骨架的 Spring Boot 开发者，第一反应会是：
+
+- `agentMemoryReadCmp`
+- `agentToolLoopCmp`
+- `agentMemoryWriteCmp`
+- `agentApprovalCmp`
+
+这些核心组件都在 starter 里，那业务方是不是只能“用”，不能“改”？
+
+当前这套设计的答案是：
+
+- 框架内置组件负责通用 Agent 运行时能力
+- 业务方负责补充业务语义和业务规则
+- 业务侧通常不是去修改 starter 里的组件源码
+- 而是通过 LiteFlow 规则把“框架组件 + 业务组件”编排在一起
+
+你可以把它理解成两类积木：
+
+1. 框架积木
+   - `agentMemoryReadCmp`
+   - `agentPromptCmp`
+   - `agentToolLoopCmp`
+   - `agentApprovalCmp`
+   - `agentMemoryWriteCmp`
+   - `agentFinalizeCmp`
+2. 业务积木
+   - 业务提示词节点
+   - 业务上下文准备节点
+   - 业务条件判断节点
+   - 业务路由节点
+   - 业务前置校验节点
+
+最常见的接法就是：
+
+```xml
+<chain name="order-agent-chat">
+    THEN(agentMemoryReadCmp,orderPromptCmp,agentPromptCmp,agentToolLoopCmp,agentMemoryWriteCmp,agentFinalizeCmp);
+</chain>
+```
+
+这里的职责分工非常清楚：
+
+- `agentMemoryReadCmp`
+  负责查长期记忆
+- `orderPromptCmp`
+  业务方自己写，补订单领域规则
+- `agentPromptCmp`
+  框架负责把业务提示词和长期记忆真正合成最终系统提示词
+- `agentToolLoopCmp`
+  框架负责模型调用与工具循环
+- `agentMemoryWriteCmp`
+  框架负责长期记忆提炼与写入
+- `agentFinalizeCmp`
+  框架负责收口
+
+所以从业务开发视角看，正确姿势不是“改内置组件”，而是“把自己的组件插到合适的位置”。
+
+什么时候适合新增业务组件：
+
+1. 你需要补领域提示词
+2. 你需要补业务上下文
+3. 你需要决定是否走工具链
+4. 你需要根据意图把请求路由到不同子链
+5. 你需要在调用工具前做业务前置校验
+
+什么时候更适合直接复用框架组件：
+
+1. 读长期记忆
+2. 模型调用与 tool loop
+3. 审批挂起与恢复
+4. 长期记忆写入
+5. run / checkpoint / interrupt 持久化
+
+换句话说，业务方主要写“业务节点”，框架主要提供“运行时节点”。
+
+### 4.2 业务方最常见的 3 种组件模板
+
+如果你是第一次接这套骨架，最容易落地的方式不是一下子设计很多复杂节点，而是先从下面 3 类开始。
+
+#### 模板一：业务提示词节点
+
+适合场景：
+
+1. 给模型补角色定义
+2. 给模型补领域规则
+3. 给模型补输出约束
+
+```java
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
+
+@LiteflowComponent("orderPromptCmp")
+public class OrderPromptCmp extends AbstractAgentNodeComponent {
+
+    @Override
+    protected void doProcess(AgentFlowContext flowContext) {
+        flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, """
+                你是订单助手。
+                请使用中文回答。
+                当用户询问订单状态、金额或时间时，优先调用订单相关工具。
+                如果信息不确定，不要臆造结果。
+                """);
+    }
+}
+```
+
+你可以把它理解成“把 Controller 里原本散落的业务说明，统一放到一个可编排节点里”。
+
+#### 模板二：业务判断节点
+
+适合场景：
+
+1. 判断是否要调用工具
+2. 判断是否要走审批
+3. 判断是否可以直接回复
+
+```java
+@LiteflowComponent("needOrderToolCmp")
+public class NeedOrderToolCmp extends AbstractAgentIfComponent {
+
+    @Override
+    protected boolean doProcessIf(AgentFlowContext flowContext) {
+        String input = flowContext.getState().getInputText();
+        return input != null
+                && (input.contains("订单") || input.contains("物流") || input.contains("发货"));
+    }
+}
+```
+
+推荐你把这类节点写得尽量简单：
+
+1. 只做判断
+2. 不在里面写数据库、副作用、远程调用
+
+这样后续排查时，你一眼就能看出“是条件分支错了”，还是“真正执行逻辑错了”。
+
+#### 模板三：业务路由节点
+
+适合场景：
+
+1. 根据意图走不同子链
+2. 根据输入类型切换处理路径
+3. 根据审批结果切不同处理流程
+
+```java
+@LiteflowComponent("orderIntentSwitchCmp")
+public class OrderIntentSwitchCmp extends AbstractAgentSwitchComponent {
+
+    @Override
+    protected String doProcessSwitch(AgentFlowContext flowContext) {
+        String input = flowContext.getState().getInputText();
+        if (input != null && input.contains("退款")) {
+            return "refundSubChain";
+        }
+        if (input != null && input.contains("物流")) {
+            return "logisticsSubChain";
+        }
+        return "orderDirectReplySubChain";
+    }
+}
+```
+
+你可以把它理解成“把原来 Service 里的 if/else 分流逻辑，显式搬到 LiteFlow 的路由层”。
+
+#### 一条最小业务链长什么样
+
+如果把上面三种模板和框架内置组件拼起来，一个很典型的业务链可以写成：
+
+```xml
+<chain name="order-agent-chat">
+    THEN(agentMemoryReadCmp,orderPromptCmp,agentPromptCmp,IF(needOrderToolCmp,agentToolLoopCmp,directReplyCmp),agentMemoryWriteCmp,agentFinalizeCmp);
+</chain>
+```
+
+业务侧读这条规则时，可以直接按下面的方式理解：
+
+1. 先查记忆
+2. 再补订单领域提示词
+3. 再把记忆和提示词合成最终系统提示词
+4. 再判断这次是不是要走工具
+5. 如果走工具就交给框架统一处理模型和 tool loop
+6. 最后把这轮值得保留的信息写回长期记忆
+7. 收口返回
+
+### 4.3 业务方第一次接入时的推荐开发顺序
+
+如果你现在的背景更偏传统 Spring Boot 开发，而不是 LangChain、LangGraph 这类 Agent 框架，建议不要一上来就把“规划、多工具、审批、长期记忆、多分支”一起做完。更稳的方式是按下面顺序推进。
+
+#### 第一步：先确定 provider 路线
+
+先决定这次项目到底走哪一类模型接法：
+
+1. OpenAI-compatible
+   适合 OpenAI、DashScope、OneAPI、Ollama `/v1`
+2. Ollama 原生
+   适合本地模型验证或本地部署
+3. 智谱等独立 provider
+   后续按对应 starter 接入
+
+建议第一次接入时，直接从最接近你的目标环境的 sample 开始复制，而不是自己从空目录写起。
+
+#### 第二步：先跑通最小闭环，不要先做复杂编排
+
+第一次接入时，建议先只做这一条链：
+
+```xml
+<chain name="your-agent-chat">
+    THEN(agentMemoryReadCmp,bizPromptCmp,agentPromptCmp,agentToolLoopCmp,agentMemoryWriteCmp,agentFinalizeCmp);
+</chain>
+```
+
+这条链已经能覆盖：
+
+1. 输入请求
+2. 记忆读取
+3. 业务提示词
+4. 模型调用
+5. 工具调用
+6. 记忆写回
+7. 返回结果
+
+先把这条最小闭环跑通，再去加 `IF / SWITCH / WHEN / 审批`，成本会低很多。
+
+#### 第三步：先写一个业务提示词节点
+
+第一次接入时，业务提示词节点往往比工具更重要，因为它决定了模型怎么理解你的业务域。
+
+推荐你先写：
+
+1. 角色是谁
+2. 回答语言是什么
+3. 哪些场景必须优先用工具
+4. 哪些场景不能瞎猜
+
+也就是说，先把“模型应该怎么干活”说清楚，再给它更多工具。
+
+#### 第四步：先接 1 个最稳定的业务工具
+
+不要一开始就上很多工具。建议第一次只接 1 个最稳定、最容易验证的工具，例如：
+
+1. 查当前时间
+2. 查订单状态
+3. 查某个只读业务对象
+
+先确认模型能正确触发工具、工具能正常执行、结果能回填给模型，这一步比一开始就做 5 个工具更重要。
+
+#### 第五步：先用标准 HTTP 接口联调
+
+第一次接入时，优先用：
+
+- `POST /quick-ai/api/runs`
+- `GET /quick-ai/api/runs/{runId}`
+
+理由很简单：
+
+1. 接口最直观
+2. 返回结构稳定
+3. 方便 Postman、curl、前端 mock、自动化测试共同使用
+
+SSE 更适合等最小闭环稳定后，再做聊天页或调试页。
+
+#### 第六步：确认 3 件事真的打通
+
+第一次接入后，不要只看“接口返回了文本”，建议至少确认下面三件事：
+
+1. `agent_run` 是否真的落库
+2. `agent_tool_execution` 是否真的记录了工具执行
+3. `vector_store` 是否真的写入了长期记忆
+
+如果这三件事你没有确认，那么很多“看起来能跑”的结果，实际上只是主链路勉强返回了一个回答。
+
+#### 第七步：再补长期记忆策略
+
+当最小闭环稳定后，再去补 `@AgentMemoryPolicy`。推荐第一次只沉淀两类信息：
+
+1. 用户偏好
+2. 任务结果摘要
+
+不要一上来把所有聊天内容都写进长期记忆，否则后面很容易出现召回噪音。
+
+#### 第八步：最后再加审批和复杂编排
+
+当你已经跑通：
+
+1. 基础链路
+2. 至少一个工具
+3. 记忆读写
+
+再去加：
+
+1. 审批
+2. 中断恢复
+3. `IF / SWITCH / WHEN`
+4. 子链路
+
+这时候你对 run、checkpoint、tool loop、memory 的行为已经有感知，再去做复杂编排会稳很多。
+
+#### 第九步：业务方第一次接入时最容易踩的坑
+
+第一次接入时，最常见的误区通常是：
+
+1. 一开始就写很多工具
+2. 一开始就做很多分支链路
+3. 只验证返回文本，不验证落库和记忆
+4. 把提示词、路由、工具、副作用全塞进一个节点
+
+更推荐的节奏是：
+
+1. 一条链
+2. 一个提示词节点
+3. 一个工具
+4. 一个接口
+5. 一次完整落库验证
+
+这样你后面再扩复杂能力，基本不会失控。
+
+### 4.4 业务方本地联调 checklist
+
+如果你已经按上面的顺序写好了最小闭环，这一步最推荐做的不是继续堆功能，而是先做一轮完整本地联调。下面这份 checklist 可以直接照着走。
+
+#### 启动前准备
+
+先确认 4 件事：
+
+1. provider 路线已经确定
+   - OpenAI-compatible
+   - 或 Ollama 原生
+2. 数据库已经可用
+   - 当前默认推荐 `PostgreSQL + pgvector`
+3. LiteFlow 规则文件已经放到 `classpath:liteflow`
+4. 至少已经有 1 个 `@AgentTool`
+
+如果你当前做的是本地验证，推荐直接复用仓库里现成的环境：
+
+1. `docker/ollama`
+2. `docker/postgres-pgvector`
+
+#### 启动应用时先关注什么
+
+第一次联调时，不要一上来就盯着模型回答质量，先确认下面 3 件事：
+
+1. 应用能不能启动
+2. provider 能不能连通
+3. 运行态表和向量表能不能初始化
+
+也就是说，第一轮判断标准不是“答得聪不聪明”，而是“整条基础链路有没有立住”。
+
+#### 第一批接口检查
+
+应用起来之后，建议先按这个顺序打接口：
+
+1. 健康检查
+
+```bash
+GET /actuator/health
+```
+
+2. 发起一轮最简单的 run
+
+```bash
+POST /quick-ai/api/runs
+```
+
+建议第一条输入尽量简单，而且最好是容易判断是否真的调用了工具的内容，例如：
+
+- “现在几点了，请使用工具确认”
+
+3. 查询 run 详情
+
+```bash
+GET /quick-ai/api/runs/{runId}
+```
+
+这里要重点看：
+
+1. `status` 是否是 `COMPLETED`
+2. `currentNodeId` 停在哪
+3. `errorMessage` 是否为空
+
+#### 数据库检查
+
+第一次联调时，不建议只看接口返回文本。至少建议查 3 类数据：
+
+1. `agent_run`
+   看这一轮是否真的创建了 run，并且状态是否正确
+2. `agent_tool_execution`
+   看工具是否真的执行了，而不是模型自己猜了答案
+3. `vector_store`
+   看长期记忆是否真的写入了
+
+对业务方来说，真正算“跑通”，不是“接口回了 200”，而是：
+
+1. run 有记录
+2. tool 有记录
+3. memory 有记录
+
+#### 第二轮联调建议：验证记忆闭环
+
+第一轮建议只测工具闭环。
+
+第二轮再测记忆闭环，例如：
+
+1. 先输入：
+   “以后回答尽量简洁”
+2. 再输入：
+   “介绍一下你自己”
+
+这时候要看 3 件事：
+
+1. `vector_store` 里是否写入了 `preference`
+2. prompt trace 里是否真的把这条记忆带进了 `systemPrompt`
+3. 最终回答风格是否有明显变化
+
+#### 如果失败，优先按哪一层排查
+
+第一次联调失败时，建议不要把整条 Agent 链一起怀疑，而是按下面顺序缩小范围：
+
+1. 应用起不来
+   先查自动装配和配置
+2. 应用能起，但接口报错
+   先查 provider 连通性和 LiteFlow 节点异常
+3. 接口能返回，但 tool 没落库
+   先查模型有没有真的返回 tool call
+4. tool 落库了，但记忆没写入
+   先查 `@AgentMemoryPolicy`
+5. 记忆写入了，但回答没变化
+   先查记忆有没有真正进入 prompt
+
+#### 第一次联调通过的最低标准
+
+如果你要给自己或团队定义一个“最小通过标准”，我建议至少满足下面 5 条：
+
+1. 应用可启动
+2. `POST /quick-ai/api/runs` 可正常返回
+3. 至少一个 tool 能被模型触发并成功落库
+4. 至少一条长期记忆能写入存储
+5. 至少能通过 prompt trace 证明“记忆真的参与了 prompt”
+
+满足这 5 条，基本就可以认为“骨架已经在你的业务工程里真正跑起来了”。
+
+### 4.5 业务方常见排错案例
+
+下面这些不是泛泛而谈的“理论风险”，而是当前这套骨架在真实接入和本地联调里最容易遇到的几类问题。建议排查时优先按“现象 -> 先看哪一层 -> 常见原因”去缩小范围。
+
+#### 案例一：应用一启动就失败
+
+常见现象：
+
+1. Spring Boot 还没对外提供端口就直接退出
+2. 日志里是自动装配相关报错
+3. 一大串 BeanCreationException
+
+先看什么：
+
+1. 当前启用的 profile
+2. 当前到底想走哪个 provider starter
+3. provider 对应的配置项是不是完整
+
+常见原因：
+
+1. 本来想走 OpenAI-compatible，却同时把别的 provider 自动装配也带进来了
+2. 本来想走本地 Ollama，却缺少 `base-url`
+3. profile 和 starter 没对齐
+
+你可以简单理解成：
+
+- 想走哪条 provider 路线，starter 和配置就要一一对应
+- 不要一边写 OpenAI 配置，一边指望 Ollama 原生 starter 自动帮你补齐
+
+#### 案例二：应用能起，但一发请求就在 `agentMemoryReadCmp` 失败
+
+常见现象：
+
+1. `currentNodeId` 停在 `agentMemoryReadCmp`
+2. run 状态是 `FAILED`
+3. 报错看起来像 provider 404、embedding 失败、向量检索失败
+
+先看什么：
+
+1. 当前 provider 的 embedding 是否可用
+2. provider base-url 是否配置正确
+3. 向量维度是否和 embedding 模型一致
+
+常见原因：
+
+1. `chat` 能调，但 `embedding` 不能调
+2. OpenAI-compatible 路线里把 `/v1` 重复拼接了
+3. `qwen3-embedding:0.6b` 这种本地模型的维度不是默认值
+
+业务上要记住一件事：
+
+- 只要你用了 `agentMemoryReadCmp`，就不是只依赖 chat 模型了，embedding 也必须真的可用
+
+#### 案例三：时间这类问题回答出来了，但工具表里没有记录
+
+常见现象：
+
+1. 接口返回了一个看起来正确的时间
+2. 但 `agent_tool_execution` 没有对应记录
+
+先看什么：
+
+1. 模型是否真的发出了 tool call
+2. 当前提示词里有没有明确鼓励调用工具
+3. 你的问题是不是足够明确，能让模型判断“必须用工具”
+
+常见原因：
+
+1. 模型直接猜了一个答案
+2. 提示词里没有强调“优先调用工具”
+3. tool 的 `description` 不够清楚
+
+对业务方来说，这类问题不要只看“用户看到的回答像不像对”，而要看：
+
+1. tool 有没有落记录
+2. tool 结果有没有回填进消息链
+
+#### 案例四：长期记忆写进去了，但下一轮回答没变化
+
+常见现象：
+
+1. `vector_store` 里已经有记录
+2. 但用户第二轮提问时，回答风格没变化
+
+先看什么：
+
+1. 这条记忆有没有被读出来
+2. prompt trace 里有没有把这条记忆拼进 `systemPrompt`
+3. 模型本身是不是太弱，虽然看到了记忆，但执行效果一般
+
+常见原因：
+
+1. 记忆只写入了，但没有被召回
+2. 召回了，但没真正参与最终 prompt
+3. prompt 已经带上了记忆，但模型能力不足，执行不稳定
+
+所以排查顺序应该是：
+
+1. 先看 `vector_store`
+2. 再看 prompt trace
+3. 最后才怀疑模型“听不听话”
+
+#### 案例五：审批请求发出去了，但流程没有继续
+
+常见现象：
+
+1. run 状态停在 `WAITING_APPROVAL`
+2. 通知也发出去了
+3. 但后面没有进入 tool 或 finalize
+
+先看什么：
+
+1. 是否真的调用了 `resume(runId, command)`
+2. checkpoint 是否存在
+3. `approvalApprovedTarget / approvalRejectedTarget` 是否配置正确
+
+常见原因：
+
+1. 只发了通知，没有真正触发恢复
+2. 恢复时 runId 用错了
+3. 审批节点能恢复，但目标节点名称写错了
+
+从业务视角看，这类问题和传统审批流很像：
+
+- “审批消息发出去”不等于“审批流已经继续往下跑”
+
+#### 案例六：LiteFlow 规则写了，但启动时报节点不存在
+
+常见现象：
+
+1. 应用启动时就失败
+2. LiteFlow 提示某个组件 id 不存在
+
+先看什么：
+
+1. 规则里写的组件名
+2. `@LiteflowComponent("xxx")` 上的组件 id
+3. 框架内置组件名和业务自定义组件名是否写一致
+
+常见原因：
+
+1. 规则里写的是 `agentFinalizeCmp`
+   组件实际注册成了别的名字
+2. 业务组件改了类名，但没同步改 `@LiteflowComponent`
+3. 复制样例时把 chain 里的节点名改乱了
+
+最稳的做法是：
+
+1. 组件 id 一旦定下来，就尽量不要随便改
+2. 规则文件和组件定义一起改，不要只改一边
+
+#### 案例七：sample 能跑，换到自己业务工程就不行
+
+常见现象：
+
+1. sample 一切正常
+2. 业务工程里启动或运行报错
+
+先看什么：
+
+1. 依赖是不是和 sample 真正一致
+2. 配置是不是和 sample 真正一致
+3. 业务工程里有没有额外自动装配污染
+
+常见原因：
+
+1. 复制了 sample 的部分代码，但少了某个 starter
+2. profile 名和配置项没抄全
+3. 业务工程里本来就有 Redis、数据库、消息组件等自动装配，和当前 AI 路线冲突
+
+所以最稳的迁移方式不是“看一眼 sample 然后手写一套”，而是：
+
+1. 先完整复制 sample
+2. 先跑通
+3. 再逐步替换成自己的业务节点和业务工具
+
+#### 一个最实用的排错原则
+
+当你发现“好像整条 Agent 链都不对”时，不要同时怀疑所有层。更实用的顺序是：
+
+1. 先判断是启动问题，还是运行问题
+2. 运行问题先判断是 provider、tool、memory、approval 哪一层
+3. 先看落库，再看回答文本
+
+因为回答文本常常会误导你，而数据库记录、run 状态和 prompt trace 往往更接近真实执行过程。
+
 ### 5. 常见节点扩展写法
 
 #### 普通节点
@@ -452,6 +1170,13 @@ public class IfNeedToolCmp extends AbstractAgentIfComponent {
 - 判断是否需要走工具链
 - 判断是否可以直接回复
 
+这类节点最适合做“业务判断”，不适合在里面顺手做很多副作用操作。更推荐的方式是：
+
+1. `IF` 节点只返回 true / false
+2. 真正的调模型、调工具、写库动作，放到普通节点里
+
+这样后面你排查链路时，条件判断和副作用执行会非常清楚。
+
 #### SWITCH 路由节点
 
 ```java
@@ -477,6 +1202,13 @@ public class IntentSwitchCmp extends AbstractAgentSwitchComponent {
 - 多意图分流
 - 多子链路选择
 - 审批结果分支
+
+这类节点的定位更像“路由器”，不是“处理器”。推荐把它理解成：
+
+1. 先判断“这次请求应该走哪条链”
+2. 再把真正处理动作交给目标子链
+
+这样业务扩展时会更稳定，不容易把一个 `SWITCH` 节点写成难维护的大杂烩。
 
 ### 6. 调用统一入口
 
