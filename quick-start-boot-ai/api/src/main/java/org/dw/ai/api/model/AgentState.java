@@ -52,16 +52,6 @@ public class AgentState {
     private final Map<String, Object> attributes = new LinkedHashMap<>();
 
     /**
-     * 设置属性。
-     *
-     * @param key 属性键
-     * @param value 属性值
-     */
-    public void putAttribute(String key, Object value) {
-        this.attributes.put(key, value);
-    }
-
-    /**
      * 使用通用属性键设置属性。
      *
      * @param key 属性键
@@ -73,16 +63,6 @@ public class AgentState {
     }
 
     /**
-     * 读取属性。
-     *
-     * @param key 属性键
-     * @return 属性值
-     */
-    public Object getAttribute(String key) {
-        return this.attributes.get(key);
-    }
-
-    /**
      * 使用通用属性键读取属性。
      *
      * @param key 属性键
@@ -91,22 +71,6 @@ public class AgentState {
      */
     public <T> T getAttribute(AttributeKey<T> key) {
         return key.cast(this.attributes.get(key.name()));
-    }
-
-    /**
-     * 按类型读取属性。
-     *
-     * @param key 属性键
-     * @param type 目标类型
-     * @param <T> 泛型类型
-     * @return 转换后的结果
-     */
-    public <T> T getAttribute(String key, Class<T> type) {
-        Object value = this.attributes.get(key);
-        if (value == null) {
-            return null;
-        }
-        return type.cast(value);
     }
 
 }

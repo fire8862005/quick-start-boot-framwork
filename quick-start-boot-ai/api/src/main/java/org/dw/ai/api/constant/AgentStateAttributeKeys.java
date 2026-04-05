@@ -23,9 +23,9 @@ public final class AgentStateAttributeKeys {
     /**
      * 原始请求附加属性。
      */
-    @SuppressWarnings("unchecked")
+    @SuppressWarnings({"rawtypes", "unchecked"})
     public static final AttributeKey<Map<String, Object>> REQUEST_ATTRIBUTES =
-            AttributeKey.valueOf("requestAttributes", value -> value == null ? null : (Map<String, Object>) value);
+            (AttributeKey) AttributeKey.valueOf("requestAttributes", Map.class);
 
     /**
      * 审批标题。

@@ -1,13 +1,12 @@
 package quick.start.boot.core.attribute;
 
 import java.util.Objects;
-import java.util.function.Function;
 
 /**
  * 通用属性键。
  * <p>
  * 参考 Netty 的 {@code AttributeKey} 设计，用一个稳定的键名绑定一个明确的值类型，
- * 避免业务代码在不同位置反复书写裸字符串属性名，并把类型转换风险留到运行期。
+ * 让上下文读写过程尽量围绕“键本身”而不是散落的裸字符串展开。
  *
  * @param <T> 属性值类型
  */
@@ -15,15 +14,15 @@ public final class AttributeKey<T> {
 
     private final String name;
 
-    private final Function<Object, T> converter;
+    private final Class<T> type;
 
-    private AttributeKey(String name, Function<Object, T> converter) {
+    private AttributeKey(String name, Class<T> type) {
         this.name = Objects.requireNonNull(name, "name");
-        this.converter = Objects.requireNonNull(converter, "converter");
+        this.type = Objects.requireNonNull(type, "type");
     }
 
     /**
-     * 创建一个基于目标类型强转的属性键。
+     * 创建一个基于目标类型的属性键。
      *
      * @param name 键名
      * @param type 属性值类型
@@ -31,22 +30,7 @@ public final class AttributeKey<T> {
      * @return 属性键
      */
     public static <T> AttributeKey<T> valueOf(String name, Class<T> type) {
-        Objects.requireNonNull(type, "type");
-        return new AttributeKey<>(name, value -> value == null ? null : type.cast(value));
-    }
-
-    /**
-     * 创建一个基于自定义转换器的属性键。
-     * <p>
-     * 适用于 {@code Map<String, Object>} 这类运行期只能拿到原始类型的场景。
-     *
-     * @param name 键名
-     * @param converter 自定义转换器
-     * @param <T> 值类型
-     * @return 属性键
-     */
-    public static <T> AttributeKey<T> valueOf(String name, Function<Object, T> converter) {
-        return new AttributeKey<>(name, converter);
+        return new AttributeKey<>(name, type);
     }
 
     /**
@@ -59,13 +43,26 @@ public final class AttributeKey<T> {
     }
 
     /**
+     * 获取属性值类型。
+     *
+     * @return 属性值类型
+     */
+    public Class<T> type() {
+        return this.type;
+    }
+
+    /**
      * 把原始对象转换成目标类型。
      *
      * @param value 原始值
      * @return 转换后的结果
      */
+    @SuppressWarnings("unchecked")
     public T cast(Object value) {
-        return this.converter.apply(value);
+        if (value == null) {
+            return null;
+        }
+        return this.type.cast(value);
     }
 
     @Override
