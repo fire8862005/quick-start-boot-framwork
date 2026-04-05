@@ -1,0 +1,43 @@
+services:
+  ollama:
+    image: ${OLLAMA_IMAGE}
+    container_name: ${OLLAMA_CONTAINER_NAME}
+    hostname: ollama
+    restart: unless-stopped
+    environment:
+      OLLAMA_HOST: ${OLLAMA_HOST}
+    ports:
+      - "${OLLAMA_HOST_PORT}:11434"
+    volumes:
+      - "${OLLAMA_DATA_DIR}:/root/.ollama"
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list > /tmp/ollama-healthcheck.log 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    networks:
+      - common-net
+
+  ollama-model-init:
+    image: ${OLLAMA_IMAGE}
+    container_name: ${OLLAMA_INIT_CONTAINER_NAME}
+    profiles: ["init"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        export OLLAMA_HOST="http://ollama:11434"
+        ollama pull ${OLLAMA_CHAT_MODEL}
+        ollama pull ${OLLAMA_EMBED_MODEL}
+    networks:
+      - common-net
+
+networks:
+  common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
+    external: true

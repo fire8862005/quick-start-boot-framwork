@@ -21,7 +21,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 /**
  * PostgreSQL + pgvector 存储自动装配。
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration",
+        "org.springframework.ai.vectorstore.pgvector.autoconfigure.PgVectorStoreAutoConfiguration"
+})
 @EnableConfigurationProperties(QuickAiJdbcProperties.class)
 @ConditionalOnBean({DataSource.class, VectorStore.class})
 public class QuickAiPgvectorMemoryAutoConfiguration {

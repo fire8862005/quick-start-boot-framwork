@@ -41,38 +41,38 @@ public class QuickAiLiteflowAutoConfiguration {
         };
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    @Bean("agentPromptCmp")
+    @ConditionalOnMissingBean(name = "agentPromptCmp")
     public AgentPromptComponent agentPromptComponent() {
         return new AgentPromptComponent();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    @Bean("agentMemoryReadCmp")
+    @ConditionalOnMissingBean(name = "agentMemoryReadCmp")
     public AgentMemoryReadComponent agentMemoryReadComponent() {
         return new AgentMemoryReadComponent();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    @Bean("agentToolLoopCmp")
+    @ConditionalOnMissingBean(name = "agentToolLoopCmp")
     public AgentToolLoopComponent agentToolLoopComponent() {
         return new AgentToolLoopComponent();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    @Bean("agentApprovalCmp")
+    @ConditionalOnMissingBean(name = "agentApprovalCmp")
     public AgentApprovalComponent agentApprovalComponent() {
         return new AgentApprovalComponent();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    @Bean("agentMemoryWriteCmp")
+    @ConditionalOnMissingBean(name = "agentMemoryWriteCmp")
     public AgentMemoryWriteComponent agentMemoryWriteComponent() {
         return new AgentMemoryWriteComponent();
     }
 
-    @Bean
-    @ConditionalOnMissingBean
+    @Bean("agentFinalizeCmp")
+    @ConditionalOnMissingBean(name = "agentFinalizeCmp")
     public AgentFinalizeComponent agentFinalizeComponent() {
         return new AgentFinalizeComponent();
     }

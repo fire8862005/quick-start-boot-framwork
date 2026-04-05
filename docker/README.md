@@ -21,6 +21,7 @@
 当前已统一文档与脚本入口的数据库：
 - Oracle
 - PostgreSQL
+- PostgreSQL + pgvector
 - MySQL
 - MongoDB
 
@@ -42,6 +43,7 @@
 - `pulsar/README.md`
 - `oracle/README.md`
 - `postgres/README.md`
+- `postgres-pgvector/README.md`
 - `mysql/README.md`
 - `mongodb/README.md`
 - `hertzbeat/README.md`
@@ -68,6 +70,10 @@ PostgreSQL:
 - 备份：`cd postgres && bash run-backup.sh`
 - 重置恢复：`cd postgres && bash run-reset-restore.sh`
 
+PostgreSQL + pgvector:
+- 启动：`cd postgres-pgvector && docker compose up -d`
+- 停止：`cd postgres-pgvector && docker compose down`
+
 MySQL:
 - 备份：`cd mysql && bash run-backup.sh`
 - 重置恢复：`cd mysql && bash run-reset-restore.sh`
@@ -91,6 +97,11 @@ RocketMQ:
 Pulsar:
 - 启动：`cd pulsar && docker compose up -d`
 - 停止：`cd pulsar && docker compose down`
+
+Ollama:
+- 启动：`cd ollama && docker compose up -d`
+- 模型预热：`cd ollama && docker compose --profile init up ollama-model-init`
+- 停止：`cd ollama && docker compose down`
 
 查看帮助：
 - `bash <script> --help`

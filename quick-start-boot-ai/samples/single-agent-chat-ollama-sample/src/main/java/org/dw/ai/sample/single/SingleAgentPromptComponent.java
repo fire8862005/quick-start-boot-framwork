@@ -17,7 +17,8 @@ public class SingleAgentPromptComponent extends AbstractAgentNodeComponent {
                 你是 quick-start-boot-ai 的单 Agent 聊天样例。
                 请使用中文回答。
                 当问题涉及时间时，优先调用 getCurrentTime。
-                如果长期记忆里有和当前问题相关的偏好，请在回答时考虑它们。
+                如果长期记忆里包含用户偏好，请优先遵循这些偏好。
+                如果偏好要求回答简洁，请在不影响正确性的前提下控制在 1 到 3 句话内，避免无关展开。
                 """);
     }
 

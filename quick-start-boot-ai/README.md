@@ -18,6 +18,225 @@
 - `quick-start-boot-ai`
   负责 Agent 运行时语义：`AgentState / Tool / Model / Memory / Checkpoint / Approval / Observability`
 
+## 架构图
+
+下面这张图描述的是当前 AI 骨架的完整分层关系。
+
+```mermaid
+flowchart TB
+    User["业务方 / 前端 / 调用方"]
+    Biz["业务应用<br/>@AgentTool / @LiteflowComponent / liteflow/flow.el.xml"]
+    Starter["quick-start-boot-ai-starter"]
+    WebStarter["quick-start-boot-ai-web-starter"]
+    EvalStarter["quick-start-boot-ai-evaluation-starter"]
+    ToolStarter["quick-start-boot-ai-tool-starter"]
+    NotifyStarter["approval-notifier-* -starter"]
+
+    Gateway["AgentGateway"]
+    Runtime["AgentRuntimeService<br/>run / checkpoint / interrupt / response"]
+    Observer["AgentObserver / AgentEventListener"]
+    ToolRegistry["AgentToolRegistry<br/>ToolInvocationHandler"]
+    Approval["ApprovalGateway"]
+    Memory["AgentMemoryStore"]
+    RunStore["RunStore / CheckpointStore"]
+    Model["ModelGateway"]
+
+    LiteFlow["LiteFlow"]
+    Nodes["内置 Agent 组件<br/>agentMemoryReadCmp / agentPromptCmp / agentToolLoopCmp / agentApprovalCmp / agentMemoryWriteCmp / agentFinalizeCmp"]
+
+    OpenAI["model-openai-starter"]
+    DashScope["model-dashscope-starter"]
+    Ollama["model-ollama-starter"]
+    Zhipu["model-zhipu-starter"]
+    Pgvector["memory-pgvector-starter<br/>PostgreSQL + pgvector"]
+    EvalImpl["evaluation-starter<br/>run 评测 / prompt trace"]
+    NotifyImpl["Webhook / Console / WeCom / Feishu / DingTalk"]
+
+    User --> Biz
+    Biz --> Starter
+    Biz -. 可选 .-> WebStarter
+    Biz -. 可选 .-> EvalStarter
+    Biz -. 可选 .-> ToolStarter
+    Biz -. 可选 .-> NotifyStarter
+
+    Starter --> Gateway
+    Starter --> LiteFlow
+    Gateway --> Runtime
+    Gateway --> LiteFlow
+    LiteFlow --> Nodes
+
+    Nodes --> Runtime
+    Nodes --> ToolRegistry
+    Nodes --> Approval
+    Nodes --> Memory
+    Nodes --> Model
+
+    Runtime --> RunStore
+    Runtime --> Observer
+
+    ToolRegistry --> ToolStarter
+    Approval --> NotifyImpl
+    Memory --> Pgvector
+    RunStore --> Pgvector
+    Observer --> EvalImpl
+
+    Model --> OpenAI
+    Model --> DashScope
+    Model --> Ollama
+    Model --> Zhipu
+```
+
+这张图要表达的核心点是：
+
+- 控制流已经完全交给 `LiteFlow`
+- AI 骨架自己的核心职责收敛为运行时语义，而不是继续自研流程引擎
+- 业务侧通常只需要关心三件事：
+  - 写 LiteFlow 规则
+  - 写 `@AgentTool`
+  - 按需引入 provider / memory / web / evaluation / notifier starter
+
+## 时序图
+
+### 1. 标准单轮执行时序
+
+下面这张图对应的是当前最常见的闭环：`Web/业务调用 -> AgentGateway -> LiteFlow -> Model + ToolLoop -> 持久化 -> 返回结果`。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller as 调用方 / 前端
+    participant Web as Web Starter / 业务 Controller
+    participant Gateway as AgentGateway
+    participant Runtime as AgentRuntimeService
+    participant Flow as LiteFlow
+    participant MemoryRead as agentMemoryReadCmp
+    participant Prompt as agentPromptCmp / 自定义提示词节点
+    participant ToolLoop as agentToolLoopCmp
+    participant Model as ModelGateway
+    participant Tool as AgentTool / ToolInvocationHandler
+    participant MemoryWrite as agentMemoryWriteCmp
+    participant Store as RunStore / CheckpointStore / MemoryStore
+    participant Observer as Observer / Evaluation / Metrics
+
+    Caller->>Web: POST /quick-ai/api/runs
+    Web->>Gateway: start(AgentRequest)
+    Gateway->>Runtime: initializeState()
+    Gateway->>Runtime: createRun()
+    Runtime->>Store: create run + save checkpoint
+    Runtime->>Observer: agent.run.created
+
+    Gateway->>Flow: execute2Resp(workflowId, state)
+    Flow->>MemoryRead: process()
+    MemoryRead->>Store: search memories
+    MemoryRead->>Runtime: before/after node + checkpoint
+
+    Flow->>Prompt: process()
+    Prompt->>Runtime: before/after node + checkpoint
+
+    Flow->>ToolLoop: process()
+    ToolLoop->>Runtime: mark RUNNING
+    ToolLoop->>Observer: agent.model.invoke
+    ToolLoop->>Model: chat(systemPrompt, messages, tools)
+    alt 模型返回 tool calls
+        ToolLoop->>Runtime: mark WAITING_TOOL
+        ToolLoop->>Observer: agent.tool.started
+        ToolLoop->>Tool: execute(toolCall)
+        Tool->>Store: 业务工具可能写库 / 查库
+        ToolLoop->>Store: save tool execution
+        ToolLoop->>Observer: agent.tool.executed
+        ToolLoop->>Model: chat(追加 TOOL 消息后再次调用)
+    end
+    ToolLoop->>Runtime: before/after node + checkpoint
+
+    Flow->>MemoryWrite: process()
+    MemoryWrite->>Store: save long-term memories
+    MemoryWrite->>Runtime: before/after node + checkpoint
+
+    Flow-->>Gateway: LiteflowResponse(success)
+    Gateway->>Runtime: complete()
+    Runtime->>Store: update run status=COMPLETED
+    Runtime->>Observer: agent.run.status
+    Gateway-->>Web: AgentResponse
+    Web-->>Caller: 最终回复
+```
+
+### 2. 审批 / 中断 / 恢复时序
+
+下面这张图对应 `approval-todo` 这一类链路，重点是“中断后不丢状态，审批通过后继续执行”。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller as 调用方 / 前端
+    participant Gateway as AgentGateway
+    participant Runtime as AgentRuntimeService
+    participant Flow as LiteFlow
+    participant ApprovalCmp as agentApprovalCmp
+    participant ApprovalGateway as ApprovalGateway
+    participant Notifier as Console / Webhook / IM 发送器
+    participant Store as RunStore / CheckpointStore
+
+    Caller->>Gateway: start(AgentRequest)
+    Gateway->>Runtime: createRun()
+    Gateway->>Flow: execute2Resp()
+
+    Flow->>ApprovalCmp: processSwitch()
+    ApprovalCmp->>ApprovalCmp: 构造 ApprovalRequest
+    ApprovalCmp->>ApprovalGateway: submit(ApprovalRequest)
+    ApprovalGateway->>Notifier: 异步发送审批通知
+    ApprovalCmp-->>Flow: throw AgentInterruptException(APPROVAL)
+
+    Flow-->>Gateway: LiteflowResponse(failed with interrupt)
+    Gateway->>Runtime: interrupt(status=WAITING_APPROVAL)
+    Gateway->>Runtime: saveCheckpoint()
+    Runtime->>Store: 持久化 run + checkpoint + interrupt
+    Gateway-->>Caller: AgentResponse(WAITING_APPROVAL)
+
+    Caller->>Gateway: resume(runId, ResumeCommand.approval(APPROVED))
+    Gateway->>Runtime: restoreState(runId)
+    Gateway->>Flow: execute2Resp()
+    Flow->>ApprovalCmp: processSwitch()
+    ApprovalCmp->>ApprovalCmp: 根据 ResumeCommand 选择 approvedTarget
+    Flow->>Flow: 继续后续节点(agentToolLoopCmp...)
+    Flow-->>Gateway: LiteflowResponse(success)
+    Gateway->>Runtime: complete()
+    Gateway-->>Caller: AgentResponse(COMPLETED)
+```
+
+### 3. 标准 Web/SSE 接口时序
+
+下面这张图对应 `web-starter` 当前已经提供的标准接口模板。
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Frontend as 前端
+    participant Http as QuickAiWebController
+    participant Sse as QuickAiSseController
+    participant Gateway as AgentGateway
+    participant Observer as CompositeAgentObserver
+
+    alt 普通 HTTP
+        Frontend->>Http: POST /quick-ai/api/runs
+        Http->>Gateway: start(request)
+        Gateway-->>Http: AgentResponse
+        Http-->>Frontend: JSON
+    else SSE
+        Frontend->>Sse: POST /quick-ai/api/runs/stream
+        Sse->>Observer: 注册当前 runId 的动态监听器
+        Sse->>Gateway: start(request with runId)
+        Observer-->>Sse: agent.tool.started
+        Sse-->>Frontend: tool_started
+        Observer-->>Sse: agent.tool.executed
+        Sse-->>Frontend: tool_finished
+        Gateway-->>Sse: AgentResponse
+        Sse-->>Frontend: token / final_message
+        Sse->>Observer: 注销动态监听器
+    end
+```
+
+如果你后面要继续扩到“模型 token 级流式输出”，这张图里 `Gateway -> Sse` 之间还需要再增加一层真正的模型流式回调桥接；当前版本已经具备的是“run 级事件流”，不是 provider 原生 token streaming。
+
 ## 模块结构
 
 - `quick-start-boot-ai`
@@ -541,8 +760,14 @@ quick:
 - `single-agent-chat`
   - 最小闭环
   - 对应样例：
-    [single-agent-chat-sample/README.md](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/single-agent-chat-sample/README.md)
+    [single-agent-chat-openai-sample/README.md](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/single-agent-chat-openai-sample/README.md)
   - 已同步体现 `tool/evaluation/web` starter
+  - OpenAI-compatible 路线建议从这个样例开始
+- `single-agent-chat-ollama`
+  - 最小闭环
+  - 对应样例：
+    [single-agent-chat-ollama-sample/README.md](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/single-agent-chat-ollama-sample/README.md)
+  - 原生 Ollama 路线建议从这个样例开始
 - `if-agent-chat`
   - `IF` 最佳实践
 - `switch-agent-chat`

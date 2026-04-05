@@ -65,6 +65,13 @@
 - [quick-start-boot-ai/README.md](quick-start-boot-ai/README.md)
 - [quick-start-boot-ai/samples/README.md](quick-start-boot-ai/samples/README.md)
 
+`quick-start-boot-ai/README.md` 里现在已经补了：
+
+- 完整分层架构图
+- 标准单轮执行时序图
+- 审批 / 中断 / 恢复时序图
+- Web / SSE 接口时序图
+
 ## MQTT 模块
 
 `quick-start-boot-mqtt` 已统一为单核心、多适配器结构，当前定位是：

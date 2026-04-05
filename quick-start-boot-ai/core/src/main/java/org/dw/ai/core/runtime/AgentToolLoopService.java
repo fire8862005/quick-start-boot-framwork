@@ -113,9 +113,6 @@ public class AgentToolLoopService {
                             AgentMessageMetadataKeys.TOOL_NAME, result.toolName(),
                             AgentMessageMetadataKeys.TOOL_RESULT, result)));
         }
-        this.observer.observe(new AgentEvent("agent.memory.hit", state.getRunId(), state.getWorkflowId(),
-                state.getCurrentNodeId(), LocalDateTime.now(),
-                Map.of("hitCount", state.getRetrievedMemories().size())));
     }
 
     /**

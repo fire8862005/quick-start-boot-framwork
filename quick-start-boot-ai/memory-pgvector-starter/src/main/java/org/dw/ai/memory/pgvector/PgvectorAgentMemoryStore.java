@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.dw.ai.api.model.AgentMemoryQuery;
 import org.dw.ai.api.model.AgentMemoryRecord;
@@ -49,7 +50,7 @@ public class PgvectorAgentMemoryStore implements AgentMemoryStore {
     @Override
     public void save(List<AgentMemoryRecord> records) {
         List<Document> documents = records.stream()
-                .map(record -> new Document(record.id(), record.content(), metadata(record)))
+                .map(record -> new Document(normalizeDocumentId(record.id()), record.content(), metadata(record)))
                 .toList();
         this.vectorStore.add(documents);
     }
@@ -116,6 +117,25 @@ public class PgvectorAgentMemoryStore implements AgentMemoryStore {
 
     private LocalDateTime normalizeCreatedAt(LocalDateTime createdAt) {
         return createdAt == null ? LocalDateTime.now() : createdAt;
+    }
+
+    private String normalizeDocumentId(String rawId) {
+        if (rawId == null || rawId.isBlank()) {
+            return UUID.randomUUID().toString();
+        }
+        try {
+            return UUID.fromString(rawId).toString();
+        }
+        catch (IllegalArgumentException ignore) {
+            // 继续尝试把 32 位无横线 UUID 规范化。
+        }
+        if (rawId.matches("^[0-9a-fA-F]{32}$")) {
+            String normalized = rawId.replaceFirst(
+                    "([0-9a-fA-F]{8})([0-9a-fA-F]{4})([0-9a-fA-F]{4})([0-9a-fA-F]{4})([0-9a-fA-F]{12})",
+                    "$1-$2-$3-$4-$5");
+            return UUID.fromString(normalized).toString();
+        }
+        return UUID.randomUUID().toString();
     }
 
 }

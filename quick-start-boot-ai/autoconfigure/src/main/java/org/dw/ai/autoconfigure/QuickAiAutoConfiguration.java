@@ -46,7 +46,12 @@ import quick.start.boot.json.api.JsonOperations;
 /**
  * AI 骨架基础自动装配。
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = {
+        "org.dw.ai.model.openai.autoconfigure.QuickAiOpenAiModelAutoConfiguration",
+        "org.dw.ai.model.ollama.autoconfigure.QuickAiOllamaModelAutoConfiguration",
+        "org.dw.ai.model.zhipu.autoconfigure.QuickAiZhipuModelAutoConfiguration",
+        "org.dw.ai.memory.pgvector.autoconfigure.QuickAiPgvectorMemoryAutoConfiguration"
+})
 @EnableConfigurationProperties(QuickAiProperties.class)
 public class QuickAiAutoConfiguration {
 
@@ -140,7 +145,7 @@ public class QuickAiAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(AgentObserver.class)
     public AgentObserver agentObserver(ObjectProvider<AgentEventListener> listeners) {
-        return new CompositeAgentObserver(listeners.orderedStream().toList());
+        return new CompositeAgentObserver(listeners.orderedStream().distinct().toList());
     }
 
     @Bean

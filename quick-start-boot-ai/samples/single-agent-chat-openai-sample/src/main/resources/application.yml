@@ -45,9 +45,9 @@ spring:
     vectorstore:
       pgvector:
         initialize-schema: true
-        dimensions: 1536
+        dimensions: ${AI_VECTOR_DIMENSIONS:1536}
         table-name: vector_store
 
 liteflow:
-  # 规则文件统一放在 classpath:litedflow 目录下，首版不接数据库/Nacos 动态规则源。
+  # 规则文件统一放在 classpath:liteflow 目录下，首版不接数据库/Nacos 动态规则源。
   rule-source: classpath*:liteflow/*.el.xml

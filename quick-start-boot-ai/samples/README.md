@@ -13,12 +13,14 @@
 - `quick-start-boot-ai-web-starter`
   演示标准 HTTP / SSE 接口模板
 - 模型 provider starter
-  样例默认使用 `quick-start-boot-ai-model-openai-starter`，也说明了如何切换到 DashScope / Ollama / 智谱
+  样例现在按 provider 路线拆成独立示例，不再在同一个 sample 里混放多条模型接法
 
 ## 样例列表
 
-- [single-agent-chat-sample](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/single-agent-chat-sample/README.md)
-  用途：最小单 Agent 闭环，同时覆盖 `IF / SWITCH / WHEN / 子链路`
+- [single-agent-chat-openai-sample](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/single-agent-chat-openai-sample/README.md)
+  用途：最小单 Agent 闭环，专门演示 `quick-start-boot-ai-model-openai-starter`
+- [single-agent-chat-ollama-sample](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/single-agent-chat-ollama-sample/README.md)
+  用途：最小单 Agent 闭环，专门演示 `quick-start-boot-ai-model-ollama-starter`
 - [approval-todo-sample](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/approval-todo-sample/README.md)
   用途：审批、中断、恢复，以及审批后的待办工具调用
 - [approval-notifier-sample](D:/code/java/develop platform/quick-start-boot-framwork/quick-start-boot-ai/samples/approval-notifier-sample/README.md)
@@ -27,7 +29,9 @@
 ## 样例共同特点
 
 - 默认数据库：`PostgreSQL + pgvector`
-- 默认模型接法：`OpenAI-compatible`
+- 默认模型接法：
+  - `single-agent-chat-openai-sample`：`OpenAI-compatible`
+  - `single-agent-chat-ollama-sample`：`Ollama 原生`
 - 默认编排：`LiteFlow EL/XML`
 - 默认标准接口：
   - `POST /quick-ai/api/runs`
@@ -42,18 +46,13 @@
 
 ## provider 切换说明
 
-样例现在默认依赖 `quick-start-boot-ai-model-openai-starter`。
+provider 推荐样例：
 
-如果你想直接复用样例代码切换 provider，可以这样替换：
-
-- DashScope / 百炼
-  - 依赖替换为 `quick-start-boot-ai-model-dashscope-starter`
-  - 配置继续走 `spring.ai.openai.*`
-- Ollama
-  - 依赖替换为 `quick-start-boot-ai-model-ollama-starter`
-  - 配置改为 `spring.ai.ollama.*`
+- OpenAI / DashScope / OneAPI / Ollama `/v1`
+  - 直接参考 `single-agent-chat-openai-sample`
+- Ollama 原生
+  - 直接参考 `single-agent-chat-ollama-sample`
 - 智谱
-  - 依赖替换为 `quick-start-boot-ai-model-zhipu-starter`
-  - 配置改为 `spring.ai.zhipuai.*`
+  - 可以从 `single-agent-chat-openai-sample` 复制一份，再把 provider starter 换成 `quick-start-boot-ai-model-zhipu-starter`
 
 也就是说，业务侧 sample 不需要改 workflow、tool、memory、approval 代码，通常只要切换 provider starter 和配置项即可。

@@ -9,7 +9,7 @@
     </chain>
 
     <chain name="timeSubChain">
-        THEN(timeSubPromptCmp,agentToolLoopCmp);
+        THEN(timeSubPromptCmp,agentPromptCmp,agentToolLoopCmp);
     </chain>
 
     <chain name="todoSubChain">
@@ -21,7 +21,7 @@
     </chain>
 
     <chain name="when-agent-chat">
-        THEN(WHEN(parallelToneCmp,parallelAudienceCmp),mergePromptCmp,agentToolLoopCmp,agentFinalizeCmp);
+        THEN(WHEN(parallelToneCmp,parallelAudienceCmp),mergePromptCmp,agentPromptCmp,agentToolLoopCmp,agentFinalizeCmp);
     </chain>
 
     <chain name="subchain-agent-chat">
@@ -29,7 +29,7 @@
     </chain>
 
     <chain name="commonPrepareSubChain">
-        THEN(agentMemoryReadCmp,subchainPromptCmp);
+        THEN(agentMemoryReadCmp,subchainPromptCmp,agentPromptCmp);
     </chain>
 
     <chain name="commonExecuteSubChain">
