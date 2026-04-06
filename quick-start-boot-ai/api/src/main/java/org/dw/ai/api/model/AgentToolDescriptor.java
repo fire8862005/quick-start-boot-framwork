@@ -12,5 +12,6 @@ public record AgentToolDescriptor(
         AgentToolRiskLevel riskLevel,
         long timeoutMillis,
         boolean idempotent,
-        AgentToolApprovalMode approvalMode) {
+        AgentToolApprovalMode approvalMode,
+        String approvalMessage) {
 }

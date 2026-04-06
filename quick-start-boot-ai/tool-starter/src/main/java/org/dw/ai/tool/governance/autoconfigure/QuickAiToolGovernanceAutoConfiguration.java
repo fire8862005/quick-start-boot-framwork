@@ -2,6 +2,7 @@ package org.dw.ai.tool.governance.autoconfigure;
 
 import java.util.concurrent.Executor;
 
+import org.dw.ai.api.port.ApprovalGateway;
 import org.dw.ai.core.tool.ToolInvocationHandler;
 import org.dw.ai.tool.governance.GovernedToolInvocationHandler;
 import org.dw.ai.tool.governance.InMemoryToolIdempotencyStore;
@@ -43,8 +44,9 @@ public class QuickAiToolGovernanceAutoConfiguration {
     @ConditionalOnMissingBean(ToolInvocationHandler.class)
     public ToolInvocationHandler toolInvocationHandler(Executor quickAiToolGovernanceExecutor,
                                                        ToolIdempotencyStore toolIdempotencyStore,
-                                                       QuickAiToolGovernanceProperties properties) {
-        return new GovernedToolInvocationHandler(quickAiToolGovernanceExecutor, toolIdempotencyStore, properties);
+                                                       QuickAiToolGovernanceProperties properties,
+                                                       ApprovalGateway approvalGateway) {
+        return new GovernedToolInvocationHandler(quickAiToolGovernanceExecutor, toolIdempotencyStore, properties, approvalGateway);
     }
 
 }

@@ -2,6 +2,7 @@ package org.dw.ai.orchestration.liteflow;
 
 import java.time.LocalDateTime;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,10 +22,20 @@ public abstract class AbstractAgentIfComponent extends NodeBooleanComponent {
         AgentFlowContext flowContext = flowContext();
         AgentState state = flowContext.getState();
         LocalDateTime startedAt = LocalDateTime.now();
+        if (state.shouldSkipNodeDuringResume(getNodeId())) {
+            Boolean recordedRoute = state.getAttribute(AgentStateAttributeKeys.ifRoute(getNodeId()));
+            if (recordedRoute == null) {
+                throw new IllegalStateException("恢复链路缺少 IF 节点历史结果: " + getNodeId());
+            }
+            this.agentRuntimeService.afterNodeSkipped(state, getNodeId(), startedAt, String.valueOf(recordedRoute),
+                    "恢复时沿用 IF 历史结果");
+            return recordedRoute;
+        }
         this.agentRuntimeService.beforeNode(state, getNodeId());
         try {
             boolean result = doProcessIf(flowContext);
-            this.agentRuntimeService.afterNodeSuccess(state, getNodeId(), startedAt);
+            state.putAttribute(AgentStateAttributeKeys.ifRoute(getNodeId()), result);
+            this.agentRuntimeService.afterNodeSuccess(state, getNodeId(), startedAt, String.valueOf(result));
             return result;
         }
         catch (AgentInterruptException ex) {

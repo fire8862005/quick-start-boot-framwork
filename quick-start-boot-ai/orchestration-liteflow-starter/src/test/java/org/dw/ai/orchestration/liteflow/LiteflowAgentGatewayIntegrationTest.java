@@ -35,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         "liteflow.rule-source=classpath*:liteflow/test-flow.el.xml",
         "liteflow.print-banner=false",
         "liteflow.print-execution-log=false",
+        "spring.main.web-application-type=none",
+        "quick.ai.approval.web.enabled=false",
         "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2,"
                 + "org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration,"

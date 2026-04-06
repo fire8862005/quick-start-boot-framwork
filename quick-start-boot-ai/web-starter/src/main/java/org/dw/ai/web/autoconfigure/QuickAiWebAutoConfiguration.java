@@ -3,7 +3,7 @@ package org.dw.ai.web.autoconfigure;
 import java.util.concurrent.Executor;
 
 import org.dw.ai.api.gateway.AgentGateway;
-import org.dw.ai.api.port.AgentObserver;
+import org.dw.ai.core.observer.CompositeAgentObserver;
 import org.dw.ai.evaluation.AgentEvaluationService;
 import org.dw.ai.web.config.QuickAiWebProperties;
 import org.dw.ai.web.controller.QuickAiEvaluationController;
@@ -56,7 +56,7 @@ public class QuickAiWebAutoConfiguration {
     public QuickAiSseController quickAiSseController(AgentGateway agentGateway,
                                                      Executor quickAiWebSseExecutor,
                                                      QuickAiWebProperties properties,
-                                                     AgentObserver agentObserver) {
+                                                     CompositeAgentObserver agentObserver) {
         return new QuickAiSseController(agentGateway, quickAiWebSseExecutor, properties, agentObserver);
     }
 

@@ -3,6 +3,7 @@ package org.dw.ai.core.runtime;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.constant.ApprovalMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentCheckpoint;
 import org.dw.ai.api.model.AgentEvent;
@@ -68,6 +69,11 @@ public class AgentRuntimeService {
                 .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
         AgentState state = this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class);
         state.setResumeCommand(resumeCommand);
+        if (state.getCurrentNodeId() != null && !state.getCurrentNodeId().isBlank()) {
+            state.setResumeTargetNodeId(state.getCurrentNodeId());
+            state.setReplayingBeforeResumeTarget(true);
+        }
+        applyResumeCommand(state, resumeCommand);
         return state;
     }
 
@@ -96,18 +102,36 @@ public class AgentRuntimeService {
     }
 
     public void afterNodeSuccess(AgentState state, String nodeId, LocalDateTime startedAt) {
+        afterNodeSuccess(state, nodeId, startedAt, null);
+    }
+
+    public void afterNodeSuccess(AgentState state, String nodeId, LocalDateTime startedAt, String routeKey) {
         this.runStore.saveNodeExecution(new AgentNodeExecutionRecord(
                 AgentIds.newId(),
                 state.getRunId(),
                 state.getWorkflowId(),
                 nodeId,
                 AgentNodeStatus.SUCCEEDED,
-                null,
+                routeKey,
                 null,
                 startedAt,
                 LocalDateTime.now()));
         saveCheckpoint(state);
         publish("agent.node.succeeded", state, Map.of("nodeId", nodeId));
+    }
+
+    public void afterNodeSkipped(AgentState state, String nodeId, LocalDateTime startedAt, String routeKey, String reason) {
+        this.runStore.saveNodeExecution(new AgentNodeExecutionRecord(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                nodeId,
+                AgentNodeStatus.SKIPPED,
+                routeKey,
+                reason,
+                startedAt,
+                LocalDateTime.now()));
+        publish("agent.node.skipped", state, Map.of("nodeId", nodeId, "reason", reason));
     }
 
     public void afterNodeFailed(AgentState state, String nodeId, LocalDateTime startedAt, Exception exception) {
@@ -202,6 +226,34 @@ public class AgentRuntimeService {
     private void publish(String eventName, AgentState state, Map<String, Object> attributes) {
         this.observer.observe(new AgentEvent(eventName, state.getRunId(), state.getWorkflowId(), state.getCurrentNodeId(),
                 LocalDateTime.now(), attributes));
+    }
+
+    private void applyResumeCommand(AgentState state, ResumeCommand resumeCommand) {
+        if (resumeCommand == null || resumeCommand.type() != org.dw.ai.api.model.ResumeCommandType.APPROVAL) {
+            return;
+        }
+        if (state.getPendingApproval() == null || state.getPendingApproval().metadata() == null) {
+            return;
+        }
+        Object approvalKind = state.getPendingApproval().metadata().get(ApprovalMetadataKeys.APPROVAL_KIND);
+        if (!ApprovalMetadataKeys.APPROVAL_KIND_TOOL.equals(String.valueOf(approvalKind))) {
+            return;
+        }
+        Object toolCallId = state.getPendingApproval().metadata().get(ApprovalMetadataKeys.TOOL_CALL_ID);
+        if (toolCallId == null || String.valueOf(toolCallId).isBlank()) {
+            return;
+        }
+        String toolCallIdText = String.valueOf(toolCallId);
+        state.putAttribute(AgentStateAttributeKeys.toolApprovalDecision(toolCallIdText), resumeCommand.approvalDecision());
+        if (resumeCommand.approvalDecision() == org.dw.ai.api.model.ApprovalDecision.APPROVED) {
+            state.putAttribute(AgentStateAttributeKeys.toolApprovalGranted(toolCallIdText), Boolean.TRUE);
+        }
+        else {
+            state.removeAttribute(AgentStateAttributeKeys.toolApprovalGranted(toolCallIdText));
+        }
+        // 工具审批恢复不再经过 agentApprovalCmp，因此在恢复前就要把挂起态清掉。
+        state.setPendingApproval(null);
+        state.setResumeCommand(null);
     }
 
 }

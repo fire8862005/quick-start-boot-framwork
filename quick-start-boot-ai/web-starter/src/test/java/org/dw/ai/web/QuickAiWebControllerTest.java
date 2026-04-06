@@ -32,6 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "quick.ai.web.enabled=true",
+        "quick.ai.approval.web.enabled=false",
         "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2,"
                 + "org.dw.ai.orchestration.liteflow.autoconfigure.QuickAiLiteflowAutoConfiguration"
 })

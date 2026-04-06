@@ -14,7 +14,11 @@ import org.dw.ai.api.port.CheckpointStore;
 import org.dw.ai.api.port.ModelGateway;
 import org.dw.ai.api.port.RunStore;
 import org.dw.ai.autoconfigure.approval.ConsoleApprovalNotificationSender;
+import org.dw.ai.autoconfigure.approval.NoopApprovalWebRequestAuthorizer;
+import org.dw.ai.autoconfigure.approval.ApprovalWebAuthMode;
+import org.dw.ai.autoconfigure.approval.ApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.QuickAiApprovalController;
+import org.dw.ai.autoconfigure.approval.TokenApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.WebhookApprovalNotificationSender;
 import org.dw.ai.core.approval.DefaultApprovalGateway;
 import org.dw.ai.core.memory.AgentMemoryPolicyRegistry;
@@ -143,9 +147,15 @@ public class QuickAiAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(AgentObserver.class)
-    public AgentObserver agentObserver(ObjectProvider<AgentEventListener> listeners) {
+    @ConditionalOnMissingBean(CompositeAgentObserver.class)
+    public CompositeAgentObserver compositeAgentObserver(ObjectProvider<AgentEventListener> listeners) {
         return new CompositeAgentObserver(listeners.orderedStream().distinct().toList());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AgentObserver.class)
+    public AgentObserver agentObserver(CompositeAgentObserver compositeAgentObserver) {
+        return compositeAgentObserver;
     }
 
     @Bean
@@ -158,9 +168,9 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnMissingBean
     public AgentRuntimeService agentRuntimeService(RunStore runStore,
                                                    CheckpointStore checkpointStore,
-                                                   AgentObserver agentObserver,
+                                                   CompositeAgentObserver compositeAgentObserver,
                                                    JsonOperations jsonOperations) {
-        return new AgentRuntimeService(runStore, checkpointStore, agentObserver, jsonOperations);
+        return new AgentRuntimeService(runStore, checkpointStore, compositeAgentObserver, jsonOperations);
     }
 
     @Bean
@@ -168,12 +178,28 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnMissingBean
     public AgentToolLoopService agentToolLoopService(ModelGateway modelGateway,
                                                      AgentToolRegistry agentToolRegistry,
-                                                     AgentObserver agentObserver,
+                                                     CompositeAgentObserver compositeAgentObserver,
                                                      AgentExecutionOptions agentExecutionOptions,
                                                      AgentRuntimeService agentRuntimeService,
                                                      ToolInvocationHandler toolInvocationHandler) {
-        return new AgentToolLoopService(modelGateway, agentToolRegistry, agentObserver, agentExecutionOptions,
+        return new AgentToolLoopService(modelGateway, agentToolRegistry, compositeAgentObserver, agentExecutionOptions,
                 agentRuntimeService, toolInvocationHandler);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnClass(DispatcherServlet.class)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnProperty(prefix = "quick.ai.approval.web", name = "enabled", havingValue = "true", matchIfMissing = true)
+    public ApprovalWebRequestAuthorizer approvalWebRequestAuthorizer(QuickAiProperties properties) {
+        QuickAiProperties.Approval.Web web = properties.getApproval().getWeb();
+        if (web.getAuthMode() == ApprovalWebAuthMode.NONE) {
+            return new NoopApprovalWebRequestAuthorizer();
+        }
+        if (web.getAuthToken() == null || web.getAuthToken().isBlank()) {
+            throw new IllegalStateException("quick.ai.approval.web.auth-token 未配置，审批接口默认要求开启 token 鉴权");
+        }
+        return new TokenApprovalWebRequestAuthorizer(web.getAuthHeaderName(), web.getAuthToken());
     }
 
     @Bean
@@ -182,8 +208,9 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     @ConditionalOnProperty(prefix = "quick.ai.approval.web", name = "enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean
-    public QuickAiApprovalController quickAiApprovalController(AgentGateway agentGateway) {
-        return new QuickAiApprovalController(agentGateway);
+    public QuickAiApprovalController quickAiApprovalController(AgentGateway agentGateway,
+                                                               ApprovalWebRequestAuthorizer approvalWebRequestAuthorizer) {
+        return new QuickAiApprovalController(agentGateway, approvalWebRequestAuthorizer);
     }
 
 }

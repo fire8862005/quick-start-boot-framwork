@@ -2,6 +2,7 @@ package org.dw.ai.orchestration.liteflow;
 
 import java.time.LocalDateTime;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,10 +22,20 @@ public abstract class AbstractAgentSwitchComponent extends NodeSwitchComponent {
         AgentFlowContext flowContext = flowContext();
         AgentState state = flowContext.getState();
         LocalDateTime startedAt = LocalDateTime.now();
+        if (state.shouldSkipNodeDuringResume(getNodeId())) {
+            String recordedRoute = state.getAttribute(AgentStateAttributeKeys.switchRoute(getNodeId()));
+            if (recordedRoute == null || recordedRoute.isBlank()) {
+                throw new IllegalStateException("恢复链路缺少 SWITCH 节点历史分支: " + getNodeId());
+            }
+            this.agentRuntimeService.afterNodeSkipped(state, getNodeId(), startedAt, recordedRoute,
+                    "恢复时沿用 SWITCH 历史分支");
+            return recordedRoute;
+        }
         this.agentRuntimeService.beforeNode(state, getNodeId());
         try {
             String route = doProcessSwitch(flowContext);
-            this.agentRuntimeService.afterNodeSuccess(state, getNodeId(), startedAt);
+            state.putAttribute(AgentStateAttributeKeys.switchRoute(getNodeId()), route);
+            this.agentRuntimeService.afterNodeSuccess(state, getNodeId(), startedAt, route);
             return route;
         }
         catch (AgentInterruptException ex) {

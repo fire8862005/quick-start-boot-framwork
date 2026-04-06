@@ -39,6 +39,35 @@ public class AgentState {
      */
     private long checkpointSequence;
 
+    /**
+     * 工具循环已进入到第几轮。
+     * <p>
+     * 当工具执行过程中发生审批或其他中断时，需要把当前轮次一起持久化，
+     * 恢复后才能继续原来的 loop，而不是重新从第一轮开始跑。
+     */
+    private int toolLoopIteration;
+
+    /**
+     * 当前尚未完成的工具调用列表。
+     * <p>
+     * 这个列表主要用于“工具审批后继续执行”场景：模型已经给出了 tool calls，
+     * 但工具还没真正执行完成，所以恢复时要直接接着跑这些 tool calls。
+     */
+    private final List<AgentToolCallRequest> pendingToolCalls = new ArrayList<>();
+
+    /**
+     * 当前是否处于“恢复前回放”阶段。
+     * <p>
+     * LiteFlow 恢复时会重新进入整条 chain，所以框架需要在到达真正的恢复节点之前，
+     * 统一跳过已经完成的节点，避免业务副作用被重复执行。
+     */
+    private boolean replayingBeforeResumeTarget;
+
+    /**
+     * 恢复时真正要重新进入的节点 id。
+     */
+    private String resumeTargetNodeId;
+
     private ApprovalRequest pendingApproval;
 
     private ResumeCommand resumeCommand;
@@ -71,6 +100,53 @@ public class AgentState {
      */
     public <T> T getAttribute(AttributeKey<T> key) {
         return key.cast(this.attributes.get(key.name()));
+    }
+
+    /**
+     * 使用通用属性键移除属性。
+     *
+     * @param key 属性键
+     * @param <T> 值类型
+     */
+    public <T> void removeAttribute(AttributeKey<T> key) {
+        this.attributes.remove(key.name());
+    }
+
+    /**
+     * 替换当前挂起的 tool calls。
+     *
+     * @param toolCalls 最新挂起 tool calls
+     */
+    public void replacePendingToolCalls(List<AgentToolCallRequest> toolCalls) {
+        this.pendingToolCalls.clear();
+        if (toolCalls != null && !toolCalls.isEmpty()) {
+            this.pendingToolCalls.addAll(toolCalls);
+        }
+    }
+
+    /**
+     * 清空当前挂起的 tool calls。
+     */
+    public void clearPendingToolCalls() {
+        this.pendingToolCalls.clear();
+    }
+
+    /**
+     * 判断当前节点在恢复回放阶段是否应该被跳过。
+     *
+     * @param nodeId 当前节点 id
+     * @return true 表示当前节点已经在中断前执行过，恢复时只需要跳过
+     */
+    public boolean shouldSkipNodeDuringResume(String nodeId) {
+        if (!this.replayingBeforeResumeTarget || this.resumeTargetNodeId == null || this.resumeTargetNodeId.isBlank()) {
+            return false;
+        }
+        if (this.resumeTargetNodeId.equals(nodeId)) {
+            this.replayingBeforeResumeTarget = false;
+            this.resumeTargetNodeId = null;
+            return false;
+        }
+        return true;
     }
 
 }

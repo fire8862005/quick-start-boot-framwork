@@ -28,6 +28,9 @@ quick:
   ai:
     tool:
       default-timeout-millis: 10000
+      # 当工具审批被明确拒绝时：
+      # false -> 把拒绝结果作为失败的 tool result 回填给模型
+      # true  -> 直接让当前执行失败
       strict-approval: false
       idempotency:
         enabled: true
@@ -36,6 +39,11 @@ quick:
 ## 说明
 
 - `strict-approval=false`
-  - 如果工具命中了审批策略，但当前状态没有明确放行标记，只返回失败结果，不直接中断主链路
+  - 工具命中审批策略时，会先创建审批请求并中断当前 run，等待外部 approve/reject
+  - 如果审批被拒绝，则把拒绝结果作为失败的 tool result 回填给模型
 - `strict-approval=true`
-  - 如果工具命中了审批策略且未放行，会阻断执行
+  - 工具命中审批策略时，同样会先进入审批挂起
+  - 如果审批被拒绝，则直接阻断当前执行
+- `@ApprovalRequired`
+  - 可以直接标在工具方法或工具类上
+  - 如果 `@AgentTool` 没显式写 `approvalMode`，框架会自动把它视为 `REQUIRED`

@@ -2,6 +2,7 @@ package org.dw.ai.autoconfigure;
 
 import lombok.Getter;
 import lombok.Setter;
+import org.dw.ai.autoconfigure.approval.ApprovalWebAuthMode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -64,6 +65,26 @@ public class QuickAiProperties {
              * 审批入口基础路径。
              */
             private String basePath = "/quick-ai/approvals";
+
+            /**
+             * 审批入口的内建鉴权模式。
+             * <p>
+             * 默认走轻量 token 鉴权，避免审批接口在没有外层网关保护时直接裸露到公网。
+             * 如果确定由外层统一鉴权，或只在本地调试，可以显式改成 NONE。
+             */
+            private ApprovalWebAuthMode authMode = ApprovalWebAuthMode.TOKEN;
+
+            /**
+             * TOKEN 模式下使用的固定请求头名称。
+             */
+            private String authHeaderName = "X-Quick-AI-Approval-Token";
+
+            /**
+             * TOKEN 模式下使用的固定 token。
+             * <p>
+             * 默认模式要求显式配置这个值，否则启动时直接失败，避免高风险接口以无鉴权方式启动。
+             */
+            private String authToken;
 
         }
 

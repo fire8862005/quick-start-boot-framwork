@@ -11,7 +11,6 @@ import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentEvent;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
-import org.dw.ai.api.port.AgentObserver;
 import org.dw.ai.core.observer.CompositeAgentObserver;
 import org.dw.ai.web.config.QuickAiWebProperties;
 import org.dw.ai.web.dto.AgentRunRequest;
@@ -38,12 +37,12 @@ public class QuickAiSseController {
 
     private final QuickAiWebProperties properties;
 
-    private final AgentObserver agentObserver;
+    private final CompositeAgentObserver agentObserver;
 
     public QuickAiSseController(AgentGateway agentGateway,
                                 Executor quickAiWebSseExecutor,
                                 QuickAiWebProperties properties,
-                                AgentObserver agentObserver) {
+                                CompositeAgentObserver agentObserver) {
         this.agentGateway = agentGateway;
         this.quickAiWebSseExecutor = quickAiWebSseExecutor;
         this.properties = properties;
@@ -104,11 +103,7 @@ public class QuickAiSseController {
     }
 
     private AutoCloseable registerRunListener(String runId, SseEmitter emitter) {
-        if (!(this.agentObserver instanceof CompositeAgentObserver compositeAgentObserver)) {
-            return () -> {
-            };
-        }
-        return compositeAgentObserver.registerListener(event -> runId.equals(event.runId()), event -> {
+        return this.agentObserver.registerListener(event -> runId.equals(event.runId()), event -> {
             try {
                 sendRuntimeEvent(emitter, event);
             }

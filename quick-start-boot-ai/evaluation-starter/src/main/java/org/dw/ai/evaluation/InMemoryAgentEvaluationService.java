@@ -54,11 +54,16 @@ public class InMemoryAgentEvaluationService implements AgentEvaluationService, A
         if ("agent.tool.executed".equals(event.name())) {
             this.toolExecutedCount.incrementAndGet();
         }
+        if ("agent.memory.hit".equals(event.name())) {
+            Object hitCount = event.attributes().get("hitCount");
+            if (hitCount instanceof Number number) {
+                this.memoryHitCount.addAndGet(number.longValue());
+            }
+        }
         if ("agent.model.invoke".equals(event.name())) {
             Object messageCount = event.attributes().get("messageCount");
             Object toolCount = event.attributes().get("toolCount");
             Object systemPrompt = event.attributes().get("systemPrompt");
-            this.memoryHitCount.addAndGet(countMemoryHitsFromPrompt(systemPrompt));
             this.promptTraceRecords.addLast(new AgentPromptTraceRecord(
                     event.runId(),
                     event.workflowId(),
@@ -77,20 +82,6 @@ public class InMemoryAgentEvaluationService implements AgentEvaluationService, A
                 current = this.promptTraceCount.decrementAndGet();
             }
         }
-    }
-
-    private long countMemoryHitsFromPrompt(Object systemPrompt) {
-        if (systemPrompt == null) {
-            return 0;
-        }
-        String prompt = String.valueOf(systemPrompt);
-        if (!prompt.contains("以下是和当前用户相关的长期记忆")) {
-            return 0;
-        }
-        return prompt.lines()
-                .map(String::strip)
-                .filter(line -> line.startsWith("- "))
-                .count();
     }
 
     @Override

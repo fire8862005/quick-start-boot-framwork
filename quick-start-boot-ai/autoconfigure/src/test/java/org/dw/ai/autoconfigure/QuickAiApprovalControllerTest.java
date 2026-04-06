@@ -29,10 +29,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "quick.ai.approval.web.enabled=true",
         "quick.ai.approval.web.base-path=/quick-ai/approvals",
+        "quick.ai.approval.web.auth-mode=TOKEN",
+        "quick.ai.approval.web.auth-token=test-approval-token",
         "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
 })
 @AutoConfigureMockMvc
 class QuickAiApprovalControllerTest {
+
+    private static final String APPROVAL_HEADER = "X-Quick-AI-Approval-Token";
 
     @Autowired
     private MockMvc mockMvc;
@@ -54,20 +58,29 @@ class QuickAiApprovalControllerTest {
         when(this.agentGateway.resume(eq("run-1"), eq(ResumeCommand.approval(ApprovalDecision.REJECTED, Map.of()))))
                 .thenReturn(new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "rejected", null, null));
 
-        this.mockMvc.perform(get("/quick-ai/approvals/run-1"))
+        this.mockMvc.perform(get("/quick-ai/approvals/run-1")
+                        .header(APPROVAL_HEADER, "test-approval-token"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.runId").value("run-1"))
                 .andExpect(jsonPath("$.pendingApproval.title").value("审批标题"));
 
         this.mockMvc.perform(post("/quick-ai/approvals/run-1/approve")
+                        .header(APPROVAL_HEADER, "test-approval-token")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("COMPLETED"));
 
         this.mockMvc.perform(post("/quick-ai/approvals/run-1/reject")
+                        .header(APPROVAL_HEADER, "test-approval-token")
                         .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.outputText").value("rejected"));
+    }
+
+    @Test
+    void shouldRejectApprovalCallbacksWhenTokenMissing() throws Exception {
+        this.mockMvc.perform(get("/quick-ai/approvals/run-1"))
+                .andExpect(status().isUnauthorized());
     }
 
     @SpringBootApplication(scanBasePackageClasses = QuickAiAutoConfiguration.class)

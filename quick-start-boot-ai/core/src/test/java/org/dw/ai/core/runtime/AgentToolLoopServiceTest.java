@@ -19,7 +19,9 @@ import org.dw.ai.core.tool.ToolInvocationHandler;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -47,7 +49,8 @@ class AgentToolLoopServiceTest {
                 AgentToolRiskLevel.LOW,
                 0,
                 false,
-                AgentToolApprovalMode.NONE)));
+                AgentToolApprovalMode.NONE,
+                null)));
         when(toolInvocationHandler.execute(any(), any(), any(), any())).thenReturn(
                 new AgentToolCallResult("tc-1", "echoTool", "{\"ok\":true}", true, null));
 
@@ -68,6 +71,90 @@ class AgentToolLoopServiceTest {
         assertThatThrownBy(() -> service.execute(state))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("工具循环达到最大迭代次数");
+    }
+
+    @Test
+    void shouldReturnDirectWhenToolDescriptorMarksReturnDirect() {
+        ModelGateway modelGateway = mock(ModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+
+        AgentToolCallRequest toolCall = new AgentToolCallRequest("tc-2", "directTool", "{}");
+        AgentToolDescriptor directDescriptor = new AgentToolDescriptor(
+                "directTool",
+                "直接返回工具",
+                "{}",
+                true,
+                "test",
+                AgentToolRiskLevel.LOW,
+                0,
+                false,
+                AgentToolApprovalMode.NONE,
+                null);
+        when(modelGateway.chat(any())).thenReturn(new AgentModelChatResponse("", List.of(toolCall), null, null));
+        when(registry.descriptors()).thenReturn(List.of(directDescriptor));
+        when(registry.getDescriptor("directTool")).thenReturn(directDescriptor);
+        when(toolInvocationHandler.execute(any(), any(), any(), any())).thenReturn(
+                new AgentToolCallResult("tc-2", "directTool", "{\"value\":\"ok\"}", true, null));
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                registry,
+                observer,
+                new AgentExecutionOptions(2, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.setRunId("run-2");
+        state.setWorkflowId("wf-2");
+        state.setOwnerId("u2");
+        state.setSessionId("s2");
+        state.setCurrentNodeId("agentToolLoopCmp");
+
+        service.execute(state);
+
+        assertThat(state.getOutputText()).isEqualTo("{\"value\":\"ok\"}");
+        assertThat(state.getToolLoopIteration()).isZero();
+    }
+
+    @Test
+    void shouldResumeFromPendingToolCallsBeforeInvokingModelAgain() {
+        ModelGateway modelGateway = mock(ModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+
+        AgentToolCallRequest toolCall = new AgentToolCallRequest("tc-3", "echoTool", "{}");
+        when(modelGateway.chat(any())).thenReturn(new AgentModelChatResponse("tool resumed", List.of(), null, null));
+        when(registry.descriptors()).thenReturn(List.of());
+        when(toolInvocationHandler.execute(any(), any(), any(), any())).thenReturn(
+                new AgentToolCallResult("tc-3", "echoTool", "{\"ok\":true}", true, null));
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                registry,
+                observer,
+                new AgentExecutionOptions(2, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.setRunId("run-3");
+        state.setWorkflowId("wf-3");
+        state.setOwnerId("u3");
+        state.setSessionId("s3");
+        state.setCurrentNodeId("agentToolLoopCmp");
+        state.setToolLoopIteration(1);
+        state.replacePendingToolCalls(List.of(toolCall));
+
+        service.execute(state);
+
+        org.mockito.InOrder inOrder = inOrder(toolInvocationHandler, modelGateway);
+        inOrder.verify(toolInvocationHandler).execute(any(), any(), any(), any());
+        inOrder.verify(modelGateway).chat(any());
+        assertThat(state.getOutputText()).isEqualTo("tool resumed");
     }
 
 }

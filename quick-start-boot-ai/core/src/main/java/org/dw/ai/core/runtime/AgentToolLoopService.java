@@ -59,20 +59,37 @@ public class AgentToolLoopService {
 
     public void execute(AgentState state) {
         this.runtimeService.markRunning(state, state.getCurrentNodeId());
+        int step = state.getToolLoopIteration();
+        if (!state.getPendingToolCalls().isEmpty()) {
+            executeTools(state, List.copyOf(state.getPendingToolCalls()));
+            if (Boolean.TRUE.equals(state.getAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED))) {
+                state.removeAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED);
+                return;
+            }
+            state.clearPendingToolCalls();
+            this.runtimeService.markRunning(state, state.getCurrentNodeId());
+        }
         AgentModelChatResponse response = invokeModel(state, this.agentToolRegistry.descriptors());
-        int step = 0;
-        while (response.hasToolCalls() && step < this.options.maxToolIterations()) {
+        while (response.hasToolCalls()) {
+            if (step >= this.options.maxToolIterations()) {
+                throw new IllegalStateException("工具循环达到最大迭代次数: " + this.options.maxToolIterations());
+            }
             step++;
+            state.setToolLoopIteration(step);
             this.runtimeService.markWaitingTool(state);
             state.getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, "",
                     Map.of(AgentMessageMetadataKeys.TOOL_CALLS, response.toolCalls())));
-            executeTools(state, response.toolCalls());
+            state.replacePendingToolCalls(response.toolCalls());
+            executeTools(state, List.copyOf(state.getPendingToolCalls()));
+            if (Boolean.TRUE.equals(state.getAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED))) {
+                state.removeAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED);
+                return;
+            }
+            state.clearPendingToolCalls();
             this.runtimeService.markRunning(state, state.getCurrentNodeId());
             response = invokeModel(state, this.agentToolRegistry.descriptors());
         }
-        if (response.hasToolCalls()) {
-            throw new IllegalStateException("工具循环达到最大迭代次数: " + this.options.maxToolIterations());
-        }
+        state.setToolLoopIteration(0);
         state.setOutputText(response.text());
         state.getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, response.text()));
     }
@@ -92,7 +109,9 @@ public class AgentToolLoopService {
     }
 
     private void executeTools(AgentState state, List<AgentToolCallRequest> toolCalls) {
-        for (AgentToolCallRequest toolCall : toolCalls) {
+        for (int i = 0; i < toolCalls.size(); i++) {
+            AgentToolCallRequest toolCall = toolCalls.get(i);
+            state.replacePendingToolCalls(toolCalls.subList(i, toolCalls.size()));
             LocalDateTime startedAt = LocalDateTime.now();
             this.observer.observe(new AgentEvent("agent.tool.started", state.getRunId(), state.getWorkflowId(),
                     state.getCurrentNodeId(), LocalDateTime.now(),
@@ -113,7 +132,17 @@ public class AgentToolLoopService {
                             AgentMessageMetadataKeys.TOOL_CALL_ID, result.toolCallId(),
                             AgentMessageMetadataKeys.TOOL_NAME, result.toolName(),
                             AgentMessageMetadataKeys.TOOL_RESULT, result)));
+            AgentToolDescriptor descriptor = this.agentToolRegistry.getDescriptor(result.toolName());
+            if (descriptor != null && descriptor.returnDirect() && result.success()) {
+                state.clearPendingToolCalls();
+                state.setToolLoopIteration(0);
+                state.setOutputText(result.resultJson());
+                state.getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, result.resultJson()));
+                state.putAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED, Boolean.TRUE);
+                return;
+            }
         }
+        state.clearPendingToolCalls();
     }
 
     /**

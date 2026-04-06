@@ -2,6 +2,7 @@ package org.dw.ai.api.constant;
 
 import java.util.Map;
 
+import org.dw.ai.api.model.ApprovalDecision;
 import quick.start.boot.core.attribute.AttributeKey;
 
 /**
@@ -58,13 +59,55 @@ public final class AgentStateAttributeKeys {
             AttributeKey.valueOf("lastToolGovernance", String.class);
 
     /**
-     * 指定工具的审批放行标记。
+     * 指定长期记忆策略名称。
+     */
+    public static final AttributeKey<String> MEMORY_POLICY_NAME =
+            AttributeKey.valueOf("memoryPolicyName", String.class);
+
+    /**
+     * 当前 tool loop 是否已经命中了 returnDirect，命中后不再继续回问模型。
+     */
+    public static final AttributeKey<Boolean> TOOL_RETURN_DIRECT_COMPLETED =
+            AttributeKey.valueOf("toolReturnDirectCompleted", Boolean.class);
+
+    /**
+     * 指定工具调用的审批放行标记。
      *
-     * @param toolName 工具名
+     * @param toolCallId 工具调用 id
      * @return 布尔类型属性键
      */
-    public static AttributeKey<Boolean> toolApprovalGranted(String toolName) {
-        return AttributeKey.valueOf("toolApprovalGranted:" + toolName, Boolean.class);
+    public static AttributeKey<Boolean> toolApprovalGranted(String toolCallId) {
+        return AttributeKey.valueOf("toolApprovalGranted:" + toolCallId, Boolean.class);
+    }
+
+    /**
+     * 指定工具调用的审批结论。
+     *
+     * @param toolCallId 工具调用 id
+     * @return 审批结论属性键
+     */
+    public static AttributeKey<ApprovalDecision> toolApprovalDecision(String toolCallId) {
+        return AttributeKey.valueOf("toolApprovalDecision:" + toolCallId, ApprovalDecision.class);
+    }
+
+    /**
+     * IF 节点上次执行的布尔结果。
+     *
+     * @param nodeId 节点 id
+     * @return 布尔结果属性键
+     */
+    public static AttributeKey<Boolean> ifRoute(String nodeId) {
+        return AttributeKey.valueOf("ifRoute:" + nodeId, Boolean.class);
+    }
+
+    /**
+     * SWITCH 节点上次执行的目标分支。
+     *
+     * @param nodeId 节点 id
+     * @return 分支结果属性键
+     */
+    public static AttributeKey<String> switchRoute(String nodeId) {
+        return AttributeKey.valueOf("switchRoute:" + nodeId, String.class);
     }
 
 }

@@ -50,7 +50,7 @@ public class AgentMemoryReadComponent extends AbstractAgentNodeComponent {
         if (retrieved.stream().noneMatch(this::isPreferenceMemory)) {
             retrieved.addAll(loadPreferenceFallbackMemories(state));
         }
-        List<AgentMemoryRecord> deduplicated = deduplicate(retrieved);
+        List<AgentMemoryRecord> deduplicated = limitTopK(deduplicate(retrieved));
         state.getRetrievedMemories().addAll(deduplicated);
         observeMemoryHit(state, deduplicated.size(), countPreferenceMemories(deduplicated));
     }
@@ -75,6 +75,24 @@ public class AgentMemoryReadComponent extends AbstractAgentNodeComponent {
             ordered.putIfAbsent(key, record);
         }
         return List.copyOf(ordered.values());
+    }
+
+    private List<AgentMemoryRecord> limitTopK(List<AgentMemoryRecord> records) {
+        int topK = Math.max(1, this.agentExecutionOptions.memoryTopK());
+        if (records.size() <= topK) {
+            return records;
+        }
+        List<AgentMemoryRecord> limited = new ArrayList<>(records.subList(0, topK));
+        if (limited.stream().noneMatch(this::isPreferenceMemory)) {
+            AgentMemoryRecord preferenceFallback = records.stream()
+                    .filter(this::isPreferenceMemory)
+                    .findFirst()
+                    .orElse(null);
+            if (preferenceFallback != null) {
+                limited.set(limited.size() - 1, preferenceFallback);
+            }
+        }
+        return List.copyOf(deduplicate(limited));
     }
 
     private boolean isPreferenceMemory(AgentMemoryRecord record) {

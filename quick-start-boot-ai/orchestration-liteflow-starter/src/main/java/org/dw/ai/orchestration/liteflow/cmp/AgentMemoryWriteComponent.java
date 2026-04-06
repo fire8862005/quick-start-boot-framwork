@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentMemoryCandidate;
 import org.dw.ai.api.model.AgentMemoryRecord;
 import org.dw.ai.api.model.AgentState;
@@ -15,6 +16,7 @@ import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.orchestration.liteflow.AbstractAgentNodeComponent;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.util.StringUtils;
 
 import com.yomahub.liteflow.annotation.LiteflowComponent;
 
@@ -36,7 +38,10 @@ public class AgentMemoryWriteComponent extends AbstractAgentNodeComponent {
     @Override
     protected void doProcess(AgentFlowContext flowContext) {
         AgentState state = flowContext.getState();
-        AgentMemoryPolicyProvider provider = this.agentMemoryPolicyRegistry.getDefault();
+        String policyName = state.getAttribute(AgentStateAttributeKeys.MEMORY_POLICY_NAME);
+        AgentMemoryPolicyProvider provider = StringUtils.hasText(policyName)
+                ? this.agentMemoryPolicyRegistry.getByName(policyName)
+                : this.agentMemoryPolicyRegistry.getDefault();
         if (provider == null) {
             return;
         }

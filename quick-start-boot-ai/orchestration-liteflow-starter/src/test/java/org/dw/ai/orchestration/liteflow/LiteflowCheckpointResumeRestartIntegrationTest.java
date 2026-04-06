@@ -2,6 +2,7 @@ package org.dw.ai.orchestration.liteflow;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.sql.DataSource;
 
@@ -48,6 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Testcontainers
 class LiteflowCheckpointResumeRestartIntegrationTest {
 
+    private static final AtomicInteger RESTART_PROMPT_EXECUTION_COUNT = new AtomicInteger();
+
     @Container
     static final PostgreSQLContainer<?> POSTGRESQL = new PostgreSQLContainer<>("pgvector/pgvector:pg16")
             .withDatabaseName("quick_ai_restart_test")
@@ -66,11 +69,13 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
 
     @Test
     void shouldResumeAfterRestart() {
+        RESTART_PROMPT_EXECUTION_COUNT.set(0);
         ConfigurableApplicationContext firstContext = startContext();
         AgentGateway firstGateway = firstContext.getBean(AgentGateway.class);
 
         AgentResponse started = firstGateway.start(new AgentRequest("restart-approval-test", "u9", "s9", "需要审批然后继续"));
         assertThat(started.status().getCode()).isEqualTo("WAITING_APPROVAL");
+        assertThat(RESTART_PROMPT_EXECUTION_COUNT.get()).isEqualTo(1);
         String runId = started.runId();
         firstContext.close();
 
@@ -80,6 +85,7 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
 
         assertThat(resumed.status().getCode()).isEqualTo("COMPLETED");
         assertThat(resumed.outputText()).contains("重启恢复成功");
+        assertThat(RESTART_PROMPT_EXECUTION_COUNT.get()).isEqualTo(1);
         secondContext.close();
     }
 
@@ -135,6 +141,7 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
+            RESTART_PROMPT_EXECUTION_COUNT.incrementAndGet();
             flowContext.getState().putAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT, "审批通过后请调用 echoTool 并返回重启恢复成功。");
             flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_TITLE, "重启恢复审批");
             flowContext.getState().putAttribute(AgentStateAttributeKeys.APPROVAL_MESSAGE, "请确认重启后继续执行。");

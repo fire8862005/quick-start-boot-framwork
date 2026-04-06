@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -111,7 +112,7 @@ final class ToolSchemaSupport {
         if (annotation != null) {
             return annotation.required();
         }
-        return !parameter.getType().isPrimitive();
+        return !Optional.class.isAssignableFrom(parameter.getType());
     }
 
     private static void appendPojoProperties(Map<String, Object> properties, List<String> required, Class<?> type) {
@@ -122,9 +123,9 @@ final class ToolSchemaSupport {
                 AgentToolParam annotation = component.getAnnotation(AgentToolParam.class);
                 if (annotation != null) {
                     schema.put("description", annotation.description());
-                    if (annotation.required()) {
-                        required.add(component.getName());
-                    }
+                }
+                if (isRequired(component.getType(), annotation == null ? null : annotation.required())) {
+                    required.add(component.getName());
                 }
                 properties.put(component.getName(), schema);
             }
@@ -139,12 +140,19 @@ final class ToolSchemaSupport {
             AgentToolParam annotation = field.getAnnotation(AgentToolParam.class);
             if (annotation != null) {
                 schema.put("description", annotation.description());
-                if (annotation.required()) {
-                    required.add(field.getName());
-                }
+            }
+            if (isRequired(field.getType(), annotation == null ? null : annotation.required())) {
+                required.add(field.getName());
             }
             properties.put(field.getName(), schema);
         }
+    }
+
+    private static boolean isRequired(Class<?> type, Boolean explicitRequired) {
+        if (explicitRequired != null) {
+            return explicitRequired;
+        }
+        return !Optional.class.isAssignableFrom(type);
     }
 
     private static String schemaType(Class<?> type) {

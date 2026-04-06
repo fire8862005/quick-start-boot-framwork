@@ -244,7 +244,7 @@ sequenceDiagram
 6. 前端或调用方此时拿到的不是最终业务结果，而是一个“等待审批”的响应，其中会带上 `runId` 和审批信息。
 7. 后续外部系统一旦决定“通过”或“拒绝”，再调用 `resume(runId, ResumeCommand)`。
 8. `AgentGateway.resume(...)` 会先根据 `runId` 从 `CheckpointStore` 里恢复 `AgentState`，再把审批结果注入进去。
-9. 恢复后的链路并不是“从头乱跑一遍”，而是基于恢复出来的状态继续执行，并由 `agentApprovalCmp` 根据 `approvedTarget/rejectedTarget` 选择后续分支。
+9. LiteFlow 运行时仍然会重新进入同一个 chain，但 AI 骨架会在到达真正的恢复节点之前自动跳过已经执行成功的节点，所以业务副作用不会被重复执行。
 10. 通过后继续跑后面的模型和工具节点；拒绝后直接收口结束。最终再把 run 状态更新成 `COMPLETED`。
 
 从业务角度看，审批链路和你熟悉的“先落单据，再走审批，再继续处理”非常像，只是这里审批的对象不是数据库记录本身，而是一轮 Agent 工作流。
@@ -1254,6 +1254,12 @@ quick:
         enabled: true
         # 审批回调接口的基础路径。
         base-path: /quick-ai/approvals
+        # 审批接口默认要求轻量 token 鉴权；如果已经有网关或安全框架统一保护，再显式改成 NONE。
+        auth-mode: TOKEN
+        # TOKEN 模式下使用的请求头名称。
+        auth-header-name: X-Quick-AI-Approval-Token
+        # TOKEN 模式下的固定 token；默认模式下必须显式配置。
+        auth-token: change-me
       notification:
         # 是否启用控制台通知；默认 true。
         console-enabled: true
@@ -1270,6 +1276,8 @@ quick:
     - `GET /quick-ai/approvals/{runId}`
     - `POST /quick-ai/approvals/{runId}/approve`
     - `POST /quick-ai/approvals/{runId}/reject`
+  - 默认要求请求头 `X-Quick-AI-Approval-Token`
+  - 这是高风险状态变更入口，框架默认按 secure-by-default 处理；如果你已经在网关或 Spring Security 层做了统一保护，再显式把 `auth-mode` 改成 `NONE`
 - Webhook 推送
   - 配置 `quick.ai.approval.notification.webhook-url` 后，会把 `ApprovalRequest` JSON 推到指定地址
 
@@ -1480,13 +1488,73 @@ quick:
 3. `resume(runId, command)` 会读取最新 checkpoint
 4. 反序列化 `AgentState`
 5. 注入 `ResumeCommand`
-6. 重新执行同一个 LiteFlow chain
+6. 重新进入同一个 LiteFlow chain，但会一直跳过已经完成的节点，直到命中真正的恢复节点
 
 这意味着：
 
 - LiteFlow 负责控制流
 - checkpoint / run / interrupt 持久化仍由 AI 骨架负责
 - 重启后恢复依赖的是 `RunStore + CheckpointStore`，不是 LiteFlow 自己的内存状态
+- 从业务效果上看，恢复是“从中断点继续”，不是“把前面已经跑完的业务节点再执行一遍”
+
+### LiteFlow 原生能力和框架扩展能力的边界
+
+```mermaid
+flowchart TB
+    A["业务侧<br/>LiteFlow 规则 / @AgentTool / 业务节点"] --> B["LiteFlow<br/>THEN / IF / SWITCH / WHEN / 子链路"]
+    B --> C["quick-start-boot-ai Runtime<br/>checkpoint / run / interrupt / approval / resume"]
+    C --> D["AgentState<br/>恢复目标节点 / 路由结果 / pendingToolCalls / toolLoopIteration"]
+    C --> E["Store<br/>CheckpointStore / RunStore / AgentMemoryStore"]
+
+    B:::liteflow
+    C:::runtime
+    D:::runtime
+    E:::runtime
+
+    classDef liteflow fill:#EAF4FF,stroke:#4C84C3,color:#163B66;
+    classDef runtime fill:#EEF8EC,stroke:#5E9C62,color:#1E4D24;
+```
+
+这里要特别区分两层语义：
+
+1. LiteFlow 原生提供的能力
+   - 规则编排
+   - 节点执行
+   - 条件/并行/子链路路由
+   - 执行结果和异常返回
+
+2. `quick-start-boot-ai` 在 LiteFlow 之上补的能力
+   - checkpoint 持久化
+   - run / interrupt 持久化
+   - approval / resume
+   - 工具循环中断后继续
+   - 恢复时跳过已完成节点
+
+也就是说：
+
+- LiteFlow 本身不是一个“原生支持 pause / resume 的工作流引擎”
+- 当前项目里的“恢复后继续执行”不是 LiteFlow 官方原生暂停能力
+- 而是我们在 LiteFlow 之上实现的一层 **resumable runtime**
+
+这个 runtime 的工作方式是：
+
+1. 中断时把 `AgentState`、当前节点、工具循环进度、审批信息一起写入 checkpoint
+2. 恢复时重新进入同一条 LiteFlow chain
+3. 在到达真正恢复节点之前，框架自动跳过已经执行成功的节点
+4. IF / SWITCH 这类路由节点复用上一次的路由结果，不重新分支
+5. 如果中断发生在 tool loop 中间，就继续执行挂起的 tool calls，而不是重新让模型规划一遍
+
+所以这套能力更准确的描述不是：
+
+- “LiteFlow 原生支持暂停恢复”
+
+而应该描述成：
+
+- “LiteFlow 负责控制流，AI 骨架负责可恢复执行语义”
+
+如果你后面要和团队解释这件事，可以直接用下面这句：
+
+> LiteFlow 是编排层，不是原生可暂停工作流引擎；当前项目的 checkpoint / resume 是 `quick-start-boot-ai` 在 LiteFlow 之上补出来的运行时能力。
 
 ## 样例入口
 

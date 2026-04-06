@@ -7,7 +7,9 @@ import java.util.function.Supplier;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
+import jakarta.validation.executable.ExecutableValidator;
 
+import org.dw.ai.api.annotation.ApprovalRequired;
 import org.dw.ai.api.annotation.AgentTool;
 import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.AgentToolApprovalMode;
@@ -47,11 +49,19 @@ final class RegisteredAgentTool {
 
     static RegisteredAgentTool create(Supplier<Object> beanSupplier, Method method, AgentTool annotation,
                                       JsonOperations jsonOperations, Validator validator) {
+        ApprovalRequired approvalRequired = method.getAnnotation(ApprovalRequired.class);
+        if (approvalRequired == null) {
+            approvalRequired = method.getDeclaringClass().getAnnotation(ApprovalRequired.class);
+        }
         String toolName = annotation.name().isBlank() ? method.getName() : annotation.name().trim();
+        AgentToolApprovalMode approvalMode = annotation.approvalMode();
+        if (approvalMode == AgentToolApprovalMode.NONE && approvalRequired != null) {
+            approvalMode = AgentToolApprovalMode.REQUIRED;
+        }
         AgentToolDescriptor descriptor = new AgentToolDescriptor(toolName, annotation.description(),
                 ToolSchemaSupport.buildInputSchema(method, jsonOperations), annotation.returnDirect(),
                 annotation.group(), annotation.riskLevel(), annotation.timeoutMillis(), annotation.idempotent(),
-                annotation.approvalMode());
+                approvalMode, approvalRequired == null ? null : approvalRequired.message());
         return new RegisteredAgentTool(beanSupplier, method, descriptor, jsonOperations, validator);
     }
 
@@ -66,7 +76,7 @@ final class RegisteredAgentTool {
             invocableMethod.setAccessible(true);
             Object[] arguments = ToolSchemaSupport.resolveInvocationArguments(invocableMethod, request.argumentsJson(), context,
                     this.jsonOperations);
-            String validationError = validate(arguments);
+            String validationError = validate(bean, invocableMethod, arguments);
             if (validationError != null) {
                 return new AgentToolCallResult(request.id(), request.toolName(), null, false, validationError);
             }
@@ -89,9 +99,17 @@ final class RegisteredAgentTool {
         return bean.getClass().getMethod(this.method.getName(), this.method.getParameterTypes());
     }
 
-    private String validate(Object[] arguments) {
+    private String validate(Object bean, Method invocableMethod, Object[] arguments) {
         if (this.validator == null || arguments == null) {
             return null;
+        }
+        ExecutableValidator executableValidator = this.validator.forExecutables();
+        Set<ConstraintViolation<Object>> parameterViolations = executableValidator.validateParameters(bean, invocableMethod, arguments);
+        if (!parameterViolations.isEmpty()) {
+            return parameterViolations.stream()
+                    .findFirst()
+                    .map(violation -> violation.getPropertyPath() + " " + violation.getMessage())
+                    .orElse("工具参数校验失败");
         }
         for (Object argument : arguments) {
             if (argument == null) {
