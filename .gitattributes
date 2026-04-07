@@ -1,3 +1,42 @@
+* text=auto eol=lf
+
+# 仓库内常见源码 / 配置文件统一使用 LF，避免 Windows 下反复出现伪修改。
+*.java text eol=lf
+*.xml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.properties text eol=lf
+*.json text eol=lf
+*.jsonl text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.conf text eol=lf
+*.env text eol=lf
+*.sql text eol=lf
+*.proto text eol=lf
+*.ftl text eol=lf
+*.imports text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+.editorconfig text eol=lf
 .githooks/* text eol=lf
 *.sh text eol=lf
 *.py text eol=lf
+
+# Windows 原生脚本保留 CRLF，避免本地直接执行时出现兼容问题。
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 明确声明二进制文件，避免被文本归一化规则误处理。
+*.class binary
+*.jar binary
+*.gz binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.exe binary
