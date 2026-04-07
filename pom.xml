@@ -57,7 +57,7 @@
         <quick-start-boot-ai-evaluation-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-evaluation-starter.version>
         <quick-start-boot-ai-web-starter.version>${quick-start-boot-ai.version}</quick-start-boot-ai-web-starter.version>
         <quick-start-boot-ai-samples.version>${quick-start-boot-ai.version}</quick-start-boot-ai-samples.version>
-        <spring-ai.version>1.1.2</spring-ai.version>
+        <spring-ai.version>1.1.4</spring-ai.version>
         <liteflow.version>2.15.3.2</liteflow.version>
         <quick-start-boot-sensitive.version>1.0.0</quick-start-boot-sensitive.version>
         <quick-start-boot-acl.version>1.0.0</quick-start-boot-acl.version>
