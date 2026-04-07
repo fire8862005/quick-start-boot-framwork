@@ -1,7 +1,9 @@
 package org.dw.ai.orchestration.liteflow.autoconfigure;
 
 import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.port.ModelGateway;
 import org.dw.ai.core.runtime.AgentRuntimeService;
+import org.dw.ai.core.runtime.AgentToolLoopService;
 import org.dw.ai.orchestration.liteflow.cmp.AgentApprovalComponent;
 import org.dw.ai.orchestration.liteflow.cmp.AgentFinalizeComponent;
 import org.dw.ai.orchestration.liteflow.cmp.AgentMemoryReadComponent;
@@ -54,6 +56,7 @@ public class QuickAiLiteflowAutoConfiguration {
     }
 
     @Bean("agentToolLoopCmp")
+    @ConditionalOnBean(AgentToolLoopService.class)
     @ConditionalOnMissingBean(name = "agentToolLoopCmp")
     public AgentToolLoopComponent agentToolLoopComponent() {
         return new AgentToolLoopComponent();
@@ -66,6 +69,7 @@ public class QuickAiLiteflowAutoConfiguration {
     }
 
     @Bean("agentMemoryWriteCmp")
+    @ConditionalOnBean(ModelGateway.class)
     @ConditionalOnMissingBean(name = "agentMemoryWriteCmp")
     public AgentMemoryWriteComponent agentMemoryWriteComponent() {
         return new AgentMemoryWriteComponent();

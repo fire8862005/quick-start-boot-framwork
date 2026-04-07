@@ -53,6 +53,8 @@ class LiteflowAdvancedResumeIntegrationTest {
 
     private static final AtomicInteger SUBCHAIN_RESUMED_EXECUTION_COUNT = new AtomicInteger();
 
+    private static final AtomicInteger REUSED_NODE_EXECUTION_COUNT = new AtomicInteger();
+
     @Autowired
     private AgentGateway agentGateway;
 
@@ -62,6 +64,7 @@ class LiteflowAdvancedResumeIntegrationTest {
         PARALLEL_RESUMED_EXECUTION_COUNT.set(0);
         SUBCHAIN_PREPARE_EXECUTION_COUNT.set(0);
         SUBCHAIN_RESUMED_EXECUTION_COUNT.set(0);
+        REUSED_NODE_EXECUTION_COUNT.set(0);
     }
 
     @Test
@@ -94,8 +97,29 @@ class LiteflowAdvancedResumeIntegrationTest {
         assertThat(SUBCHAIN_RESUMED_EXECUTION_COUNT.get()).isEqualTo(1);
     }
 
+    @Test
+    void shouldReplayRepeatedNodeOnlyForUnfinishedOccurrence() {
+        AgentResponse started = this.agentGateway.start(new AgentRequest("reused-node-resume-test", "u3", "s3", "reused"));
+
+        assertThat(started.status()).isEqualTo(AgentRunStatus.INTERRUPTED);
+        assertThat(REUSED_NODE_EXECUTION_COUNT.get()).isEqualTo(1);
+
+        AgentResponse resumed = this.agentGateway.resume(started.runId(), ResumeCommand.manual(Map.of("source", "manual")));
+
+        assertThat(resumed.status()).isEqualTo(AgentRunStatus.COMPLETED);
+        assertThat(resumed.outputText()).isEqualTo("reused-node-resume-ok");
+        assertThat(REUSED_NODE_EXECUTION_COUNT.get()).isEqualTo(2);
+    }
+
     @SpringBootApplication(scanBasePackageClasses = LiteflowAdvancedResumeIntegrationTest.class)
-    @Import({ResumeWhenStableCmp.class, ResumeWhenInterruptCmp.class, ResumeSubPrepareCmp.class, ResumeSubInterruptCmp.class})
+    @Import({
+            ResumeWhenStableCmp.class,
+            ResumeWhenInterruptCmp.class,
+            ResumeSubPrepareCmp.class,
+            ResumeSubInterruptCmp.class,
+            ReusedResumeCmp.class,
+            ReusedResumeGateCmp.class
+    })
     static class TestApplication {
 
         @Bean
@@ -153,6 +177,32 @@ class LiteflowAdvancedResumeIntegrationTest {
             flowContext.getState().setResumeCommand(null);
             flowContext.getState().setOutputText("subchain-resume-ok");
             flowContext.getState().getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, "subchain-resume-ok"));
+        }
+    }
+
+    @LiteflowComponent("reusedResumeCmp")
+    static class ReusedResumeCmp extends AbstractAgentNodeComponent {
+
+        @Override
+        protected void doProcess(AgentFlowContext flowContext) {
+            int currentCount = REUSED_NODE_EXECUTION_COUNT.incrementAndGet();
+            if (currentCount >= 2) {
+                flowContext.getState().setOutputText("reused-node-resume-ok");
+                flowContext.getState().getMessages()
+                        .add(new AgentMessage(AgentMessageRole.ASSISTANT, "reused-node-resume-ok"));
+            }
+        }
+    }
+
+    @LiteflowComponent("reusedResumeGateCmp")
+    static class ReusedResumeGateCmp extends AbstractAgentNodeComponent {
+
+        @Override
+        protected void doProcess(AgentFlowContext flowContext) {
+            if (flowContext.getState().getResumeCommand() == null) {
+                throw new AgentInterruptException(InterruptType.MANUAL, "reused node resume required", null);
+            }
+            flowContext.getState().setResumeCommand(null);
         }
     }
 

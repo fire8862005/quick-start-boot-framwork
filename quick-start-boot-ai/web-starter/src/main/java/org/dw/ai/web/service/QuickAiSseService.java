@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dw.ai.api.constant.AgentRequestMetadataKeys;
 import org.dw.ai.api.gateway.AgentGateway;
@@ -48,7 +49,7 @@ public class QuickAiSseService {
         SseEmitter emitter = newEmitter();
         String runId = UUID.randomUUID().toString().replace("-", "");
         this.quickAiWebSseExecutor.execute(() -> {
-            AutoCloseable closeable = registerRunListener(runId, emitter);
+            AutoCloseable closeable = bindEmitterLifecycle(emitter, registerRunListener(runId, emitter));
             try {
                 AgentResponse response = this.agentGateway.start(buildAgentRequest(request, runId));
                 emitFinalResponse(emitter, response);
@@ -66,7 +67,7 @@ public class QuickAiSseService {
     public SseEmitter resumeStream(String runId, ResumeRunRequest request) {
         SseEmitter emitter = newEmitter();
         this.quickAiWebSseExecutor.execute(() -> {
-            AutoCloseable closeable = registerRunListener(runId, emitter);
+            AutoCloseable closeable = bindEmitterLifecycle(emitter, registerRunListener(runId, emitter));
             try {
                 AgentResponse response = this.agentGateway.resume(runId, request.toCommand());
                 emitFinalResponse(emitter, response);
@@ -81,7 +82,7 @@ public class QuickAiSseService {
         return emitter;
     }
 
-    private SseEmitter newEmitter() {
+    protected SseEmitter newEmitter() {
         return new SseEmitter(this.properties.getSse().getTimeoutMillis());
     }
 
@@ -112,6 +113,19 @@ public class QuickAiSseService {
         });
     }
 
+    AutoCloseable bindEmitterLifecycle(SseEmitter emitter, AutoCloseable closeable) {
+        AtomicBoolean closed = new AtomicBoolean(false);
+        AutoCloseable guardedCloseable = () -> {
+            if (closed.compareAndSet(false, true)) {
+                closeQuietly(closeable);
+            }
+        };
+        emitter.onCompletion(() -> closeQuietly(guardedCloseable));
+        emitter.onTimeout(() -> closeQuietly(guardedCloseable));
+        emitter.onError(ex -> closeQuietly(guardedCloseable));
+        return guardedCloseable;
+    }
+
     private void emitFinalResponse(SseEmitter emitter, AgentResponse response) throws IOException {
         if (response.outputText() != null && !response.outputText().isBlank()) {
             emitter.send(SseEmitter.event().name("token").data(new AgentSseEvent("token", response.outputText())));
@@ -132,8 +146,11 @@ public class QuickAiSseService {
 
     private void safeError(SseEmitter emitter, Exception ex) {
         try {
+            String readableMessage = ex == null || ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? "未知异常"
+                    : ex.getMessage();
             emitter.send(SseEmitter.event().name("error")
-                    .data(new AgentSseEvent("error", Map.of("message", ex.getMessage()))));
+                    .data(new AgentSseEvent("error", Map.of("message", readableMessage))));
         }
         catch (IOException ignored) {
             // 忽略二次发送失败。

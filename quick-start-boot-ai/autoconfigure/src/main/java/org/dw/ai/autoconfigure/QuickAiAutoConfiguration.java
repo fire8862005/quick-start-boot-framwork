@@ -5,6 +5,7 @@ import java.util.List;
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentExecutionOptions;
 import org.dw.ai.api.port.AgentEventListener;
+import org.dw.ai.api.port.AgentEventSubscriptionRegistry;
 import org.dw.ai.api.port.AgentMemoryPolicyProvider;
 import org.dw.ai.api.port.AgentMemoryStore;
 import org.dw.ai.api.port.AgentObserver;
@@ -26,6 +27,7 @@ import org.dw.ai.core.approval.DefaultApprovalGateway;
 import org.dw.ai.core.memory.AgentMemoryPolicyRegistry;
 import org.dw.ai.core.memory.NoopAgentMemoryStore;
 import org.dw.ai.core.observer.CompositeAgentObserver;
+import org.dw.ai.core.observer.NoopAgentObserver;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.runtime.AgentToolLoopService;
 import org.dw.ai.core.store.InMemoryCheckpointStore;
@@ -157,10 +159,33 @@ public class QuickAiAutoConfiguration {
                 properties.getApproval().getNotification().getReadTimeoutMillis());
     }
 
-    @Bean
-    @ConditionalOnMissingBean(CompositeAgentObserver.class)
+    @Bean(name = "quickAiCompositeAgentObserver")
+    @ConditionalOnMissingBean(AgentObserver.class)
     public CompositeAgentObserver compositeAgentObserver(ObjectProvider<AgentEventListener> listeners) {
         return new CompositeAgentObserver(listeners.orderedStream().distinct().toList());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AgentEventSubscriptionRegistry.class)
+    public AgentEventSubscriptionRegistry agentEventSubscriptionRegistry(
+            ObjectProvider<CompositeAgentObserver> compositeObserverProvider) {
+        CompositeAgentObserver compositeObserver = compositeObserverProvider.getIfAvailable();
+        if (compositeObserver != null) {
+            return compositeObserver;
+        }
+        // 没有动态订阅能力时返回空实现，避免非 SSE 场景因缺少该端口而启动失败。
+        return (filter, listener) -> () -> {
+        };
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AgentObserver.class)
+    public AgentObserver agentObserver(ObjectProvider<CompositeAgentObserver> compositeObserverProvider) {
+        CompositeAgentObserver compositeObserver = compositeObserverProvider.getIfAvailable();
+        if (compositeObserver != null) {
+            return compositeObserver;
+        }
+        return new NoopAgentObserver();
     }
 
     @Bean

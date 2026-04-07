@@ -2,7 +2,6 @@ package org.dw.ai.orchestration.liteflow;
 
 import java.time.LocalDateTime;
 
-import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,10 +21,12 @@ public abstract class AbstractAgentIfComponent extends NodeBooleanComponent {
         AgentFlowContext flowContext = flowContext();
         AgentState state = flowContext.getState();
         LocalDateTime startedAt = LocalDateTime.now();
-        if (state.shouldSkipNodeDuringResume(getNodeId())) {
-            Boolean recordedRoute = state.getAttribute(AgentStateAttributeKeys.ifRoute(getNodeId()));
+        int historicalOccurrenceIndex = state.tryConsumeHistoricalNodeVisit(getNodeId());
+        if (historicalOccurrenceIndex >= 0) {
+            Boolean recordedRoute = state.getRecordedIfRoute(getNodeId(), historicalOccurrenceIndex);
             if (recordedRoute == null) {
-                throw new IllegalStateException("恢复链路缺少 IF 节点历史结果: " + getNodeId());
+                throw new IllegalStateException("恢复链路缺少 IF 节点历史结果: " + getNodeId()
+                        + "，occurrenceIndex=" + historicalOccurrenceIndex);
             }
             this.agentRuntimeService.afterNodeSkipped(state, getNodeId(), startedAt, String.valueOf(recordedRoute),
                     "恢复时沿用 IF 历史结果");
@@ -34,7 +35,7 @@ public abstract class AbstractAgentIfComponent extends NodeBooleanComponent {
         this.agentRuntimeService.beforeNode(state, getNodeId());
         try {
             boolean result = doProcessIf(flowContext);
-            state.putAttribute(AgentStateAttributeKeys.ifRoute(getNodeId()), result);
+            state.recordIfRoute(getNodeId(), result);
             this.agentRuntimeService.afterNodeSuccess(state, getNodeId(), startedAt, String.valueOf(result));
             return result;
         }

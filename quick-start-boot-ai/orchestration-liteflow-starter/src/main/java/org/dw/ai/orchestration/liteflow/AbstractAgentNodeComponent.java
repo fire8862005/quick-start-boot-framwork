@@ -21,7 +21,8 @@ public abstract class AbstractAgentNodeComponent extends NodeComponent {
         AgentFlowContext flowContext = flowContext();
         AgentState state = flowContext.getState();
         LocalDateTime startedAt = LocalDateTime.now();
-        if (state.shouldSkipNodeDuringResume(getNodeId())) {
+        int historicalOccurrenceIndex = state.tryConsumeHistoricalNodeVisit(getNodeId());
+        if (historicalOccurrenceIndex >= 0) {
             this.agentRuntimeService.afterNodeSkipped(state, getNodeId(), startedAt, null, "恢复时跳过已完成节点");
             return;
         }

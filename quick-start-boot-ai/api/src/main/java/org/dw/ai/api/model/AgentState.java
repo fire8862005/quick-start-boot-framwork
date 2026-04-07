@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CopyOnWriteArrayList;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -59,8 +58,8 @@ public class AgentState {
     /**
      * 当前是否处于恢复态。
      * <p>
-     * LiteFlow 恢复时会重新进入整条 chain，因此需要根据历史成功节点集合跳过已完成节点，
-     * 避免并行分支、子链路中的业务副作用被重复执行。
+     * 一旦进入恢复态，框架会根据“中断前已成功的节点访问次数”做有界回放，
+     * 避免同一个 LiteFlow 组件在一条链路中重复出现时被过度跳过。
      */
     private boolean resuming;
 
@@ -75,11 +74,37 @@ public class AgentState {
     private final List<AgentToolCallResult> toolResults = new ArrayList<>();
 
     /**
-     * 当前 run 已经成功执行过的节点集合。
+     * 当前 run 已成功完成的节点访问次数。
      * <p>
-     * 该集合会随着 checkpoint 一起持久化，恢复时用于判断哪些节点应该直接跳过。
+     * key 是组件 id，value 是该组件在本次 run 中已经成功执行过多少次。
+     * 之所以不用简单集合，是为了支持同一个组件在一条链路中出现多次的场景。
      */
-    private final List<String> completedNodeIds = new CopyOnWriteArrayList<>();
+    private final Map<String, Integer> completedNodeVisitCounts = new LinkedHashMap<>();
+
+    /**
+     * 当前恢复过程的“历史完成次数快照”。
+     * <p>
+     * 恢复开始时会把 {@link #completedNodeVisitCounts} 复制一份到这里，
+     * 后续回放阶段只根据这份快照决定是否跳过，避免恢复过程中新增的成功记录反向影响后续节点。
+     */
+    private final Map<String, Integer> resumeSnapshotCompletedNodeVisitCounts = new LinkedHashMap<>();
+
+    /**
+     * 当前恢复过程中已经消费掉多少个“历史成功访问”。
+     * <p>
+     * key 是组件 id，value 是当前已经跳过了多少次历史访问，用于精确区分重复组件的第 N 次出现。
+     */
+    private final Map<String, Integer> replayedHistoricalNodeVisitCounts = new LinkedHashMap<>();
+
+    /**
+     * IF 组件的历史路由结果，按执行顺序保存。
+     */
+    private final Map<String, List<Boolean>> ifRouteHistory = new LinkedHashMap<>();
+
+    /**
+     * SWITCH 组件的历史路由结果，按执行顺序保存。
+     */
+    private final Map<String, List<String>> switchRouteHistory = new LinkedHashMap<>();
 
     private final Map<String, Object> attributes = new LinkedHashMap<>();
 
@@ -135,16 +160,36 @@ public class AgentState {
     }
 
     /**
-     * 判断当前节点在恢复回放阶段是否应该被跳过。
+     * 准备进入一次新的恢复回放。
+     *
+     * <p>
+     * 每次根据最新 checkpoint 恢复时，都需要重新截取一份“历史完成次数快照”，
+     * 后续同一轮恢复只以这份快照作为跳过依据。
+     */
+    public synchronized void beginResumeReplay() {
+        this.resuming = true;
+        this.resumeSnapshotCompletedNodeVisitCounts.clear();
+        this.resumeSnapshotCompletedNodeVisitCounts.putAll(this.completedNodeVisitCounts);
+        this.replayedHistoricalNodeVisitCounts.clear();
+    }
+
+    /**
+     * 尝试消费一个“历史成功访问”。
      *
      * @param nodeId 当前节点 id
-     * @return true 表示当前节点已经在中断前执行过，恢复时只需要跳过
+     * @return >= 0 表示命中了历史访问并返回其顺序索引；-1 表示当前不应跳过
      */
-    public synchronized boolean shouldSkipNodeDuringResume(String nodeId) {
+    public synchronized int tryConsumeHistoricalNodeVisit(String nodeId) {
         if (!this.resuming || nodeId == null || nodeId.isBlank()) {
-            return false;
+            return -1;
         }
-        return this.completedNodeIds.contains(nodeId);
+        int historicalCount = this.resumeSnapshotCompletedNodeVisitCounts.getOrDefault(nodeId, 0);
+        int replayedCount = this.replayedHistoricalNodeVisitCounts.getOrDefault(nodeId, 0);
+        if (replayedCount >= historicalCount) {
+            return -1;
+        }
+        this.replayedHistoricalNodeVisitCounts.put(nodeId, replayedCount + 1);
+        return replayedCount;
     }
 
     /**
@@ -153,10 +198,60 @@ public class AgentState {
      * @param nodeId 节点 id
      */
     public synchronized void markNodeCompleted(String nodeId) {
-        if (nodeId == null || nodeId.isBlank() || this.completedNodeIds.contains(nodeId)) {
+        if (nodeId == null || nodeId.isBlank()) {
             return;
         }
-        this.completedNodeIds.add(nodeId);
+        this.completedNodeVisitCounts.merge(nodeId, 1, Integer::sum);
+    }
+
+    /**
+     * 记录一次 IF 节点路由结果。
+     *
+     * @param nodeId 节点 id
+     * @param route 路由结果
+     */
+    public synchronized void recordIfRoute(String nodeId, boolean route) {
+        this.ifRouteHistory.computeIfAbsent(nodeId, key -> new ArrayList<>()).add(route);
+    }
+
+    /**
+     * 按执行顺序读取某次 IF 路由结果。
+     *
+     * @param nodeId 节点 id
+     * @param occurrenceIndex 第几次执行，从 0 开始
+     * @return 对应路由结果，不存在时返回 null
+     */
+    public synchronized Boolean getRecordedIfRoute(String nodeId, int occurrenceIndex) {
+        List<Boolean> history = this.ifRouteHistory.get(nodeId);
+        if (history == null || occurrenceIndex < 0 || occurrenceIndex >= history.size()) {
+            return null;
+        }
+        return history.get(occurrenceIndex);
+    }
+
+    /**
+     * 记录一次 SWITCH 节点路由结果。
+     *
+     * @param nodeId 节点 id
+     * @param route 路由结果
+     */
+    public synchronized void recordSwitchRoute(String nodeId, String route) {
+        this.switchRouteHistory.computeIfAbsent(nodeId, key -> new ArrayList<>()).add(route);
+    }
+
+    /**
+     * 按执行顺序读取某次 SWITCH 路由结果。
+     *
+     * @param nodeId 节点 id
+     * @param occurrenceIndex 第几次执行，从 0 开始
+     * @return 对应分支结果，不存在时返回 null
+     */
+    public synchronized String getRecordedSwitchRoute(String nodeId, int occurrenceIndex) {
+        List<String> history = this.switchRouteHistory.get(nodeId);
+        if (history == null || occurrenceIndex < 0 || occurrenceIndex >= history.size()) {
+            return null;
+        }
+        return history.get(occurrenceIndex);
     }
 
 }

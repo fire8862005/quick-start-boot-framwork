@@ -6,6 +6,9 @@
     <chain name="subchain-resume-test">
         THEN(resumePrepareChain,resumeInterruptChain,agentFinalizeCmp);
     </chain>
+    <chain name="reused-node-resume-test">
+        THEN(reusedResumeCmp,reusedResumeGateCmp,reusedResumeCmp,agentFinalizeCmp);
+    </chain>
     <chain name="resumePrepareChain">
         THEN(resumeSubPrepareCmp);
     </chain>

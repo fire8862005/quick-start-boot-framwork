@@ -77,7 +77,7 @@ public class AgentRuntimeService {
                 .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
         AgentState state = this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class);
         state.setResumeCommand(resumeCommand);
-        state.setResuming(true);
+        state.beginResumeReplay();
         applyResumeCommand(state, resumeCommand);
         return state;
     }

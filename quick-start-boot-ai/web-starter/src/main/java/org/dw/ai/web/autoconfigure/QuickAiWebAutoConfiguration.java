@@ -20,6 +20,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnSingleCandidate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -58,6 +59,7 @@ public class QuickAiWebAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(AgentGateway.class)
+    @ConditionalOnSingleCandidate(AgentEventSubscriptionRegistry.class)
     @ConditionalOnMissingBean(QuickAiSseService.class)
     public QuickAiSseService quickAiSseService(AgentGateway agentGateway,
                                                Executor quickAiWebSseExecutor,
