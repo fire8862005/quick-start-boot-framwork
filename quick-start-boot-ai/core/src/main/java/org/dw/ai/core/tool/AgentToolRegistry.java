@@ -4,6 +4,8 @@ import java.lang.reflect.Method;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 import jakarta.validation.Validator;
 
@@ -12,35 +14,43 @@ import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.AgentToolCallResult;
 import org.dw.ai.api.model.AgentToolDescriptor;
 import org.dw.ai.api.model.AgentToolExecutionContext;
-import org.springframework.beans.factory.config.BeanDefinition;
-import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.ListableBeanFactory;
-import org.springframework.core.MethodIntrospector;
-import org.springframework.core.annotation.AnnotatedElementUtils;
-import org.springframework.util.ClassUtils;
 import quick.start.boot.json.api.JsonOperations;
 
 /**
- * 工具注册表，负责扫描工具方法并执行调用。
+ * 工具注册表，负责持有已注册工具并执行调用。
+ * <p>
+ * 这里刻意只保留“工具定义注册 + 调用”语义，不再直接承担 Spring Bean 扫描职责。
  */
 public class AgentToolRegistry {
 
     private final Map<String, RegisteredAgentTool> toolsByName;
 
     public AgentToolRegistry(Collection<Object> beans, JsonOperations jsonOperations, Validator validator) {
-        Map<String, RegisteredAgentTool> mappings = new LinkedHashMap<>();
-        for (Object bean : beans) {
-            registerBean(bean, mappings, jsonOperations, validator);
-        }
-        this.toolsByName = Map.copyOf(mappings);
+        this(fromCandidates(new ReflectionAgentToolCandidateResolver().resolve(beans), jsonOperations, validator).toolsByName);
     }
 
-    public AgentToolRegistry(ListableBeanFactory beanFactory, JsonOperations jsonOperations, Validator validator) {
+    private AgentToolRegistry(Map<String, RegisteredAgentTool> toolsByName) {
+        this.toolsByName = Map.copyOf(toolsByName);
+    }
+
+    /**
+     * 由外部适配层先完成工具候选项发现，再统一构建注册表。
+     *
+     * @param candidates      已发现的工具候选项
+     * @param jsonOperations  JSON 读写器
+     * @param validator       参数校验器
+     * @return 工具注册表
+     */
+    public static AgentToolRegistry fromCandidates(Collection<ToolMethodCandidate> candidates,
+                                                   JsonOperations jsonOperations,
+                                                   Validator validator) {
         Map<String, RegisteredAgentTool> mappings = new LinkedHashMap<>();
-        for (String beanName : beanFactory.getBeanDefinitionNames()) {
-            registerBean(beanFactory, beanName, mappings, jsonOperations, validator);
+        for (ToolMethodCandidate candidate : candidates) {
+            RegisteredAgentTool registeredTool = RegisteredAgentTool.create(candidate.beanSupplier(),
+                    candidate.method(), candidate.annotation(), jsonOperations, validator);
+            registerMapping(mappings, registeredTool, candidate.source(), candidate.method());
         }
-        this.toolsByName = Map.copyOf(mappings);
+        return new AgentToolRegistry(mappings);
     }
 
     public Collection<AgentToolDescriptor> descriptors() {
@@ -67,68 +77,35 @@ public class AgentToolRegistry {
         return tool.execute(request, context);
     }
 
-    private void registerBean(Object bean,
-                              Map<String, RegisteredAgentTool> mappings,
-                              JsonOperations jsonOperations,
-                              Validator validator) {
-        Class<?> beanType = ClassUtils.getUserClass(bean.getClass());
-        selectToolMethods(beanType).forEach((method, annotation) -> {
-            RegisteredAgentTool registeredTool = RegisteredAgentTool.create(bean, method, annotation, jsonOperations, validator);
-            registerMapping(mappings, registeredTool, beanType.getName(), method);
-        });
-    }
-
-    private void registerBean(ListableBeanFactory beanFactory,
-                              String beanName,
-                              Map<String, RegisteredAgentTool> mappings,
-                              JsonOperations jsonOperations,
-                              Validator validator) {
-        Class<?> beanType = beanFactory.getType(beanName, false);
-        if (beanType == null) {
-            return;
-        }
-        Class<?> userClass = resolveUserClass(beanFactory, beanName, beanType);
-        selectToolMethods(userClass).forEach((method, annotation) -> {
-            RegisteredAgentTool registeredTool = RegisteredAgentTool.create(
-                    () -> beanFactory.getBean(beanName), method, annotation, jsonOperations, validator);
-            registerMapping(mappings, registeredTool, beanName, method);
-        });
-    }
-
-    private Map<Method, AgentTool> selectToolMethods(Class<?> beanType) {
-        return MethodIntrospector.selectMethods(beanType,
-                (Method method) -> AnnotatedElementUtils.findMergedAnnotation(method, AgentTool.class));
-    }
-
-    private Class<?> resolveUserClass(ListableBeanFactory beanFactory, String beanName, Class<?> beanType) {
-        Class<?> userClass = ClassUtils.getUserClass(beanType);
-        if (!userClass.isInterface()) {
-            return userClass;
-        }
-        if (beanFactory instanceof ConfigurableListableBeanFactory configurableListableBeanFactory
-                && configurableListableBeanFactory.containsBeanDefinition(beanName)) {
-            BeanDefinition beanDefinition = configurableListableBeanFactory.getBeanDefinition(beanName);
-            String beanClassName = beanDefinition.getBeanClassName();
-            if (beanClassName != null && !beanClassName.isBlank()) {
-                try {
-                    return ClassUtils.forName(beanClassName, configurableListableBeanFactory.getBeanClassLoader());
-                }
-                catch (ClassNotFoundException ex) {
-                    return userClass;
-                }
-            }
-        }
-        return userClass;
-    }
-
-    private void registerMapping(Map<String, RegisteredAgentTool> mappings,
-                                 RegisteredAgentTool registeredTool,
-                                 String source,
-                                 Method method) {
+    private static void registerMapping(Map<String, RegisteredAgentTool> mappings,
+                                        RegisteredAgentTool registeredTool,
+                                        String source,
+                                        Method method) {
         String toolName = registeredTool.descriptor().name();
         RegisteredAgentTool previous = mappings.putIfAbsent(toolName, registeredTool);
         if (previous != null) {
             throw new IllegalStateException("检测到重复工具名: " + toolName + "，来源=" + source + "#" + method.getName());
+        }
+    }
+
+    /**
+     * 由外部适配层构造的工具候选项。
+     *
+     * @param beanSupplier 候选工具对应的 Bean 获取方式
+     * @param method       工具方法
+     * @param annotation   工具注解
+     * @param source       候选来源说明，便于冲突排查
+     */
+    public record ToolMethodCandidate(Supplier<Object> beanSupplier,
+                                      Method method,
+                                      AgentTool annotation,
+                                      String source) {
+
+        public ToolMethodCandidate {
+            Objects.requireNonNull(beanSupplier, "beanSupplier");
+            Objects.requireNonNull(method, "method");
+            Objects.requireNonNull(annotation, "annotation");
+            Objects.requireNonNull(source, "source");
         }
     }
 

@@ -34,6 +34,8 @@ quick:
       strict-approval: false
       idempotency:
         enabled: true
+        # 内存幂等缓存最大保留条数；默认 1024。
+        max-entries: 1024
 ```
 
 ## 说明
@@ -47,3 +49,6 @@ quick:
 - `@ApprovalRequired`
   - 可以直接标在工具方法或工具类上
   - 如果 `@AgentTool` 没显式写 `approvalMode`，框架会自动把它视为 `REQUIRED`
+- `idempotency.max-entries`
+  - 用于限制内存幂等缓存大小
+  - 超过上限后会按最近最少使用顺序淘汰，避免长时间运行时缓存持续增长

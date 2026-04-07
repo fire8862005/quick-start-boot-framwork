@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 import org.dw.ai.api.constant.ApprovalMetadataKeys;
+import org.dw.ai.api.constant.AgentRequestMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentCheckpoint;
 import org.dw.ai.api.model.AgentEvent;
@@ -50,7 +51,9 @@ public class AgentRuntimeService {
 
     public AgentState initializeState(AgentRequest request) {
         AgentState state = new AgentState();
-        String requestedRunId = request.attributes() == null ? null : String.valueOf(request.attributes().get("runId"));
+        String requestedRunId = request.attributes() == null
+                ? null
+                : String.valueOf(request.attributes().get(AgentRequestMetadataKeys.INTERNAL_RUN_ID));
         if (requestedRunId == null || requestedRunId.isBlank() || "null".equalsIgnoreCase(requestedRunId)) {
             requestedRunId = AgentIds.newId();
         }
@@ -65,14 +68,16 @@ public class AgentRuntimeService {
     }
 
     public AgentState restoreState(String runId, ResumeCommand resumeCommand) {
+        AgentRunRecord runRecord = this.runStore.findRun(runId)
+                .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
+        if (runRecord.status() != AgentRunStatus.WAITING_APPROVAL && runRecord.status() != AgentRunStatus.INTERRUPTED) {
+            throw new IllegalStateException("当前运行状态不允许恢复: " + runRecord.status().getCode());
+        }
         AgentCheckpoint checkpoint = this.checkpointStore.findLatest(runId)
                 .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
         AgentState state = this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class);
         state.setResumeCommand(resumeCommand);
-        if (state.getCurrentNodeId() != null && !state.getCurrentNodeId().isBlank()) {
-            state.setResumeTargetNodeId(state.getCurrentNodeId());
-            state.setReplayingBeforeResumeTarget(true);
-        }
+        state.setResuming(true);
         applyResumeCommand(state, resumeCommand);
         return state;
     }
@@ -106,6 +111,7 @@ public class AgentRuntimeService {
     }
 
     public void afterNodeSuccess(AgentState state, String nodeId, LocalDateTime startedAt, String routeKey) {
+        state.markNodeCompleted(nodeId);
         this.runStore.saveNodeExecution(new AgentNodeExecutionRecord(
                 AgentIds.newId(),
                 state.getRunId(),

@@ -33,6 +33,13 @@ public class QuickAiToolGovernanceProperties {
          */
         private boolean enabled = true;
 
+        /**
+         * 内存幂等缓存最大保留条数。
+         * <p>
+         * 超过上限后会按最近最少使用顺序淘汰，避免长时间运行时缓存无限增长。
+         */
+        private int maxEntries = 1_024;
+
     }
 
 }

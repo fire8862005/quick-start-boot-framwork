@@ -362,6 +362,13 @@ sequenceDiagram
 - `memory-pgvector-starter`
   对外 `artifactId`：`quick-start-boot-ai-memory-pgvector-starter`
   用途：基于 PostgreSQL + pgvector 的运行态与记忆存储
+  说明：虽然 `artifactId` 沿用了 `memory-pgvector-starter` 这个名字，但当前实现同时承载
+  `RunStore / CheckpointStore / AgentMemoryStore`，也就是“运行态持久化 + 长期记忆”这两个能力包。
+  在没有完成进一步拆分评审前，这里先按一个 PostgreSQL / pgvector persistence bundle 理解，而不是只把它当成纯 memory starter。
+  当前装配前提也已经按职责拆开：
+  - 只要存在 `DataSource / JdbcTemplate`，就可以装配运行态持久化（run / checkpoint）
+  - 只要存在 `VectorStore`，就可以装配长期记忆
+  也就是说，这个 starter 仍然是一个 bundle，但内部自动装配不再强制要求“运行态持久化”和“长期记忆”必须同时出现。
 - `observability-starter`
   对外 `artifactId`：`quick-start-boot-ai-observability-starter`
   用途：AI 运行时的指标、事件与追踪扩展
@@ -1241,6 +1248,29 @@ liteflow:
   # rule-source: classpath*:liteflow/*.el.xml
 ```
 
+### Web 与 evaluation 调试接口配置
+
+```yaml
+quick:
+  ai:
+    web:
+      # 是否启用标准 HTTP / SSE 接口模板；默认 true。
+      enabled: true
+      evaluation:
+        # evaluation 调试接口默认关闭，避免 prompt trace 被意外暴露。
+        enabled: false
+        # 显式开启后，默认仍要求 token 鉴权。
+        auth-mode: TOKEN
+        auth-header-name: X-Quick-AI-Evaluation-Token
+        auth-token: change-me
+```
+
+补充说明：
+
+- 标准 run 接口默认开放，适合业务系统直接对接
+- evaluation 接口默认关闭，因为它会暴露 run 统计和 prompt trace，属于调试能力，不适合不加判断地直接对外开放
+- 如果你已经在 Spring Security、API Gateway 或 Ingress 层做了统一鉴权，再显式把 `quick.ai.web.evaluation.auth-mode` 改成 `NONE`
+
 ### 审批与通知相关配置
 
 ```yaml
@@ -1488,7 +1518,7 @@ quick:
 3. `resume(runId, command)` 会读取最新 checkpoint
 4. 反序列化 `AgentState`
 5. 注入 `ResumeCommand`
-6. 重新进入同一个 LiteFlow chain，但会一直跳过已经完成的节点，直到命中真正的恢复节点
+6. 重新进入同一个 LiteFlow chain，但会根据 checkpoint 中保存的“已成功节点集合”跳过历史成功节点
 
 这意味着：
 
@@ -1496,6 +1526,7 @@ quick:
 - checkpoint / run / interrupt 持久化仍由 AI 骨架负责
 - 重启后恢复依赖的是 `RunStore + CheckpointStore`，不是 LiteFlow 自己的内存状态
 - 从业务效果上看，恢复是“从中断点继续”，不是“把前面已经跑完的业务节点再执行一遍”
+- `resume(runId, command)` 只允许作用在 `WAITING_APPROVAL` 或 `INTERRUPTED` run 上；`COMPLETED / FAILED` 终态 run 会直接拒绝恢复，避免重复副作用
 
 ### LiteFlow 原生能力和框架扩展能力的边界
 
@@ -1503,7 +1534,7 @@ quick:
 flowchart TB
     A["业务侧<br/>LiteFlow 规则 / @AgentTool / 业务节点"] --> B["LiteFlow<br/>THEN / IF / SWITCH / WHEN / 子链路"]
     B --> C["quick-start-boot-ai Runtime<br/>checkpoint / run / interrupt / approval / resume"]
-    C --> D["AgentState<br/>恢复目标节点 / 路由结果 / pendingToolCalls / toolLoopIteration"]
+    C --> D["AgentState<br/>已成功节点集合 / 路由结果 / pendingToolCalls / toolLoopIteration"]
     C --> E["Store<br/>CheckpointStore / RunStore / AgentMemoryStore"]
 
     B:::liteflow
@@ -1538,9 +1569,9 @@ flowchart TB
 
 这个 runtime 的工作方式是：
 
-1. 中断时把 `AgentState`、当前节点、工具循环进度、审批信息一起写入 checkpoint
+1. 中断时把 `AgentState`、已成功节点集合、工具循环进度、审批信息一起写入 checkpoint
 2. 恢复时重新进入同一条 LiteFlow chain
-3. 在到达真正恢复节点之前，框架自动跳过已经执行成功的节点
+3. 框架按历史成功节点集合自动跳过已经完成的节点，因此 `WHEN / 子链路 / IF / SWITCH` 这类编排也不会把前面的成功节点重复执行
 4. IF / SWITCH 这类路由节点复用上一次的路由结果，不重新分支
 5. 如果中断发生在 tool loop 中间，就继续执行挂起的 tool calls，而不是重新让模型规划一遍
 

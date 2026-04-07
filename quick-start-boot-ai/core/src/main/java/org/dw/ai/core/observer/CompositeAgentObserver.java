@@ -7,13 +7,14 @@ import java.util.function.Predicate;
 import org.dw.ai.api.model.AgentEvent;
 import org.dw.ai.api.port.AgentEventListener;
 import org.dw.ai.api.port.AgentObserver;
+import org.dw.ai.api.port.AgentEventSubscriptionRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
  * 统一把事件派发给多个监听器。
  */
-public class CompositeAgentObserver implements AgentObserver {
+public class CompositeAgentObserver implements AgentObserver, AgentEventSubscriptionRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(CompositeAgentObserver.class);
 
@@ -48,6 +49,7 @@ public class CompositeAgentObserver implements AgentObserver {
         }
     }
 
+    @Override
     public AutoCloseable registerListener(Predicate<AgentEvent> filter, AgentEventListener listener) {
         DynamicListener dynamicListener = new DynamicListener(filter, listener);
         this.dynamicListeners.add(dynamicListener);

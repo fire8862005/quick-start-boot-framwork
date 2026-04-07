@@ -17,7 +17,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 /**
  * 工具治理自动装配。
  */
-@AutoConfiguration
+@AutoConfiguration(beforeName = "org.dw.ai.autoconfigure.QuickAiAutoConfiguration")
 @EnableConfigurationProperties(QuickAiToolGovernanceProperties.class)
 public class QuickAiToolGovernanceAutoConfiguration {
 
@@ -36,8 +36,8 @@ public class QuickAiToolGovernanceAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ToolIdempotencyStore toolIdempotencyStore() {
-        return new InMemoryToolIdempotencyStore();
+    public ToolIdempotencyStore toolIdempotencyStore(QuickAiToolGovernanceProperties properties) {
+        return new InMemoryToolIdempotencyStore(properties.getIdempotency().getMaxEntries());
     }
 
     @Bean

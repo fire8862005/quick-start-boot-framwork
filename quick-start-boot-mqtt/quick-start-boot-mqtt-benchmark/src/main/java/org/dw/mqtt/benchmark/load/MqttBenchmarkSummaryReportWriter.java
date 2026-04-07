@@ -9,7 +9,8 @@ import java.util.Comparator;
 import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import quick.start.boot.json.api.support.JsonMapperSettings;
+import quick.start.boot.json.api.support.JsonObjectMapperFactory;
 
 /**
  * MQTT benchmark 矩阵汇总报告写入器。
@@ -17,7 +18,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 public final class MqttBenchmarkSummaryReportWriter {
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    private static final ObjectMapper OBJECT_MAPPER = createObjectMapper();
 
     private MqttBenchmarkSummaryReportWriter() {
     }
@@ -84,5 +85,11 @@ public final class MqttBenchmarkSummaryReportWriter {
                         .append("`")
                         .append(System.lineSeparator()));
         return builder.toString();
+    }
+
+    private static ObjectMapper createObjectMapper() {
+        JsonMapperSettings settings = new JsonMapperSettings();
+        settings.setPrettyPrint(true);
+        return JsonObjectMapperFactory.createMapper(settings, List.of());
     }
 }

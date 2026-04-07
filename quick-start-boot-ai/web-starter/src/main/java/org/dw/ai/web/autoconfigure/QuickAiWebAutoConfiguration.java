@@ -3,12 +3,18 @@ package org.dw.ai.web.autoconfigure;
 import java.util.concurrent.Executor;
 
 import org.dw.ai.api.gateway.AgentGateway;
-import org.dw.ai.core.observer.CompositeAgentObserver;
+import org.dw.ai.api.port.AgentEventSubscriptionRegistry;
 import org.dw.ai.evaluation.AgentEvaluationService;
 import org.dw.ai.web.config.QuickAiWebProperties;
+import org.dw.ai.web.config.QuickAiWebAuthMode;
 import org.dw.ai.web.controller.QuickAiEvaluationController;
 import org.dw.ai.web.controller.QuickAiSseController;
 import org.dw.ai.web.controller.QuickAiWebController;
+import org.dw.ai.web.service.EvaluationWebRequestAuthorizer;
+import org.dw.ai.web.service.NoopEvaluationWebRequestAuthorizer;
+import org.dw.ai.web.service.QuickAiEvaluationQueryService;
+import org.dw.ai.web.service.QuickAiSseService;
+import org.dw.ai.web.service.TokenEvaluationWebRequestAuthorizer;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
@@ -52,19 +58,50 @@ public class QuickAiWebAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(AgentGateway.class)
+    @ConditionalOnMissingBean(QuickAiSseService.class)
+    public QuickAiSseService quickAiSseService(AgentGateway agentGateway,
+                                               Executor quickAiWebSseExecutor,
+                                               QuickAiWebProperties properties,
+                                               AgentEventSubscriptionRegistry agentObserver) {
+        return new QuickAiSseService(agentGateway, quickAiWebSseExecutor, properties, agentObserver);
+    }
+
+    @Bean
+    @ConditionalOnBean(QuickAiSseService.class)
     @ConditionalOnMissingBean
-    public QuickAiSseController quickAiSseController(AgentGateway agentGateway,
-                                                     Executor quickAiWebSseExecutor,
-                                                     QuickAiWebProperties properties,
-                                                     CompositeAgentObserver agentObserver) {
-        return new QuickAiSseController(agentGateway, quickAiWebSseExecutor, properties, agentObserver);
+    public QuickAiSseController quickAiSseController(QuickAiSseService quickAiSseService) {
+        return new QuickAiSseController(quickAiSseService);
     }
 
     @Bean
     @ConditionalOnBean(AgentEvaluationService.class)
+    @ConditionalOnProperty(prefix = "quick.ai.web.evaluation", name = "enabled", havingValue = "true")
     @ConditionalOnMissingBean
-    public QuickAiEvaluationController quickAiEvaluationController(AgentEvaluationService evaluationService) {
-        return new QuickAiEvaluationController(evaluationService);
+    public EvaluationWebRequestAuthorizer evaluationWebRequestAuthorizer(QuickAiWebProperties properties) {
+        QuickAiWebProperties.Evaluation evaluation = properties.getEvaluation();
+        if (evaluation.getAuthMode() == QuickAiWebAuthMode.NONE) {
+            return new NoopEvaluationWebRequestAuthorizer();
+        }
+        if (evaluation.getAuthToken() == null || evaluation.getAuthToken().isBlank()) {
+            throw new IllegalStateException("quick.ai.web.evaluation.auth-token 未配置，evaluation 调试接口默认要求开启 token 鉴权");
+        }
+        return new TokenEvaluationWebRequestAuthorizer(evaluation.getAuthHeaderName(), evaluation.getAuthToken());
+    }
+
+    @Bean
+    @ConditionalOnBean({AgentEvaluationService.class, EvaluationWebRequestAuthorizer.class})
+    @ConditionalOnProperty(prefix = "quick.ai.web.evaluation", name = "enabled", havingValue = "true")
+    @ConditionalOnMissingBean
+    public QuickAiEvaluationQueryService quickAiEvaluationQueryService(AgentEvaluationService evaluationService,
+                                                                       EvaluationWebRequestAuthorizer authorizer) {
+        return new QuickAiEvaluationQueryService(evaluationService, authorizer);
+    }
+
+    @Bean
+    @ConditionalOnBean(QuickAiEvaluationQueryService.class)
+    @ConditionalOnMissingBean
+    public QuickAiEvaluationController quickAiEvaluationController(QuickAiEvaluationQueryService evaluationQueryService) {
+        return new QuickAiEvaluationController(evaluationQueryService);
     }
 
 }

@@ -36,7 +36,7 @@ class GovernedToolInvocationHandlerTest {
         QuickAiToolGovernanceProperties properties = new QuickAiToolGovernanceProperties();
         CapturingApprovalGateway approvalGateway = new CapturingApprovalGateway();
         GovernedToolInvocationHandler handler = new GovernedToolInvocationHandler(Executors.newCachedThreadPool(),
-                new InMemoryToolIdempotencyStore(), properties, approvalGateway);
+                new InMemoryToolIdempotencyStore(32), properties, approvalGateway);
 
         AgentState state = new AgentState();
         state.setRunId("run1");
@@ -58,7 +58,7 @@ class GovernedToolInvocationHandlerTest {
         QuickAiToolGovernanceProperties properties = new QuickAiToolGovernanceProperties();
         CapturingApprovalGateway approvalGateway = new CapturingApprovalGateway();
         GovernedToolInvocationHandler handler = new GovernedToolInvocationHandler(Executors.newCachedThreadPool(),
-                new InMemoryToolIdempotencyStore(), properties, approvalGateway);
+                new InMemoryToolIdempotencyStore(32), properties, approvalGateway);
 
         AgentState state = new AgentState();
         state.setRunId("run2");
@@ -81,7 +81,7 @@ class GovernedToolInvocationHandlerTest {
         state.putAttribute(AgentStateAttributeKeys.toolApprovalDecision("t3"), ApprovalDecision.REJECTED);
         GovernedToolInvocationHandler handler = new GovernedToolInvocationHandler(
                 Executors.newCachedThreadPool(),
-                new InMemoryToolIdempotencyStore(),
+                new InMemoryToolIdempotencyStore(32),
                 properties,
                 new CapturingApprovalGateway());
 

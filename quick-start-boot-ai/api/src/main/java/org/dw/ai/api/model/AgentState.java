@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -56,17 +57,12 @@ public class AgentState {
     private final List<AgentToolCallRequest> pendingToolCalls = new ArrayList<>();
 
     /**
-     * 当前是否处于“恢复前回放”阶段。
+     * 当前是否处于恢复态。
      * <p>
-     * LiteFlow 恢复时会重新进入整条 chain，所以框架需要在到达真正的恢复节点之前，
-     * 统一跳过已经完成的节点，避免业务副作用被重复执行。
+     * LiteFlow 恢复时会重新进入整条 chain，因此需要根据历史成功节点集合跳过已完成节点，
+     * 避免并行分支、子链路中的业务副作用被重复执行。
      */
-    private boolean replayingBeforeResumeTarget;
-
-    /**
-     * 恢复时真正要重新进入的节点 id。
-     */
-    private String resumeTargetNodeId;
+    private boolean resuming;
 
     private ApprovalRequest pendingApproval;
 
@@ -77,6 +73,13 @@ public class AgentState {
     private final List<AgentMemoryRecord> retrievedMemories = new ArrayList<>();
 
     private final List<AgentToolCallResult> toolResults = new ArrayList<>();
+
+    /**
+     * 当前 run 已经成功执行过的节点集合。
+     * <p>
+     * 该集合会随着 checkpoint 一起持久化，恢复时用于判断哪些节点应该直接跳过。
+     */
+    private final List<String> completedNodeIds = new CopyOnWriteArrayList<>();
 
     private final Map<String, Object> attributes = new LinkedHashMap<>();
 
@@ -137,16 +140,23 @@ public class AgentState {
      * @param nodeId 当前节点 id
      * @return true 表示当前节点已经在中断前执行过，恢复时只需要跳过
      */
-    public boolean shouldSkipNodeDuringResume(String nodeId) {
-        if (!this.replayingBeforeResumeTarget || this.resumeTargetNodeId == null || this.resumeTargetNodeId.isBlank()) {
+    public synchronized boolean shouldSkipNodeDuringResume(String nodeId) {
+        if (!this.resuming || nodeId == null || nodeId.isBlank()) {
             return false;
         }
-        if (this.resumeTargetNodeId.equals(nodeId)) {
-            this.replayingBeforeResumeTarget = false;
-            this.resumeTargetNodeId = null;
-            return false;
+        return this.completedNodeIds.contains(nodeId);
+    }
+
+    /**
+     * 记录一个已经成功执行过的节点。
+     *
+     * @param nodeId 节点 id
+     */
+    public synchronized void markNodeCompleted(String nodeId) {
+        if (nodeId == null || nodeId.isBlank() || this.completedNodeIds.contains(nodeId)) {
+            return;
         }
-        return true;
+        this.completedNodeIds.add(nodeId);
     }
 
 }

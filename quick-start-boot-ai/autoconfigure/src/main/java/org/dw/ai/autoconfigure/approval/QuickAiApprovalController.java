@@ -1,12 +1,7 @@
 package org.dw.ai.autoconfigure.approval;
 
-import java.util.Map;
-
-import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunView;
-import org.dw.ai.api.model.ApprovalDecision;
-import org.dw.ai.api.model.ResumeCommand;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,31 +17,25 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("${quick.ai.approval.web.base-path:/quick-ai/approvals}")
 public class QuickAiApprovalController {
 
-    private final AgentGateway agentGateway;
+    private final QuickAiApprovalService quickAiApprovalService;
 
-    private final ApprovalWebRequestAuthorizer requestAuthorizer;
-
-    public QuickAiApprovalController(AgentGateway agentGateway, ApprovalWebRequestAuthorizer requestAuthorizer) {
-        this.agentGateway = agentGateway;
-        this.requestAuthorizer = requestAuthorizer;
+    public QuickAiApprovalController(QuickAiApprovalService quickAiApprovalService) {
+        this.quickAiApprovalService = quickAiApprovalService;
     }
 
     @GetMapping("/{runId}")
     public AgentRunView getApproval(@PathVariable String runId, @RequestHeader HttpHeaders headers) {
-        this.requestAuthorizer.authorize(headers);
-        return this.agentGateway.getRun(runId);
+        return this.quickAiApprovalService.getApproval(runId, headers);
     }
 
     @PostMapping("/{runId}/approve")
     public AgentResponse approve(@PathVariable String runId, @RequestHeader HttpHeaders headers) {
-        this.requestAuthorizer.authorize(headers);
-        return this.agentGateway.resume(runId, ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of()));
+        return this.quickAiApprovalService.approve(runId, headers);
     }
 
     @PostMapping("/{runId}/reject")
     public AgentResponse reject(@PathVariable String runId, @RequestHeader HttpHeaders headers) {
-        this.requestAuthorizer.authorize(headers);
-        return this.agentGateway.resume(runId, ResumeCommand.approval(ApprovalDecision.REJECTED, Map.of()));
+        return this.quickAiApprovalService.reject(runId, headers);
     }
 
 }

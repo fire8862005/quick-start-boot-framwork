@@ -3,22 +3,24 @@ package org.dw.ai.autoconfigure;
 import java.time.LocalDateTime;
 import java.util.Map;
 
-import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentRunView;
-import org.dw.ai.api.model.ApprovalDecision;
 import org.dw.ai.api.model.ApprovalRequest;
-import org.dw.ai.api.model.ResumeCommand;
+import org.dw.ai.autoconfigure.approval.QuickAiApprovalService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.web.server.ResponseStatusException;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -34,6 +36,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
 })
 @AutoConfigureMockMvc
+@ImportAutoConfiguration(QuickAiAutoConfiguration.class)
 class QuickAiApprovalControllerTest {
 
     private static final String APPROVAL_HEADER = "X-Quick-AI-Approval-Token";
@@ -42,7 +45,7 @@ class QuickAiApprovalControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private AgentGateway agentGateway;
+    private QuickAiApprovalService quickAiApprovalService;
 
     @Test
     void shouldExposeApprovalQueryAndCallbacks() throws Exception {
@@ -52,10 +55,11 @@ class QuickAiApprovalControllerTest {
                 "agentApprovalCmp", null, null, LocalDateTime.now(), LocalDateTime.now(), approvalRequest);
         AgentResponse approved = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
 
-        when(this.agentGateway.getRun("run-1")).thenReturn(runView);
-        when(this.agentGateway.resume(eq("run-1"), eq(ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of()))))
+        when(this.quickAiApprovalService.getApproval(eq("run-1"), any()))
+                .thenReturn(runView);
+        when(this.quickAiApprovalService.approve(eq("run-1"), any()))
                 .thenReturn(approved);
-        when(this.agentGateway.resume(eq("run-1"), eq(ResumeCommand.approval(ApprovalDecision.REJECTED, Map.of()))))
+        when(this.quickAiApprovalService.reject(eq("run-1"), any()))
                 .thenReturn(new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "rejected", null, null));
 
         this.mockMvc.perform(get("/quick-ai/approvals/run-1")
@@ -79,6 +83,8 @@ class QuickAiApprovalControllerTest {
 
     @Test
     void shouldRejectApprovalCallbacksWhenTokenMissing() throws Exception {
+        when(this.quickAiApprovalService.getApproval(eq("run-1"), any()))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "审批接口鉴权失败"));
         this.mockMvc.perform(get("/quick-ai/approvals/run-1"))
                 .andExpect(status().isUnauthorized());
     }

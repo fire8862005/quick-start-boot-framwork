@@ -15,6 +15,147 @@
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
 
+## 仓库统一依赖规范
+
+当前仓库的 Maven 依赖分层约定统一按下面这套规则执行：
+
+### 1. `boot-parent` 只负责版本和编译配置
+
+- `boot-parent` 负责统一：
+  - 依赖版本
+  - `maven-compiler-plugin`
+  - 注解处理器链路
+  - 通用插件默认配置
+- `boot-parent` 中的 `dependencyManagement` 只做“版本约束”，不等于子模块已经自动引入了这些依赖
+- 子模块真正是否拥有某个依赖，仍然取决于它自己或它的上游模块有没有在 `<dependencies>` 里声明
+
+### 2. 通用依赖放在 `quick-start-boot-core`
+
+- 仓库级通用依赖统一由 `quick-start-boot-core` 收口
+- 目前 `lombok` 就属于这一类通用依赖
+- 也就是说：
+  - `boot-parent` 负责给 `lombok` 定版本和注解处理器
+  - `quick-start-boot-core` 负责真正声明 `lombok`
+  - 其他模块如果已经依赖 `quick-start-boot-core`，就不需要再重复显式声明 `lombok`
+
+这套设计是合理的，原因是：
+
+- 版本统一在 parent，避免各模块自己写版本
+- 通用依赖统一在 core，避免每个子模块重复声明一遍
+- 子模块 `pom.xml` 更干净，也更符合当前仓库“core 兜通用能力”的组织方式
+
+### 3. 配置处理器是例外，谁定义配置谁声明
+
+像 `spring-boot-configuration-processor` 这类依赖，不属于“通用业务依赖”，而属于“谁定义配置元数据谁负责声明”的范畴。
+
+统一规则是：
+
+- 哪个模块里定义了 `@ConfigurationProperties`
+- 哪个模块就在自己的 `pom.xml` 里显式声明 `spring-boot-configuration-processor`
+
+不要把这类依赖也统一塞进 `quick-start-boot-core`，否则会把模块边界搞混。
+
+### 4. JSON 统一依赖路径
+
+仓库内 JSON 能力统一由 `quick-start-boot-json` 模块族提供。
+
+面向使用方的统一入口固定是：
+
+- `quick-start-boot-json-starter`
+
+统一约定如下：
+
+- 业务应用、业务 starter、自动装配模块
+  - 优先依赖 `quick-start-boot-json-starter`
+  - 这样可以同时拿到 `JsonOperations`、统一 `ObjectMapper` 和自动装配
+- 纯接口契约模块
+  - 只依赖 `quick-start-boot-json-api`
+  - 只暴露接口，不引入具体实现
+- 只在测试或底层实现里需要 `DefaultJsonOperations`
+  - 才依赖 `quick-start-boot-json-core`
+
+需要单独说明的例外：
+
+- 如果某个模块只是提供 Jackson 注解、序列化器、反序列化器这类 SPI 扩展
+- 它本身并不负责提供统一 `ObjectMapper` 或 `JsonOperations`
+- 那么可以直接依赖 Jackson 基础库，而不是强行依赖 `quick-start-boot-json-starter`
+
+例如当前仓库里的 `quick-start-boot-sensitive` 就属于这一类：它提供的是脱敏注解和 Jackson 序列化器，不承担统一 JSON 运行时入口职责。
+
+不要在业务模块里直接 new `ObjectMapper`，也不要绕开统一入口自己拼一套 JSON 自动装配。
+
+### 5. AI 模块当前 JSON 依赖路径核对结论
+
+这次已经专门核对过 `quick-start-boot-ai` 的 JSON 依赖路径，当前结论如下：
+
+- 对外统一入口仍然是 `quick-start-boot-json-starter`
+- `quick-start-boot-ai-starter`
+  - 直接依赖 `quick-start-boot-json-starter`
+- `quick-start-boot-ai-autoconfigure`
+  - 直接依赖 `quick-start-boot-json-starter`
+- `quick-start-boot-ai-api`
+  - 当前不直接依赖 `quick-start-boot-json-*`
+  - 作为纯契约层，只保留 AI 模型、端口和注解定义
+- `quick-start-boot-ai-core`
+  - 编译期直接依赖 `quick-start-boot-json-api`
+  - 测试里显式依赖 `quick-start-boot-json-core`
+- `quick-start-boot-ai-tool-starter`
+  - 运行时代码通过上游 starter 链路使用统一 JSON 能力
+  - 测试里显式依赖 `quick-start-boot-json-core`
+- `quick-start-boot-ai-model-openai-starter`
+  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
+- `quick-start-boot-ai-model-ollama-starter`
+  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
+- `quick-start-boot-ai-model-zhipu-starter`
+  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
+- `quick-start-boot-ai-model-dashscope-starter`
+  - 通过 `quick-start-boot-ai-model-openai-starter -> quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
+- `quick-start-boot-ai-memory-pgvector-starter`
+  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
+- `quick-start-boot-ai-web-starter`
+  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
+- `quick-start-boot-ai` 样例应用
+  - 通过各 starter 的传递依赖走统一 JSON 路径
+
+所以当前 AI 模块的 JSON 依赖路径是统一的，没有出现业务 starter 直接绕开 `quick-start-boot-json-starter` 自己再拼一套 JSON 运行时的情况。
+
+后续如果新增 AI 子模块，按下面这条判断即可：
+
+- 面向业务接入或自动装配：优先走 `quick-start-boot-json-starter`
+- 面向接口契约：走 `quick-start-boot-json-api`
+- 只做测试或底层实现：按需走 `quick-start-boot-json-core`
+
+### 6. 当前仓库 JSON 依赖路径核对结论
+
+这次也顺手把整个仓库里引用 `quick-start-boot-json-*` 的模块扫了一遍，当前结论是统一的，主要分成三类：
+
+- 业务 starter / 自动装配入口走 `quick-start-boot-json-starter`
+  - 例如：
+    - `quick-start-boot-ai-starter`
+    - `quick-start-boot-ai-autoconfigure`
+    - `quick-start-boot-cache-starter`
+    - `spring-boot-starter-netty`
+    - `quick-start-boot-reliable-message` 各 producer / consumer starter
+- 纯契约模块走 `quick-start-boot-json-api`
+  - 例如：
+    - `quick-start-boot-ai-api`
+    - `quick-start-boot-reliable-message-core`
+    - `spring-boot-starter-netty-api`
+    - `spring-boot-starter-netty-common`
+- 底层实现或测试辅助按需走 `quick-start-boot-json-core`
+  - 例如：
+    - `quick-start-boot-ai-core`
+    - `quick-start-boot-ai-tool-starter`
+    - `quick-start-boot-ai-orchestration-liteflow-starter`
+
+也就是说，当前仓库里没有发现“业务 starter 绕开 `quick-start-boot-json-starter`，自己重新拼一套 JSON 运行时”的情况。
+
+后续新增模块时，统一按这条规则判断即可：
+
+- 只要模块要对外提供统一 JSON 运行时能力，就走 `quick-start-boot-json-starter`
+- 只暴露接口契约，就走 `quick-start-boot-json-api`
+- 只在实现层或测试层需要底层实现，再按需走 `quick-start-boot-json-core`
+
 ## AI 模块
 
 `quick-start-boot-ai` 当前的定位是：**为 Spring Boot 业务系统提供一套低心智负担、可恢复、可观测的 AI Agent 开发骨架**。

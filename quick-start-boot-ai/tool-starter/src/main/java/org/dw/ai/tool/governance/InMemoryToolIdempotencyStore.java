@@ -2,7 +2,8 @@ package org.dw.ai.tool.governance;
 
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 
 import org.dw.ai.api.model.AgentToolCallResult;
 
@@ -11,7 +12,17 @@ import org.dw.ai.api.model.AgentToolCallResult;
  */
 public class InMemoryToolIdempotencyStore implements ToolIdempotencyStore {
 
-    private final Map<String, AgentToolCallResult> cache = new ConcurrentHashMap<>();
+    private final Map<String, AgentToolCallResult> cache;
+
+    public InMemoryToolIdempotencyStore(int maxEntries) {
+        int normalizedMaxEntries = Math.max(1, maxEntries);
+        this.cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, AgentToolCallResult> eldest) {
+                return size() > normalizedMaxEntries;
+            }
+        });
+    }
 
     @Override
     public Optional<AgentToolCallResult> get(String key) {

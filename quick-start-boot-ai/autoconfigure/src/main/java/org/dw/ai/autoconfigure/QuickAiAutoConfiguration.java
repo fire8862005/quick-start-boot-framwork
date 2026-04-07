@@ -18,8 +18,10 @@ import org.dw.ai.autoconfigure.approval.NoopApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.ApprovalWebAuthMode;
 import org.dw.ai.autoconfigure.approval.ApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.QuickAiApprovalController;
+import org.dw.ai.autoconfigure.approval.QuickAiApprovalService;
 import org.dw.ai.autoconfigure.approval.TokenApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.WebhookApprovalNotificationSender;
+import org.dw.ai.autoconfigure.tool.SpringAgentToolCandidateResolver;
 import org.dw.ai.core.approval.DefaultApprovalGateway;
 import org.dw.ai.core.memory.AgentMemoryPolicyRegistry;
 import org.dw.ai.core.memory.NoopAgentMemoryStore;
@@ -51,6 +53,7 @@ import quick.start.boot.json.api.JsonOperations;
  * AI 骨架基础自动装配。
  */
 @AutoConfiguration(afterName = {
+        "org.dw.ai.tool.governance.autoconfigure.QuickAiToolGovernanceAutoConfiguration",
         "org.dw.ai.model.openai.autoconfigure.QuickAiOpenAiModelAutoConfiguration",
         "org.dw.ai.model.ollama.autoconfigure.QuickAiOllamaModelAutoConfiguration",
         "org.dw.ai.model.zhipu.autoconfigure.QuickAiZhipuModelAutoConfiguration",
@@ -74,10 +77,18 @@ public class QuickAiAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    public SpringAgentToolCandidateResolver springAgentToolCandidateResolver() {
+        return new SpringAgentToolCandidateResolver();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public AgentToolRegistry agentToolRegistry(ApplicationContext applicationContext,
+                                               SpringAgentToolCandidateResolver candidateResolver,
                                                JsonOperations jsonOperations,
                                                ObjectProvider<Validator> validatorProvider) {
-        return new AgentToolRegistry(applicationContext, jsonOperations, validatorProvider.getIfAvailable());
+        return AgentToolRegistry.fromCandidates(candidateResolver.resolve(applicationContext), jsonOperations,
+                validatorProvider.getIfAvailable());
     }
 
     @Bean
@@ -153,12 +164,6 @@ public class QuickAiAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(AgentObserver.class)
-    public AgentObserver agentObserver(CompositeAgentObserver compositeAgentObserver) {
-        return compositeAgentObserver;
-    }
-
-    @Bean
     @ConditionalOnMissingBean
     public ToolInvocationHandler toolInvocationHandler() {
         return new DirectToolInvocationHandler();
@@ -168,9 +173,9 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnMissingBean
     public AgentRuntimeService agentRuntimeService(RunStore runStore,
                                                    CheckpointStore checkpointStore,
-                                                   CompositeAgentObserver compositeAgentObserver,
+                                                   AgentObserver agentObserver,
                                                    JsonOperations jsonOperations) {
-        return new AgentRuntimeService(runStore, checkpointStore, compositeAgentObserver, jsonOperations);
+        return new AgentRuntimeService(runStore, checkpointStore, agentObserver, jsonOperations);
     }
 
     @Bean
@@ -178,11 +183,11 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnMissingBean
     public AgentToolLoopService agentToolLoopService(ModelGateway modelGateway,
                                                      AgentToolRegistry agentToolRegistry,
-                                                     CompositeAgentObserver compositeAgentObserver,
+                                                     AgentObserver agentObserver,
                                                      AgentExecutionOptions agentExecutionOptions,
                                                      AgentRuntimeService agentRuntimeService,
                                                      ToolInvocationHandler toolInvocationHandler) {
-        return new AgentToolLoopService(modelGateway, agentToolRegistry, compositeAgentObserver, agentExecutionOptions,
+        return new AgentToolLoopService(modelGateway, agentToolRegistry, agentObserver, agentExecutionOptions,
                 agentRuntimeService, toolInvocationHandler);
     }
 
@@ -208,9 +213,20 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     @ConditionalOnProperty(prefix = "quick.ai.approval.web", name = "enabled", havingValue = "true", matchIfMissing = true)
     @ConditionalOnMissingBean
-    public QuickAiApprovalController quickAiApprovalController(AgentGateway agentGateway,
-                                                               ApprovalWebRequestAuthorizer approvalWebRequestAuthorizer) {
-        return new QuickAiApprovalController(agentGateway, approvalWebRequestAuthorizer);
+    public QuickAiApprovalService quickAiApprovalService(AgentGateway agentGateway,
+                                                         ApprovalGateway approvalGateway,
+                                                         ApprovalWebRequestAuthorizer approvalWebRequestAuthorizer) {
+        return new QuickAiApprovalService(agentGateway, approvalGateway, approvalWebRequestAuthorizer);
+    }
+
+    @Bean
+    @ConditionalOnBean(AgentGateway.class)
+    @ConditionalOnClass(DispatcherServlet.class)
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    @ConditionalOnProperty(prefix = "quick.ai.approval.web", name = "enabled", havingValue = "true", matchIfMissing = true)
+    @ConditionalOnMissingBean
+    public QuickAiApprovalController quickAiApprovalController(QuickAiApprovalService quickAiApprovalService) {
+        return new QuickAiApprovalController(quickAiApprovalService);
     }
 
 }

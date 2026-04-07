@@ -4,22 +4,22 @@ import java.util.Map;
 
 import org.dw.ai.api.model.ApprovalDecision;
 import org.dw.ai.api.model.ResumeCommand;
+import org.dw.ai.api.model.ResumeCommandType;
 
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 /**
  * 恢复运行请求。
  */
 public record ResumeRunRequest(
-        @NotBlank String type,
+        @NotNull ResumeCommandType type,
         String approvalDecision,
         Map<String, Object> payload) {
 
     @AssertTrue(message = "当 type=APPROVAL 时，approvalDecision 必须是 APPROVED 或 REJECTED")
     public boolean isApprovalDecisionValid() {
-        if (!"APPROVAL".equalsIgnoreCase(this.type)) {
+        if (this.type != ResumeCommandType.APPROVAL) {
             return true;
         }
         if (this.approvalDecision == null || this.approvalDecision.isBlank()) {
@@ -35,7 +35,7 @@ public record ResumeRunRequest(
     }
 
     public ResumeCommand toCommand() {
-        if ("APPROVAL".equalsIgnoreCase(this.type)) {
+        if (this.type == ResumeCommandType.APPROVAL) {
             return ResumeCommand.approval(ApprovalDecision.valueOf(this.approvalDecision),
                     this.payload == null ? Map.of() : this.payload);
         }

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="parallel-resume-test">
+        THEN(WHEN(resumeWhenStableCmp,resumeWhenInterruptCmp),agentFinalizeCmp);
+    </chain>
+    <chain name="subchain-resume-test">
+        THEN(resumePrepareChain,resumeInterruptChain,agentFinalizeCmp);
+    </chain>
+    <chain name="resumePrepareChain">
+        THEN(resumeSubPrepareCmp);
+    </chain>
+    <chain name="resumeInterruptChain">
+        THEN(resumeSubInterruptCmp);
+    </chain>
+</flow>

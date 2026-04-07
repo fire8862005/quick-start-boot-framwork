@@ -7,7 +7,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
+import quick.start.boot.json.api.support.JsonMapperSettings;
+import quick.start.boot.json.api.support.JsonObjectMapperFactory;
 
 /**
  * MQTT benchmark 报告写入器。
@@ -15,7 +16,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 public final class MqttBenchmarkReportWriter {
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
+    private static final ObjectMapper OBJECT_MAPPER = createObjectMapper();
 
     private MqttBenchmarkReportWriter() {
     }
@@ -72,5 +73,11 @@ public final class MqttBenchmarkReportWriter {
                 .append(" | ").append(String.format("%.4f", result.endToEndLatency().p99Millis()))
                 .append(" |").append(System.lineSeparator());
         return builder.toString();
+    }
+
+    private static ObjectMapper createObjectMapper() {
+        JsonMapperSettings settings = new JsonMapperSettings();
+        settings.setPrettyPrint(true);
+        return JsonObjectMapperFactory.createMapper(settings, java.util.List.of());
     }
 }
