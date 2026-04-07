@@ -1,16 +1,27 @@
 package quick.start.boot.core.attribute;
 
 import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
  * 通用属性键。
  * <p>
  * 参考 Netty 的 {@code AttributeKey} 设计，用一个稳定的键名绑定一个明确的值类型，
  * 让上下文读写过程尽量围绕“键本身”而不是散落的裸字符串展开。
+ * <p>
+ * 这个实现采用全局注册表保证：
+ * <ul>
+ *     <li>同一个键名只会生成一个 {@code AttributeKey} 实例</li>
+ *     <li>同名且同类型时返回同一个实例</li>
+ *     <li>同名但不同类型时立即失败，避免把冲突留到运行时读取阶段才暴露</li>
+ * </ul>
  *
  * @param <T> 属性值类型
  */
 public final class AttributeKey<T> {
+
+    private static final ConcurrentMap<String, AttributeKey<?>> REGISTRY = new ConcurrentHashMap<>();
 
     private final String name;
 
@@ -29,8 +40,22 @@ public final class AttributeKey<T> {
      * @param <T> 值类型
      * @return 属性键
      */
+    @SuppressWarnings("unchecked")
     public static <T> AttributeKey<T> valueOf(String name, Class<T> type) {
-        return new AttributeKey<>(name, type);
+        String normalizedName = normalizeName(name);
+        Class<T> normalizedType = Objects.requireNonNull(type, "type");
+        AttributeKey<?> existing = REGISTRY.get(normalizedName);
+        if (existing != null) {
+            verifyType(normalizedName, normalizedType, existing);
+            return (AttributeKey<T>) existing;
+        }
+        AttributeKey<T> created = new AttributeKey<>(normalizedName, normalizedType);
+        AttributeKey<?> raced = REGISTRY.putIfAbsent(normalizedName, created);
+        if (raced == null) {
+            return created;
+        }
+        verifyType(normalizedName, normalizedType, raced);
+        return (AttributeKey<T>) raced;
     }
 
     /**
@@ -83,7 +108,23 @@ public final class AttributeKey<T> {
 
     @Override
     public String toString() {
-        return "AttributeKey[" + this.name + "]";
+        return "AttributeKey[name=" + this.name + ", type=" + this.type.getName() + "]";
+    }
+
+    private static String normalizeName(String name) {
+        String normalizedName = Objects.requireNonNull(name, "name").trim();
+        if (normalizedName.isEmpty()) {
+            throw new IllegalArgumentException("name must not be blank");
+        }
+        return normalizedName;
+    }
+
+    private static void verifyType(String name, Class<?> requestedType, AttributeKey<?> existing) {
+        if (!existing.type.equals(requestedType)) {
+            throw new IllegalStateException("AttributeKey name conflict: " + name
+                    + ", existingType=" + existing.type.getName()
+                    + ", requestedType=" + requestedType.getName());
+        }
     }
 
 }

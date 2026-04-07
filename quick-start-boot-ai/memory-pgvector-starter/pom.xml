@@ -14,12 +14,17 @@
     <artifactId>quick-start-boot-ai-memory-pgvector-starter</artifactId>
     <version>${quick-start-boot-ai-memory-pgvector-starter.version}</version>
     <name>quick-start-boot-ai-memory-pgvector-starter</name>
-    <description>AI 骨架 PostgreSQL + pgvector 运行态与记忆 Starter</description>
+    <description>AI 骨架 PostgreSQL + pgvector persistence bundle Starter</description>
 
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-ai-starter</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.ai</groupId>
