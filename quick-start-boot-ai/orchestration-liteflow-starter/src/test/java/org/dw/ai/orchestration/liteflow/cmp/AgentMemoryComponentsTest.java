@@ -34,16 +34,14 @@ class AgentMemoryComponentsTest {
         });
 
         AgentState state = new AgentState();
-        state.setOwnerId("u1");
-        state.setSessionId("s1");
-        state.setInputText("以后回答简洁一点");
+        state.bindRunContext(null, null, "u1", "s1", "以后回答简洁一点");
         AgentFlowContext context = new AgentFlowContext();
         context.setState(state);
 
         component.doProcess(context);
 
-        assertThat(state.getRetrievedMemories()).hasSize(2);
-        assertThat(state.getRetrievedMemories())
+        assertThat(state.snapshotRetrievedMemories()).hasSize(2);
+        assertThat(state.snapshotRetrievedMemories())
                 .extracting(AgentMemoryRecord::memoryType)
                 .contains("preference");
     }
@@ -58,9 +56,7 @@ class AgentMemoryComponentsTest {
         ReflectionTestUtils.setField(component, "modelGateway", new NoopModelGateway());
 
         AgentState state = new AgentState();
-        state.setOwnerId("u2");
-        state.setSessionId("s2");
-        state.setInputText("记录这个偏好");
+        state.bindRunContext(null, null, "u2", "s2", "记录这个偏好");
         state.putAttribute(AgentStateAttributeKeys.MEMORY_POLICY_NAME, "secondary");
         AgentFlowContext context = new AgentFlowContext();
         context.setState(state);

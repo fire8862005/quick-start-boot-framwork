@@ -178,8 +178,8 @@ class LiteflowAgentGatewayIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().setOutputText("这是 IF/SWITCH 路径下的直接回复。");
-            flowContext.getState().getMessages().add(new org.dw.ai.api.model.AgentMessage(
+            flowContext.getState().updateOutputText("这是 IF/SWITCH 路径下的直接回复。");
+            flowContext.getState().appendMessage(new org.dw.ai.api.model.AgentMessage(
                     org.dw.ai.api.model.AgentMessageRole.ASSISTANT,
                     "这是 IF/SWITCH 路径下的直接回复。"));
         }

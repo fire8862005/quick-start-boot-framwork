@@ -2,6 +2,10 @@ package org.dw.ai.orchestration.liteflow;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.sql.DataSource;
@@ -89,6 +93,42 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
         secondContext.close();
     }
 
+    @Test
+    void shouldHandleConcurrentBatchStartAndResumeAfterRestart() {
+        RESTART_PROMPT_EXECUTION_COUNT.set(0);
+        int batchSize = 6;
+        ConfigurableApplicationContext firstContext = startContext();
+        AgentGateway firstGateway = firstContext.getBean(AgentGateway.class);
+
+        List<AgentResponse> startedResponses = executeConcurrently(batchSize, index ->
+                firstGateway.start(new AgentRequest(
+                        "restart-approval-test",
+                        "batch-user-" + index,
+                        "batch-session-" + index,
+                        "并发恢复压测-" + index)));
+
+        assertThat(startedResponses)
+                .hasSize(batchSize)
+                .allSatisfy(response -> assertThat(response.status()).isEqualTo(AgentRunStatus.WAITING_APPROVAL));
+        assertThat(RESTART_PROMPT_EXECUTION_COUNT.get()).isEqualTo(batchSize);
+        List<String> runIds = startedResponses.stream().map(AgentResponse::runId).toList();
+        firstContext.close();
+
+        ConfigurableApplicationContext secondContext = startContext();
+        AgentGateway secondGateway = secondContext.getBean(AgentGateway.class);
+        List<AgentResponse> resumedResponses = executeConcurrently(runIds.size(), index ->
+                secondGateway.resume(runIds.get(index), ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of())));
+
+        assertThat(resumedResponses)
+                .hasSize(batchSize)
+                .allSatisfy(response -> {
+                    assertThat(response.status()).isEqualTo(AgentRunStatus.COMPLETED);
+                    assertThat(response.outputText()).contains("重启恢复成功");
+                });
+        assertThat(RESTART_PROMPT_EXECUTION_COUNT.get()).isEqualTo(batchSize);
+        secondContext.close();
+    }
+
     private ConfigurableApplicationContext startContext() {
         return new SpringApplicationBuilder(RestartTestApplication.class)
                 .web(WebApplicationType.NONE)
@@ -102,6 +142,39 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
                         "liteflow.print-banner=false",
                         "liteflow.print-execution-log=false")
                 .run();
+    }
+
+    private List<AgentResponse> executeConcurrently(int taskCount,
+                                                    ThrowingIntFunction<AgentResponse> action) {
+        ExecutorService executorService = Executors.newFixedThreadPool(Math.min(taskCount, 6));
+        try {
+            List<Callable<AgentResponse>> tasks = java.util.stream.IntStream.range(0, taskCount)
+                    .mapToObj(index -> (Callable<AgentResponse>) () -> action.apply(index))
+                    .toList();
+            return executorService.invokeAll(tasks).stream()
+                    .map(future -> {
+                        try {
+                            return future.get();
+                        }
+                        catch (Exception exception) {
+                            throw new IllegalStateException("并发测试任务执行失败", exception);
+                        }
+                    })
+                    .toList();
+        }
+        catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("并发测试被中断", exception);
+        }
+        finally {
+            executorService.shutdownNow();
+            try {
+                executorService.awaitTermination(10, TimeUnit.SECONDS);
+            }
+            catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     @SpringBootApplication(scanBasePackageClasses = LiteflowCheckpointResumeRestartIntegrationTest.class)
@@ -356,6 +429,12 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
                 rs.getString("error_message"),
                 rs.getTimestamp("created_at").toLocalDateTime(),
                 rs.getTimestamp("updated_at").toLocalDateTime());
+    }
+
+    @FunctionalInterface
+    interface ThrowingIntFunction<T> {
+
+        T apply(int index) throws Exception;
     }
 
 }

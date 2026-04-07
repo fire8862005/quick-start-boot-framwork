@@ -60,8 +60,8 @@ public class AgentToolLoopService {
     public void execute(AgentState state) {
         this.runtimeService.markRunning(state, state.getCurrentNodeId());
         int step = state.getToolLoopIteration();
-        if (!state.getPendingToolCalls().isEmpty()) {
-            executeTools(state, List.copyOf(state.getPendingToolCalls()));
+        if (state.hasPendingToolCalls()) {
+            executeTools(state, state.snapshotPendingToolCalls());
             if (Boolean.TRUE.equals(state.getAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED))) {
                 state.removeAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED);
                 return;
@@ -75,12 +75,12 @@ public class AgentToolLoopService {
                 throw new IllegalStateException("工具循环达到最大迭代次数: " + this.options.maxToolIterations());
             }
             step++;
-            state.setToolLoopIteration(step);
+            state.updateToolLoopIteration(step);
             this.runtimeService.markWaitingTool(state);
-            state.getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, "",
+            state.appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, "",
                     Map.of(AgentMessageMetadataKeys.TOOL_CALLS, response.toolCalls())));
             state.replacePendingToolCalls(response.toolCalls());
-            executeTools(state, List.copyOf(state.getPendingToolCalls()));
+            executeTools(state, state.snapshotPendingToolCalls());
             if (Boolean.TRUE.equals(state.getAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED))) {
                 state.removeAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED);
                 return;
@@ -89,22 +89,22 @@ public class AgentToolLoopService {
             this.runtimeService.markRunning(state, state.getCurrentNodeId());
             response = invokeModel(state, this.agentToolRegistry.descriptors());
         }
-        state.setToolLoopIteration(0);
-        state.setOutputText(response.text());
-        state.getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, response.text()));
+        state.resetToolLoopIteration();
+        state.updateOutputText(response.text());
+        state.appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, response.text()));
     }
 
     private AgentModelChatResponse invokeModel(AgentState state, Collection<AgentToolDescriptor> tools) {
         String systemPrompt = resolveSystemPrompt(state);
         Map<String, Object> attributes = new LinkedHashMap<>();
-        attributes.put("messageCount", state.getMessages().size());
+        attributes.put("messageCount", state.messageCount());
         attributes.put("toolCount", tools.size());
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             attributes.put("systemPrompt", systemPrompt);
         }
         this.observer.observe(new AgentEvent("agent.model.invoke", state.getRunId(), state.getWorkflowId(),
                 state.getCurrentNodeId(), LocalDateTime.now(), Map.copyOf(attributes)));
-        return this.modelGateway.chat(new AgentModelChatRequest(systemPrompt, List.copyOf(state.getMessages()),
+        return this.modelGateway.chat(new AgentModelChatRequest(systemPrompt, state.snapshotMessages(),
                 List.copyOf(tools), Map.of()));
     }
 
@@ -125,8 +125,8 @@ public class AgentToolLoopService {
             this.observer.observe(new AgentEvent("agent.tool.executed", state.getRunId(), state.getWorkflowId(),
                     state.getCurrentNodeId(), LocalDateTime.now(),
                     Map.of("toolName", result.toolName(), "success", result.success())));
-            state.getToolResults().add(result);
-            state.getMessages().add(new AgentMessage(AgentMessageRole.TOOL,
+            state.appendToolResult(result);
+            state.appendMessage(new AgentMessage(AgentMessageRole.TOOL,
                     result.resultJson() == null ? result.errorMessage() : result.resultJson(),
                     Map.of(
                             AgentMessageMetadataKeys.TOOL_CALL_ID, result.toolCallId(),
@@ -135,9 +135,9 @@ public class AgentToolLoopService {
             AgentToolDescriptor descriptor = this.agentToolRegistry.getDescriptor(result.toolName());
             if (descriptor != null && descriptor.returnDirect() && result.success()) {
                 state.clearPendingToolCalls();
-                state.setToolLoopIteration(0);
-                state.setOutputText(result.resultJson());
-                state.getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, result.resultJson()));
+                state.resetToolLoopIteration();
+                state.updateOutputText(result.resultJson());
+                state.appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, result.resultJson()));
                 state.putAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED, Boolean.TRUE);
                 return;
             }
@@ -157,7 +157,7 @@ public class AgentToolLoopService {
         }
         String attributePrompt = state.getAttribute(AgentStateAttributeKeys.SYSTEM_PROMPT);
         if (attributePrompt != null && !attributePrompt.isBlank()) {
-            state.setSystemPrompt(attributePrompt);
+            state.cacheSystemPrompt(attributePrompt);
             return attributePrompt;
         }
         return null;

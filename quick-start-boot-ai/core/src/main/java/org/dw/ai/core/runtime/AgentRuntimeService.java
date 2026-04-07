@@ -57,13 +57,10 @@ public class AgentRuntimeService {
         if (requestedRunId == null || requestedRunId.isBlank() || "null".equalsIgnoreCase(requestedRunId)) {
             requestedRunId = AgentIds.newId();
         }
-        state.setRunId(requestedRunId);
-        state.setWorkflowId(request.workflowId());
-        state.setOwnerId(request.ownerId());
-        state.setSessionId(request.sessionId());
-        state.setInputText(request.input());
+        state.bindRunContext(requestedRunId, request.workflowId(), request.ownerId(), request.sessionId(), request.input());
         state.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
-        state.getMessages().add(new org.dw.ai.api.model.AgentMessage(org.dw.ai.api.model.AgentMessageRole.USER, request.input()));
+        state.appendMessage(new org.dw.ai.api.model.AgentMessage(
+                org.dw.ai.api.model.AgentMessageRole.USER, request.input()));
         return state;
     }
 
@@ -75,8 +72,8 @@ public class AgentRuntimeService {
         }
         AgentCheckpoint checkpoint = this.checkpointStore.findLatest(runId)
                 .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
-        AgentState state = this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class);
-        state.setResumeCommand(resumeCommand);
+        AgentState state = deserializeState(checkpoint.stateJson());
+        state.attachResumeCommand(resumeCommand);
         state.beginResumeReplay();
         applyResumeCommand(state, resumeCommand);
         return state;
@@ -92,7 +89,7 @@ public class AgentRuntimeService {
     }
 
     public void markRunning(AgentState state, String currentNodeId) {
-        state.setCurrentNodeId(currentNodeId);
+        state.moveToNode(currentNodeId);
         updateRun(state, AgentRunStatus.RUNNING, null);
     }
 
@@ -101,7 +98,7 @@ public class AgentRuntimeService {
     }
 
     public void beforeNode(AgentState state, String nodeId) {
-        state.setCurrentNodeId(nodeId);
+        state.moveToNode(nodeId);
         saveCheckpoint(state);
         publish("agent.node.start", state, Map.of("nodeId", nodeId));
     }
@@ -151,7 +148,7 @@ public class AgentRuntimeService {
                 exception.getMessage(),
                 startedAt,
                 LocalDateTime.now()));
-        state.setErrorMessage(exception.getMessage());
+        state.updateErrorMessage(exception.getMessage());
         saveCheckpoint(state);
         publish("agent.node.failed", state, Map.of("nodeId", nodeId, "error", exception.getMessage()));
     }
@@ -177,15 +174,14 @@ public class AgentRuntimeService {
     }
 
     public void saveCheckpoint(AgentState state) {
-        long nextSequence = state.getCheckpointSequence() + 1;
-        state.setCheckpointSequence(nextSequence);
+        long nextSequence = state.advanceCheckpointSequence();
         this.checkpointStore.save(new AgentCheckpoint(
                 AgentIds.newId(),
                 state.getRunId(),
                 state.getWorkflowId(),
                 state.getCurrentNodeId(),
                 nextSequence,
-                this.jsonOperations.toJson(state),
+                serializeState(state),
                 LocalDateTime.now()));
     }
 
@@ -199,7 +195,7 @@ public class AgentRuntimeService {
     }
 
     public void fail(AgentState state, String errorMessage) {
-        state.setErrorMessage(errorMessage);
+        state.updateErrorMessage(errorMessage);
         updateRun(state, AgentRunStatus.FAILED, errorMessage);
     }
 
@@ -207,7 +203,7 @@ public class AgentRuntimeService {
         AgentRunRecord runRecord = this.runStore.findRun(runId)
                 .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
         AgentState state = this.checkpointStore.findLatest(runId)
-                .map(checkpoint -> this.jsonOperations.fromJson(checkpoint.stateJson(), AgentState.class))
+                .map(checkpoint -> deserializeState(checkpoint.stateJson()))
                 .orElse(null);
         return new AgentRunView(runRecord.runId(), runRecord.workflowId(), runRecord.ownerId(), runRecord.sessionId(),
                 runRecord.status(), runRecord.currentNodeId(), runRecord.outputText(), runRecord.errorMessage(),
@@ -234,6 +230,15 @@ public class AgentRuntimeService {
                 LocalDateTime.now(), attributes));
     }
 
+    private String serializeState(AgentState state) {
+        return this.jsonOperations.toJson(AgentStateSnapshot.fromState(state));
+    }
+
+    private AgentState deserializeState(String stateJson) {
+        AgentStateSnapshot snapshot = this.jsonOperations.fromJson(stateJson, AgentStateSnapshot.class);
+        return snapshot.toState();
+    }
+
     private void applyResumeCommand(AgentState state, ResumeCommand resumeCommand) {
         if (resumeCommand == null || resumeCommand.type() != org.dw.ai.api.model.ResumeCommandType.APPROVAL) {
             return;
@@ -258,8 +263,8 @@ public class AgentRuntimeService {
             state.removeAttribute(AgentStateAttributeKeys.toolApprovalGranted(toolCallIdText));
         }
         // 工具审批恢复不再经过 agentApprovalCmp，因此在恢复前就要把挂起态清掉。
-        state.setPendingApproval(null);
-        state.setResumeCommand(null);
+        state.clearPendingApproval();
+        state.clearResumeCommand();
     }
 
 }

@@ -1,6 +1,10 @@
 package org.dw.ai.orchestration.liteflow;
 
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -25,6 +29,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 
 import com.yomahub.liteflow.annotation.LiteflowComponent;
+import quick.start.boot.core.attribute.AttributeKey;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -45,6 +50,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 })
 class LiteflowAdvancedResumeIntegrationTest {
 
+    private static final AttributeKey<Integer> REUSED_MULTI_EXECUTION_COUNT_KEY =
+            AttributeKey.valueOf("test.reusedMultiExecutionCount", Integer.class);
+
     private static final AtomicInteger PARALLEL_STABLE_EXECUTION_COUNT = new AtomicInteger();
 
     private static final AtomicInteger PARALLEL_RESUMED_EXECUTION_COUNT = new AtomicInteger();
@@ -54,6 +62,8 @@ class LiteflowAdvancedResumeIntegrationTest {
     private static final AtomicInteger SUBCHAIN_RESUMED_EXECUTION_COUNT = new AtomicInteger();
 
     private static final AtomicInteger REUSED_NODE_EXECUTION_COUNT = new AtomicInteger();
+
+    private static final AtomicInteger REUSED_MULTI_NODE_EXECUTION_COUNT = new AtomicInteger();
 
     @Autowired
     private AgentGateway agentGateway;
@@ -65,6 +75,7 @@ class LiteflowAdvancedResumeIntegrationTest {
         SUBCHAIN_PREPARE_EXECUTION_COUNT.set(0);
         SUBCHAIN_RESUMED_EXECUTION_COUNT.set(0);
         REUSED_NODE_EXECUTION_COUNT.set(0);
+        REUSED_MULTI_NODE_EXECUTION_COUNT.set(0);
     }
 
     @Test
@@ -111,6 +122,77 @@ class LiteflowAdvancedResumeIntegrationTest {
         assertThat(REUSED_NODE_EXECUTION_COUNT.get()).isEqualTo(2);
     }
 
+    @Test
+    void shouldKeepParallelResumeStableAcrossRepeatedConcurrentBatches() {
+        int batchSize = 4;
+        int rounds = 2;
+
+        for (int round = 0; round < rounds; round++) {
+            int currentRound = round;
+            List<AgentResponse> startedResponses = executeConcurrently(batchSize, index ->
+                    this.agentGateway.start(new AgentRequest(
+                            "parallel-resume-test",
+                            "parallel-user-" + currentRound + "-" + index,
+                            "parallel-session-" + currentRound + "-" + index,
+                            "parallel-batch-" + currentRound + "-" + index)));
+
+            assertThat(startedResponses)
+                    .hasSize(batchSize)
+                    .allSatisfy(response -> assertThat(response.status()).isEqualTo(AgentRunStatus.INTERRUPTED));
+
+            List<String> runIds = startedResponses.stream().map(AgentResponse::runId).toList();
+            List<AgentResponse> resumedResponses = executeConcurrently(runIds.size(), index ->
+                    this.agentGateway.resume(runIds.get(index), ResumeCommand.manual(Map.of("source", "batch"))));
+
+            assertThat(resumedResponses)
+                    .hasSize(batchSize)
+                    .allSatisfy(response -> {
+                        assertThat(response.status()).isEqualTo(AgentRunStatus.COMPLETED);
+                        assertThat(response.outputText()).isEqualTo("parallel-resume-ok");
+                    });
+        }
+
+        assertThat(PARALLEL_STABLE_EXECUTION_COUNT.get()).isEqualTo(batchSize * rounds);
+        assertThat(PARALLEL_RESUMED_EXECUTION_COUNT.get()).isEqualTo(batchSize * rounds);
+    }
+
+    @Test
+    void shouldHandleConcurrentRepeatedNodeMultiResumeBatches() {
+        int batchSize = 4;
+
+        List<AgentResponse> startedResponses = executeConcurrently(batchSize, index ->
+                this.agentGateway.start(new AgentRequest(
+                        "reused-node-multi-resume-test",
+                        "reused-user-" + index,
+                        "reused-session-" + index,
+                        "reused-batch-" + index)));
+
+        assertThat(startedResponses)
+                .hasSize(batchSize)
+                .allSatisfy(response -> assertThat(response.status()).isEqualTo(AgentRunStatus.INTERRUPTED));
+        assertThat(REUSED_MULTI_NODE_EXECUTION_COUNT.get()).isEqualTo(batchSize);
+
+        List<String> runIds = startedResponses.stream().map(AgentResponse::runId).toList();
+        List<AgentResponse> firstResumedResponses = executeConcurrently(runIds.size(), index ->
+                this.agentGateway.resume(runIds.get(index), ResumeCommand.manual(Map.of("stage", "round1"))));
+
+        assertThat(firstResumedResponses)
+                .hasSize(batchSize)
+                .allSatisfy(response -> assertThat(response.status()).isEqualTo(AgentRunStatus.INTERRUPTED));
+        assertThat(REUSED_MULTI_NODE_EXECUTION_COUNT.get()).isEqualTo(batchSize * 2);
+
+        List<AgentResponse> secondResumedResponses = executeConcurrently(runIds.size(), index ->
+                this.agentGateway.resume(runIds.get(index), ResumeCommand.manual(Map.of("stage", "round2"))));
+
+        assertThat(secondResumedResponses)
+                .hasSize(batchSize)
+                .allSatisfy(response -> {
+                    assertThat(response.status()).isEqualTo(AgentRunStatus.COMPLETED);
+                    assertThat(response.outputText()).isEqualTo("reused-node-multi-resume-ok");
+                });
+        assertThat(REUSED_MULTI_NODE_EXECUTION_COUNT.get()).isEqualTo(batchSize * 3);
+    }
+
     @SpringBootApplication(scanBasePackageClasses = LiteflowAdvancedResumeIntegrationTest.class)
     @Import({
             ResumeWhenStableCmp.class,
@@ -118,7 +200,9 @@ class LiteflowAdvancedResumeIntegrationTest {
             ResumeSubPrepareCmp.class,
             ResumeSubInterruptCmp.class,
             ReusedResumeCmp.class,
-            ReusedResumeGateCmp.class
+            ReusedResumeGateCmp.class,
+            ReusedMultiResumeCmp.class,
+            ReusedMultiResumeGateCmp.class
     })
     static class TestApplication {
 
@@ -150,9 +234,9 @@ class LiteflowAdvancedResumeIntegrationTest {
                 throw new AgentInterruptException(InterruptType.MANUAL, "parallel resume required", null);
             }
             PARALLEL_RESUMED_EXECUTION_COUNT.incrementAndGet();
-            flowContext.getState().setResumeCommand(null);
-            flowContext.getState().setOutputText("parallel-resume-ok");
-            flowContext.getState().getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, "parallel-resume-ok"));
+            flowContext.getState().clearResumeCommand();
+            flowContext.getState().updateOutputText("parallel-resume-ok");
+            flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, "parallel-resume-ok"));
         }
     }
 
@@ -174,9 +258,9 @@ class LiteflowAdvancedResumeIntegrationTest {
                 throw new AgentInterruptException(InterruptType.MANUAL, "subchain resume required", null);
             }
             SUBCHAIN_RESUMED_EXECUTION_COUNT.incrementAndGet();
-            flowContext.getState().setResumeCommand(null);
-            flowContext.getState().setOutputText("subchain-resume-ok");
-            flowContext.getState().getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT, "subchain-resume-ok"));
+            flowContext.getState().clearResumeCommand();
+            flowContext.getState().updateOutputText("subchain-resume-ok");
+            flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, "subchain-resume-ok"));
         }
     }
 
@@ -187,9 +271,9 @@ class LiteflowAdvancedResumeIntegrationTest {
         protected void doProcess(AgentFlowContext flowContext) {
             int currentCount = REUSED_NODE_EXECUTION_COUNT.incrementAndGet();
             if (currentCount >= 2) {
-                flowContext.getState().setOutputText("reused-node-resume-ok");
-                flowContext.getState().getMessages()
-                        .add(new AgentMessage(AgentMessageRole.ASSISTANT, "reused-node-resume-ok"));
+                flowContext.getState().updateOutputText("reused-node-resume-ok");
+                flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT,
+                        "reused-node-resume-ok"));
             }
         }
     }
@@ -202,7 +286,36 @@ class LiteflowAdvancedResumeIntegrationTest {
             if (flowContext.getState().getResumeCommand() == null) {
                 throw new AgentInterruptException(InterruptType.MANUAL, "reused node resume required", null);
             }
-            flowContext.getState().setResumeCommand(null);
+            flowContext.getState().clearResumeCommand();
+        }
+    }
+
+    @LiteflowComponent("reusedMultiResumeCmp")
+    static class ReusedMultiResumeCmp extends AbstractAgentNodeComponent {
+
+        @Override
+        protected void doProcess(AgentFlowContext flowContext) {
+            REUSED_MULTI_NODE_EXECUTION_COUNT.incrementAndGet();
+            Integer currentCount = flowContext.getState().getAttribute(REUSED_MULTI_EXECUTION_COUNT_KEY);
+            int nextCount = currentCount == null ? 1 : currentCount + 1;
+            flowContext.getState().putAttribute(REUSED_MULTI_EXECUTION_COUNT_KEY, nextCount);
+            if (nextCount >= 3) {
+                flowContext.getState().updateOutputText("reused-node-multi-resume-ok");
+                flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT,
+                        "reused-node-multi-resume-ok"));
+            }
+        }
+    }
+
+    @LiteflowComponent("reusedMultiResumeGateCmp")
+    static class ReusedMultiResumeGateCmp extends AbstractAgentNodeComponent {
+
+        @Override
+        protected void doProcess(AgentFlowContext flowContext) {
+            if (flowContext.getState().getResumeCommand() == null) {
+                throw new AgentInterruptException(InterruptType.MANUAL, "reused multi resume required", null);
+            }
+            flowContext.getState().clearResumeCommand();
         }
     }
 
@@ -217,6 +330,45 @@ class LiteflowAdvancedResumeIntegrationTest {
         public float[] embed(String text) {
             return new float[] {1.0f};
         }
+    }
+
+    private List<AgentResponse> executeConcurrently(int taskCount,
+                                                    ThrowingIntFunction<AgentResponse> action) {
+        ExecutorService executorService = Executors.newFixedThreadPool(Math.min(taskCount, 6));
+        try {
+            List<Callable<AgentResponse>> tasks = java.util.stream.IntStream.range(0, taskCount)
+                    .mapToObj(index -> (Callable<AgentResponse>) () -> action.apply(index))
+                    .toList();
+            return executorService.invokeAll(tasks).stream()
+                    .map(future -> {
+                        try {
+                            return future.get();
+                        }
+                        catch (Exception exception) {
+                            throw new IllegalStateException("并发恢复测试任务执行失败", exception);
+                        }
+                    })
+                    .toList();
+        }
+        catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("并发恢复测试被中断", exception);
+        }
+        finally {
+            executorService.shutdownNow();
+            try {
+                executorService.awaitTermination(10, TimeUnit.SECONDS);
+            }
+            catch (InterruptedException exception) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    @FunctionalInterface
+    interface ThrowingIntFunction<T> {
+
+        T apply(int index) throws Exception;
     }
 
 }

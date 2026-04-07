@@ -9,6 +9,9 @@
     <chain name="reused-node-resume-test">
         THEN(reusedResumeCmp,reusedResumeGateCmp,reusedResumeCmp,agentFinalizeCmp);
     </chain>
+    <chain name="reused-node-multi-resume-test">
+        THEN(reusedMultiResumeCmp,reusedMultiResumeGateCmp,reusedMultiResumeCmp,reusedMultiResumeGateCmp,reusedMultiResumeCmp,agentFinalizeCmp);
+    </chain>
     <chain name="resumePrepareChain">
         THEN(resumeSubPrepareCmp);
     </chain>

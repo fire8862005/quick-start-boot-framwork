@@ -62,11 +62,8 @@ class AgentToolLoopServiceTest {
                 runtimeService,
                 toolInvocationHandler);
         AgentState state = new AgentState();
-        state.setRunId("run-1");
-        state.setWorkflowId("wf-1");
-        state.setOwnerId("u1");
-        state.setSessionId("s1");
-        state.setCurrentNodeId("agentToolLoopCmp");
+        state.bindRunContext("run-1", "wf-1", "u1", "s1", null);
+        state.moveToNode("agentToolLoopCmp");
 
         assertThatThrownBy(() -> service.execute(state))
                 .isInstanceOf(IllegalStateException.class)
@@ -107,11 +104,8 @@ class AgentToolLoopServiceTest {
                 runtimeService,
                 toolInvocationHandler);
         AgentState state = new AgentState();
-        state.setRunId("run-2");
-        state.setWorkflowId("wf-2");
-        state.setOwnerId("u2");
-        state.setSessionId("s2");
-        state.setCurrentNodeId("agentToolLoopCmp");
+        state.bindRunContext("run-2", "wf-2", "u2", "s2", null);
+        state.moveToNode("agentToolLoopCmp");
 
         service.execute(state);
 
@@ -141,12 +135,9 @@ class AgentToolLoopServiceTest {
                 runtimeService,
                 toolInvocationHandler);
         AgentState state = new AgentState();
-        state.setRunId("run-3");
-        state.setWorkflowId("wf-3");
-        state.setOwnerId("u3");
-        state.setSessionId("s3");
-        state.setCurrentNodeId("agentToolLoopCmp");
-        state.setToolLoopIteration(1);
+        state.bindRunContext("run-3", "wf-3", "u3", "s3", null);
+        state.moveToNode("agentToolLoopCmp");
+        state.updateToolLoopIteration(1);
         state.replacePendingToolCalls(List.of(toolCall));
 
         service.execute(state);

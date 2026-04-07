@@ -37,8 +37,8 @@ public class LiteflowPatternComponents {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            flowContext.getState().setOutputText("这是一个不需要调用工具的直接回复样例。");
-            flowContext.getState().getMessages().add(new AgentMessage(AgentMessageRole.ASSISTANT,
+            flowContext.getState().updateOutputText("这是一个不需要调用工具的直接回复样例。");
+            flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT,
                     "这是一个不需要调用工具的直接回复样例。"));
         }
     }

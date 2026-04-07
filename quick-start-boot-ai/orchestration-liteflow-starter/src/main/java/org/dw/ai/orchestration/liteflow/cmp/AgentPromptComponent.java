@@ -26,13 +26,13 @@ public class AgentPromptComponent extends AbstractAgentNodeComponent {
                     如果有工具可以提供更确定的结果，请优先使用工具。
                     """;
         }
-        if (!state.getRetrievedMemories().isEmpty()) {
-            String memoryPrompt = state.getRetrievedMemories().stream()
+        if (state.hasRetrievedMemories()) {
+            String memoryPrompt = state.snapshotRetrievedMemories().stream()
                     .map(item -> "- " + item.content())
                     .collect(Collectors.joining("\n"));
             systemPrompt = systemPrompt + "\n以下是和当前用户相关的长期记忆，仅在必要时使用：\n" + memoryPrompt;
         }
-        state.setSystemPrompt(systemPrompt);
+        state.cacheSystemPrompt(systemPrompt);
     }
 
 }

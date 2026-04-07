@@ -41,7 +41,6 @@ public class AgentMemoryReadComponent extends AbstractAgentNodeComponent {
             observeMemoryHit(state, 0, 0);
             return;
         }
-        state.getRetrievedMemories().clear();
         List<AgentMemoryRecord> retrieved = new ArrayList<>(this.agentMemoryStore.search(new AgentMemoryQuery(
                 state.getOwnerId(),
                 state.getSessionId(),
@@ -51,7 +50,7 @@ public class AgentMemoryReadComponent extends AbstractAgentNodeComponent {
             retrieved.addAll(loadPreferenceFallbackMemories(state));
         }
         List<AgentMemoryRecord> deduplicated = limitTopK(deduplicate(retrieved));
-        state.getRetrievedMemories().addAll(deduplicated);
+        state.replaceRetrievedMemories(deduplicated);
         observeMemoryHit(state, deduplicated.size(), countPreferenceMemories(deduplicated));
     }
 

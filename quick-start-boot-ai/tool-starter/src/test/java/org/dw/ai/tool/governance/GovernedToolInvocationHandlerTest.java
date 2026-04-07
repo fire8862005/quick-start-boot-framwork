@@ -39,7 +39,7 @@ class GovernedToolInvocationHandlerTest {
                 new InMemoryToolIdempotencyStore(32), properties, approvalGateway);
 
         AgentState state = new AgentState();
-        state.setRunId("run1");
+        state.bindRunContext("run1", null, null, null, null);
         assertThatThrownBy(() -> handler.execute(state, registry,
                 new AgentToolCallRequest("t1", "approvalTool", "{}"),
                 new AgentToolExecutionContext("run1", "wf1", "u1", "s1", "node1")))
@@ -61,7 +61,7 @@ class GovernedToolInvocationHandlerTest {
                 new InMemoryToolIdempotencyStore(32), properties, approvalGateway);
 
         AgentState state = new AgentState();
-        state.setRunId("run2");
+        state.bindRunContext("run2", null, null, null, null);
         AgentToolCallRequest request = new AgentToolCallRequest("t2", "idempotentTool", "{}");
         AgentToolExecutionContext context = new AgentToolExecutionContext("run2", "wf2", "u2", "s2", "node2");
 

@@ -31,8 +31,8 @@ public class AgentApprovalComponent extends AbstractAgentSwitchComponent {
         AgentState state = flowContext.getState();
         if (state.getResumeCommand() != null && state.getResumeCommand().approvalDecision() != null) {
             ApprovalDecision decision = state.getResumeCommand().approvalDecision();
-            state.setResumeCommand(null);
-            state.setPendingApproval(null);
+            state.clearResumeCommand();
+            state.clearPendingApproval();
             String approvedTarget = stringAttribute(state, AgentStateAttributeKeys.APPROVAL_APPROVED_TARGET, "agentToolLoopCmp");
             String rejectedTarget = stringAttribute(state, AgentStateAttributeKeys.APPROVAL_REJECTED_TARGET, "agentFinalizeCmp");
             return decision == ApprovalDecision.APPROVED ? approvedTarget : rejectedTarget;
@@ -45,7 +45,7 @@ public class AgentApprovalComponent extends AbstractAgentSwitchComponent {
                 stringAttribute(state, AgentStateAttributeKeys.APPROVAL_MESSAGE, "当前操作需要审批：" + state.getInputText()),
                 LocalDateTime.now(),
                 Map.of("nodeId", getNodeId()));
-        state.setPendingApproval(approvalRequest);
+        state.awaitApproval(approvalRequest);
         this.approvalGateway.submit(approvalRequest);
         throw new AgentInterruptException(InterruptType.APPROVAL, approvalRequest.message(), approvalRequest);
     }

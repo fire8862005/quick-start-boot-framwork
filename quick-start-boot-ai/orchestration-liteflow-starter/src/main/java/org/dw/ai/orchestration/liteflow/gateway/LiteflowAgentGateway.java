@@ -54,7 +54,7 @@ public class LiteflowAgentGateway implements AgentGateway {
         }
         Exception cause = response.getCause();
         if (cause instanceof AgentInterruptException interruptException) {
-            latestState.setPendingApproval(interruptException.getApprovalRequest());
+            latestState.awaitApproval(interruptException.getApprovalRequest());
             this.agentRuntimeService.interrupt(latestState, interruptException.getInterruptType(), interruptException.getMessage());
             this.agentRuntimeService.saveCheckpoint(latestState);
             return this.agentRuntimeService.toResponse(latestState.getRunId());
