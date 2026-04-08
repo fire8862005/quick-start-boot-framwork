@@ -78,20 +78,24 @@ phase1 只在仓库内明确落地并接入了一条“原生流式”链路：
 - Provider 覆盖范围：
   - 除 OpenAI 外，其他 provider starter 尚未在本阶段完成 `StreamingModelGateway` 的原生流式接入与回归验证。
 
-## 第一阶段总验证（待补充真实命令与结果）
+## 第一阶段总验证（已执行）
 
 这里记录本阶段在本地环境完成的“可复现验证命令与结果”，便于后续复跑与对齐口径。
 
-- 执行日期：2026-04-08
+- 执行日期：2026-04-08（补充：2026-04-09 已补齐 Docker/Testcontainers 相关验证）
 - 验证命令与结果：
   - `mvn -pl quick-start-boot-ai/core -am test "-Dsurefire.failIfNoSpecifiedTests=false"`
     - 结果：`BUILD SUCCESS`
   - `mvn -pl quick-start-boot-ai/orchestration-liteflow-starter -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=!LiteflowCheckpointResumeRestartIntegrationTest"`
     - 结果：`BUILD SUCCESS`
-    - 说明：该命令显式排除了 `LiteflowCheckpointResumeRestartIntegrationTest`（Testcontainers 依赖 Docker）
+    - 说明：该命令显式排除了 `LiteflowCheckpointResumeRestartIntegrationTest`（该用例依赖 Docker/Testcontainers，已在下方单独验证）
+  - `mvn -pl quick-start-boot-ai/orchestration-liteflow-starter -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=LiteflowCheckpointResumeRestartIntegrationTest"`
+    - 结果：`BUILD SUCCESS`（Tests run: 2, Failures: 0, Errors: 0, Skipped: 0）
+    - 说明：该用例基于 Testcontainers 拉起 PostgreSQL/pgvector，用于验证“重启后基于 checkpoint 恢复”的端到端链路
   - `mvn -pl quick-start-boot-ai/model-openai-starter test "-Dsurefire.failIfNoSpecifiedTests=false"`
     - 结果：`BUILD SUCCESS`
   - `mvn -pl quick-start-boot-ai/web-starter test "-Dsurefire.failIfNoSpecifiedTests=false"`
     - 结果：`BUILD SUCCESS`
-- 未执行项（环境原因）：
-  - `LiteflowCheckpointResumeRestartIntegrationTest` 依赖 Docker/Testcontainers；当前环境 Docker engine 未就绪，无法启动容器完成验证
+  - Docker 健康检查（可选但推荐，用于解释 Testcontainers 环境前置条件）：
+    - `docker info`
+      - 结果：`SUCCESS`
