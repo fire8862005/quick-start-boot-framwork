@@ -16,10 +16,10 @@ import org.dw.ai.api.port.ApprovalNotificationSender;
 import org.dw.ai.api.port.CheckpointStore;
 import org.dw.ai.api.port.ModelGateway;
 import org.dw.ai.api.port.RunStore;
-import org.dw.ai.autoconfigure.approval.ConsoleApprovalNotificationSender;
-import org.dw.ai.autoconfigure.approval.NoopApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.ApprovalWebAuthMode;
 import org.dw.ai.autoconfigure.approval.ApprovalWebRequestAuthorizer;
+import org.dw.ai.autoconfigure.approval.ConsoleApprovalNotificationSender;
+import org.dw.ai.autoconfigure.approval.NoopApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.QuickAiApprovalController;
 import org.dw.ai.autoconfigure.approval.QuickAiApprovalService;
 import org.dw.ai.autoconfigure.approval.TokenApprovalWebRequestAuthorizer;
@@ -32,25 +32,27 @@ import org.dw.ai.core.observer.CompositeAgentObserver;
 import org.dw.ai.core.observer.NoopAgentObserver;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.runtime.AgentToolLoopService;
-import org.dw.ai.core.stream.InMemoryAgentStreamBus;
 import org.dw.ai.core.store.InMemoryCheckpointStore;
 import org.dw.ai.core.store.InMemoryRunStore;
+import org.dw.ai.core.stream.InMemoryAgentStreamBus;
 import org.dw.ai.core.tool.AgentToolRegistry;
 import org.dw.ai.core.tool.DirectToolInvocationHandler;
 import org.dw.ai.core.tool.ToolInvocationHandler;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.DispatcherServlet;
+
 import jakarta.validation.Validator;
 import quick.start.boot.json.api.JsonOperations;
 
@@ -232,6 +234,28 @@ public class QuickAiAutoConfiguration {
         return new InMemoryAgentStreamBus();
     }
 
+    /**
+     * 显式暴露发布端口，并且与内存总线同源，避免发布者与订阅器分裂为不同实现。
+     */
+    @Bean
+    @Primary
+    @ConditionalOnBean(InMemoryAgentStreamBus.class)
+    @ConditionalOnMissingBean(name = "agentStreamPublisher")
+    public AgentStreamPublisher agentStreamPublisher(InMemoryAgentStreamBus inMemoryAgentStreamBus) {
+        return inMemoryAgentStreamBus;
+    }
+
+    /**
+     * 显式暴露订阅端口，并且与内存总线同源，避免发布者与订阅器分裂为不同实现。
+     */
+    @Bean
+    @Primary
+    @ConditionalOnBean(InMemoryAgentStreamBus.class)
+    @ConditionalOnMissingBean(name = "agentStreamSubscriptionRegistry")
+    public AgentStreamSubscriptionRegistry agentStreamSubscriptionRegistry(InMemoryAgentStreamBus inMemoryAgentStreamBus) {
+        return inMemoryAgentStreamBus;
+    }
+
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnClass(DispatcherServlet.class)
@@ -269,5 +293,5 @@ public class QuickAiAutoConfiguration {
     public QuickAiApprovalController quickAiApprovalController(QuickAiApprovalService quickAiApprovalService) {
         return new QuickAiApprovalController(quickAiApprovalService);
     }
-
 }
+
