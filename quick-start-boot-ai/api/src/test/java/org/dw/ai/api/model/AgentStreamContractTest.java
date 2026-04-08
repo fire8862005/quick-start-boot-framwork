@@ -18,6 +18,8 @@ class AgentStreamContractTest {
                 "run-1",
                 "wf-1",
                 "agent-main",
+                "agent-parent",
+                "agent-root",
                 "agentToolLoopCmp",
                 "stream-1",
                 null,

@@ -10,6 +10,8 @@ public record AgentStreamEvent(
         String runId,
         String workflowId,
         String agentId,
+        String parentAgentId,
+        String rootAgentId,
         String nodeId,
         String streamId,
         String parentStreamId,

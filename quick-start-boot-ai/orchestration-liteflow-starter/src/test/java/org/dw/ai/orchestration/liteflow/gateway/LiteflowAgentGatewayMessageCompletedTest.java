@@ -47,6 +47,8 @@ class LiteflowAgentGatewayMessageCompletedTest {
         state.bindRunContext("run-1", "wf-1", "u1", "s1", "hello");
         state.moveToNode("agentFinalizeCmp");
         state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-main");
+        state.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, "agent-parent");
+        state.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, "agent-root");
 
         AgentFlowContext context = new AgentFlowContext();
         context.setState(state);
@@ -79,6 +81,8 @@ class LiteflowAgentGatewayMessageCompletedTest {
         assertThat(published.payloadType()).isEqualTo(AgentStreamPayloadType.MESSAGE);
         assertThat(published.payload()).isSameAs(finalResponse);
         assertThat(published.agentId()).isEqualTo("agent-main");
+        assertThat(published.parentAgentId()).isEqualTo("agent-parent");
+        assertThat(published.rootAgentId()).isEqualTo("agent-root");
 
         InOrder inOrder = inOrder(runtimeService, publisher);
         inOrder.verify(runtimeService).complete(state);

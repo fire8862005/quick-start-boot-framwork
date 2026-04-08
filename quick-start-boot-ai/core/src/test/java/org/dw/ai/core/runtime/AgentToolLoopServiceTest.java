@@ -83,6 +83,8 @@ class AgentToolLoopServiceTest {
         state.bindRunContext("run-1", "wf-1", "u1", "s1", null);
         state.moveToNode("agentToolLoopCmp");
         state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-1");
+        state.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, "agent-parent");
+        state.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, "agent-root");
 
         service.execute(state);
 
@@ -93,8 +95,11 @@ class AgentToolLoopServiceTest {
                 .isTrue();
         assertThat(captor.getAllValues().stream().findFirst())
                 .get()
-                .extracting(AgentStreamEvent::agentId)
-                .isEqualTo("agent-1");
+                .satisfies(event -> {
+                    assertThat(event.agentId()).isEqualTo("agent-1");
+                    assertThat(event.parentAgentId()).isEqualTo("agent-parent");
+                    assertThat(event.rootAgentId()).isEqualTo("agent-root");
+                });
     }
 
     @Test
