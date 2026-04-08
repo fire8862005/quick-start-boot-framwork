@@ -8,6 +8,8 @@ import org.dw.ai.api.model.AgentStreamEvent;
 import org.dw.ai.api.port.AgentStreamListener;
 import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.api.port.AgentStreamSubscriptionRegistry;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 简单的内存事件总线，适用于单机流式场景。
@@ -15,19 +17,33 @@ import org.dw.ai.api.port.AgentStreamSubscriptionRegistry;
  */
 public class InMemoryAgentStreamBus implements AgentStreamPublisher, AgentStreamSubscriptionRegistry {
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(InMemoryAgentStreamBus.class);
+
     private record Subscription(Predicate<AgentStreamEvent> filter, AgentStreamListener listener) {
     }
 
     private final List<Subscription> subscriptions = new CopyOnWriteArrayList<>();
 
     /**
-     * 按注册顺序同步分发事件，保证回调顺序与流序号一致。
+     * 按注册顺序同步分发事件，任何监听器抛出的异常不会影响其他订阅者。
      */
     @Override
     public void publish(AgentStreamEvent event) {
         for (Subscription subscription : this.subscriptions) {
-            if (subscription.filter().test(event)) {
+            boolean matches;
+            try {
+                matches = subscription.filter().test(event);
+            } catch (RuntimeException ex) {
+                LOGGER.warn("事件筛选器异常，跳过该订阅: eventId={}, filter={}", event.eventId(), subscription.filter(), ex);
+                continue;
+            }
+            if (!matches) {
+                continue;
+            }
+            try {
                 subscription.listener().onEvent(event);
+            } catch (RuntimeException ex) {
+                LOGGER.warn("事件监听器异常，继续分发: eventId={}, listener={}", event.eventId(), subscription.listener(), ex);
             }
         }
     }

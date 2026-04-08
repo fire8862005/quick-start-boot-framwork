@@ -33,4 +33,20 @@ class InMemoryAgentStreamBusTest {
         assertThat(received).hasSize(1);
         assertThat(received.get(0).runId()).isEqualTo("run-1");
     }
+
+    @Test
+    void shouldContinueDispatchingWhenListenerThrows() {
+        InMemoryAgentStreamBus bus = new InMemoryAgentStreamBus();
+        List<AgentStreamEvent> safe = new ArrayList<>();
+        AgentStreamEvent event = new AgentStreamEvent("evt-throw", "run-throw", "wf", "agent-main", "node", "stream", null,
+                1, AgentStreamEventType.RUN_STARTED, AgentStreamPayloadType.STATUS, "trigger", LocalDateTime.now());
+        bus.registerListener(e -> true, e -> {
+            throw new IllegalStateException("boom");
+        });
+        bus.registerListener(e -> true, safe::add);
+
+        bus.publish(event);
+
+        assertThat(safe).hasSize(1);
+    }
 }

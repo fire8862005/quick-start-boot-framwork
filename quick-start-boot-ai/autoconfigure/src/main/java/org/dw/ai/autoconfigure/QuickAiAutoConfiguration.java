@@ -220,30 +220,16 @@ public class QuickAiAutoConfiguration {
     }
 
     /**
-     * 注册内存事件总线，供上下文共享发布与订阅能力。
+     * 注册内存事件总线，仅在发布者与订阅器都未定义时才启用默认实现。
      */
     @Bean
-    @ConditionalOnMissingBean(InMemoryAgentStreamBus.class)
+    @ConditionalOnMissingBean(value = {
+            InMemoryAgentStreamBus.class,
+            AgentStreamPublisher.class,
+            AgentStreamSubscriptionRegistry.class
+    })
     public InMemoryAgentStreamBus inMemoryAgentStreamBus() {
         return new InMemoryAgentStreamBus();
-    }
-
-    /**
-     * 让事件总线同时作为发布者 Bean，避免多实例竞态。
-     */
-    @Bean
-    @ConditionalOnMissingBean(AgentStreamPublisher.class)
-    public AgentStreamPublisher agentStreamPublisher(InMemoryAgentStreamBus bus) {
-        return bus;
-    }
-
-    /**
-     * 暴露用于注册上下文事件监听器的注册表实现。
-     */
-    @Bean
-    @ConditionalOnMissingBean(AgentStreamSubscriptionRegistry.class)
-    public AgentStreamSubscriptionRegistry agentStreamSubscriptionRegistry(InMemoryAgentStreamBus bus) {
-        return bus;
     }
 
     @Bean

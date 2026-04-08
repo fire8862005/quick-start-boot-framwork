@@ -1,9 +1,11 @@
 package org.dw.ai.core.runtime.stream;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.dw.ai.api.model.ModelStreamEvent;
 import org.dw.ai.api.model.ModelStreamEventType;
+import org.dw.ai.api.model.ModelStreamPayloadType;
 
 /**
  * 状态机负责把模型事件分发到助手文本与工具调用两个累加器。
@@ -25,13 +27,12 @@ public class ToolLoopStreamStateMachine {
         if (event == null || event.eventType() == null) {
             return;
         }
-        ModelStreamEventType eventType = event.eventType();
-        switch (eventType) {
+        switch (event.eventType()) {
             case TEXT_DELTA -> handleTextDelta(event);
             case TOOL_CALL_STARTED -> handleToolCallStarted(event);
             case TOOL_CALL_NAME_DELTA -> handleToolCallName(event);
             case TOOL_CALL_ARGUMENTS_DELTA -> handleToolCallArguments(event);
-            case TOOL_CALL_COMPLETED -> handleToolCallCompleted();
+            case TOOL_CALL_COMPLETED -> handleToolCallCompleted(event);
             default -> {
             }
         }
@@ -50,36 +51,64 @@ public class ToolLoopStreamStateMachine {
     }
 
     private void handleToolCallStarted(ModelStreamEvent event) {
-        Object payload = event.payload();
-        if (payload instanceof Map<?, ?> map) {
-            Object id = map.get("toolCallId");
-            if (id instanceof String idText) {
-                this.toolCalls.start(idText);
-            }
+        Map<String, Object> payload = toPayloadMap(event.payload());
+        String toolCallId = getToolCallId(payload);
+        if (toolCallId != null) {
+            this.toolCalls.start(toolCallId);
         }
     }
 
     private void handleToolCallName(ModelStreamEvent event) {
-        Object payload = event.payload();
-        if (payload instanceof Map<?, ?> map) {
-            Object name = map.get("toolName");
+        Map<String, Object> payload = toPayloadMap(event.payload());
+        String toolCallId = getToolCallId(payload);
+        if (toolCallId != null) {
+            Object name = payload.get("toolName");
             if (name != null) {
-                this.toolCalls.updateToolName(String.valueOf(name));
+                this.toolCalls.updateToolName(toolCallId, String.valueOf(name));
             }
         }
     }
 
     private void handleToolCallArguments(ModelStreamEvent event) {
-        Object payload = event.payload();
-        if (payload instanceof Map<?, ?> map) {
-            Object fragment = map.get("fragment");
+        Map<String, Object> payload = toPayloadMap(event.payload());
+        String toolCallId = getToolCallId(payload);
+        if (toolCallId != null) {
+            Object fragment = payload.get("fragment");
             if (fragment != null) {
-                this.toolCalls.appendArgumentsFragment(String.valueOf(fragment));
+                this.toolCalls.appendArgumentsFragment(toolCallId, String.valueOf(fragment));
             }
         }
     }
 
-    private void handleToolCallCompleted() {
-        this.toolCalls.complete();
+    private void handleToolCallCompleted(ModelStreamEvent event) {
+        Map<String, Object> payload = toPayloadMap(event.payload());
+        String toolCallId = getToolCallId(payload);
+        if (toolCallId != null) {
+            this.toolCalls.complete(toolCallId);
+        }
+    }
+
+    private static Map<String, Object> toPayloadMap(Object payload) {
+        if (payload instanceof Map<?, ?> map) {
+            Map<String, Object> normalized = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                if (entry.getKey() != null) {
+                    normalized.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+            return normalized;
+        }
+        return Map.of();
+    }
+
+    private static String getToolCallId(Map<String, Object> payload) {
+        Object toolCallId = payload.get("toolCallId");
+        if (toolCallId instanceof String id && !id.isBlank()) {
+            return id;
+        }
+        if (toolCallId != null) {
+            return String.valueOf(toolCallId);
+        }
+        return null;
     }
 }
