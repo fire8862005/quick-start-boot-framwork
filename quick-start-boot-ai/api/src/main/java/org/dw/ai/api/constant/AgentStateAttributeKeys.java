@@ -29,6 +29,30 @@ public final class AgentStateAttributeKeys {
             (AttributeKey) AttributeKey.valueOf("requestAttributes", Map.class);
 
     /**
+     * 当前运行所归属的逻辑 agentId。
+     * <p>
+     * 若调用方显式提供，则运行时事件优先使用该值；否则再回退到默认来源。
+     */
+    public static final AttributeKey<String> AGENT_ID =
+            AttributeKey.valueOf("agentId", String.class);
+
+    /**
+     * 当前 agent 对应的父 agentId。
+     * <p>
+     * 父 agentId 有助于多层任务链的上下游追踪，若不存在父 agent 则保持 {@code null}。
+     */
+    public static final AttributeKey<String> PARENT_AGENT_ID =
+            AttributeKey.valueOf("parentAgentId", String.class);
+
+    /**
+     * 当前 agent 运行链所归属的根 agent。
+     * <p>
+     * 默认与 agentId 相同，指向整条运行的最初发起者。
+     */
+    public static final AttributeKey<String> ROOT_AGENT_ID =
+            AttributeKey.valueOf("rootAgentId", String.class);
+
+    /**
      * 审批标题。
      */
     public static final AttributeKey<String> APPROVAL_TITLE =

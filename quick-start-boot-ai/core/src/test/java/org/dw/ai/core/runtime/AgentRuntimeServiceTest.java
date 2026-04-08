@@ -3,6 +3,8 @@ package org.dw.ai.core.runtime;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentRequestMetadataKeys;
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentCheckpoint;
 import org.dw.ai.api.model.AgentRunRecord;
 import org.dw.ai.api.model.AgentRunStatus;
@@ -44,6 +46,17 @@ class AgentRuntimeServiceTest {
                 .hasMessageContaining("当前运行状态不允许恢复");
 
         verifyNoInteractions(checkpointStore, jsonOperations);
+    }
+
+    @Test
+    void shouldExposeIdentityMetadataKeys() {
+        assertThat(AgentRequestMetadataKeys.AGENT_ID).isEqualTo("quickAi.agentId");
+        assertThat(AgentRequestMetadataKeys.PARENT_AGENT_ID).isEqualTo("quickAi.parentAgentId");
+        assertThat(AgentRequestMetadataKeys.ROOT_AGENT_ID).isEqualTo("quickAi.rootAgentId");
+
+        assertThat(AgentStateAttributeKeys.AGENT_ID.name()).isEqualTo("agentId");
+        assertThat(AgentStateAttributeKeys.PARENT_AGENT_ID.name()).isEqualTo("parentAgentId");
+        assertThat(AgentStateAttributeKeys.ROOT_AGENT_ID.name()).isEqualTo("rootAgentId");
     }
 
     @Test
