@@ -4,7 +4,10 @@ import org.dw.ai.api.model.AgentModelChatRequest;
 import org.dw.ai.api.model.AgentModelChatResponse;
 
 /**
- * 模型统一能力端口。
+ * 同步模型能力端口。
+ * <p>
+ * 保留该接口是为了保留“同步消费形态”，而不是保留独立同步内核。
+ * 流式内核落地后，chat() 的实现应来自统一事件流聚合结果。
  */
 public interface ModelGateway {
 
