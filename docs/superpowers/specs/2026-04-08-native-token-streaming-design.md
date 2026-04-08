@@ -99,24 +99,42 @@
 
 ### 5. 请求入口与运行态约束
 
-建议请求元数据与运行态统一支持下面 3 个字段：
+运行时身份模型的“对外入口”是 `AgentRequest.attributes`（请求元数据）。框架会在 `initializeState()` 阶段读取这些元数据，并把它们写入运行态属性，随后随 checkpoint 一起持久化。
+
+#### 5.1 请求元数据键（对外）
+
+框架目前支持（并在本阶段实际使用）的身份元数据键如下：
 
 - `quickAi.agentId`
 - `quickAi.parentAgentId`
 - `quickAi.rootAgentId`
 
-运行态里应持有：
+补充说明：
+
+- `quickAi.internalRunId` 是框架内部预留键（主要用于 SSE 注入 runId 以便关联事件），业务侧通常不需要手动设置。
+
+#### 5.2 运行态属性键（对内）
+
+运行态里对应持有的属性键为：
 
 - `AGENT_ID`
 - `PARENT_AGENT_ID`
 - `ROOT_AGENT_ID`
 
-初始化规则：
+#### 5.3 初始化规则（start）
 
 1. 若请求显式传入 `agentId`，优先使用
-2. 若未传入，则生成默认 root agentId
+2. 若未传入，则生成默认 root agentId：`agent:<runId>:root`
 3. 若主 agent 未传入 `rootAgentId`，则令 `rootAgentId = agentId`
 4. `restoreState()` 时必须从 checkpoint 原样恢复，不允许重新生成
+
+#### 5.4 恢复语义（resume）
+
+`resume(runId, command)` 的身份恢复语义是：
+
+- `runId / workflowId / agentId / parentAgentId / rootAgentId` 这 5 个字段必须以 checkpoint 中的 `AgentState` 为准原样恢复。
+- 恢复阶段不允许再次执行“默认 root agentId 生成规则”，避免出现“同一个 run 恢复后身份字段变化”导致事件归属断裂。
+- 恢复阶段只注入 `ResumeCommand`（例如审批决策）并继续推进流程；身份字段不作为恢复入口参数。
 
 ### 6. 对当前 phase1 的要求
 
@@ -194,3 +212,17 @@ phase1 只在仓库内明确落地并接入了一条“原生流式”链路：
   - Docker 健康检查（可选但推荐，用于解释 Testcontainers 环境前置条件）：
     - `docker info`
       - 结果：`SUCCESS`
+
+### 身份模型定向验证（已执行）
+
+- 执行日期：2026-04-09
+- 验证命令：
+  - `mvn --% -pl quick-start-boot-ai/api,quick-start-boot-ai/core,quick-start-boot-ai/orchestration-liteflow-starter,quick-start-boot-ai/web-starter -am -Dtest=AgentStreamContractTest,AgentRuntimeServiceTest,AgentToolLoopServiceTest,InMemoryAgentStreamBusTest,LiteflowAgentGatewayMessageCompletedTest,QuickAiSseServiceTest -Dsurefire.failIfNoSpecifiedTests=false test`
+- 结果：`BUILD SUCCESS`
+- 关键用例结果（Surefire 报告）：
+  - `AgentStreamContractTest`：Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+  - `AgentRuntimeServiceTest`：Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+  - `AgentToolLoopServiceTest`：Tests run: 9, Failures: 0, Errors: 0, Skipped: 0
+  - `InMemoryAgentStreamBusTest`：Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+  - `LiteflowAgentGatewayMessageCompletedTest`：Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+  - `QuickAiSseServiceTest`：Tests run: 5, Failures: 0, Errors: 0, Skipped: 0

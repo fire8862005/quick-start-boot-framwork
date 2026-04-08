@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 把 `AgentStreamEvent` 的身份模型从当前“显式 `agentId` 优先、否则回退 `workflowId`”的过渡态，升级为完整的五字段身份语义：`runId / workflowId / agentId / parentAgentId / rootAgentId`，并让运行时、恢复与事件发布统一使用这套模型。
+**Goal:** 把 `AgentStreamEvent` 的身份模型升级为完整的五字段身份语义：`runId / workflowId / agentId / parentAgentId / rootAgentId`，并让运行时、恢复与事件发布统一使用这套模型（`workflowId` 只表示工作流模板，不承担 agent 身份语义）。
 
 **Architecture:** 本次实现围绕“身份字段生成与恢复”“事件发布统一取值”“单 Agent 默认值稳定可用”三条主线推进。先把请求元数据、运行态属性与 checkpoint 持久化补齐，再收口所有事件发布点，最后补文档与验证，避免继续让 `workflowId` 承担 `agentId` 的职责。
 
@@ -268,7 +268,7 @@ git commit -m "refactor(ai): publish full agent identity in stream events"
 - [ ] **Step 2: 跑身份模型定向验证**
 
 Run:
-`mvn --% -pl quick-start-boot-ai/core,quick-start-boot-ai/orchestration-liteflow-starter -am -Dtest=AgentToolLoopServiceTest,LiteflowAgentGatewayMessageCompletedTest -Dsurefire.failIfNoSpecifiedTests=false test`
+`mvn --% -pl quick-start-boot-ai/api,quick-start-boot-ai/core,quick-start-boot-ai/orchestration-liteflow-starter,quick-start-boot-ai/web-starter -am -Dtest=AgentStreamContractTest,AgentRuntimeServiceTest,AgentToolLoopServiceTest,InMemoryAgentStreamBusTest,LiteflowAgentGatewayMessageCompletedTest,QuickAiSseServiceTest -Dsurefire.failIfNoSpecifiedTests=false test`
 
 Expected: PASS
 

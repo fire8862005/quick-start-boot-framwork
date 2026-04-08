@@ -1240,6 +1240,64 @@ AgentResponse response = agentGateway.start(
 
 这里的 `workflowId` 会直接映射为 LiteFlow 的 `chain name`。
 
+### 7. 运行时身份模型（Agent Identity Model）
+
+为了支持后续多 Agent、多层委派和跨节点事件归属，框架把“运行实例”“工作流模板”“agent 实例身份”拆成 5 个字段：
+
+- `runId`：一次整体执行实例 id。同一条主链路上的主 agent、子 agent 共享同一个 `runId`。
+- `workflowId`：当前 agent 使用的工作流模板 id（LiteFlow `chain name`）。它只表示“走哪条编排链路”，不表示“谁在执行”。
+- `agentId`：当前事件所属的逻辑 agent 实例 id，是事件归属的核心身份字段。
+- `parentAgentId`：当前 agent 的直接父级 agent。主 agent 为 `null`。
+- `rootAgentId`：当前多 Agent 树的根 agent。主 agent 时等于自己的 `agentId`。
+
+重要边界：
+
+- `workflowId` 不再承担任何 agent 身份语义，`agentId != workflowId`。
+- `agentId` 必须表示“实例身份”，而不是模板名、节点名或展示名。
+
+#### 默认 root agent 生成规则（业务侧通常无需关注）
+
+当调用方未显式传入 `quickAi.agentId` 时，框架会把本次 run 当作一条“根 agent 链路”，并生成稳定默认值：
+
+- `agentId = agent:<runId>:root`
+- `parentAgentId = null`
+- `rootAgentId = agent:<runId>:root`
+
+#### 请求元数据键（高级用法，可选）
+
+身份字段的“对外入口”是 `AgentRequest.attributes`，使用下面三个键：
+
+- `quickAi.agentId`
+- `quickAi.parentAgentId`
+- `quickAi.rootAgentId`
+
+示例（仅用于多 agent / 事件归属需要显式指定身份的场景）：
+
+```java
+import java.util.Map;
+
+import org.dw.ai.api.constant.AgentRequestMetadataKeys;
+import org.dw.ai.api.model.AgentRequest;
+import org.dw.ai.api.model.AgentResponse;
+
+AgentRequest request = new AgentRequest(
+        "single-agent-chat",
+        "user-1",
+        "session-1",
+        "现在几点了",
+        Map.of(
+                AgentRequestMetadataKeys.AGENT_ID, "agent:run-1:worker-1",
+                AgentRequestMetadataKeys.PARENT_AGENT_ID, "agent:run-1:root",
+                AgentRequestMetadataKeys.ROOT_AGENT_ID, "agent:run-1:root"
+        )
+);
+AgentResponse response = agentGateway.start(request);
+```
+
+#### 恢复语义（resume）
+
+`resume(runId, command)` 会从 checkpoint 里原样恢复 `AgentState`，因此身份字段（`agentId/parentAgentId/rootAgentId`）不会在恢复阶段重新生成或被覆盖；这保证同一个 run 在“中断前后”的事件归属稳定一致。
+
 ## 常用配置
 
 ```yaml
