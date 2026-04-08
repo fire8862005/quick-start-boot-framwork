@@ -132,6 +132,49 @@ class LiteflowAgentGatewayMessageCompletedTest {
     }
 
     @Test
+    void shouldNotWipeExplicitParentAndRootWhenAgentIdMissing() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
+
+        AgentState state = new AgentState();
+        state.bindRunContext("run-1", "wf-1", "u1", "s1", "hello");
+        state.moveToNode("agentFinalizeCmp");
+        // 不写入 AGENT_ID，但显式写入 parent/root，验证兜底 agentId 时不会擦除显式字段
+        state.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, "parent-1");
+        state.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, "root-1");
+
+        AgentFlowContext context = new AgentFlowContext();
+        context.setState(state);
+
+        when(runtimeService.initializeState(any())).thenReturn(state);
+        when(liteflowResponse.isSuccess()).thenReturn(true);
+        when(liteflowResponse.getContextBean(AgentFlowContext.class)).thenReturn(context);
+        when(flowExecutor.execute2Resp(eq("wf-1"), same(state), eq(AgentFlowContext.class))).thenReturn(liteflowResponse);
+
+        AgentResponse finalResponse = new AgentResponse(
+                "run-1",
+                "wf-1",
+                AgentRunStatus.COMPLETED,
+                "agentFinalizeCmp",
+                "ok",
+                null,
+                null);
+        when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
+
+        ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(publisher).publish(eventCaptor.capture());
+        AgentStreamEvent published = eventCaptor.getValue();
+        assertThat(published.agentId()).isEqualTo("agent:run-1:root");
+        assertThat(published.parentAgentId()).isEqualTo("parent-1");
+        assertThat(published.rootAgentId()).isEqualTo("root-1");
+    }
+
+    @Test
     void shouldFallbackRootAgentIdToAgentIdWhenOnlyAgentIdExplicitPresent() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
