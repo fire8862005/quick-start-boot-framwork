@@ -11,7 +11,6 @@ import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.AgentToolCallResult;
 import org.dw.ai.api.model.ApprovalRequest;
-import quick.start.boot.core.attribute.AttributeKey;
 
 /**
  * checkpoint 持久化专用快照。
@@ -50,12 +49,6 @@ public record AgentStateSnapshot(
         Map<String, List<String>> switchRouteHistory,
         Map<String, Object> attributes) {
 
-    private static final AttributeKey<String> PARENT_AGENT_ID =
-            AttributeKey.valueOf("parentAgentId", String.class);
-
-    private static final AttributeKey<String> ROOT_AGENT_ID =
-            AttributeKey.valueOf("rootAgentId", String.class);
-
     /**
      * 从运行态构建可持久化快照。
      *
@@ -64,8 +57,8 @@ public record AgentStateSnapshot(
      */
     public static AgentStateSnapshot fromState(AgentState state) {
         String agentId = state.getAttribute(AgentStateAttributeKeys.AGENT_ID);
-        String parentAgentId = state.getAttribute(PARENT_AGENT_ID);
-        String rootAgentId = state.getAttribute(ROOT_AGENT_ID);
+        String parentAgentId = state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID);
+        String rootAgentId = state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID);
         if (rootAgentId == null || rootAgentId.isBlank()) {
             // 运行态若未显式写入 root，则默认回退到 agentId，保证身份链路最少可用。
             rootAgentId = agentId;
@@ -129,18 +122,18 @@ public record AgentStateSnapshot(
 
         String effectiveParentAgentId = normalizeBlank(this.parentAgentId);
         if (effectiveParentAgentId == null) {
-            effectiveParentAgentId = normalizeBlank(state.getAttribute(PARENT_AGENT_ID));
+            effectiveParentAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID));
         }
-        state.putAttribute(PARENT_AGENT_ID, effectiveParentAgentId);
+        state.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, effectiveParentAgentId);
 
         String effectiveRootAgentId = normalizeBlank(this.rootAgentId);
         if (effectiveRootAgentId == null) {
-            effectiveRootAgentId = normalizeBlank(state.getAttribute(ROOT_AGENT_ID));
+            effectiveRootAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID));
         }
         if (effectiveRootAgentId == null) {
             effectiveRootAgentId = effectiveAgentId;
         }
-        state.putAttribute(ROOT_AGENT_ID, effectiveRootAgentId);
+        state.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, effectiveRootAgentId);
         return state;
     }
 

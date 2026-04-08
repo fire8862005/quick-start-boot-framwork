@@ -37,6 +37,22 @@ public final class AgentStateAttributeKeys {
             AttributeKey.valueOf("agentId", String.class);
 
     /**
+     * 当前运行的 parentAgentId 身份属性键，用于表达“当前 agent 由谁派生/调用”。
+     * <p>
+     * root agent 场景下该值允许为空。
+     */
+    public static final AttributeKey<String> PARENT_AGENT_ID =
+            AttributeKey.valueOf("parentAgentId", String.class);
+
+    /**
+     * 当前运行的 rootAgentId 身份属性键，用于表达“整条 agent 调用链的根身份”。
+     * <p>
+     * 若业务侧未显式提供，运行态初始化与恢复会默认回退为 agentId。
+     */
+    public static final AttributeKey<String> ROOT_AGENT_ID =
+            AttributeKey.valueOf("rootAgentId", String.class);
+
+    /**
      * 审批标题。
      */
     public static final AttributeKey<String> APPROVAL_TITLE =

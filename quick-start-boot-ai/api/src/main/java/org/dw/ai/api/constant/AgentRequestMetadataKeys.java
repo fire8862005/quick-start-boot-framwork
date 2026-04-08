@@ -21,6 +21,20 @@ public final class AgentRequestMetadataKeys {
      */
     public static final String AGENT_ID = "quickAi.agentId";
 
+    /**
+     * 可选显式提供的 parentAgentId 身份字段，用于表达“当前 agent 由谁派生/调用”。
+     * <p>
+     * root agent 场景下该值通常为空。
+     */
+    public static final String PARENT_AGENT_ID = "quickAi.parentAgentId";
+
+    /**
+     * 可选显式提供的 rootAgentId 身份字段，用于表达“整条 agent 调用链的根身份”。
+     * <p>
+     * 若未提供，运行时会默认回退为 agentId。
+     */
+    public static final String ROOT_AGENT_ID = "quickAi.rootAgentId";
+
     private AgentRequestMetadataKeys() {
     }
 
