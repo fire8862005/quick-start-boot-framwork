@@ -29,9 +29,9 @@ public final class AgentStateAttributeKeys {
             (AttributeKey) AttributeKey.valueOf("requestAttributes", Map.class);
 
     /**
-     * 当前运行所归属的逻辑 agentId。
+     * 作为当前运行逻辑 agentId 的身份属性键，主要用于传递/记录身份元数据。
      * <p>
-     * 若调用方显式提供，则运行时事件优先使用该值；否则再回退到默认来源。
+     * 当前阶段仅声明和收集该值，具体的运行时决策将在后续阶段再用到这一字段的稳定性。
      */
     public static final AttributeKey<String> AGENT_ID =
             AttributeKey.valueOf("agentId", String.class);
