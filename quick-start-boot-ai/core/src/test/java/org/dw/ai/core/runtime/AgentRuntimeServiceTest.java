@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Map;
 
 import org.dw.ai.api.model.AgentCheckpoint;
+import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentRunRecord;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentState;
@@ -13,6 +14,7 @@ import org.dw.ai.api.port.AgentObserver;
 import org.dw.ai.api.port.CheckpointStore;
 import org.dw.ai.api.port.RunStore;
 import org.junit.jupiter.api.Test;
+import quick.start.boot.core.attribute.AttributeKey;
 import quick.start.boot.json.api.JsonOperations;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +46,67 @@ class AgentRuntimeServiceTest {
                 .hasMessageContaining("当前运行状态不允许恢复");
 
         verifyNoInteractions(checkpointStore, jsonOperations);
+    }
+
+    @Test
+    void shouldGenerateRootAgentIdentityWhenRequestDoesNotProvideOne() {
+        RunStore runStore = mock(RunStore.class);
+        CheckpointStore checkpointStore = mock(CheckpointStore.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        JsonOperations jsonOperations = mock(JsonOperations.class);
+        AgentRuntimeService service = new AgentRuntimeService(runStore, checkpointStore, observer, jsonOperations);
+        AgentRequest request = new AgentRequest("wf-1", "u1", "s1", "hello",
+                Map.of(org.dw.ai.api.constant.AgentRequestMetadataKeys.INTERNAL_RUN_ID, "run-1"));
+
+        AgentState state = service.initializeState(request);
+
+        assertThat(state.getRunId()).isEqualTo("run-1");
+        assertThat(state.getAttribute(org.dw.ai.api.constant.AgentStateAttributeKeys.AGENT_ID))
+                .isEqualTo("agent:run-1:root");
+        assertThat(state.getAttribute(AttributeKey.valueOf("rootAgentId", String.class)))
+                .isEqualTo("agent:run-1:root");
+        assertThat(state.getAttribute(AttributeKey.valueOf("parentAgentId", String.class)))
+                .isNull();
+    }
+
+    @Test
+    void shouldApplyExplicitParentAndRootAgentIdentityWhenProvided() {
+        RunStore runStore = mock(RunStore.class);
+        CheckpointStore checkpointStore = mock(CheckpointStore.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        JsonOperations jsonOperations = mock(JsonOperations.class);
+        AgentRuntimeService service = new AgentRuntimeService(runStore, checkpointStore, observer, jsonOperations);
+        AgentRequest request = new AgentRequest("wf-1", "u1", "s1", "hello",
+                Map.of(
+                        org.dw.ai.api.constant.AgentRequestMetadataKeys.INTERNAL_RUN_ID, "run-1",
+                        org.dw.ai.api.constant.AgentRequestMetadataKeys.AGENT_ID, "agent-1",
+                        "quickAi.parentAgentId", "agent-parent",
+                        "quickAi.rootAgentId", "agent-root"));
+
+        AgentState state = service.initializeState(request);
+
+        assertThat(state.getAttribute(org.dw.ai.api.constant.AgentStateAttributeKeys.AGENT_ID)).isEqualTo("agent-1");
+        assertThat(state.getAttribute(AttributeKey.valueOf("parentAgentId", String.class))).isEqualTo("agent-parent");
+        assertThat(state.getAttribute(AttributeKey.valueOf("rootAgentId", String.class))).isEqualTo("agent-root");
+    }
+
+    @Test
+    void shouldRestoreAgentIdentityFromSnapshot() {
+        AgentState restoredState = new AgentState();
+        restoredState.bindRunContext("run-1", "wf-1", "u1", "s1", null);
+        restoredState.putAttribute(org.dw.ai.api.constant.AgentStateAttributeKeys.AGENT_ID, "agent-1");
+        restoredState.putAttribute(AttributeKey.valueOf("parentAgentId", String.class), "agent-parent");
+        restoredState.putAttribute(AttributeKey.valueOf("rootAgentId", String.class), "agent-root");
+
+        AgentStateSnapshot snapshot = AgentStateSnapshot.fromState(restoredState);
+        assertThat(snapshot.agentId()).isEqualTo("agent-1");
+        assertThat(snapshot.parentAgentId()).isEqualTo("agent-parent");
+        assertThat(snapshot.rootAgentId()).isEqualTo("agent-root");
+        AgentState actual = snapshot.toState();
+
+        assertThat(actual.getAttribute(org.dw.ai.api.constant.AgentStateAttributeKeys.AGENT_ID)).isEqualTo("agent-1");
+        assertThat(actual.getAttribute(AttributeKey.valueOf("parentAgentId", String.class))).isEqualTo("agent-parent");
+        assertThat(actual.getAttribute(AttributeKey.valueOf("rootAgentId", String.class))).isEqualTo("agent-root");
     }
 
     @Test

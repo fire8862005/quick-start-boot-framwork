@@ -3,6 +3,7 @@ package org.dw.ai.core.runtime;
 import java.util.List;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentMemoryRecord;
 import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageRole;
@@ -10,6 +11,7 @@ import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.AgentToolCallResult;
 import org.dw.ai.api.model.ApprovalRequest;
+import quick.start.boot.core.attribute.AttributeKey;
 
 /**
  * checkpoint 持久化专用快照。
@@ -32,6 +34,9 @@ public record AgentStateSnapshot(
         String outputText,
         String errorMessage,
         String currentNodeId,
+        String agentId,
+        String parentAgentId,
+        String rootAgentId,
         String systemPrompt,
         long checkpointSequence,
         int toolLoopIteration,
@@ -45,6 +50,12 @@ public record AgentStateSnapshot(
         Map<String, List<String>> switchRouteHistory,
         Map<String, Object> attributes) {
 
+    private static final AttributeKey<String> PARENT_AGENT_ID =
+            AttributeKey.valueOf("parentAgentId", String.class);
+
+    private static final AttributeKey<String> ROOT_AGENT_ID =
+            AttributeKey.valueOf("rootAgentId", String.class);
+
     /**
      * 从运行态构建可持久化快照。
      *
@@ -52,6 +63,13 @@ public record AgentStateSnapshot(
      * @return 快照对象
      */
     public static AgentStateSnapshot fromState(AgentState state) {
+        String agentId = state.getAttribute(AgentStateAttributeKeys.AGENT_ID);
+        String parentAgentId = state.getAttribute(PARENT_AGENT_ID);
+        String rootAgentId = state.getAttribute(ROOT_AGENT_ID);
+        if (rootAgentId == null || rootAgentId.isBlank()) {
+            // 运行态若未显式写入 root，则默认回退到 agentId，保证身份链路最少可用。
+            rootAgentId = agentId;
+        }
         return new AgentStateSnapshot(
                 state.getRunId(),
                 state.getWorkflowId(),
@@ -61,6 +79,9 @@ public record AgentStateSnapshot(
                 state.getOutputText(),
                 state.getErrorMessage(),
                 state.getCurrentNodeId(),
+                agentId,
+                parentAgentId,
+                rootAgentId,
                 state.getSystemPrompt(),
                 state.getCheckpointSequence(),
                 state.getToolLoopIteration(),
@@ -98,7 +119,40 @@ public record AgentStateSnapshot(
         state.replaceIfRouteHistory(this.ifRouteHistory);
         state.replaceSwitchRouteHistory(this.switchRouteHistory);
         state.replaceAttributes(this.attributes);
+
+        // attributes 恢复后再补一遍身份字段，保证“显式字段”覆盖历史 attributes 的脏数据或缺失。
+        String effectiveAgentId = normalizeBlank(this.agentId);
+        if (effectiveAgentId == null) {
+            effectiveAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.AGENT_ID));
+        }
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, effectiveAgentId);
+
+        String effectiveParentAgentId = normalizeBlank(this.parentAgentId);
+        if (effectiveParentAgentId == null) {
+            effectiveParentAgentId = normalizeBlank(state.getAttribute(PARENT_AGENT_ID));
+        }
+        state.putAttribute(PARENT_AGENT_ID, effectiveParentAgentId);
+
+        String effectiveRootAgentId = normalizeBlank(this.rootAgentId);
+        if (effectiveRootAgentId == null) {
+            effectiveRootAgentId = normalizeBlank(state.getAttribute(ROOT_AGENT_ID));
+        }
+        if (effectiveRootAgentId == null) {
+            effectiveRootAgentId = effectiveAgentId;
+        }
+        state.putAttribute(ROOT_AGENT_ID, effectiveRootAgentId);
         return state;
+    }
+
+    private static String normalizeBlank(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.isBlank() || "null".equalsIgnoreCase(trimmed)) {
+            return null;
+        }
+        return trimmed;
     }
 
     private static ApprovalRequest copyApprovalRequest(ApprovalRequest approvalRequest) {

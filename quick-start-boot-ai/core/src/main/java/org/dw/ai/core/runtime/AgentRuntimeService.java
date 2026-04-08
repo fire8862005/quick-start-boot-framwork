@@ -25,11 +25,34 @@ import org.dw.ai.api.port.CheckpointStore;
 import org.dw.ai.api.port.RunStore;
 import org.dw.ai.core.support.AgentIds;
 import quick.start.boot.json.api.JsonOperations;
+import quick.start.boot.core.attribute.AttributeKey;
 
 /**
  * Agent 运行时服务，统一负责 run、checkpoint、节点执行与中断持久化。
  */
 public class AgentRuntimeService {
+
+    /**
+     * request.attributes 中可选传入的父 agent 身份键。
+     */
+    private static final String REQUEST_PARENT_AGENT_ID = "quickAi.parentAgentId";
+
+    /**
+     * request.attributes 中可选传入的 root agent 身份键。
+     */
+    private static final String REQUEST_ROOT_AGENT_ID = "quickAi.rootAgentId";
+
+    /**
+     * 运行态 attributes 中保存 parentAgentId 的属性键（仅用于身份模型传递）。
+     */
+    private static final AttributeKey<String> PARENT_AGENT_ID =
+            AttributeKey.valueOf("parentAgentId", String.class);
+
+    /**
+     * 运行态 attributes 中保存 rootAgentId 的属性键（仅用于身份模型传递）。
+     */
+    private static final AttributeKey<String> ROOT_AGENT_ID =
+            AttributeKey.valueOf("rootAgentId", String.class);
 
     private final RunStore runStore;
 
@@ -51,20 +74,32 @@ public class AgentRuntimeService {
 
     public AgentState initializeState(AgentRequest request) {
         AgentState state = new AgentState();
-        String requestedRunId = request.attributes() == null
+        Map<String, Object> requestAttributes = request.attributes();
+        String requestedRunId = requestAttributes == null
                 ? null
-                : String.valueOf(request.attributes().get(AgentRequestMetadataKeys.INTERNAL_RUN_ID));
+                : String.valueOf(requestAttributes.get(AgentRequestMetadataKeys.INTERNAL_RUN_ID));
         if (requestedRunId == null || requestedRunId.isBlank() || "null".equalsIgnoreCase(requestedRunId)) {
             requestedRunId = AgentIds.newId();
         }
         state.bindRunContext(requestedRunId, request.workflowId(), request.ownerId(), request.sessionId(), request.input());
-        state.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
-        if (request.attributes() != null) {
-            Object explicitAgentId = request.attributes().get(AgentRequestMetadataKeys.AGENT_ID);
-            if (explicitAgentId != null && !String.valueOf(explicitAgentId).isBlank()) {
-                state.putAttribute(AgentStateAttributeKeys.AGENT_ID, String.valueOf(explicitAgentId));
-            }
+        state.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, requestAttributes);
+
+        String agentId = normalizeTextAttribute(requestAttributes, AgentRequestMetadataKeys.AGENT_ID);
+        if (agentId == null) {
+            // 当外部没有指定 agentId 时，默认把本次 run 当作一条“根 agent 链路”。
+            agentId = "agent:" + requestedRunId + ":root";
         }
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, agentId);
+
+        String parentAgentId = normalizeTextAttribute(requestAttributes, REQUEST_PARENT_AGENT_ID);
+        state.putAttribute(PARENT_AGENT_ID, parentAgentId);
+
+        String rootAgentId = normalizeTextAttribute(requestAttributes, REQUEST_ROOT_AGENT_ID);
+        if (rootAgentId == null) {
+            rootAgentId = agentId;
+        }
+        state.putAttribute(ROOT_AGENT_ID, rootAgentId);
+
         state.appendMessage(new org.dw.ai.api.model.AgentMessage(
                 org.dw.ai.api.model.AgentMessageRole.USER, request.input()));
         return state;
@@ -271,6 +306,31 @@ public class AgentRuntimeService {
         // 工具审批恢复不再经过 agentApprovalCmp，因此在恢复前就要把挂起态清掉。
         state.clearPendingApproval();
         state.clearResumeCommand();
+    }
+
+    /**
+     * 将 request.attributes 里的值归一化为字符串，并过滤空白内容。
+     *
+     * <p>
+     * 这里特意把 "null" 文本也视为缺省，避免上游序列化/拼装时把 null 变成字符串后误入运行态。
+     *
+     * @param attributes 请求 attributes
+     * @param key key
+     * @return 去空白后的字符串，缺省时返回 null
+     */
+    private static String normalizeTextAttribute(Map<String, Object> attributes, String key) {
+        if (attributes == null || attributes.isEmpty() || key == null || key.isBlank()) {
+            return null;
+        }
+        Object value = attributes.get(key);
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        if (text.isBlank() || "null".equalsIgnoreCase(text)) {
+            return null;
+        }
+        return text;
     }
 
 }
