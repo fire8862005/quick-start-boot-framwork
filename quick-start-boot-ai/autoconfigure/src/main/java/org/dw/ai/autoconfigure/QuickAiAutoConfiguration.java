@@ -9,6 +9,8 @@ import org.dw.ai.api.port.AgentEventSubscriptionRegistry;
 import org.dw.ai.api.port.AgentMemoryPolicyProvider;
 import org.dw.ai.api.port.AgentMemoryStore;
 import org.dw.ai.api.port.AgentObserver;
+import org.dw.ai.api.port.AgentStreamPublisher;
+import org.dw.ai.api.port.AgentStreamSubscriptionRegistry;
 import org.dw.ai.api.port.ApprovalGateway;
 import org.dw.ai.api.port.ApprovalNotificationSender;
 import org.dw.ai.api.port.CheckpointStore;
@@ -30,6 +32,10 @@ import org.dw.ai.core.observer.CompositeAgentObserver;
 import org.dw.ai.core.observer.NoopAgentObserver;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.runtime.AgentToolLoopService;
+import org.dw.ai.core.runtime.stream.AssistantMessageAccumulator;
+import org.dw.ai.core.runtime.stream.ToolCallAccumulator;
+import org.dw.ai.core.runtime.stream.ToolLoopStreamStateMachine;
+import org.dw.ai.core.stream.InMemoryAgentStreamBus;
 import org.dw.ai.core.store.InMemoryCheckpointStore;
 import org.dw.ai.core.store.InMemoryRunStore;
 import org.dw.ai.core.tool.AgentToolRegistry;
@@ -214,6 +220,61 @@ public class QuickAiAutoConfiguration {
                                                      ToolInvocationHandler toolInvocationHandler) {
         return new AgentToolLoopService(modelGateway, agentToolRegistry, agentObserver, agentExecutionOptions,
                 agentRuntimeService, toolInvocationHandler);
+    }
+
+    /**
+     * 注册内存事件总线，供上下文共享发布与订阅能力。
+     */
+    @Bean
+    @ConditionalOnMissingBean(InMemoryAgentStreamBus.class)
+    public InMemoryAgentStreamBus inMemoryAgentStreamBus() {
+        return new InMemoryAgentStreamBus();
+    }
+
+    /**
+     * 让事件总线同时作为发布者 Bean，避免多实例竞态。
+     */
+    @Bean
+    @ConditionalOnMissingBean(AgentStreamPublisher.class)
+    public AgentStreamPublisher agentStreamPublisher(InMemoryAgentStreamBus bus) {
+        return bus;
+    }
+
+    /**
+     * 暴露用于注册上下文事件监听器的注册表实现。
+     */
+    @Bean
+    @ConditionalOnMissingBean(AgentStreamSubscriptionRegistry.class)
+    public AgentStreamSubscriptionRegistry agentStreamSubscriptionRegistry(InMemoryAgentStreamBus bus) {
+        return bus;
+    }
+
+    /**
+     * 提供助手消息文本聚合器，供后续状态机复用。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public AssistantMessageAccumulator assistantMessageAccumulator() {
+        return new AssistantMessageAccumulator();
+    }
+
+    /**
+     * 提供工具调用聚合器，用于记录完成的工具交互。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ToolCallAccumulator toolCallAccumulator() {
+        return new ToolCallAccumulator();
+    }
+
+    /**
+     * 负责消费模型事件并驱动两个累加器的状态机。
+     */
+    @Bean
+    @ConditionalOnMissingBean
+    public ToolLoopStreamStateMachine toolLoopStreamStateMachine(AssistantMessageAccumulator assistantMessageAccumulator,
+                                                                 ToolCallAccumulator toolCallAccumulator) {
+        return new ToolLoopStreamStateMachine(assistantMessageAccumulator, toolCallAccumulator);
     }
 
     @Bean
