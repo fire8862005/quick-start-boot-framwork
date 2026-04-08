@@ -16,9 +16,14 @@ import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.ApprovalDecision;
 import org.dw.ai.api.model.ResumeCommand;
+import org.dw.ai.api.model.ModelStreamEvent;
+import org.dw.ai.api.model.ModelStreamEventType;
+import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.port.AgentMemoryPolicyProvider;
 import org.dw.ai.api.port.ModelGateway;
 import org.dw.ai.api.port.ApprovalNotificationSender;
+import org.dw.ai.api.port.ModelStreamSink;
+import org.dw.ai.api.port.StreamingModelGateway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -130,8 +135,8 @@ class LiteflowAgentGatewayIntegrationTest {
     static class TestApplication {
 
         @Bean
-        ModelGateway modelGateway() {
-            return new TestModelGateway();
+        TestStreamingModelGateway modelGateway() {
+            return new TestStreamingModelGateway();
         }
 
         @Bean
@@ -255,6 +260,59 @@ class LiteflowAgentGatewayIntegrationTest {
         @Override
         public float[] embed(String text) {
             return new float[] {1.0f};
+        }
+    }
+
+    /**
+     * 测试侧只需要保证能驱动工具循环推进，因此用“同步结果 -> 流事件”的最小适配即可。
+     * <p>
+     * 这里不追求真实的逐 token 增量，只要事件序列满足状态机聚合约束即可。
+     */
+    static class TestStreamingModelGateway extends TestModelGateway implements StreamingModelGateway {
+
+        @Override
+        public void streamChat(AgentModelChatRequest request, ModelStreamSink sink) {
+            if (sink == null) {
+                return;
+            }
+            try {
+                AgentModelChatResponse response = chat(request);
+                long seq = 1L;
+                if (response != null && response.toolCalls() != null) {
+                    for (AgentToolCallRequest toolCall : response.toolCalls()) {
+                        if (toolCall == null) {
+                            continue;
+                        }
+                        String toolCallId = toolCall.id();
+                        sink.onEvent(new ModelStreamEvent(
+                                ModelStreamEventType.TOOL_CALL_STARTED,
+                                ModelStreamPayloadType.TOOL_CALL_DELTA,
+                                java.util.Map.of("toolCallId", toolCallId),
+                                seq++));
+                        sink.onEvent(new ModelStreamEvent(
+                                ModelStreamEventType.TOOL_CALL_NAME_DELTA,
+                                ModelStreamPayloadType.TOOL_CALL_DELTA,
+                                java.util.Map.of("toolCallId", toolCallId, "toolName", toolCall.toolName()),
+                                seq++));
+                        sink.onEvent(new ModelStreamEvent(
+                                ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
+                                ModelStreamPayloadType.STRUCTURED_JSON_DELTA,
+                                java.util.Map.of("toolCallId", toolCallId, "fragment", toolCall.argumentsJson()),
+                                seq++));
+                    }
+                }
+                if (response != null && response.text() != null && !response.text().isEmpty()) {
+                    sink.onEvent(new ModelStreamEvent(
+                            ModelStreamEventType.TEXT_DELTA,
+                            ModelStreamPayloadType.TEXT_DELTA,
+                            response.text(),
+                            seq));
+                }
+                sink.onComplete();
+            }
+            catch (Throwable throwable) {
+                sink.onError(throwable);
+            }
         }
     }
 

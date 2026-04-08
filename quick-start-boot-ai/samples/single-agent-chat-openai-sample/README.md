@@ -67,7 +67,27 @@ curl -X POST "http://localhost:18081/quick-ai/api/runs" ^
   -d "{\"workflowId\":\"single-agent-chat\",\"ownerId\":\"demo-user\",\"sessionId\":\"demo-session-1\",\"input\":\"现在几点了，请使用工具确认\"}"
 ```
 
+## SSE 流式接口验证（推荐）
+
+这个样例同时暴露了标准 SSE 接口模板，可以用来验证“真实模型增量输出”与“统一完成语义”是否按预期工作：
+
+- `token` 事件来自运行时统一流事件 `MODEL_TEXT_DELTA`（由模型侧的 `TEXT_DELTA` 映射而来），不是把最终文本拆成字符后伪造 token
+- `final_message` 只会在整轮 run 全链路成功后，由统一完成语义 `MESSAGE_COMPLETED` 触发下发
+
+```bash
+curl -N -X POST "http://localhost:18081/quick-ai/api/runs/stream" ^
+  -H "Content-Type: application/json" ^
+  -d "{\"workflowId\":\"single-agent-chat\",\"ownerId\":\"demo-user\",\"sessionId\":\"demo-session-1\",\"input\":\"现在几点了，请使用工具确认\"}"
+```
+
+你应该能在输出中看到多个 `token` 事件，以及最后的 `final_message` 事件；当 `final_message` 发送完成后，服务端会主动结束 SSE 连接。
+
 ## 说明
 
 - 这个样例只保留 `quick-start-boot-ai-model-openai-starter`
 - 如果你想看 Ollama 原生接法，请直接使用 `single-agent-chat-ollama-sample`
+
+补充说明：
+
+- 当前阶段（phase1）框架层面第一个落地“原生流式”能力的 starter 是 `model-openai-starter`（基于 Spring AI 的 `OpenAiChatModel.stream(...)`）。
+- 如果你把 `AI_BASE_URL` 指向 DashScope / OneAPI 等 OpenAI-compatible 服务，是否能拿到增量输出取决于对方是否完整支持 OpenAI 流式协议；框架会以同一套 `MODEL_TEXT_DELTA -> token` 的事件协议承接。

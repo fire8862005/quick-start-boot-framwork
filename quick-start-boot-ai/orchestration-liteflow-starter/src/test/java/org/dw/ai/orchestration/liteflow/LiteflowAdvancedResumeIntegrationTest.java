@@ -18,8 +18,13 @@ import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.InterruptType;
+import org.dw.ai.api.model.ModelStreamEvent;
+import org.dw.ai.api.model.ModelStreamEventType;
+import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.ModelGateway;
+import org.dw.ai.api.port.ModelStreamSink;
+import org.dw.ai.api.port.StreamingModelGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -207,7 +212,7 @@ class LiteflowAdvancedResumeIntegrationTest {
     static class TestApplication {
 
         @Bean
-        ModelGateway modelGateway() {
+        NoopModelGateway modelGateway() {
             return new NoopModelGateway();
         }
     }
@@ -319,11 +324,24 @@ class LiteflowAdvancedResumeIntegrationTest {
         }
     }
 
-    static class NoopModelGateway implements ModelGateway {
+    static class NoopModelGateway implements ModelGateway, StreamingModelGateway {
 
         @Override
         public AgentModelChatResponse chat(AgentModelChatRequest request) {
             return new AgentModelChatResponse("", java.util.List.of(), null, null);
+        }
+
+        @Override
+        public void streamChat(AgentModelChatRequest request, ModelStreamSink sink) {
+            if (sink == null) {
+                return;
+            }
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.TEXT_DELTA,
+                    ModelStreamPayloadType.TEXT_DELTA,
+                    "",
+                    1L));
+            sink.onComplete();
         }
 
         @Override

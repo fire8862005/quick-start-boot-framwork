@@ -285,24 +285,32 @@ sequenceDiagram
         Frontend->>Sse: POST /quick-ai/api/runs/stream
         Sse->>Observer: 注册当前 runId 的动态监听器
         Sse->>Gateway: start(request with runId)
+        Observer-->>Sse: MODEL_TEXT_DELTA
+        Sse-->>Frontend: token
         Observer-->>Sse: agent.tool.started
         Sse-->>Frontend: tool_started
         Observer-->>Sse: agent.tool.executed
         Sse-->>Frontend: tool_finished
-        Gateway-->>Sse: AgentResponse
-        Sse-->>Frontend: token / final_message
+        Observer-->>Sse: MESSAGE_COMPLETED
+        Sse-->>Frontend: final_message
         Sse->>Observer: 注销动态监听器
     end
 ```
 
-如果你后面要继续扩到“模型 token 级流式输出”，这张图里 `Gateway -> Sse` 之间还需要再增加一层真正的模型流式回调桥接；当前版本已经具备的是“run 级事件流”，不是 provider 原生 token streaming。
+当前 SSE 的 `token` 事件已经是“真实的模型增量输出”，不再是把最终文本按字符或按空格切分后伪造 token：
+
+- `token` 来自运行时统一流事件 `MODEL_TEXT_DELTA`（由模型侧的 `TEXT_DELTA` 映射而来）
+- 当前阶段（phase1）只有 OpenAI starter 在仓库内明确落地了 `StreamingModelGateway` 的原生流式接入，并把增量推给运行时事件流
+- `final_message` 只认统一完成语义 `MESSAGE_COMPLETED`，并且必须在“整次 LiteFlow run 全链路成功”后才会发布与下发
+  - 这条约束的目的，是避免“后续节点失败，但 SSE 已经把 final_message 发出去”导致前端误判整轮执行已成功
+  - 因此 SSE 链路不会基于同步返回的 `AgentResponse` 去拼装或伪造 `final_message`
 
 如果你把它放到 Spring MVC 的习惯里去理解，这里其实就是“同一套 AgentGateway，给了两种控制器包装方式”：
 
 1. 普通 HTTP
-   `QuickAiWebController` 适合最常见的同步请求响应场景。前端发一次请求，后端等整条链路跑完，再一次性返回 `AgentResponse`。
+    `QuickAiWebController` 适合最常见的同步请求响应场景。前端发一次请求，后端等整条链路跑完，再一次性返回 `AgentResponse`。
 2. SSE
-   `QuickAiSseController` 适合你想在页面上实时看到工具执行状态、最终消息或中间事件的场景。它本质上不是把模型 token 一个字一个字往外推，而是把“这轮 run 里发生了什么事件”持续推给前端。
+    `QuickAiSseController` 适合你想在页面上实时看到模型增量输出、工具执行状态、最终消息或中间事件的场景。它把“这轮 run 里发生的统一流事件”持续推给前端，并且 token 事件来自模型真实增量。
 
 你可以把它进一步理解成：
 
@@ -316,10 +324,16 @@ sequenceDiagram
 1. 前端先连上 `/runs/stream`
 2. 控制器会为当前 `runId` 注册一个临时事件监听器
 3. `AgentGateway` 正常启动这轮执行
-4. 执行过程中如果发生 `agent.tool.started`、`agent.tool.executed` 这类事件，监听器就把它们转成 `tool_started`、`tool_finished` 等 SSE 事件发给前端
-5. 最终响应完成后，再把 `final_message` 发出去，并注销监听器
+4. 执行过程中如果收到 `MODEL_TEXT_DELTA`，就把增量文本作为 `token` 事件发给前端（不做二次切分，不伪造 token）
+5. 如果发生 `agent.tool.started`、`agent.tool.executed` 这类事件，监听器会把它们转成 `tool_started`、`tool_finished` 等 SSE 事件发给前端
+6. 当整轮执行成功完成后，运行时会发布 `MESSAGE_COMPLETED`，SSE 侧再下发 `final_message` 并注销监听器
 
-所以当前这版 Web/SSE 模板更适合“把一轮 Agent 执行过程可视化”，而不是“做底层模型原生流式 SDK 的一层透明转发”。
+所以当前这版 Web/SSE 模板既能“把一轮 Agent 执行过程可视化”，也能在支持原生流式的 provider（当前为 OpenAI starter）下，把模型增量输出以统一事件的方式推给前端。
+
+另外，同步消费形态仍然保留：
+
+- HTTP 同步接口依然返回完整的 `AgentResponse`
+- 模型侧同步 `chat(...)` 也仍可用，但会基于 `streamChat(...)` 聚合得到最终结果，避免维护一套“同步内核”和一套“流式内核”分叉
 
 对业务系统来说，这套 Web 模板的价值主要在于：
 

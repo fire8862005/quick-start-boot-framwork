@@ -22,9 +22,14 @@ import org.dw.ai.api.model.AgentToolApprovalMode;
 import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.ApprovalDecision;
 import org.dw.ai.api.model.ApprovalRequest;
+import org.dw.ai.api.model.ModelStreamEvent;
+import org.dw.ai.api.model.ModelStreamEventType;
+import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.ApprovalGateway;
 import org.dw.ai.api.port.ModelGateway;
+import org.dw.ai.api.port.ModelStreamSink;
+import org.dw.ai.api.port.StreamingModelGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -153,7 +158,7 @@ class LiteflowToolApprovalResumeIntegrationTest {
     static class TestApplication {
 
         @Bean
-        ModelGateway modelGateway() {
+        ToolApprovalModelGateway modelGateway() {
             return new ToolApprovalModelGateway();
         }
 
@@ -179,7 +184,7 @@ class LiteflowToolApprovalResumeIntegrationTest {
         }
     }
 
-    static class ToolApprovalModelGateway implements ModelGateway {
+    static class ToolApprovalModelGateway implements ModelGateway, StreamingModelGateway {
 
         @Override
         public AgentModelChatResponse chat(AgentModelChatRequest request) {
@@ -193,6 +198,51 @@ class LiteflowToolApprovalResumeIntegrationTest {
                         "{\"message\":\"tool approved\"}")), null, null);
             }
             return new AgentModelChatResponse("tool-approval-resume-ok", List.of(), null, null);
+        }
+
+        @Override
+        public void streamChat(AgentModelChatRequest request, ModelStreamSink sink) {
+            if (sink == null) {
+                return;
+            }
+            try {
+                AgentModelChatResponse response = chat(request);
+                long seq = 1L;
+                if (response != null && response.toolCalls() != null) {
+                    for (AgentToolCallRequest toolCall : response.toolCalls()) {
+                        if (toolCall == null) {
+                            continue;
+                        }
+                        String toolCallId = toolCall.id();
+                        sink.onEvent(new ModelStreamEvent(
+                                ModelStreamEventType.TOOL_CALL_STARTED,
+                                ModelStreamPayloadType.TOOL_CALL_DELTA,
+                                Map.of("toolCallId", toolCallId),
+                                seq++));
+                        sink.onEvent(new ModelStreamEvent(
+                                ModelStreamEventType.TOOL_CALL_NAME_DELTA,
+                                ModelStreamPayloadType.TOOL_CALL_DELTA,
+                                Map.of("toolCallId", toolCallId, "toolName", toolCall.toolName()),
+                                seq++));
+                        sink.onEvent(new ModelStreamEvent(
+                                ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
+                                ModelStreamPayloadType.STRUCTURED_JSON_DELTA,
+                                Map.of("toolCallId", toolCallId, "fragment", toolCall.argumentsJson()),
+                                seq++));
+                    }
+                }
+                if (response != null && response.text() != null && !response.text().isEmpty()) {
+                    sink.onEvent(new ModelStreamEvent(
+                            ModelStreamEventType.TEXT_DELTA,
+                            ModelStreamPayloadType.TEXT_DELTA,
+                            response.text(),
+                            seq));
+                }
+                sink.onComplete();
+            }
+            catch (Throwable throwable) {
+                sink.onError(throwable);
+            }
         }
 
         @Override
