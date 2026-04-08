@@ -27,6 +27,9 @@ class InMemoryAgentStreamBusTest {
                 AgentStreamEventType.RUN_STARTED, AgentStreamPayloadType.STATUS, "started", LocalDateTime.now()));
         closeable.close();
 
+        bus.publish(new AgentStreamEvent("evt-3", "run-1", "wf-3", "agent-main", "node", "stream-3", null, 1,
+                AgentStreamEventType.RUN_STARTED, AgentStreamPayloadType.STATUS, "started", LocalDateTime.now()));
+
         assertThat(received).hasSize(1);
         assertThat(received.get(0).runId()).isEqualTo("run-1");
     }

@@ -32,9 +32,6 @@ import org.dw.ai.core.observer.CompositeAgentObserver;
 import org.dw.ai.core.observer.NoopAgentObserver;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.runtime.AgentToolLoopService;
-import org.dw.ai.core.runtime.stream.AssistantMessageAccumulator;
-import org.dw.ai.core.runtime.stream.ToolCallAccumulator;
-import org.dw.ai.core.runtime.stream.ToolLoopStreamStateMachine;
 import org.dw.ai.core.stream.InMemoryAgentStreamBus;
 import org.dw.ai.core.store.InMemoryCheckpointStore;
 import org.dw.ai.core.store.InMemoryRunStore;
@@ -247,34 +244,6 @@ public class QuickAiAutoConfiguration {
     @ConditionalOnMissingBean(AgentStreamSubscriptionRegistry.class)
     public AgentStreamSubscriptionRegistry agentStreamSubscriptionRegistry(InMemoryAgentStreamBus bus) {
         return bus;
-    }
-
-    /**
-     * 提供助手消息文本聚合器，供后续状态机复用。
-     */
-    @Bean
-    @ConditionalOnMissingBean
-    public AssistantMessageAccumulator assistantMessageAccumulator() {
-        return new AssistantMessageAccumulator();
-    }
-
-    /**
-     * 提供工具调用聚合器，用于记录完成的工具交互。
-     */
-    @Bean
-    @ConditionalOnMissingBean
-    public ToolCallAccumulator toolCallAccumulator() {
-        return new ToolCallAccumulator();
-    }
-
-    /**
-     * 负责消费模型事件并驱动两个累加器的状态机。
-     */
-    @Bean
-    @ConditionalOnMissingBean
-    public ToolLoopStreamStateMachine toolLoopStreamStateMachine(AssistantMessageAccumulator assistantMessageAccumulator,
-                                                                 ToolCallAccumulator toolCallAccumulator) {
-        return new ToolLoopStreamStateMachine(assistantMessageAccumulator, toolCallAccumulator);
     }
 
     @Bean

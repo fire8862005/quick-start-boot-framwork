@@ -33,6 +33,8 @@
 
     <properties>
         <revision>1.0.1</revision>
+        <surefire.failIfNoTests>false</surefire.failIfNoTests>
+        <surefire.failIfNoSpecifiedTests>false</surefire.failIfNoSpecifiedTests>
 
         <quick-start-boot-json-starter.version>1.0.0</quick-start-boot-json-starter.version>
         <quick-start-boot-json-api.version>1.0.0</quick-start-boot-json-api.version>
