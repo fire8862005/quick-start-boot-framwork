@@ -202,6 +202,7 @@ class QuickAiSseServiceTest {
         CountDownLatch listenerRegistered = new CountDownLatch(1);
         CountDownLatch requestCaptured = new CountDownLatch(1);
         CountDownLatch gatewayRelease = new CountDownLatch(1);
+        AtomicInteger closeCount = new AtomicInteger();
         AtomicReference<AgentRequest> capturedRequest = new AtomicReference<>();
         AgentGateway agentGateway = mock(AgentGateway.class);
         when(agentGateway.start(any())).thenAnswer(invocation -> {
@@ -211,7 +212,7 @@ class QuickAiSseServiceTest {
             gatewayRelease.await(5, TimeUnit.SECONDS);
             return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null);
         });
-        CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered);
+        CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered, closeCount);
         QuickAiWebProperties properties = new QuickAiWebProperties();
         RecordingSseEmitter emitter = new RecordingSseEmitter();
         QuickAiSseService service = new TestableQuickAiSseService(agentGateway, this.executorService, properties, registry, emitter);
@@ -241,6 +242,7 @@ class QuickAiSseServiceTest {
                 .filter(event -> "final_message".equals(event.type()))
                 .toList())
                 .containsExactly(new AgentSseEvent("final_message", finalPayload));
+        assertThat(waitUntil(closeCount, 1, 3)).isTrue();
 
         gatewayRelease.countDown();
     }
@@ -308,12 +310,19 @@ class QuickAiSseServiceTest {
 
         private final CountDownLatch listenerRegistered;
 
+        private final AtomicInteger closeCount;
+
         private Predicate<AgentStreamEvent> filter;
 
         private AgentStreamListener listener;
 
         CapturingAgentStreamRegistry(CountDownLatch listenerRegistered) {
+            this(listenerRegistered, new AtomicInteger());
+        }
+
+        CapturingAgentStreamRegistry(CountDownLatch listenerRegistered, AtomicInteger closeCount) {
             this.listenerRegistered = listenerRegistered;
+            this.closeCount = closeCount;
         }
 
         @Override
@@ -321,8 +330,7 @@ class QuickAiSseServiceTest {
             this.filter = filter;
             this.listener = listener;
             this.listenerRegistered.countDown();
-            return () -> {
-            };
+            return () -> this.closeCount.incrementAndGet();
         }
 
         void publish(AgentStreamEvent event) {
@@ -368,6 +376,17 @@ class QuickAiSseServiceTest {
         @Override
         public synchronized void onError(Consumer<Throwable> callback) {
             this.errorCallback = callback;
+        }
+
+        @Override
+        public synchronized void complete() {
+            fireCompletion();
+        }
+
+        @Override
+        public synchronized void completeWithError(Throwable ex) {
+            fireError(ex);
+            fireCompletion();
         }
 
         private List<AgentSseEvent> extractAgentSseEvents(SseEventBuilder builder) {
