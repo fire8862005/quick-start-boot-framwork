@@ -13,15 +13,25 @@ import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageMetadataKeys;
 import org.dw.ai.api.model.AgentMessageRole;
 import org.dw.ai.api.model.AgentModelChatRequest;
-import org.dw.ai.api.model.AgentModelChatResponse;
+import org.dw.ai.api.model.AgentStreamEvent;
+import org.dw.ai.api.model.AgentStreamEventType;
+import org.dw.ai.api.model.AgentStreamPayloadType;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.AgentToolCallResult;
 import org.dw.ai.api.model.AgentToolDescriptor;
 import org.dw.ai.api.model.AgentToolExecutionContext;
 import org.dw.ai.api.model.AgentToolExecutionRecord;
+import org.dw.ai.api.model.ModelStreamEvent;
+import org.dw.ai.api.model.ModelStreamEventType;
+import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.port.AgentObserver;
-import org.dw.ai.api.port.ModelGateway;
+import org.dw.ai.api.port.AgentStreamPublisher;
+import org.dw.ai.api.port.ModelStreamSink;
+import org.dw.ai.api.port.StreamingModelGateway;
+import org.dw.ai.core.runtime.stream.AssistantMessageAccumulator;
+import org.dw.ai.core.runtime.stream.ToolCallAccumulator;
+import org.dw.ai.core.runtime.stream.ToolLoopStreamStateMachine;
 import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.core.tool.AgentToolRegistry;
 import org.dw.ai.core.tool.ToolInvocationHandler;
@@ -31,7 +41,9 @@ import org.dw.ai.core.tool.ToolInvocationHandler;
  */
 public class AgentToolLoopService {
 
-    private final ModelGateway modelGateway;
+    private final StreamingModelGateway modelGateway;
+
+    private final AgentStreamPublisher agentStreamPublisher;
 
     private final AgentToolRegistry agentToolRegistry;
 
@@ -43,13 +55,15 @@ public class AgentToolLoopService {
 
     private final ToolInvocationHandler toolInvocationHandler;
 
-    public AgentToolLoopService(ModelGateway modelGateway,
+    public AgentToolLoopService(StreamingModelGateway modelGateway,
+                                AgentStreamPublisher agentStreamPublisher,
                                 AgentToolRegistry agentToolRegistry,
                                 AgentObserver observer,
                                 AgentExecutionOptions options,
                                 AgentRuntimeService runtimeService,
                                 ToolInvocationHandler toolInvocationHandler) {
         this.modelGateway = modelGateway;
+        this.agentStreamPublisher = agentStreamPublisher;
         this.agentToolRegistry = agentToolRegistry;
         this.observer = observer;
         this.options = options;
@@ -69,8 +83,8 @@ public class AgentToolLoopService {
             state.clearPendingToolCalls();
             this.runtimeService.markRunning(state, state.getCurrentNodeId());
         }
-        AgentModelChatResponse response = invokeModel(state, this.agentToolRegistry.descriptors());
-        while (response.hasToolCalls()) {
+        ToolLoopModelResult response = invokeModel(state, this.agentToolRegistry.descriptors());
+        while (!response.toolCalls().isEmpty()) {
             if (step >= this.options.maxToolIterations()) {
                 throw new IllegalStateException("工具循环达到最大迭代次数: " + this.options.maxToolIterations());
             }
@@ -94,7 +108,7 @@ public class AgentToolLoopService {
         state.appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, response.text()));
     }
 
-    private AgentModelChatResponse invokeModel(AgentState state, Collection<AgentToolDescriptor> tools) {
+    private ToolLoopModelResult invokeModel(AgentState state, Collection<AgentToolDescriptor> tools) {
         String systemPrompt = resolveSystemPrompt(state);
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put("messageCount", state.messageCount());
@@ -104,8 +118,40 @@ public class AgentToolLoopService {
         }
         this.observer.observe(new AgentEvent("agent.model.invoke", state.getRunId(), state.getWorkflowId(),
                 state.getCurrentNodeId(), LocalDateTime.now(), Map.copyOf(attributes)));
-        return this.modelGateway.chat(new AgentModelChatRequest(systemPrompt, state.snapshotMessages(),
-                List.copyOf(tools), Map.of()));
+
+        AssistantMessageAccumulator assistant = new AssistantMessageAccumulator();
+        ToolCallAccumulator toolCalls = new ToolCallAccumulator();
+        ToolLoopStreamStateMachine machine = new ToolLoopStreamStateMachine(assistant, toolCalls);
+
+        String streamId = AgentIds.newId();
+        long[] sequence = new long[]{1L};
+
+        publishAgentStreamEvent(state, streamId, sequence[0]++,
+                AgentStreamEventType.MODEL_STREAM_STARTED,
+                AgentStreamPayloadType.STATUS,
+                "started");
+
+        AggregationSink sink = new AggregationSink(state, streamId, sequence, machine, this.agentStreamPublisher);
+        this.modelGateway.streamChat(new AgentModelChatRequest(systemPrompt, state.snapshotMessages(),
+                List.copyOf(tools), Map.of()), sink);
+
+        if (sink.error != null) {
+            publishAgentStreamEvent(state, streamId, sequence[0]++,
+                    AgentStreamEventType.MODEL_STREAM_COMPLETED,
+                    AgentStreamPayloadType.STATUS,
+                    "failed");
+            throw new IllegalStateException("模型流式聚合失败", sink.error);
+        }
+
+        publishAgentStreamEvent(state, streamId, sequence[0]++,
+                AgentStreamEventType.MODEL_STREAM_COMPLETED,
+                AgentStreamPayloadType.STATUS,
+                "completed");
+
+        List<AgentToolCallRequest> completedToolCalls = toolCalls.completedCalls().stream()
+                .map(call -> new AgentToolCallRequest(call.toolCallId(), call.toolName(), call.argumentsJson()))
+                .toList();
+        return new ToolLoopModelResult(assistant.text(), completedToolCalls);
     }
 
     private void executeTools(AgentState state, List<AgentToolCallRequest> toolCalls) {
@@ -161,6 +207,125 @@ public class AgentToolLoopService {
             return attributePrompt;
         }
         return null;
+    }
+
+    private void publishAgentStreamEvent(AgentState state,
+                                         String streamId,
+                                         long sequence,
+                                         AgentStreamEventType eventType,
+                                         AgentStreamPayloadType payloadType,
+                                         Object payload) {
+        if (this.agentStreamPublisher == null) {
+            return;
+        }
+        this.agentStreamPublisher.publish(new AgentStreamEvent(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                state.getWorkflowId(),
+                state.getCurrentNodeId(),
+                streamId,
+                null,
+                sequence,
+                eventType,
+                payloadType,
+                payload,
+                LocalDateTime.now()));
+    }
+
+    private record ToolLoopModelResult(String text, List<AgentToolCallRequest> toolCalls) {
+    }
+
+    /**
+     * 将模型层的流事件同时交给状态机累加，并转换为 Agent 流事件发布出去。
+     * <p>
+     * 这里选择“边消费边发布”，避免上层只能在模型结束后一次性看到事件。
+     */
+    private static class AggregationSink implements ModelStreamSink {
+
+        private final AgentState state;
+        private final String streamId;
+        private final long[] sequence;
+        private final ToolLoopStreamStateMachine machine;
+        private final AgentStreamPublisher publisher;
+
+        private Throwable error;
+
+        private AggregationSink(AgentState state,
+                                String streamId,
+                                long[] sequence,
+                                ToolLoopStreamStateMachine machine,
+                                AgentStreamPublisher publisher) {
+            this.state = state;
+            this.streamId = streamId;
+            this.sequence = sequence;
+            this.machine = machine;
+            this.publisher = publisher;
+        }
+
+        @Override
+        public void onEvent(ModelStreamEvent event) {
+            this.machine.onModelEvent(event);
+            if (this.publisher == null) {
+                return;
+            }
+            AgentStreamEventType agentType = toAgentEventType(event == null ? null : event.eventType());
+            AgentStreamPayloadType agentPayloadType = toAgentPayloadType(event == null ? null : event.payloadType());
+            if (agentType == null || agentPayloadType == null) {
+                return;
+            }
+            this.publisher.publish(new AgentStreamEvent(
+                    AgentIds.newId(),
+                    state.getRunId(),
+                    state.getWorkflowId(),
+                    state.getWorkflowId(),
+                    state.getCurrentNodeId(),
+                    streamId,
+                    null,
+                    sequence[0]++,
+                    agentType,
+                    agentPayloadType,
+                    event.payload(),
+                    LocalDateTime.now()));
+        }
+
+        @Override
+        public void onComplete() {
+        }
+
+        @Override
+        public void onError(Throwable throwable) {
+            this.error = throwable;
+        }
+
+        private static AgentStreamEventType toAgentEventType(ModelStreamEventType type) {
+            if (type == null) {
+                return null;
+            }
+            return switch (type) {
+                case STREAM_STARTED -> AgentStreamEventType.MODEL_STREAM_STARTED;
+                case TEXT_DELTA -> AgentStreamEventType.MODEL_TEXT_DELTA;
+                case REASONING_DELTA -> AgentStreamEventType.MODEL_REASONING_DELTA;
+                case TOOL_CALL_STARTED -> AgentStreamEventType.MODEL_TOOL_CALL_STARTED;
+                case TOOL_CALL_NAME_DELTA -> AgentStreamEventType.MODEL_TOOL_CALL_NAME_DELTA;
+                case TOOL_CALL_ARGUMENTS_DELTA -> AgentStreamEventType.MODEL_TOOL_CALL_ARGUMENTS_DELTA;
+                case TOOL_CALL_COMPLETED -> AgentStreamEventType.MODEL_TOOL_CALL_COMPLETED;
+                case USAGE_UPDATED -> AgentStreamEventType.MODEL_USAGE_UPDATED;
+            };
+        }
+
+        private static AgentStreamPayloadType toAgentPayloadType(ModelStreamPayloadType type) {
+            if (type == null) {
+                return null;
+            }
+            return switch (type) {
+                case TEXT_DELTA -> AgentStreamPayloadType.TEXT_DELTA;
+                case REASONING_DELTA -> AgentStreamPayloadType.REASONING_DELTA;
+                case TOOL_CALL_DELTA -> AgentStreamPayloadType.TOOL_CALL_DELTA;
+                case STRUCTURED_JSON_DELTA -> AgentStreamPayloadType.STRUCTURED_JSON_DELTA;
+                case USAGE -> AgentStreamPayloadType.USAGE;
+            };
+        }
     }
 
 }

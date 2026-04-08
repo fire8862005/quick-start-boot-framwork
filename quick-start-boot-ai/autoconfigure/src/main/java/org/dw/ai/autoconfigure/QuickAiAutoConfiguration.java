@@ -16,6 +16,7 @@ import org.dw.ai.api.port.ApprovalNotificationSender;
 import org.dw.ai.api.port.CheckpointStore;
 import org.dw.ai.api.port.ModelGateway;
 import org.dw.ai.api.port.RunStore;
+import org.dw.ai.api.port.StreamingModelGateway;
 import org.dw.ai.autoconfigure.approval.ApprovalWebAuthMode;
 import org.dw.ai.autoconfigure.approval.ApprovalWebRequestAuthorizer;
 import org.dw.ai.autoconfigure.approval.ConsoleApprovalNotificationSender;
@@ -209,15 +210,16 @@ public class QuickAiAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean(ModelGateway.class)
+    @ConditionalOnBean(StreamingModelGateway.class)
     @ConditionalOnMissingBean
-    public AgentToolLoopService agentToolLoopService(ModelGateway modelGateway,
+    public AgentToolLoopService agentToolLoopService(StreamingModelGateway modelGateway,
+                                                     AgentStreamPublisher agentStreamPublisher,
                                                      AgentToolRegistry agentToolRegistry,
                                                      AgentObserver agentObserver,
                                                      AgentExecutionOptions agentExecutionOptions,
                                                      AgentRuntimeService agentRuntimeService,
                                                      ToolInvocationHandler toolInvocationHandler) {
-        return new AgentToolLoopService(modelGateway, agentToolRegistry, agentObserver, agentExecutionOptions,
+        return new AgentToolLoopService(modelGateway, agentStreamPublisher, agentToolRegistry, agentObserver, agentExecutionOptions,
                 agentRuntimeService, toolInvocationHandler);
     }
 
@@ -294,4 +296,3 @@ public class QuickAiAutoConfiguration {
         return new QuickAiApprovalController(quickAiApprovalService);
     }
 }
-
