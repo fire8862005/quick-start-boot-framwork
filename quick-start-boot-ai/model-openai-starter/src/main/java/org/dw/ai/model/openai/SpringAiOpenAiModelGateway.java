@@ -174,17 +174,18 @@ public class SpringAiOpenAiModelGateway implements ModelGateway, StreamingModelG
             }
 
             if (toolCall.arguments() != null) {
-                String args = toolCall.arguments();
-                if (args.length() > state.argumentsEmittedLength) {
-                    String fragment = args.substring(state.argumentsEmittedLength);
-                    state.argumentsEmittedLength = args.length();
-                    if (!fragment.isEmpty()) {
-                        sink.onEvent(new ModelStreamEvent(
-                                ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
-                                ModelStreamPayloadType.STRUCTURED_JSON_DELTA,
-                                Map.of("toolCallId", state.toolCallId, "fragment", fragment),
-                                sequence[0]++));
-                    }
+                /*
+                 * OpenAI 流式工具调用参数在 Spring AI 侧以“chunk 片段”暴露，
+                 * 不保证每个 chunk 的 arguments 是累加字符串，因此不能基于 substring 差分。
+                 * 这里直接把每次到达的片段向下游透传，由状态机按顺序拼接恢复完整 JSON。
+                 */
+                String fragment = toolCall.arguments();
+                if (!fragment.isEmpty()) {
+                    sink.onEvent(new ModelStreamEvent(
+                            ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
+                            ModelStreamPayloadType.STRUCTURED_JSON_DELTA,
+                            Map.of("toolCallId", state.toolCallId, "fragment", fragment),
+                            sequence[0]++));
                 }
             }
         }
@@ -281,7 +282,6 @@ public class SpringAiOpenAiModelGateway implements ModelGateway, StreamingModelG
         private final String toolCallId;
         private boolean started;
         private String lastToolName;
-        private int argumentsEmittedLength;
 
         private ToolCallDeltaState(String toolCallId) {
             this.toolCallId = toolCallId;

@@ -8,6 +8,7 @@ import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageRole;
 import org.dw.ai.api.model.AgentModelChatRequest;
 import org.dw.ai.api.model.AgentModelChatResponse;
+import org.dw.ai.api.model.AgentToolCallRequest;
 import org.dw.ai.api.model.ModelStreamEvent;
 import org.dw.ai.api.model.ModelStreamEventType;
 import org.dw.ai.api.port.ModelStreamSink;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import reactor.core.publisher.Flux;
 
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.openai.OpenAiChatModel;
@@ -65,6 +67,64 @@ class SpringAiOpenAiModelGatewayTest {
 
         AgentModelChatResponse response = gateway.chat(request);
         assertThat(response.text()).isEqualTo("hello");
+    }
+
+    @Test
+    void shouldStreamToolCallArgumentsFragmentsAndAllowChatToAggregateThem() {
+        OpenAiChatModel chatModel = Mockito.mock(OpenAiChatModel.class);
+        JsonOperations jsonOperations = Mockito.mock(JsonOperations.class);
+        SpringAiOpenAiModelGateway gateway = new SpringAiOpenAiModelGateway(chatModel, null, jsonOperations);
+
+        AssistantMessage.ToolCall chunkToolCall1 = new AssistantMessage.ToolCall(
+                "tc-1",
+                "function",
+                "get_weather",
+                "{\"city\":\"sha");
+        AssistantMessage.ToolCall chunkToolCall2 = new AssistantMessage.ToolCall(
+                "tc-1",
+                "function",
+                "get_weather",
+                "nghai\"}");
+
+        ChatResponse chunk1 = Mockito.mock(ChatResponse.class, RETURNS_DEEP_STUBS);
+        when(chunk1.getResult().getOutput().getText()).thenReturn("");
+        when(chunk1.getResult().getOutput().hasToolCalls()).thenReturn(true);
+        when(chunk1.getResult().getOutput().getToolCalls()).thenReturn(List.of(chunkToolCall1));
+
+        ChatResponse chunk2 = Mockito.mock(ChatResponse.class, RETURNS_DEEP_STUBS);
+        when(chunk2.getResult().getOutput().getText()).thenReturn("");
+        when(chunk2.getResult().getOutput().hasToolCalls()).thenReturn(true);
+        when(chunk2.getResult().getOutput().getToolCalls()).thenReturn(List.of(chunkToolCall2));
+
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
+
+        AgentModelChatRequest request = new AgentModelChatRequest(
+                null,
+                List.of(new AgentMessage(AgentMessageRole.USER, "weather")),
+                List.of(),
+                Map.of());
+
+        CollectingSink sink = new CollectingSink();
+        gateway.streamChat(request, sink);
+
+        assertThat(sink.error).isNull();
+        assertThat(sink.completed).isTrue();
+
+        List<ModelStreamEvent> toolArgEvents = sink.events.stream()
+                .filter(event -> event.eventType() == ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA)
+                .toList();
+        assertThat(toolArgEvents).hasSize(2);
+        List<String> fragments = toolArgEvents.stream()
+                .map(event -> String.valueOf(((Map<?, ?>) event.payload()).get("fragment")))
+                .toList();
+        assertThat(fragments).containsExactly("{\"city\":\"sha", "nghai\"}");
+
+        AgentModelChatResponse response = gateway.chat(request);
+        assertThat(response.toolCalls()).hasSize(1);
+        AgentToolCallRequest toolCall = response.toolCalls().get(0);
+        assertThat(toolCall.id()).isEqualTo("tc-1");
+        assertThat(toolCall.toolName()).isEqualTo("get_weather");
+        assertThat(toolCall.argumentsJson()).isEqualTo("{\"city\":\"shanghai\"}");
     }
 
     private static class CollectingSink implements ModelStreamSink {
