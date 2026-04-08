@@ -3,6 +3,7 @@ package org.dw.ai.api.model;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.port.AgentStreamListener;
 import org.junit.jupiter.api.Test;
 
@@ -35,12 +36,13 @@ class AgentStreamContractTest {
     void shouldExposeStableModelStreamEnvelope() {
         ModelStreamEvent event = new ModelStreamEvent(
                 ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
-                AgentStreamPayloadType.STRUCTURED_JSON_DELTA,
+                ModelStreamPayloadType.STRUCTURED_JSON_DELTA,
                 Map.of("fragment", "{\"city\":\"sha"),
                 3L);
 
         assertThat(event.sequence()).isEqualTo(3L);
         assertThat(event.eventType()).isEqualTo(ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA);
+        assertThat(event.payloadType()).isEqualTo(ModelStreamPayloadType.STRUCTURED_JSON_DELTA);
     }
 
     @Test

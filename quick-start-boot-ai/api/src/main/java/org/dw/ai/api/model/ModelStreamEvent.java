@@ -5,7 +5,7 @@ package org.dw.ai.api.model;
  */
 public record ModelStreamEvent(
         ModelStreamEventType eventType,
-        AgentStreamPayloadType payloadType,
+        ModelStreamPayloadType payloadType,
         Object payload,
         long sequence) {
 }
