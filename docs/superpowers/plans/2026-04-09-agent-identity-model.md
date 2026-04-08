@@ -261,8 +261,10 @@ git commit -m "refactor(ai): publish full agent identity in stream events"
 补充说明：
 
 - `workflowId` 只表示模板，不再承担 agent 身份
-- `agentId / parentAgentId / rootAgentId` 为完整运行时身份模型
+- 身份模型字段固定为：`runId / workflowId / agentId / parentAgentId / rootAgentId`
+- `agentId / parentAgentId / rootAgentId` 为运行时 agent 身份字段（事件归属核心）
 - 默认 root agent 生成规则
+- 发布侧兜底规则与请求字段无关（发布时只依赖 `AgentState` + 确定性兜底）
 - 显式请求元数据键与恢复语义
 
 - [ ] **Step 2: 跑身份模型定向验证**
@@ -275,14 +277,14 @@ Expected: PASS
 - [ ] **Step 3: 跑编码门禁**
 
 Run:
-`python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --check-question-runs "docs\superpowers\specs\2026-04-08-native-token-streaming-design.md" "quick-start-boot-ai\README.md"`
+`python "$env:USERPROFILE\.codex\tools\encoding_guard\encoding_guard.py" --check-question-runs "docs\superpowers\specs\2026-04-08-native-token-streaming-design.md" "quick-start-boot-ai\README.md" "docs\superpowers\plans\2026-04-09-agent-identity-model.md"`
 
-Expected: 两条 `[encoding_guard][ok]`
+Expected: 三条 `[encoding_guard][ok]`
 
 - [ ] **Step 4: 提交**
 
 ```bash
-git add docs/superpowers/specs/2026-04-08-native-token-streaming-design.md quick-start-boot-ai/README.md
+git add docs/superpowers/specs/2026-04-08-native-token-streaming-design.md quick-start-boot-ai/README.md docs/superpowers/plans/2026-04-09-agent-identity-model.md
 git commit -m "docs(ai): align full agent identity model"
 ```
 

@@ -1263,13 +1263,24 @@ AgentResponse response = agentGateway.start(
 - `parentAgentId = null`
 - `rootAgentId = agent:<runId>:root`
 
+#### 事件发布侧兜底规则（与请求元数据无关）
+
+框架在发布 `AgentStreamEvent`（包括模型流事件与 `MESSAGE_COMPLETED`）时，会统一从运行态 `AgentState` 解析身份字段，并在必要时应用确定性的兜底规则，避免“同一次运行不同发布点身份不一致”：
+
+- `AGENT_ID` 缺失时兜底为 `agent:<runId>:root`（默认 root fallback），与请求是否传入 `quickAi.agentId` 无关。
+- `ROOT_AGENT_ID` 缺失时兜底为 `agentId`。
+- `PARENT_AGENT_ID` 缺失时保持为 `null`。
+
+这也意味着：身份兜底不依赖 `workflowId`，`workflowId` 只作为工作流模板 id（LiteFlow `chain name`）使用。
+
 #### 请求元数据键（高级用法，可选）
 
-身份字段的“对外入口”是 `AgentRequest.attributes`，使用下面三个键：
+身份字段的“对外入口”是 `AgentRequest.attributes`。业务侧可选使用下面这些键：
 
 - `quickAi.agentId`
 - `quickAi.parentAgentId`
 - `quickAi.rootAgentId`
+- `quickAi.internalRunId`：框架内部预留键（例如 SSE 链路注入 runId 以便关联事件），业务侧通常不需要手动设置。
 
 示例（仅用于多 agent / 事件归属需要显式指定身份的场景）：
 

@@ -111,7 +111,9 @@
 
 补充说明：
 
-- `quickAi.internalRunId` 是框架内部预留键（主要用于 SSE 注入 runId 以便关联事件），业务侧通常不需要手动设置。
+- `quickAi.internalRunId` 是框架内部预留键（例如 SSE 链路注入 runId 以便关联事件）。
+  - 业务侧通常不需要手动设置；未设置时框架会自动生成 `runId` 并写入 `AgentState`。
+  - 若显式设置（且非空白），框架会优先使用该值作为本次请求的 `runId`。
 
 #### 5.2 运行态属性键（对内）
 
@@ -127,6 +129,20 @@
 2. 若未传入，则生成默认 root agentId：`agent:<runId>:root`
 3. 若主 agent 未传入 `rootAgentId`，则令 `rootAgentId = agentId`
 4. `restoreState()` 时必须从 checkpoint 原样恢复，不允许重新生成
+
+#### 5.3.1 事件发布侧兜底规则（与请求字段无关）
+
+事件发布点（包括模型流事件与 `MESSAGE_COMPLETED`）在发布时**只依赖运行态 `AgentState`** 来解析身份字段，并使用确定性的兜底规则保证稳定性：
+
+- 优先从 `AgentState` 属性读取 `AGENT_ID / PARENT_AGENT_ID / ROOT_AGENT_ID`。
+- 若 `AGENT_ID` 缺失，则兜底为 `agent:<runId>:root`（默认 root fallback）。
+- 若 `ROOT_AGENT_ID` 缺失，则兜底为 `agentId`。
+- 兜底规则与请求是否传入 `quickAi.agentId/parentAgentId/rootAgentId` **无关**；也不依赖 `workflowId`。
+
+这保证了：
+
+- 同一个 `runId` 在不同发布点不会出现“身份字段不一致”。
+- 即便历史 checkpoint 缺少部分字段，也不会导致事件身份不可用或断裂。
 
 #### 5.4 恢复语义（resume）
 
@@ -144,7 +160,7 @@
   - `agentId = rootAgentId`
   - `parentAgentId = null`
 
-当前代码若拿不到显式 `agentId`，允许暂时回退到默认 root agentId 生成策略；但不应继续把 `workflowId` 作为唯一身份来源。
+当外部未显式提供 `agentId` 时，必须回退到默认 root agent 生成策略（`agent:<runId>:root`）；并且所有发布点都必须遵循“发布侧兜底规则”，禁止继续把 `workflowId` 当作 `agentId` 或把请求元数据当成发布时的唯一信息来源。
 
 ## final_message 的发布边界（为什么必须全链路成功）
 
