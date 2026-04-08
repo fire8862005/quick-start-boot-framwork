@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentExecutionOptions;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentStreamPayloadType;
@@ -81,6 +82,7 @@ class AgentToolLoopServiceTest {
         AgentState state = new AgentState();
         state.bindRunContext("run-1", "wf-1", "u1", "s1", null);
         state.moveToNode("agentToolLoopCmp");
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-1");
 
         service.execute(state);
 
@@ -89,6 +91,10 @@ class AgentToolLoopServiceTest {
         verify(agentStreamPublisher, atLeastOnce()).publish(captor.capture());
         assertThat(captor.getAllValues().stream().anyMatch(event -> event.eventType() == AgentStreamEventType.MODEL_TEXT_DELTA))
                 .isTrue();
+        assertThat(captor.getAllValues().stream().findFirst())
+                .get()
+                .extracting(AgentStreamEvent::agentId)
+                .isEqualTo("agent-1");
     }
 
     @Test

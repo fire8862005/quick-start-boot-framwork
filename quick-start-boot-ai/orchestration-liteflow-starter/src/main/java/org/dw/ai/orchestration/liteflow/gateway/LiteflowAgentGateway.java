@@ -3,6 +3,7 @@ package org.dw.ai.orchestration.liteflow.gateway;
 import java.time.LocalDateTime;
 
 import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentState;
@@ -92,7 +93,7 @@ public class LiteflowAgentGateway implements AgentGateway {
                 AgentIds.newId(),
                 state.getRunId(),
                 state.getWorkflowId(),
-                state.getWorkflowId(),
+                resolveAgentId(state),
                 state.getCurrentNodeId(),
                 AgentIds.newId(),
                 null,
@@ -117,6 +118,17 @@ public class LiteflowAgentGateway implements AgentGateway {
             log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
                     event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
         }
+    }
+
+    private String resolveAgentId(AgentState state) {
+        if (state == null) {
+            return null;
+        }
+        String explicitAgentId = state.getAttribute(AgentStateAttributeKeys.AGENT_ID);
+        if (explicitAgentId != null && !explicitAgentId.isBlank()) {
+            return explicitAgentId;
+        }
+        return state.getWorkflowId();
     }
 
 }

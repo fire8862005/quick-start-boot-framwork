@@ -59,6 +59,12 @@ public class AgentRuntimeService {
         }
         state.bindRunContext(requestedRunId, request.workflowId(), request.ownerId(), request.sessionId(), request.input());
         state.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
+        if (request.attributes() != null) {
+            Object explicitAgentId = request.attributes().get(AgentRequestMetadataKeys.AGENT_ID);
+            if (explicitAgentId != null && !String.valueOf(explicitAgentId).isBlank()) {
+                state.putAttribute(AgentStateAttributeKeys.AGENT_ID, String.valueOf(explicitAgentId));
+            }
+        }
         state.appendMessage(new org.dw.ai.api.model.AgentMessage(
                 org.dw.ai.api.model.AgentMessageRole.USER, request.input()));
         return state;

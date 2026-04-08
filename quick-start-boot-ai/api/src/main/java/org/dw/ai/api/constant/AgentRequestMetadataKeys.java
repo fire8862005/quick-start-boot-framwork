@@ -14,6 +14,14 @@ public final class AgentRequestMetadataKeys {
      */
     public static final String INTERNAL_RUN_ID = "quickAi.internalRunId";
 
+    /**
+     * 调用方可选显式指定的 agentId。
+     * <p>
+     * 当业务侧已经知道当前事件应归属哪个逻辑 agent 时，可以通过该字段传入。
+     * 若未指定，运行时仍会按既有回退策略生成 agentId。
+     */
+    public static final String AGENT_ID = "quickAi.agentId";
+
     private AgentRequestMetadataKeys() {
     }
 

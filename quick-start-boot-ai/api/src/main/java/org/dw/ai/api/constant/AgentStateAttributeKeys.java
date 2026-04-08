@@ -29,6 +29,14 @@ public final class AgentStateAttributeKeys {
             (AttributeKey) AttributeKey.valueOf("requestAttributes", Map.class);
 
     /**
+     * 当前运行所归属的逻辑 agentId。
+     * <p>
+     * 若调用方显式提供，则运行时事件优先使用该值；否则再回退到默认来源。
+     */
+    public static final AttributeKey<String> AGENT_ID =
+            AttributeKey.valueOf("agentId", String.class);
+
+    /**
      * 审批标题。
      */
     public static final AttributeKey<String> APPROVAL_TITLE =

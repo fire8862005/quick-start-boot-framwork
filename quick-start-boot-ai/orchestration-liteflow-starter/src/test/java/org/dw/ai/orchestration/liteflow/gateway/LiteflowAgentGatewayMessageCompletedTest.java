@@ -1,5 +1,9 @@
 package org.dw.ai.orchestration.liteflow.gateway;
 
+import java.util.Map;
+
+import org.dw.ai.api.constant.AgentRequestMetadataKeys;
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunStatus;
@@ -42,6 +46,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
         AgentState state = new AgentState();
         state.bindRunContext("run-1", "wf-1", "u1", "s1", "hello");
         state.moveToNode("agentFinalizeCmp");
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-main");
 
         AgentFlowContext context = new AgentFlowContext();
         context.setState(state);
@@ -62,7 +67,8 @@ class LiteflowAgentGatewayMessageCompletedTest {
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
         LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
-        AgentResponse returned = gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
+        AgentResponse returned = gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello",
+                Map.of(AgentRequestMetadataKeys.AGENT_ID, "agent-main")));
 
         assertThat(returned).isSameAs(finalResponse);
 
@@ -72,6 +78,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
         assertThat(published.eventType()).isEqualTo(AgentStreamEventType.MESSAGE_COMPLETED);
         assertThat(published.payloadType()).isEqualTo(AgentStreamPayloadType.MESSAGE);
         assertThat(published.payload()).isSameAs(finalResponse);
+        assertThat(published.agentId()).isEqualTo("agent-main");
 
         InOrder inOrder = inOrder(runtimeService, publisher);
         inOrder.verify(runtimeService).complete(state);
@@ -115,4 +122,3 @@ class LiteflowAgentGatewayMessageCompletedTest {
         verify(publisher, never()).publish(any());
     }
 }
-

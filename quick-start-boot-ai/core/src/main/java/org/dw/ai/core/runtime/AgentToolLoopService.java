@@ -237,7 +237,7 @@ public class AgentToolLoopService {
                 AgentIds.newId(),
                 state.getRunId(),
                 state.getWorkflowId(),
-                state.getWorkflowId(),
+                resolveAgentId(state),
                 state.getCurrentNodeId(),
                 streamId,
                 null,
@@ -261,6 +261,17 @@ public class AgentToolLoopService {
             log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
                     event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
         }
+    }
+
+    private static String resolveAgentId(AgentState state) {
+        if (state == null) {
+            return null;
+        }
+        String explicitAgentId = state.getAttribute(AgentStateAttributeKeys.AGENT_ID);
+        if (explicitAgentId != null && !explicitAgentId.isBlank()) {
+            return explicitAgentId;
+        }
+        return state.getWorkflowId();
     }
 
     private record ToolLoopModelResult(String text, List<AgentToolCallRequest> toolCalls) {
@@ -313,7 +324,7 @@ public class AgentToolLoopService {
                     AgentIds.newId(),
                     state.getRunId(),
                     state.getWorkflowId(),
-                    state.getWorkflowId(),
+                    resolveAgentId(state),
                     state.getCurrentNodeId(),
                     streamId,
                     null,
