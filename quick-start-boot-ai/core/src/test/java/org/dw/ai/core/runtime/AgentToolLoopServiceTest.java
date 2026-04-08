@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.dw.ai.api.model.AgentExecutionOptions;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentStreamPayloadType;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentStreamEvent;
 import org.dw.ai.api.model.AgentStreamEventType;
@@ -87,6 +89,15 @@ class AgentToolLoopServiceTest {
         verify(agentStreamPublisher, atLeastOnce()).publish(captor.capture());
         assertThat(captor.getAllValues().stream().anyMatch(event -> event.eventType() == AgentStreamEventType.MODEL_TEXT_DELTA))
                 .isTrue();
+        assertThat(captor.getAllValues().stream().anyMatch(event -> event.eventType() == AgentStreamEventType.MESSAGE_COMPLETED))
+                .isTrue();
+        AgentStreamEvent completed = captor.getAllValues().stream()
+                .filter(event -> event.eventType() == AgentStreamEventType.MESSAGE_COMPLETED)
+                .findFirst()
+                .orElseThrow();
+        assertThat(completed.payloadType()).isEqualTo(AgentStreamPayloadType.MESSAGE);
+        assertThat(completed.payload()).isInstanceOf(AgentResponse.class);
+        assertThat(((AgentResponse) completed.payload()).outputText()).isEqualTo("hello");
     }
 
     @Test
@@ -312,6 +323,10 @@ class AgentToolLoopServiceTest {
 
         assertThat(state.getOutputText()).isEqualTo("{\"value\":\"ok\"}");
         assertThat(state.getToolLoopIteration()).isZero();
+        ArgumentCaptor<AgentStreamEvent> captor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(agentStreamPublisher, atLeastOnce()).publish(captor.capture());
+        assertThat(captor.getAllValues().stream().anyMatch(event -> event.eventType() == AgentStreamEventType.MESSAGE_COMPLETED))
+                .isTrue();
         verify(modelGateway, times(1)).streamChat(any(), any());
     }
 

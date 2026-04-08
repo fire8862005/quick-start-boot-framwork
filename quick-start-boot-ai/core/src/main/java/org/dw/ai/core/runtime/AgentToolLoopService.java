@@ -15,6 +15,8 @@ import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageMetadataKeys;
 import org.dw.ai.api.model.AgentMessageRole;
 import org.dw.ai.api.model.AgentModelChatRequest;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentStreamEvent;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
@@ -112,6 +114,8 @@ public class AgentToolLoopService {
         state.resetToolLoopIteration();
         state.updateOutputText(response.text());
         state.appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, response.text()));
+        // SSE 的 final_message 只认 MESSAGE_COMPLETED，因此在“最终输出就绪”时补发统一事件。
+        publishMessageCompleted(state, response.text());
     }
 
     private ToolLoopModelResult invokeModel(AgentState state, Collection<AgentToolDescriptor> tools) {
@@ -201,6 +205,8 @@ public class AgentToolLoopService {
                 state.resetToolLoopIteration();
                 state.updateOutputText(result.resultJson());
                 state.appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, result.resultJson()));
+                // returnDirect 属于“短路完成”，仍需要补发 MESSAGE_COMPLETED 让 SSE 能输出 final_message。
+                publishMessageCompleted(state, result.resultJson());
                 state.putAttribute(AgentStateAttributeKeys.TOOL_RETURN_DIRECT_COMPLETED, Boolean.TRUE);
                 return;
             }
@@ -245,6 +251,30 @@ public class AgentToolLoopService {
                 payloadType,
                 payload,
                 LocalDateTime.now()));
+    }
+
+    /**
+     * 发布“最终消息完成”事件。
+     * <p>
+     * 说明：Web SSE 层只会从 {@link AgentStreamEventType#MESSAGE_COMPLETED} 生成 final_message，
+     * 因此运行时需要在正常完成与 returnDirect 短路完成两条路径都补发该事件。
+     */
+    private void publishMessageCompleted(AgentState state, String outputText) {
+        AgentResponse payload = new AgentResponse(
+                state.getRunId(),
+                state.getWorkflowId(),
+                AgentRunStatus.COMPLETED,
+                state.getCurrentNodeId(),
+                outputText,
+                null,
+                null);
+        publishAgentStreamEvent(
+                state,
+                AgentIds.newId(),
+                1L,
+                AgentStreamEventType.MESSAGE_COMPLETED,
+                AgentStreamPayloadType.MESSAGE,
+                payload);
     }
 
     /**
