@@ -1,6 +1,7 @@
 package org.dw.ai.model.openai.autoconfigure;
 
 import org.dw.ai.api.port.ModelGateway;
+import org.dw.ai.api.port.StreamingModelGateway;
 import org.dw.ai.model.openai.SpringAiOpenAiModelGateway;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
@@ -19,10 +20,10 @@ import quick.start.boot.json.api.JsonOperations;
 public class QuickAiOpenAiModelAutoConfiguration {
 
     @Bean
-    @ConditionalOnMissingBean(ModelGateway.class)
-    public ModelGateway modelGateway(OpenAiChatModel chatModel,
-                                     ObjectProvider<OpenAiEmbeddingModel> embeddingModelProvider,
-                                     JsonOperations jsonOperations) {
+    @ConditionalOnMissingBean({ModelGateway.class, StreamingModelGateway.class})
+    public SpringAiOpenAiModelGateway modelGateway(OpenAiChatModel chatModel,
+                                                   ObjectProvider<OpenAiEmbeddingModel> embeddingModelProvider,
+                                                   JsonOperations jsonOperations) {
         return new SpringAiOpenAiModelGateway(chatModel, embeddingModelProvider.getIfAvailable(), jsonOperations);
     }
 
