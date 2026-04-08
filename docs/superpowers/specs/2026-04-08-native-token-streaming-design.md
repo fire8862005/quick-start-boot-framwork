@@ -33,6 +33,101 @@
   - payload：完整 `AgentResponse`。
   - SSE 映射：发送 `final_message` 事件，payload 为 `AgentResponse`，随后结束 SSE 连接。
 
+## 事件身份模型（一次性按 5 个字段设计完整）
+
+为了支持后续多 Agent、多层委派和跨节点事件归属，`AgentStreamEvent` 的身份字段统一按下面 5 个字段设计，不再把 `workflowId` 临时当成 `agentId` 使用。
+
+### 1. 字段列表
+
+- `runId`
+- `workflowId`
+- `agentId`
+- `parentAgentId`
+- `rootAgentId`
+
+### 2. 字段职责
+
+- `runId`
+  - 一次整体执行实例 id
+  - 同一条主链路上的主 agent、子 agent 共享同一个 `runId`
+
+- `workflowId`
+  - 当前 agent 使用的工作流模板 id
+  - 只表示“走哪条编排链路”，不表示“谁在执行”
+  - 多个 agent 可以复用同一个 `workflowId`
+
+- `agentId`
+  - 当前事件所属的逻辑 agent 实例 id
+  - 这是事件归属的核心身份字段，必须在一次 run 生命周期内稳定
+
+- `parentAgentId`
+  - 当前 agent 的直接父级 agent
+  - 主 agent 为 `null`
+  - 子 agent / worker / handoff 后的新 agent 指向直接上游
+
+- `rootAgentId`
+  - 当前多 Agent 树的根 agent
+  - 主 agent 时等于自己的 `agentId`
+  - 子 agent 时始终等于顶层主 agent 的 `agentId`
+
+### 3. 明确边界
+
+- `agentId != workflowId`
+- `agentId` 必须表示“实例身份”，不是模板名、节点名或展示名
+- `workflowId` 只表示当前使用的工作流模板
+- `nodeId`、`streamId` 继续承担节点定位与流定位职责，不参与 agent 身份建模
+
+### 4. 推荐默认生成规则
+
+主 agent：
+
+- `agentId = agent:<runId>:root`
+- `parentAgentId = null`
+- `rootAgentId = agent:<runId>:root`
+
+子 agent：
+
+- `agentId = agent:<runId>:<local-seq>`
+- `parentAgentId = <父 agentId>`
+- `rootAgentId = <主 agentId>`
+
+例如：
+
+- 主 agent：`agent:run-1:root`
+- worker-1：`agent:run-1:worker-1`
+- worker-2：`agent:run-1:worker-2`
+
+### 5. 请求入口与运行态约束
+
+建议请求元数据与运行态统一支持下面 3 个字段：
+
+- `quickAi.agentId`
+- `quickAi.parentAgentId`
+- `quickAi.rootAgentId`
+
+运行态里应持有：
+
+- `AGENT_ID`
+- `PARENT_AGENT_ID`
+- `ROOT_AGENT_ID`
+
+初始化规则：
+
+1. 若请求显式传入 `agentId`，优先使用
+2. 若未传入，则生成默认 root agentId
+3. 若主 agent 未传入 `rootAgentId`，则令 `rootAgentId = agentId`
+4. `restoreState()` 时必须从 checkpoint 原样恢复，不允许重新生成
+
+### 6. 对当前 phase1 的要求
+
+当前阶段虽仍以单 Agent 为主，但事件中也必须写全这 5 个字段的真实语义：
+
+- 单 Agent 场景：
+  - `agentId = rootAgentId`
+  - `parentAgentId = null`
+
+当前代码若拿不到显式 `agentId`，允许暂时回退到默认 root agentId 生成策略；但不应继续把 `workflowId` 作为唯一身份来源。
+
 ## final_message 的发布边界（为什么必须全链路成功）
 
 SSE 面向前端交互场景，如果 `final_message` 在“模型调用完成”后就提前下发，后续节点（例如 memory 写入、收口节点、观测写入等）一旦失败，会出现：
