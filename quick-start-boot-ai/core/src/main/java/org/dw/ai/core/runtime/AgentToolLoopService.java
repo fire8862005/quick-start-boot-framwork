@@ -276,13 +276,26 @@ public class AgentToolLoopService {
             return new AgentIdentity(null, null, null);
         }
         String agentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.AGENT_ID));
+
+        boolean isFallbackAgentId = false;
         if (agentId == null) {
             // 与运行时身份模型保持一致：显式 AGENT_ID 缺失时，稳定兜底为 agent:<runId>:root
             String runId = normalizeBlank(state.getRunId());
             if (runId != null) {
                 agentId = "agent:" + runId + ":root";
+                isFallbackAgentId = true;
             }
         }
+
+        /*
+         * 发布侧兜底一致性要求：
+         * 当 agentId 需要通过兜底生成时，parent/root 必须统一归一为“无父 + root=agentId”，
+         * 避免上游把 null 序列化成 "null" 或拼装出半残缺身份，导致不同发布点身份字段不一致。
+         */
+        if (isFallbackAgentId) {
+            return new AgentIdentity(agentId, null, agentId);
+        }
+
         String parentAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID));
         String rootAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID));
         if (rootAgentId == null) {
@@ -293,10 +306,14 @@ public class AgentToolLoopService {
     }
 
     private static String normalizeBlank(String text) {
-        if (text == null || text.isBlank()) {
+        if (text == null) {
             return null;
         }
-        return text;
+        String trimmed = text.trim();
+        if (trimmed.isBlank() || "null".equalsIgnoreCase(trimmed)) {
+            return null;
+        }
+        return trimmed;
     }
 
     private record AgentIdentity(String agentId, String parentAgentId, String rootAgentId) {

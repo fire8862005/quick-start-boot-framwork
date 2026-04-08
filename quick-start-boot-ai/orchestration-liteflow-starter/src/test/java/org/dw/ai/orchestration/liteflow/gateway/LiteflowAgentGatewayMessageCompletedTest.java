@@ -132,6 +132,49 @@ class LiteflowAgentGatewayMessageCompletedTest {
     }
 
     @Test
+    void shouldFallbackRootAgentIdToAgentIdWhenOnlyAgentIdExplicitPresent() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
+
+        AgentState state = new AgentState();
+        state.bindRunContext("run-1", "wf-1", "u1", "s1", "hello");
+        state.moveToNode("agentFinalizeCmp");
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-main");
+        // 只设置 AGENT_ID，不写入 parent/root，验证发布侧兜底：parent=null, root=agentId
+
+        AgentFlowContext context = new AgentFlowContext();
+        context.setState(state);
+
+        when(runtimeService.initializeState(any())).thenReturn(state);
+        when(liteflowResponse.isSuccess()).thenReturn(true);
+        when(liteflowResponse.getContextBean(AgentFlowContext.class)).thenReturn(context);
+        when(flowExecutor.execute2Resp(eq("wf-1"), same(state), eq(AgentFlowContext.class))).thenReturn(liteflowResponse);
+
+        AgentResponse finalResponse = new AgentResponse(
+                "run-1",
+                "wf-1",
+                AgentRunStatus.COMPLETED,
+                "agentFinalizeCmp",
+                "ok",
+                null,
+                null);
+        when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello",
+                Map.of(AgentRequestMetadataKeys.AGENT_ID, "agent-main")));
+
+        ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(publisher).publish(eventCaptor.capture());
+        AgentStreamEvent published = eventCaptor.getValue();
+        assertThat(published.agentId()).isEqualTo("agent-main");
+        assertThat(published.parentAgentId()).isNull();
+        assertThat(published.rootAgentId()).isEqualTo("agent-main");
+    }
+
+    @Test
     void shouldNotPublishMessageCompletedWhenLiteflowFails() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);

@@ -138,13 +138,20 @@ public class LiteflowAgentGateway implements AgentGateway {
             return new AgentIdentity(null, null, null);
         }
         String agentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.AGENT_ID));
+        boolean isFallbackAgentId = false;
         if (agentId == null) {
             // 与运行时身份模型保持一致：显式 AGENT_ID 缺失时，稳定兜底为 agent:<runId>:root
             String runId = normalizeBlank(state.getRunId());
             if (runId != null) {
                 agentId = "agent:" + runId + ":root";
+                isFallbackAgentId = true;
             }
         }
+        if (isFallbackAgentId) {
+            // 发布侧兜底：agentId 使用兜底生成时，parent 必须归一为 null，root 必须归一为 agentId。
+            return new AgentIdentity(agentId, null, agentId);
+        }
+
         String parentAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID));
         String rootAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID));
         if (rootAgentId == null) {
@@ -154,10 +161,14 @@ public class LiteflowAgentGateway implements AgentGateway {
     }
 
     private static String normalizeBlank(String text) {
-        if (text == null || text.isBlank()) {
+        if (text == null) {
             return null;
         }
-        return text;
+        String trimmed = text.trim();
+        if (trimmed.isBlank() || "null".equalsIgnoreCase(trimmed)) {
+            return null;
+        }
+        return trimmed;
     }
 
     private record AgentIdentity(String agentId, String parentAgentId, String rootAgentId) {

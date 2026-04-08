@@ -22,10 +22,14 @@
 
 ### 事件发布点
 
+- Modify: `quick-start-boot-ai/api/src/main/java/org/dw/ai/api/model/AgentStreamEvent.java`
 - Modify: `quick-start-boot-ai/core/src/main/java/org/dw/ai/core/runtime/AgentToolLoopService.java`
 - Modify: `quick-start-boot-ai/orchestration-liteflow-starter/src/main/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGateway.java`
+- Test: `quick-start-boot-ai/api/src/test/java/org/dw/ai/api/model/AgentStreamContractTest.java`
 - Test: `quick-start-boot-ai/core/src/test/java/org/dw/ai/core/runtime/AgentToolLoopServiceTest.java`
+- Test: `quick-start-boot-ai/core/src/test/java/org/dw/ai/core/stream/InMemoryAgentStreamBusTest.java`
 - Test: `quick-start-boot-ai/orchestration-liteflow-starter/src/test/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGatewayMessageCompletedTest.java`
+- Test: `quick-start-boot-ai/web-starter/src/test/java/org/dw/ai/web/QuickAiSseServiceTest.java`
 
 ### 文档
 
@@ -172,10 +176,14 @@ git commit -m "feat(ai): persist and restore agent identity model"
 ## Task 3: 统一事件发布点使用完整身份字段
 
 **Files:**
+- Modify: `quick-start-boot-ai/api/src/main/java/org/dw/ai/api/model/AgentStreamEvent.java`
 - Modify: `quick-start-boot-ai/core/src/main/java/org/dw/ai/core/runtime/AgentToolLoopService.java`
 - Modify: `quick-start-boot-ai/orchestration-liteflow-starter/src/main/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGateway.java`
+- Test: `quick-start-boot-ai/api/src/test/java/org/dw/ai/api/model/AgentStreamContractTest.java`
 - Test: `quick-start-boot-ai/core/src/test/java/org/dw/ai/core/runtime/AgentToolLoopServiceTest.java`
+- Test: `quick-start-boot-ai/core/src/test/java/org/dw/ai/core/stream/InMemoryAgentStreamBusTest.java`
 - Test: `quick-start-boot-ai/orchestration-liteflow-starter/src/test/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGatewayMessageCompletedTest.java`
+- Test: `quick-start-boot-ai/web-starter/src/test/java/org/dw/ai/web/QuickAiSseServiceTest.java`
 
 - [ ] **Step 1: 先写失败测试，要求显式 agentId 优先，root/parent 一并写出**
 
@@ -191,6 +199,16 @@ assertThat(capturedEvent.rootAgentId()).isEqualTo("agent-main");
 state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent:run-1:worker-1");
 state.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, "agent:run-1:root");
 state.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, "agent:run-1:root");
+```
+
+并补一个“仅显式传入 `AGENT_ID` 时”的兜底断言：
+
+```java
+state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-main");
+
+assertThat(capturedEvent.agentId()).isEqualTo("agent-main");
+assertThat(capturedEvent.parentAgentId()).isNull();
+assertThat(capturedEvent.rootAgentId()).isEqualTo("agent-main");
 ```
 
 - [ ] **Step 2: 跑测试确认失败**
@@ -217,6 +235,8 @@ resolveParentAgentId(state),
 resolveRootAgentId(state),
 ```
 
+同时允许同步修改 `AgentStreamEvent` 的 record 字段以及所有直接 new 它的定向测试，使签名与事件身份模型保持一致；这属于本任务的必要改动，不视为越界。
+
 - [ ] **Step 4: 重新运行测试确认通过**
 
 Run: `mvn --% -pl quick-start-boot-ai/core,quick-start-boot-ai/orchestration-liteflow-starter -am -Dtest=AgentToolLoopServiceTest,LiteflowAgentGatewayMessageCompletedTest -Dsurefire.failIfNoSpecifiedTests=false test`
@@ -226,7 +246,7 @@ Expected: PASS
 - [ ] **Step 5: 提交**
 
 ```bash
-git add quick-start-boot-ai/core/src/main/java/org/dw/ai/core/runtime/AgentToolLoopService.java quick-start-boot-ai/orchestration-liteflow-starter/src/main/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGateway.java quick-start-boot-ai/core/src/test/java/org/dw/ai/core/runtime/AgentToolLoopServiceTest.java quick-start-boot-ai/orchestration-liteflow-starter/src/test/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGatewayMessageCompletedTest.java
+git add quick-start-boot-ai/api/src/main/java/org/dw/ai/api/model/AgentStreamEvent.java quick-start-boot-ai/api/src/test/java/org/dw/ai/api/model/AgentStreamContractTest.java quick-start-boot-ai/core/src/main/java/org/dw/ai/core/runtime/AgentToolLoopService.java quick-start-boot-ai/core/src/test/java/org/dw/ai/core/runtime/AgentToolLoopServiceTest.java quick-start-boot-ai/core/src/test/java/org/dw/ai/core/stream/InMemoryAgentStreamBusTest.java quick-start-boot-ai/orchestration-liteflow-starter/src/main/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGateway.java quick-start-boot-ai/orchestration-liteflow-starter/src/test/java/org/dw/ai/orchestration/liteflow/gateway/LiteflowAgentGatewayMessageCompletedTest.java quick-start-boot-ai/web-starter/src/test/java/org/dw/ai/web/QuickAiSseServiceTest.java
 git commit -m "refactor(ai): publish full agent identity in stream events"
 ```
 
