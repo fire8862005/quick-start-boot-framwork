@@ -2,9 +2,11 @@ package org.dw.ai.core.runtime;
 
 import java.time.LocalDateTime;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentEvent;
@@ -35,11 +37,15 @@ import org.dw.ai.core.runtime.stream.ToolLoopStreamStateMachine;
 import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.core.tool.AgentToolRegistry;
 import org.dw.ai.core.tool.ToolInvocationHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 模型调用与工具循环统一服务。
  */
 public class AgentToolLoopService {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentToolLoopService.class);
 
     private final StreamingModelGateway modelGateway;
 
@@ -132,8 +138,12 @@ public class AgentToolLoopService {
                 "started");
 
         AggregationSink sink = new AggregationSink(state, streamId, sequence, machine, this.agentStreamPublisher);
-        this.modelGateway.streamChat(new AgentModelChatRequest(systemPrompt, state.snapshotMessages(),
-                List.copyOf(tools), Map.of()), sink);
+        try {
+            this.modelGateway.streamChat(new AgentModelChatRequest(systemPrompt, state.snapshotMessages(),
+                    List.copyOf(tools), Map.of()), sink);
+        } catch (Throwable throwable) {
+            sink.onError(throwable);
+        }
 
         if (sink.error != null) {
             publishAgentStreamEvent(state, streamId, sequence[0]++,
@@ -141,6 +151,13 @@ public class AgentToolLoopService {
                     AgentStreamPayloadType.STATUS,
                     "failed");
             throw new IllegalStateException("模型流式聚合失败", sink.error);
+        }
+        if (!sink.completed) {
+            publishAgentStreamEvent(state, streamId, sequence[0]++,
+                    AgentStreamEventType.MODEL_STREAM_COMPLETED,
+                    AgentStreamPayloadType.STATUS,
+                    "incomplete");
+            throw new IllegalStateException("模型流未正常完成：未观察到 onComplete 回调");
         }
 
         publishAgentStreamEvent(state, streamId, sequence[0]++,
@@ -215,10 +232,7 @@ public class AgentToolLoopService {
                                          AgentStreamEventType eventType,
                                          AgentStreamPayloadType payloadType,
                                          Object payload) {
-        if (this.agentStreamPublisher == null) {
-            return;
-        }
-        this.agentStreamPublisher.publish(new AgentStreamEvent(
+        safePublish(this.agentStreamPublisher, new AgentStreamEvent(
                 AgentIds.newId(),
                 state.getRunId(),
                 state.getWorkflowId(),
@@ -231,6 +245,21 @@ public class AgentToolLoopService {
                 payloadType,
                 payload,
                 LocalDateTime.now()));
+    }
+
+    /**
+     * 发布边界：事件发布失败不允许中断主流程，但需要可观测。
+     */
+    private static void safePublish(AgentStreamPublisher publisher, AgentStreamEvent event) {
+        if (publisher == null || event == null) {
+            return;
+        }
+        try {
+            publisher.publish(event);
+        } catch (Throwable throwable) {
+            log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
+                    event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
+        }
     }
 
     private record ToolLoopModelResult(String text, List<AgentToolCallRequest> toolCalls) {
@@ -248,8 +277,11 @@ public class AgentToolLoopService {
         private final long[] sequence;
         private final ToolLoopStreamStateMachine machine;
         private final AgentStreamPublisher publisher;
+        private final Set<String> startedToolCalls = new LinkedHashSet<>();
+        private final Set<String> completedToolCalls = new LinkedHashSet<>();
 
         private Throwable error;
+        private volatile boolean completed;
 
         private AggregationSink(AgentState state,
                                 String streamId,
@@ -265,16 +297,18 @@ public class AgentToolLoopService {
 
         @Override
         public void onEvent(ModelStreamEvent event) {
+            trackToolCallState(event);
+            handleAndPublish(event);
+        }
+
+        private void handleAndPublish(ModelStreamEvent event) {
             this.machine.onModelEvent(event);
-            if (this.publisher == null) {
-                return;
-            }
             AgentStreamEventType agentType = toAgentEventType(event == null ? null : event.eventType());
             AgentStreamPayloadType agentPayloadType = toAgentPayloadType(event == null ? null : event.payloadType());
             if (agentType == null || agentPayloadType == null) {
                 return;
             }
-            this.publisher.publish(new AgentStreamEvent(
+            safePublish(this.publisher, new AgentStreamEvent(
                     AgentIds.newId(),
                     state.getRunId(),
                     state.getWorkflowId(),
@@ -291,11 +325,63 @@ public class AgentToolLoopService {
 
         @Override
         public void onComplete() {
+            /*
+             * 兜底策略：
+             * 部分模型实现可能只发 TOOL_CALL_STARTED/NAME/ARGS，但遗漏 TOOL_CALL_COMPLETED。
+             * 为保证工具循环可推进，这里在流完成时对“已开始但未完成”的工具调用合成完成事件。
+             */
+            synthesizeMissingToolCallCompletions();
+            this.completed = true;
         }
 
         @Override
         public void onError(Throwable throwable) {
             this.error = throwable;
+        }
+
+        private void trackToolCallState(ModelStreamEvent event) {
+            if (event == null || event.eventType() == null) {
+                return;
+            }
+            if (event.eventType() != ModelStreamEventType.TOOL_CALL_STARTED
+                    && event.eventType() != ModelStreamEventType.TOOL_CALL_COMPLETED) {
+                return;
+            }
+            String toolCallId = extractToolCallId(event.payload());
+            if (toolCallId == null || toolCallId.isBlank()) {
+                return;
+            }
+            if (event.eventType() == ModelStreamEventType.TOOL_CALL_STARTED) {
+                this.startedToolCalls.add(toolCallId);
+                return;
+            }
+            this.completedToolCalls.add(toolCallId);
+        }
+
+        private void synthesizeMissingToolCallCompletions() {
+            if (this.startedToolCalls.isEmpty()) {
+                return;
+            }
+            for (String toolCallId : this.startedToolCalls) {
+                if (this.completedToolCalls.contains(toolCallId)) {
+                    continue;
+                }
+                ModelStreamEvent synthetic = new ModelStreamEvent(
+                        ModelStreamEventType.TOOL_CALL_COMPLETED,
+                        ModelStreamPayloadType.TOOL_CALL_DELTA,
+                        Map.of("toolCallId", toolCallId),
+                        sequence[0]);
+                this.completedToolCalls.add(toolCallId);
+                handleAndPublish(synthetic);
+            }
+        }
+
+        private static String extractToolCallId(Object payload) {
+            if (payload instanceof Map<?, ?> map) {
+                Object toolCallId = map.get("toolCallId");
+                return toolCallId == null ? null : String.valueOf(toolCallId);
+            }
+            return null;
         }
 
         private static AgentStreamEventType toAgentEventType(ModelStreamEventType type) {

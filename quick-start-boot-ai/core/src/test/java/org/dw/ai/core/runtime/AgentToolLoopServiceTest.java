@@ -30,6 +30,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -86,6 +87,163 @@ class AgentToolLoopServiceTest {
         verify(agentStreamPublisher, atLeastOnce()).publish(captor.capture());
         assertThat(captor.getAllValues().stream().anyMatch(event -> event.eventType() == AgentStreamEventType.MODEL_TEXT_DELTA))
                 .isTrue();
+    }
+
+    @Test
+    void shouldNotAbortWhenStreamPublisherThrows() {
+        StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+        AgentStreamPublisher agentStreamPublisher = mock(AgentStreamPublisher.class);
+
+        when(registry.descriptors()).thenReturn(List.of());
+        doThrow(new RuntimeException("publisher boom")).when(agentStreamPublisher).publish(any());
+        doAnswer(invocation -> {
+            org.dw.ai.api.port.ModelStreamSink sink = invocation.getArgument(1);
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.TEXT_DELTA,
+                    ModelStreamPayloadType.TEXT_DELTA,
+                    Map.of("text", "hello"),
+                    1L));
+            sink.onComplete();
+            return null;
+        }).when(modelGateway).streamChat(any(), any());
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                agentStreamPublisher,
+                registry,
+                observer,
+                new AgentExecutionOptions(1, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.bindRunContext("run-pub", "wf-pub", "u", "s", null);
+        state.moveToNode("agentToolLoopCmp");
+
+        service.execute(state);
+
+        assertThat(state.getOutputText()).isEqualTo("hello");
+        verify(modelGateway, times(1)).streamChat(any(), any());
+    }
+
+    @Test
+    void shouldFailWhenModelStreamDoesNotCompleteAndNoError() {
+        StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+        AgentStreamPublisher agentStreamPublisher = mock(AgentStreamPublisher.class);
+
+        when(registry.descriptors()).thenReturn(List.of());
+        doAnswer(invocation -> {
+            // 故意不调用 onComplete / onError，模拟实现漏洞。
+            org.dw.ai.api.port.ModelStreamSink sink = invocation.getArgument(1);
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.TEXT_DELTA,
+                    ModelStreamPayloadType.TEXT_DELTA,
+                    Map.of("text", "hi"),
+                    1L));
+            return null;
+        }).when(modelGateway).streamChat(any(), any());
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                agentStreamPublisher,
+                registry,
+                observer,
+                new AgentExecutionOptions(1, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.bindRunContext("run-incomplete", "wf", "u", "s", null);
+        state.moveToNode("agentToolLoopCmp");
+
+        assertThatThrownBy(() -> service.execute(state))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("模型流未正常完成");
+    }
+
+    @Test
+    void shouldSynthesizeToolCallCompletedWhenMissingInStream() {
+        StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+        AgentStreamPublisher agentStreamPublisher = mock(AgentStreamPublisher.class);
+
+        AgentToolDescriptor toolDescriptor = new AgentToolDescriptor(
+                "echoTool",
+                "测试工具",
+                "{}",
+                false,
+                "test",
+                AgentToolRiskLevel.LOW,
+                0,
+                false,
+                AgentToolApprovalMode.NONE,
+                null);
+        when(registry.descriptors()).thenReturn(List.of(toolDescriptor));
+        when(registry.getDescriptor("echoTool")).thenReturn(toolDescriptor);
+
+        AtomicInteger chatCalls = new AtomicInteger();
+        doAnswer(invocation -> {
+            int idx = chatCalls.incrementAndGet();
+            org.dw.ai.api.port.ModelStreamSink sink = invocation.getArgument(1);
+            if (idx == 1) {
+                // 第一次：只发 started/name/args，不发 completed，依赖 onComplete 兜底补齐。
+                sink.onEvent(new ModelStreamEvent(
+                        ModelStreamEventType.TOOL_CALL_STARTED,
+                        ModelStreamPayloadType.TOOL_CALL_DELTA,
+                        Map.of("toolCallId", "tc-missing"),
+                        1L));
+                sink.onEvent(new ModelStreamEvent(
+                        ModelStreamEventType.TOOL_CALL_NAME_DELTA,
+                        ModelStreamPayloadType.TOOL_CALL_DELTA,
+                        Map.of("toolCallId", "tc-missing", "toolName", "echoTool"),
+                        2L));
+                sink.onEvent(new ModelStreamEvent(
+                        ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
+                        ModelStreamPayloadType.STRUCTURED_JSON_DELTA,
+                        Map.of("toolCallId", "tc-missing", "fragment", "{}"),
+                        3L));
+                sink.onComplete();
+                return null;
+            }
+            // 第二次：模型返回最终文本
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.TEXT_DELTA,
+                    ModelStreamPayloadType.TEXT_DELTA,
+                    Map.of("text", "done"),
+                    1L));
+            sink.onComplete();
+            return null;
+        }).when(modelGateway).streamChat(any(), any());
+
+        when(toolInvocationHandler.execute(any(), any(), any(), any())).thenReturn(
+                new AgentToolCallResult("tc-missing", "echoTool", "{\"ok\":true}", true, null));
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                agentStreamPublisher,
+                registry,
+                observer,
+                new AgentExecutionOptions(2, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.bindRunContext("run-fallback", "wf", "u", "s", null);
+        state.moveToNode("agentToolLoopCmp");
+
+        service.execute(state);
+
+        assertThat(state.getOutputText()).isEqualTo("done");
+        verify(toolInvocationHandler, times(1)).execute(any(), any(), any(), any());
+        verify(modelGateway, times(2)).streamChat(any(), any());
     }
 
     @Test
