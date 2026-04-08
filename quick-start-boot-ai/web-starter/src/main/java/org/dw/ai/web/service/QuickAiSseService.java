@@ -50,18 +50,13 @@ public class QuickAiSseService {
         SseEmitter emitter = newEmitter();
         String runId = UUID.randomUUID().toString().replace("-", "");
         this.quickAiWebSseExecutor.execute(() -> {
-            AtomicBoolean finalMessageSent = new AtomicBoolean(false);
-            AutoCloseable closeable = bindEmitterLifecycle(emitter, registerRunListener(runId, emitter, finalMessageSent));
+            AutoCloseable closeable = bindEmitterLifecycle(emitter, registerRunListener(runId, emitter));
             try {
-                AgentResponse response = this.agentGateway.start(buildAgentRequest(request, runId));
-                emitFallbackFinalResponseIfMissing(emitter, response, finalMessageSent);
+                // SSE 返回结果只允许来自统一流事件（例如 MESSAGE_COMPLETED），同步响应不参与 SSE 事件构造。
+                this.agentGateway.start(buildAgentRequest(request, runId));
             }
             catch (Exception ex) {
                 safeError(emitter, ex);
-            }
-            finally {
-                safeComplete(emitter);
-                closeQuietly(closeable);
             }
         });
         return emitter;
@@ -70,18 +65,13 @@ public class QuickAiSseService {
     public SseEmitter resumeStream(String runId, ResumeRunRequest request) {
         SseEmitter emitter = newEmitter();
         this.quickAiWebSseExecutor.execute(() -> {
-            AtomicBoolean finalMessageSent = new AtomicBoolean(false);
-            AutoCloseable closeable = bindEmitterLifecycle(emitter, registerRunListener(runId, emitter, finalMessageSent));
+            AutoCloseable closeable = bindEmitterLifecycle(emitter, registerRunListener(runId, emitter));
             try {
-                AgentResponse response = this.agentGateway.resume(runId, request.toCommand());
-                emitFallbackFinalResponseIfMissing(emitter, response, finalMessageSent);
+                // SSE 返回结果只允许来自统一流事件（例如 MESSAGE_COMPLETED），同步响应不参与 SSE 事件构造。
+                this.agentGateway.resume(runId, request.toCommand());
             }
             catch (Exception ex) {
                 safeError(emitter, ex);
-            }
-            finally {
-                safeComplete(emitter);
-                closeQuietly(closeable);
             }
         });
         return emitter;
@@ -107,10 +97,10 @@ public class QuickAiSseService {
         return attributes;
     }
 
-    private AutoCloseable registerRunListener(String runId, SseEmitter emitter, AtomicBoolean finalMessageSent) {
+    private AutoCloseable registerRunListener(String runId, SseEmitter emitter) {
         return this.eventSubscriptionRegistry.registerListener(event -> runId.equals(event.runId()), event -> {
             try {
-                sendRuntimeEvent(emitter, event, finalMessageSent);
+                sendRuntimeEvent(emitter, event);
             }
             catch (IOException ignored) {
                 // SSE 中间事件发送失败时不反向打断主链路。
@@ -131,22 +121,8 @@ public class QuickAiSseService {
         return guardedCloseable;
     }
 
-    private void emitFallbackFinalResponseIfMissing(SseEmitter emitter,
-                                                    AgentResponse response,
-                                                    AtomicBoolean finalMessageSent) throws IOException {
-        /*
-         * 统一流模式下，token 必须来自 MODEL_TEXT_DELTA。
-         * 这里保留 start/resume 的最终摘要作为兜底 final_message，避免上游暂未发布 MESSAGE_COMPLETED 时前端无结果。
-         */
-        if (finalMessageSent != null && finalMessageSent.get()) {
-            return;
-        }
-        emitter.send(SseEmitter.event().name("final_message").data(new AgentSseEvent("final_message", response)));
-    }
-
     private void sendRuntimeEvent(SseEmitter emitter,
-                                  AgentStreamEvent event,
-                                  AtomicBoolean finalMessageSent) throws IOException {
+                                  AgentStreamEvent event) throws IOException {
         if (event == null || event.eventType() == null) {
             return;
         }
@@ -158,10 +134,8 @@ public class QuickAiSseService {
             return;
         }
         if (event.eventType() == AgentStreamEventType.MESSAGE_COMPLETED) {
-            if (finalMessageSent != null) {
-                finalMessageSent.set(true);
-            }
             emitter.send(SseEmitter.event().name("final_message").data(new AgentSseEvent("final_message", event.payload())));
+            safeComplete(emitter);
             return;
         }
         if (event.eventType() == AgentStreamEventType.TOOL_STARTED) {

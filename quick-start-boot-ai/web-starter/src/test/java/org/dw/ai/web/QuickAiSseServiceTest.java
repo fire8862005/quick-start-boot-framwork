@@ -123,6 +123,9 @@ class QuickAiSseServiceTest {
                 .containsExactly(new AgentSseEvent("token", "he"));
 
         gatewayRelease.countDown();
+        TimeUnit.MILLISECONDS.sleep(150);
+        assertThat(emitter.sentEvents.stream().anyMatch(event -> "final_message".equals(event.type()))).isFalse();
+        emitter.fireCompletion();
     }
 
     @Test
@@ -171,6 +174,35 @@ class QuickAiSseServiceTest {
                 .containsExactly(new AgentSseEvent("final_message", finalPayload));
 
         gatewayRelease.countDown();
+    }
+
+    @Test
+    void shouldNotEmitFinalMessageFromSyncResponseWhenNoMessageCompleted() throws Exception {
+        CountDownLatch listenerRegistered = new CountDownLatch(1);
+        CountDownLatch gatewayRelease = new CountDownLatch(1);
+        AgentGateway agentGateway = mock(AgentGateway.class);
+        when(agentGateway.start(any())).thenAnswer(invocation -> {
+            gatewayRelease.await(5, TimeUnit.SECONDS);
+            // 即使同步响应有 outputText，也不允许生成 final_message。
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "should-not-appear", null, null);
+        });
+        AgentStreamSubscriptionRegistry registry = (filter, listener) -> {
+            listenerRegistered.countDown();
+            return () -> {
+            };
+        };
+        QuickAiWebProperties properties = new QuickAiWebProperties();
+        RecordingSseEmitter emitter = new RecordingSseEmitter();
+        QuickAiSseService service = new TestableQuickAiSseService(agentGateway, this.executorService, properties, registry, emitter);
+
+        service.startStream(new AgentRunRequest("wf-1", "u1", "s1", "hello", Map.of()));
+
+        assertThat(listenerRegistered.await(3, TimeUnit.SECONDS)).isTrue();
+        gatewayRelease.countDown();
+        TimeUnit.MILLISECONDS.sleep(200);
+
+        assertThat(emitter.sentEvents.stream().anyMatch(event -> "final_message".equals(event.type()))).isFalse();
+        emitter.fireCompletion();
     }
 
     private boolean waitUntil(AtomicInteger atomicInteger, int expected, int seconds) throws InterruptedException {
