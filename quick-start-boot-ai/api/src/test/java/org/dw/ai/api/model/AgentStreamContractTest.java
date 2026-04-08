@@ -1,0 +1,52 @@
+package org.dw.ai.api.model;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+import org.dw.ai.api.port.AgentStreamListener;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class AgentStreamContractTest {
+
+    @Test
+    void shouldExposeStableAgentStreamEnvelope() {
+        AgentStreamEvent event = new AgentStreamEvent(
+                "evt-1",
+                "run-1",
+                "wf-1",
+                "agent-main",
+                "agentToolLoopCmp",
+                "stream-1",
+                null,
+                1L,
+                AgentStreamEventType.MODEL_TEXT_DELTA,
+                AgentStreamPayloadType.TEXT_DELTA,
+                Map.of("text", "he"),
+                LocalDateTime.of(2026, 4, 8, 10, 0));
+
+        assertThat(event.runId()).isEqualTo("run-1");
+        assertThat(event.eventType()).isEqualTo(AgentStreamEventType.MODEL_TEXT_DELTA);
+        assertThat(event.payloadType()).isEqualTo(AgentStreamPayloadType.TEXT_DELTA);
+    }
+
+    @Test
+    void shouldExposeStableModelStreamEnvelope() {
+        ModelStreamEvent event = new ModelStreamEvent(
+                ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA,
+                AgentStreamPayloadType.STRUCTURED_JSON_DELTA,
+                Map.of("fragment", "{\"city\":\"sha"),
+                3L);
+
+        assertThat(event.sequence()).isEqualTo(3L);
+        assertThat(event.eventType()).isEqualTo(ModelStreamEventType.TOOL_CALL_ARGUMENTS_DELTA);
+    }
+
+    @Test
+    void shouldKeepListenerSignatureFocusedOnSingleEvent() {
+        AgentStreamListener listener = event -> {
+        };
+        assertThat(listener).isNotNull();
+    }
+}
