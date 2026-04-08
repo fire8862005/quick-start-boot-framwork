@@ -139,7 +139,11 @@ public class LiteflowAgentGateway implements AgentGateway {
         }
         String agentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.AGENT_ID));
         if (agentId == null) {
-            agentId = normalizeBlank(state.getWorkflowId());
+            // 与运行时身份模型保持一致：显式 AGENT_ID 缺失时，稳定兜底为 agent:<runId>:root
+            String runId = normalizeBlank(state.getRunId());
+            if (runId != null) {
+                agentId = "agent:" + runId + ":root";
+            }
         }
         String parentAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID));
         String rootAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID));

@@ -30,6 +30,9 @@ class AgentStreamContractTest {
                 LocalDateTime.of(2026, 4, 8, 10, 0));
 
         assertThat(event.runId()).isEqualTo("run-1");
+        assertThat(event.agentId()).isEqualTo("agent-main");
+        assertThat(event.parentAgentId()).isEqualTo("agent-parent");
+        assertThat(event.rootAgentId()).isEqualTo("agent-root");
         assertThat(event.eventType()).isEqualTo(AgentStreamEventType.MODEL_TEXT_DELTA);
         assertThat(event.payloadType()).isEqualTo(AgentStreamPayloadType.TEXT_DELTA);
     }
