@@ -3,7 +3,7 @@ package org.dw.ai.web.autoconfigure;
 import java.util.concurrent.Executor;
 
 import org.dw.ai.api.gateway.AgentGateway;
-import org.dw.ai.api.port.AgentEventSubscriptionRegistry;
+import org.dw.ai.api.port.AgentStreamSubscriptionRegistry;
 import org.dw.ai.evaluation.AgentEvaluationService;
 import org.dw.ai.web.config.QuickAiWebProperties;
 import org.dw.ai.web.config.QuickAiWebAuthMode;
@@ -59,13 +59,13 @@ public class QuickAiWebAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(AgentGateway.class)
-    @ConditionalOnSingleCandidate(AgentEventSubscriptionRegistry.class)
+    @ConditionalOnSingleCandidate(AgentStreamSubscriptionRegistry.class)
     @ConditionalOnMissingBean(QuickAiSseService.class)
     public QuickAiSseService quickAiSseService(AgentGateway agentGateway,
                                                Executor quickAiWebSseExecutor,
                                                QuickAiWebProperties properties,
-                                               AgentEventSubscriptionRegistry agentObserver) {
-        return new QuickAiSseService(agentGateway, quickAiWebSseExecutor, properties, agentObserver);
+                                               AgentStreamSubscriptionRegistry subscriptionRegistry) {
+        return new QuickAiSseService(agentGateway, quickAiWebSseExecutor, properties, subscriptionRegistry);
     }
 
     @Bean
