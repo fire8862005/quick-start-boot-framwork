@@ -128,7 +128,8 @@ public class QuickAiSseService {
         }
         if (event.eventType() == AgentStreamEventType.MODEL_TEXT_DELTA) {
             String delta = extractTextDelta(event.payload());
-            if (delta != null && !delta.isBlank()) {
+            // 注意：模型可能会输出“仅包含空格/换行”的增量，这类增量对前端逐字渲染是有意义的，不能用 isBlank() 丢弃。
+            if (delta != null && !delta.isEmpty()) {
                 emitter.send(SseEmitter.event().name("token").data(new AgentSseEvent("token", delta)));
             }
             return;

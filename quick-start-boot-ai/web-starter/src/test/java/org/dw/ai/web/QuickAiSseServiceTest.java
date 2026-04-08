@@ -129,6 +129,75 @@ class QuickAiSseServiceTest {
     }
 
     @Test
+    void shouldEmitWhitespaceTokenWhenModelTextDeltaIsBlankButNotEmpty() throws Exception {
+        CountDownLatch listenerRegistered = new CountDownLatch(1);
+        CountDownLatch requestCaptured = new CountDownLatch(1);
+        CountDownLatch gatewayRelease = new CountDownLatch(1);
+        AtomicReference<AgentRequest> capturedRequest = new AtomicReference<>();
+        AgentGateway agentGateway = mock(AgentGateway.class);
+        when(agentGateway.start(any())).thenAnswer(invocation -> {
+            AgentRequest request = invocation.getArgument(0);
+            capturedRequest.set(request);
+            requestCaptured.countDown();
+            gatewayRelease.await(5, TimeUnit.SECONDS);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null);
+        });
+        CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered);
+        QuickAiWebProperties properties = new QuickAiWebProperties();
+        RecordingSseEmitter emitter = new RecordingSseEmitter();
+        QuickAiSseService service = new TestableQuickAiSseService(agentGateway, this.executorService, properties, registry, emitter);
+
+        service.startStream(new AgentRunRequest("wf-1", "u1", "s1", "hello", Map.of()));
+
+        assertThat(listenerRegistered.await(3, TimeUnit.SECONDS)).isTrue();
+        assertThat(requestCaptured.await(3, TimeUnit.SECONDS)).isTrue();
+        String runId = String.valueOf(capturedRequest.get().attributes().get(AgentRequestMetadataKeys.INTERNAL_RUN_ID));
+
+        // 空格增量应被透传，不能被 isBlank() 过滤掉。
+        registry.publish(new AgentStreamEvent(
+                "evt-1",
+                runId,
+                "wf-1",
+                "agent-main",
+                "node-1",
+                "stream-1",
+                null,
+                1L,
+                AgentStreamEventType.MODEL_TEXT_DELTA,
+                AgentStreamPayloadType.TEXT_DELTA,
+                Map.of("text", " "),
+                LocalDateTime.now()));
+
+        // 换行增量同样需要透传，否则前端逐字渲染会丢失格式。
+        registry.publish(new AgentStreamEvent(
+                "evt-2",
+                runId,
+                "wf-1",
+                "agent-main",
+                "node-1",
+                "stream-1",
+                null,
+                2L,
+                AgentStreamEventType.MODEL_TEXT_DELTA,
+                AgentStreamPayloadType.TEXT_DELTA,
+                Map.of("text", "\n"),
+                LocalDateTime.now()));
+
+        assertThat(waitUntil(emitter.sentCount, 2, 3)).isTrue();
+        assertThat(emitter.sentEvents.stream()
+                .filter(event -> "token".equals(event.type()))
+                .toList())
+                .containsExactly(
+                        new AgentSseEvent("token", " "),
+                        new AgentSseEvent("token", "\n"));
+
+        gatewayRelease.countDown();
+        TimeUnit.MILLISECONDS.sleep(150);
+        assertThat(emitter.sentEvents.stream().anyMatch(event -> "final_message".equals(event.type()))).isFalse();
+        emitter.fireCompletion();
+    }
+
+    @Test
     void shouldEmitFinalMessageWhenMessageCompletedReceived() throws Exception {
         CountDownLatch listenerRegistered = new CountDownLatch(1);
         CountDownLatch requestCaptured = new CountDownLatch(1);

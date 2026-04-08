@@ -2,6 +2,7 @@ package org.dw.ai.orchestration.liteflow.autoconfigure;
 
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.port.ModelGateway;
+import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.runtime.AgentToolLoopService;
 import org.dw.ai.orchestration.liteflow.cmp.AgentApprovalComponent;
@@ -83,8 +84,10 @@ public class QuickAiLiteflowAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(AgentGateway.class)
-    public AgentGateway agentGateway(FlowExecutor flowExecutor, AgentRuntimeService agentRuntimeService) {
-        return new LiteflowAgentGateway(flowExecutor, agentRuntimeService);
+    public AgentGateway agentGateway(FlowExecutor flowExecutor,
+                                     AgentRuntimeService agentRuntimeService,
+                                     AgentStreamPublisher agentStreamPublisher) {
+        return new LiteflowAgentGateway(flowExecutor, agentRuntimeService, agentStreamPublisher);
     }
 
 }

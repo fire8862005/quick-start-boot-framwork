@@ -1,29 +1,45 @@
 package org.dw.ai.orchestration.liteflow.gateway;
 
+import java.time.LocalDateTime;
+
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentState;
+import org.dw.ai.api.model.AgentStreamEvent;
+import org.dw.ai.api.model.AgentStreamEventType;
+import org.dw.ai.api.model.AgentStreamPayloadType;
 import org.dw.ai.api.model.ResumeCommand;
+import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.core.runtime.AgentRuntimeService;
+import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
 import org.dw.ai.orchestration.liteflow.AgentInterruptException;
 
 import com.yomahub.liteflow.core.FlowExecutor;
 import com.yomahub.liteflow.flow.LiteflowResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 基于 LiteFlow 的 Agent 网关。
  */
 public class LiteflowAgentGateway implements AgentGateway {
 
+    private static final Logger log = LoggerFactory.getLogger(LiteflowAgentGateway.class);
+
     private final FlowExecutor flowExecutor;
 
     private final AgentRuntimeService agentRuntimeService;
 
-    public LiteflowAgentGateway(FlowExecutor flowExecutor, AgentRuntimeService agentRuntimeService) {
+    private final AgentStreamPublisher agentStreamPublisher;
+
+    public LiteflowAgentGateway(FlowExecutor flowExecutor,
+                                AgentRuntimeService agentRuntimeService,
+                                AgentStreamPublisher agentStreamPublisher) {
         this.flowExecutor = flowExecutor;
         this.agentRuntimeService = agentRuntimeService;
+        this.agentStreamPublisher = agentStreamPublisher;
     }
 
     @Override
@@ -50,7 +66,10 @@ public class LiteflowAgentGateway implements AgentGateway {
         AgentState latestState = flowContext != null && flowContext.getState() != null ? flowContext.getState() : state;
         if (response.isSuccess()) {
             this.agentRuntimeService.complete(latestState);
-            return this.agentRuntimeService.toResponse(latestState.getRunId());
+            AgentResponse finalResponse = this.agentRuntimeService.toResponse(latestState.getRunId());
+            // SSE 的 final_message 只认 MESSAGE_COMPLETED，为避免“后续节点失败但 SSE 已发 final_message”，必须在全链路成功后再发布。
+            publishMessageCompleted(latestState, finalResponse);
+            return finalResponse;
         }
         Exception cause = response.getCause();
         if (cause instanceof AgentInterruptException interruptException) {
@@ -63,6 +82,41 @@ public class LiteflowAgentGateway implements AgentGateway {
         this.agentRuntimeService.fail(latestState, errorMessage);
         this.agentRuntimeService.saveCheckpoint(latestState);
         return this.agentRuntimeService.toResponse(latestState.getRunId());
+    }
+
+    private void publishMessageCompleted(AgentState state, AgentResponse response) {
+        if (state == null || response == null) {
+            return;
+        }
+        safePublish(new AgentStreamEvent(
+                AgentIds.newId(),
+                state.getRunId(),
+                state.getWorkflowId(),
+                state.getWorkflowId(),
+                state.getCurrentNodeId(),
+                AgentIds.newId(),
+                null,
+                1L,
+                AgentStreamEventType.MESSAGE_COMPLETED,
+                AgentStreamPayloadType.MESSAGE,
+                response,
+                LocalDateTime.now()));
+    }
+
+    /**
+     * 发布边界：事件发布失败不允许中断主流程，但需要可观测。
+     */
+    private void safePublish(AgentStreamEvent event) {
+        if (this.agentStreamPublisher == null || event == null) {
+            return;
+        }
+        try {
+            this.agentStreamPublisher.publish(event);
+        }
+        catch (Throwable throwable) {
+            log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
+                    event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
+        }
     }
 
 }

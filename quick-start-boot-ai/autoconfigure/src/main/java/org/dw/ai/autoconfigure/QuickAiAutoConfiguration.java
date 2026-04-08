@@ -242,9 +242,10 @@ public class QuickAiAutoConfiguration {
     @Bean
     @Primary
     @ConditionalOnBean(InMemoryAgentStreamBus.class)
-    @ConditionalOnMissingBean(name = "agentStreamPublisher")
+    @ConditionalOnMissingBean(AgentStreamPublisher.class)
     public AgentStreamPublisher agentStreamPublisher(InMemoryAgentStreamBus inMemoryAgentStreamBus) {
-        return inMemoryAgentStreamBus;
+        // 通过适配器隔离类型，避免同一个 InMemoryAgentStreamBus 以多个 Bean 名称暴露后导致按类型注入歧义。
+        return inMemoryAgentStreamBus::publish;
     }
 
     /**
@@ -253,9 +254,10 @@ public class QuickAiAutoConfiguration {
     @Bean
     @Primary
     @ConditionalOnBean(InMemoryAgentStreamBus.class)
-    @ConditionalOnMissingBean(name = "agentStreamSubscriptionRegistry")
+    @ConditionalOnMissingBean(AgentStreamSubscriptionRegistry.class)
     public AgentStreamSubscriptionRegistry agentStreamSubscriptionRegistry(InMemoryAgentStreamBus inMemoryAgentStreamBus) {
-        return inMemoryAgentStreamBus;
+        // 通过适配器隔离类型，避免同一个 InMemoryAgentStreamBus 同时被识别为 Publisher 与 Registry 造成多候选冲突。
+        return inMemoryAgentStreamBus::registerListener;
     }
 
     @Bean

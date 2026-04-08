@@ -1,0 +1,118 @@
+package org.dw.ai.orchestration.liteflow.gateway;
+
+import org.dw.ai.api.model.AgentRequest;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentState;
+import org.dw.ai.api.model.AgentStreamEvent;
+import org.dw.ai.api.model.AgentStreamEventType;
+import org.dw.ai.api.model.AgentStreamPayloadType;
+import org.dw.ai.api.port.AgentStreamPublisher;
+import org.dw.ai.core.runtime.AgentRuntimeService;
+import org.dw.ai.orchestration.liteflow.AgentFlowContext;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+
+import com.yomahub.liteflow.core.FlowExecutor;
+import com.yomahub.liteflow.flow.LiteflowResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 验证 MESSAGE_COMPLETED 的发布时机必须以“整次 LiteFlow 运行成功完成”为准。
+ */
+class LiteflowAgentGatewayMessageCompletedTest {
+
+    @Test
+    void shouldPublishMessageCompletedAfterRuntimeCompleteAndAfterFinalResponseReady() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
+
+        AgentState state = new AgentState();
+        state.bindRunContext("run-1", "wf-1", "u1", "s1", "hello");
+        state.moveToNode("agentFinalizeCmp");
+
+        AgentFlowContext context = new AgentFlowContext();
+        context.setState(state);
+
+        when(runtimeService.initializeState(any())).thenReturn(state);
+        when(liteflowResponse.isSuccess()).thenReturn(true);
+        when(liteflowResponse.getContextBean(AgentFlowContext.class)).thenReturn(context);
+        when(flowExecutor.execute2Resp(eq("wf-1"), same(state), eq(AgentFlowContext.class))).thenReturn(liteflowResponse);
+
+        AgentResponse finalResponse = new AgentResponse(
+                "run-1",
+                "wf-1",
+                AgentRunStatus.COMPLETED,
+                "agentFinalizeCmp",
+                "ok",
+                null,
+                null);
+        when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        AgentResponse returned = gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
+
+        assertThat(returned).isSameAs(finalResponse);
+
+        ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(publisher).publish(eventCaptor.capture());
+        AgentStreamEvent published = eventCaptor.getValue();
+        assertThat(published.eventType()).isEqualTo(AgentStreamEventType.MESSAGE_COMPLETED);
+        assertThat(published.payloadType()).isEqualTo(AgentStreamPayloadType.MESSAGE);
+        assertThat(published.payload()).isSameAs(finalResponse);
+
+        InOrder inOrder = inOrder(runtimeService, publisher);
+        inOrder.verify(runtimeService).complete(state);
+        inOrder.verify(runtimeService).toResponse("run-1");
+        inOrder.verify(publisher).publish(any());
+    }
+
+    @Test
+    void shouldNotPublishMessageCompletedWhenLiteflowFails() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
+
+        AgentState state = new AgentState();
+        state.bindRunContext("run-1", "wf-1", "u1", "s1", "hello");
+        state.moveToNode("agentToolLoopCmp");
+
+        AgentFlowContext context = new AgentFlowContext();
+        context.setState(state);
+
+        when(runtimeService.initializeState(any())).thenReturn(state);
+        when(liteflowResponse.isSuccess()).thenReturn(false);
+        when(liteflowResponse.getContextBean(AgentFlowContext.class)).thenReturn(context);
+        when(liteflowResponse.getCause()).thenReturn(new IllegalStateException("boom"));
+        when(flowExecutor.execute2Resp(eq("wf-1"), same(state), eq(AgentFlowContext.class))).thenReturn(liteflowResponse);
+
+        when(runtimeService.toResponse("run-1")).thenReturn(new AgentResponse(
+                "run-1",
+                "wf-1",
+                AgentRunStatus.FAILED,
+                "agentToolLoopCmp",
+                null,
+                "boom",
+                null));
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
+
+        verify(runtimeService).fail(state, "boom");
+        verify(publisher, never()).publish(any());
+    }
+}
+
