@@ -103,6 +103,50 @@ class AgentToolLoopServiceTest {
     }
 
     @Test
+    void shouldFallbackRootAgentIdToAgentIdWhenOnlyAgentIdExplicitPresent() {
+        StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+        AgentStreamPublisher agentStreamPublisher = mock(AgentStreamPublisher.class);
+
+        when(registry.descriptors()).thenReturn(List.of());
+        doAnswer(invocation -> {
+            org.dw.ai.api.port.ModelStreamSink sink = invocation.getArgument(1);
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.TEXT_DELTA,
+                    ModelStreamPayloadType.TEXT_DELTA,
+                    Map.of("text", "hi"),
+                    1L));
+            sink.onComplete();
+            return null;
+        }).when(modelGateway).streamChat(any(), any());
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                agentStreamPublisher,
+                registry,
+                observer,
+                new AgentExecutionOptions(1, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.bindRunContext("run-1", "wf-1", "u1", "s1", null);
+        state.moveToNode("agentToolLoopCmp");
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-explicit");
+
+        service.execute(state);
+
+        ArgumentCaptor<AgentStreamEvent> captor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(agentStreamPublisher, atLeastOnce()).publish(captor.capture());
+        AgentStreamEvent first = captor.getAllValues().stream().findFirst().orElseThrow();
+        assertThat(first.agentId()).isEqualTo("agent-explicit");
+        assertThat(first.parentAgentId()).isNull();
+        assertThat(first.rootAgentId()).isEqualTo("agent-explicit");
+    }
+
+    @Test
     void shouldNotAbortWhenStreamPublisherThrows() {
         StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
         AgentToolRegistry registry = mock(AgentToolRegistry.class);
