@@ -55,6 +55,29 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 
 也就是说，phase2 现在剩下的重点已从“把能力接起来”转成“文档收口 + 总体验证 + 为 phase3 留干净边界”。
 
+### 2.1.2 阶段状态矩阵（用于指导推进）
+
+为了避免后续排期时把“已完成”“部分完成”“顺延到后续阶段”的边界混在一起，下面这张矩阵统一给出当前判断。
+
+| 阶段 | 事项 | 当前状态 | 已落地结论 | 剩余动作 | 完成判定 | 是否阻塞下一阶段 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Phase1 | 统一流事件内核 | Done | 模型侧与运行时侧统一事件链路已建立 | 无 | 主链路事件统一收口 | 否 |
+| Phase1 | OpenAI 原生流式接入 | Done | OpenAI 路线已实现 `StreamingModelGateway` | 无 | OpenAI 文本/tool call/usage 流式可用 | 否 |
+| Phase1 | `AgentToolLoopService` 流式化 | Done | 模型调用主链路已切到流式驱动 | 无 | 主模型链路不再依赖同步专用内核 | 否 |
+| Phase1 | SSE 真 token / 真 final_message | Done | token 由 `MODEL_TEXT_DELTA` 驱动，final_message 由 `MESSAGE_COMPLETED` 驱动 | 无 | SSE 不再伪造 token/final_message | 否 |
+| Phase1 | 5 字段身份模型 | Done | 5 字段身份模型已落地并参与事件发布 | 无 | 事件归属与恢复语义稳定 | 否 |
+| Phase2 | Provider 补齐 | Done | OpenAI / Ollama / Zhipu 已接统一流式；DashScope 复用 OpenAI-compatible 路线 | 无 | 主 provider 范围可用 | 否 |
+| Phase2 | usage / tokens 基础语义 | Done | `USAGE_UPDATED` 已统一，`chat(...)` 可回填 token 结果 | 无 | 同步/流式 usage 基础语义收口 | 否 |
+| Phase2 | usage / tokens / latency 完整语义 | Partial | 首 token 延迟已接入，但全量输出耗时、每轮 tool loop 模型耗时、中断/恢复指标未收全 | 补完整 latency / 恢复指标口径 | usage / token / latency 形成完整统一统计面 | 否 |
+| Phase2 | 事件模型稳定化 | Partial | 完成语义与关键事件已落地，但还没有独立 event-ordering 套件 | 补 event ordering 专项测试 | 排序/完成语义既有代码约束又有专项测试 | 否 |
+| Phase2 | observability / evaluation 接流 | Done | 两个 starter 已消费统一流事件并形成最小统计闭环 | 无 | token/tool/首 token 延迟已接通 | 否 |
+| Phase2 | 测试体系补强 | Partial | provider 定向测试、tool-call chunk、SSE/恢复相关测试已有覆盖 | 视需要补 contract suite 与更完整 E2E 矩阵 | 核心链路有专项测试，增强项不阻塞 Phase3 | 否 |
+| Phase3 | 多 Agent 生命周期事件 | Todo | 尚未进入实现 | 落地 `AGENT_*` 事件族 | 生命周期与 handoff 可观测 | 是 |
+| Phase3 | `AgentIdentityAllocator` | Todo | 尚未进入实现 | 统一身份分配器 | 子 agent 不再手搓 id | 是 |
+| Phase3 | 最小多 Agent 编排 | Todo | 尚未进入实现 | 至少落地一条最小多 Agent 路线 | 最小多 Agent 调度闭环可用 | 是 |
+| Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
+| Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
+
 ### 2.2 建议能力范围
 
 #### 2.2.1 补齐其他 provider 的 `StreamingModelGateway`
@@ -106,6 +129,18 @@ phase2 应补齐：
 - 全量输出耗时
 - 每轮 tool loop 的模型耗时
 - 中断 / 恢复次数等更强运行时指标
+
+#### 2.2.2.1 事件契约小表（Phase2 基线）
+
+为了避免 provider、observability、evaluation 分别按自己的理解实现 usage 与完成语义，Phase2 当前统一按下面这张小表理解：
+
+| 名称 | 层级 | 当前定位 | 载荷/结果 | 与完成语义关系 | 备注 |
+| --- | --- | --- | --- | --- | --- |
+| `USAGE_UPDATED` | 模型流事件 | 统一 usage 更新事件 | `{ promptTokens, completionTokens }` | 应发生在对应 `MODEL_STREAM_COMPLETED` 之前 | 同一 `streamId` 可能出现多次，以最新累计值为准 |
+| `USAGE` | payloadType | usage 载荷类型 | 同上 | 不单独表达完成，只表达载荷类别 | 当前不引入兼容别名 |
+| usage summary | 同步聚合结果 | `chat(...)` 的最终 usage 结果 | `promptTokens / completionTokens` | 是流式事件聚合后的最终快照 | 供同步消费与最终统计读取 |
+| `MODEL_STREAM_COMPLETED` | Agent 流事件 | 单次模型流结束语义 | `completed / failed / incomplete` 这类状态值 | 标记模型流已结束 | 不代表整轮 run 已完成 |
+| `MESSAGE_COMPLETED` | Agent 流事件 | 整轮 run 成功完成后的最终消息语义 | 完整 `AgentResponse` | 只能发生在整轮 LiteFlow run 成功完成之后 | SSE `final_message` 只认这条事件 |
 
 #### 2.2.3 明确事件排序与完成语义
 
@@ -163,6 +198,30 @@ phase2 应把测试从“点状验证”升级为“契约验证”：
 - restart/resume + streaming 组合测试
 - usage/tokens 一致性测试
 
+### 2.3 Phase2 关闭条件与 defer 边界
+
+为了避免“还有增强项”就无限拖住 Phase3，这里明确 phase2 的关闭条件。
+
+#### 2.3.1 Phase2 必做 blocker
+
+下面这些项不完成，就不应宣告 phase2 主线完成：
+
+1. 至少一条 OpenAI 路线 + 其他主要 provider 路线（Ollama / Zhipu）接入统一流式能力
+2. usage 语义已统一，且同步 `chat(...)` 不再丢失 `promptTokens / completionTokens`
+3. `MESSAGE_COMPLETED`、`MODEL_STREAM_COMPLETED`、`TOOL_CALL_*` 主语义已稳定
+4. observability / evaluation 已开始消费统一流事件
+5. 有一条 Phase2 范围内的定向总验证命令可稳定通过
+
+#### 2.3.2 允许 defer 的增强项
+
+下面这些项属于 phase2.5 式增强，不阻塞进入 Phase3，但应保留在后续 backlog：
+
+1. event ordering 独立专项测试
+2. provider contract suite 统一抽象
+3. 更完整的 SSE 端到端测试矩阵
+4. restart/resume + streaming 的独立专项测试矩阵
+5. 全量输出耗时、每轮 tool loop 模型耗时、中断/恢复次数等更完整指标
+
 ## 3. Phase3：多 Agent 运行时
 
 ### 3.1 目标
@@ -174,6 +233,31 @@ phase3 的目标不是一上来做复杂协商，而是先补齐：
 - 多 Agent 生命周期事件
 - 子 agent 身份分配
 - 主/子 agent 关系传播
+
+### 3.1.1 入场条件 / 完成判定 / 非目标
+
+#### 入场条件
+
+1. Phase2 的主线 blocker 已完成
+2. 统一身份模型已经稳定，不再使用 `workflowId` 冒充 `agentId`
+3. 单 Agent 流式链路已有可重复验证的 provider / usage / SSE / observability 基线
+
+#### 完成判定
+
+Phase3 至少满足下面条件，才应视为完成：
+
+1. 多 Agent 生命周期事件已落地并可观测
+2. `AgentIdentityAllocator` 已成为统一身份分配入口
+3. 至少落地一条最小多 Agent 路线：
+   - `planner -> worker`
+   - 或 `router -> specialist`
+4. 主子 agent 的 `runId / rootAgentId / parentAgentId / agentId` 传播规则已有测试验证
+
+#### 非目标
+
+1. 复杂多 Agent 协商
+2. 群体投票 / 社会化 agent
+3. 在 Phase3 同时引入多模态扩展
 
 ### 3.2 事件模型扩展
 
@@ -246,6 +330,28 @@ phase4 的目标是：
 
 这里的关键不是先支持多少 provider，而是先把 payload 模型设计对。
 
+### 4.1.1 入场条件 / 完成判定 / 非目标
+
+#### 入场条件
+
+1. Phase3 已完成最小多 Agent 运行时
+2. 当前事件模型已能稳定区分“模型侧事件”和“运行时事件”
+3. 文本 / tool / usage / identity 语义已固定，不再频繁调整
+
+#### 完成判定
+
+Phase4 至少满足下面条件，才应视为完成：
+
+1. `payloadType` 已从文本专用扩成模态无关
+2. 至少一类非文本模态事件完成从模型侧到传输层的贯通
+3. 明确 SSE-only 子集与 WebSocket 入场边界
+
+#### 非目标
+
+1. 一上来就做完整多模态 UI
+2. 把 SSE 当成多模态唯一通道
+3. 在没有事件模型定型前先做大规模传输层重构
+
 ### 4.2 `payloadType` 扩展
 
 建议在当前基础上继续扩展：
@@ -301,13 +407,16 @@ phase4 开始，要明确传输层边界：
 
 1. 新增多 Agent 生命周期事件
 2. 落地 `AgentIdentityAllocator`
-3. 先支持最小 `planner -> worker` 路线
+3. 至少落地一条最小多 Agent 路线
+   - 推荐先做 `planner -> worker`
+   - `router -> specialist` 可作为第二条补齐路线，而不是一开始强制同时完成
 
 ### 5.3 最后做 Phase4
 
 1. 扩展 `payloadType`
 2. 扩展多模态模型事件
-3. 评估是否引入 WebSocket 作为第二输出通道
+3. 明确 SSE-only 子集
+4. 在确认 SSE-only 子集无法满足后，再引入 WebSocket 作为第二输出通道
 
 ## 6. 当前不建议优先做的内容
 
@@ -345,3 +454,58 @@ phase4 开始，要明确传输层边界：
 一句话总结：
 
 > phase1 是把框架从“同步问答骨架”推到“流式 Agent 运行时”；phase2~phase4 则是把这套运行时从“单 Agent 文本流”继续扩成“多 Agent、多模态、可观测”的统一底座。
+
+## 8. 状态矩阵（用于指导后续推进）
+
+下面这张状态矩阵的目的，是把“已经完成”“部分完成”“仍待进入后续阶段”的边界明确下来，避免后续 Phase3 / Phase4 排期时把已落地能力重新当成待办，也避免把仍未闭环的细项误写成已完成。
+
+### 8.1 Phase1 完成度
+
+| 项目 | 状态 | 说明 |
+| --- | --- | --- |
+| 统一流事件内核 | 已完成 | `ModelStreamEvent -> AgentStreamEvent` 主链路已建立，SSE/运行时统一消费该语义 |
+| OpenAI 原生流式接入 | 已完成 | `model-openai-starter` 已接入 `StreamingModelGateway` |
+| `AgentToolLoopService` 流式化 | 已完成 | 模型调用主链路已切到流式驱动 |
+| SSE 真 token / 真 final_message | 已完成 | `MODEL_TEXT_DELTA` 驱动 token，`MESSAGE_COMPLETED` 驱动 final_message |
+| 5 字段身份模型 | 已完成 | `runId / workflowId / agentId / parentAgentId / rootAgentId` 已落地并用于事件发布 |
+
+结论：
+
+- Phase1 已按当前 Spec 完成，没有遗留“主链路仍靠同步内核兜底”的问题。
+- 后续如果要调整 Phase1 相关内容，应视为“在已完成基座上演进”，而不是重新补齐 Phase1。
+
+### 8.2 Phase2 完成度
+
+| 项目 | 状态 | 说明 |
+| --- | --- | --- |
+| Provider 补齐 | 已完成 | OpenAI / Ollama / Zhipu 已接入统一流式能力；DashScope 通过 OpenAI-compatible 路线复用 |
+| usage / tokens 基础语义 | 已完成 | `USAGE_UPDATED` 已统一；同步 `chat(...)` 已可聚合 `promptTokens / completionTokens` |
+| 基础事件完成语义 | 已完成 | `MODEL_STREAM_COMPLETED`、`MESSAGE_COMPLETED`、`TOOL_CALL_*` 主语义已落地 |
+| observability / evaluation 接流 | 已完成 | 两个 starter 已消费统一流事件，并形成最小统计闭环 |
+| provider/tool-call 关键回归测试 | 已完成 | OpenAI / Ollama / Zhipu / DashScope 相关关键测试已补齐并通过 |
+| 事件排序“硬规则 + 专项测试” | 部分完成 | 关键语义已在代码与部分测试中体现，但尚未形成独立的 event-ordering 专项测试层 |
+| provider contract tests | 部分完成 | 当前以 provider 定向测试为主，尚未抽成统一 contract suite |
+| SSE end-to-end tests | 部分完成 | SSE 关键链路已有测试，但更偏 service / controller 级，还不是完整的跨 provider E2E 套件 |
+| restart/resume + streaming 联动测试 | 部分完成 | resume / restart 已有较强集成验证，但还未以“统一流事件 + 恢复链路”专项口径单列收口 |
+| 更完整 latency / 恢复指标 | 部分完成 | 首 token 延迟已接入；全量输出耗时、每轮 tool loop 模型耗时、中断/恢复次数等尚未收全 |
+
+结论：
+
+- 如果按“Phase2 主目标：把单 Agent 流式底座做稳”来判断，Phase2 主线已经完成。
+- 如果按你最初那份建设清单逐项对账，Phase2 里更准确属于“部分完成”的有 3 类：
+  - `usage / tokens / latency 语义`
+  - `事件模型稳定化`
+  - `测试体系补强`
+- 因此当前更准确的结论是：**Phase2 主线完成，细项仍有部分增强空间**，但这些增强项不阻塞进入 Phase3。
+
+### 8.3 后续推进建议
+
+基于当前状态，后续工作建议按下面顺序推进：
+
+1. 进入 Phase3，优先做多 Agent 生命周期事件和 `AgentIdentityAllocator`
+2. 如果 Phase3 启动前想再补一轮 Phase2 细项，优先补：
+   - provider contract tests
+   - event ordering 专项测试
+   - restart/resume + streaming 联动专项测试
+   - 更完整 latency / 中断恢复指标
+3. Phase4 再扩展 payloadType、多模态模型事件和第二传输通道（例如 WebSocket）
