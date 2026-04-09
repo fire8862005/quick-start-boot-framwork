@@ -72,9 +72,9 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 | Phase2 | 事件模型稳定化 | Partial | 完成语义与关键事件已落地，但还没有独立 event-ordering 套件 | 补 event ordering 专项测试 | 排序/完成语义既有代码约束又有专项测试 | 否 |
 | Phase2 | observability / evaluation 接流 | Done | 两个 starter 已消费统一流事件并形成最小统计闭环 | 无 | token/tool/首 token 延迟已接通 | 否 |
 | Phase2 | 测试体系补强 | Partial | provider 定向测试、tool-call chunk、SSE/恢复相关测试已有覆盖 | 视需要补 contract suite 与更完整 E2E 矩阵 | 核心链路有专项测试，增强项不阻塞 Phase3 | 否 |
-| Phase3 | 多 Agent 生命周期事件 | Todo | 尚未进入实现 | 落地 `AGENT_*` 事件族 | 生命周期与 handoff 可观测 | 是 |
-| Phase3 | `AgentIdentityAllocator` | Todo | 尚未进入实现 | 统一身份分配器 | 子 agent 不再手搓 id | 是 |
-| Phase3 | 最小多 Agent 编排 | Todo | 尚未进入实现 | 至少落地一条最小多 Agent 路线 | 最小多 Agent 调度闭环可用 | 是 |
+| Phase3 | 多 Agent 生命周期事件 | Done | `AGENT_STARTED / AGENT_COMPLETED / AGENT_FAILED / AGENT_SPAWNED / AGENT_HANDOFF` 已落地 | 无 | 生命周期与 handoff 可观测 | 否 |
+| Phase3 | `AgentIdentityAllocator` | Done | 子 agent 身份已统一从分配器生成 | 无 | 子 agent 不再手搓 id | 否 |
+| Phase3 | 最小多 Agent 编排 | Done | `planner -> worker` 已落地并通过集成验证 | `router -> specialist` 作为后续增强 | 至少一条最小多 Agent 调度闭环可用 | 否 |
 | Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
 | Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
 
@@ -259,6 +259,42 @@ Phase3 至少满足下面条件，才应视为完成：
 2. 群体投票 / 社会化 agent
 3. 在 Phase3 同时引入多模态扩展
 
+### 3.1.2 当前完成状态（截至 2026-04-09）
+
+当前 Phase3 的最小闭环已经落地，范围明确限定为 `planner -> worker`：
+
+1. 多 Agent 生命周期事件已落地
+   - 已新增：
+     - `AGENT_STARTED`
+     - `AGENT_COMPLETED`
+     - `AGENT_FAILED`
+     - `AGENT_HANDOFF`
+     - `AGENT_SPAWNED`
+2. 统一身份分配器已落地
+   - `AgentIdentityAllocator`
+     已成为子 agent `agentId` 的统一生成入口
+   - `AgentRuntimeService.initializeChildState(...)`
+     已负责共享 `runId`、传播 `parentAgentId / rootAgentId`，并初始化 child state
+3. LiteFlow 最小多 Agent 路线已落地
+   - `ChildAgentExecutor`
+     作为统一 child 执行入口
+   - `LiteflowChildAgentExecutor`
+     负责在同一 `runId` 内执行子 workflow，并发布 `AGENT_*` 生命周期事件
+   - `planner-worker-phase3-flow.el.xml`
+     已验证 `planner -> worker` 在同一 run 内闭环执行
+4. 事件发布边界已收口
+   - `AgentStreamEventPublisherSupport`
+     已作为共享 helper，统一处理：
+     - 5 字段身份解析
+     - `AgentStreamEvent` 构造
+     - “发布失败不打断主流程”的边界
+
+当前这一版的结论应表述为：
+
+- **Phase3 最小闭环已完成**
+- **`router -> specialist` 仍未进入当前已完成范围**
+- **后续如果继续扩 Phase3，应视为在已落地最小多 Agent 运行时之上扩展，而不是继续补最小闭环**
+
 ### 3.2 事件模型扩展
 
 建议新增这类运行时事件：
@@ -319,6 +355,20 @@ phase3 要保证：
 - 子 agent 自己生成新的 `agentId`
 
 也就是说，phase1 打好的 5 字段身份模型，到 phase3 才真正开始发挥作用。
+
+### 3.6 Phase3 当前 defer 边界
+
+为了避免 README、Spec 和后续实现口径再次漂移，这里把当前未进入已完成范围的内容明确列出：
+
+1. `router -> specialist`
+   - 还没有进入实现
+   - 不能在对外文档中表述成“Phase3 已支持的第二条多 Agent 路线”
+2. 子 agent 中断 / 审批恢复语义
+   - 当前没有作为 Phase3 最小闭环承诺项
+   - 后续若进入实现，应补单独 spec 与专项测试
+3. 更复杂的多 Agent 编排策略
+   - 包括多 agent 协商、群体投票、自反式 agent 社会
+   - 继续保持为非目标
 
 ## 4. Phase4：多模态
 
@@ -502,8 +552,8 @@ phase4 开始，要明确传输层边界：
 
 基于当前状态，后续工作建议按下面顺序推进：
 
-1. 进入 Phase3，优先做多 Agent 生命周期事件和 `AgentIdentityAllocator`
-2. 如果 Phase3 启动前想再补一轮 Phase2 细项，优先补：
+1. Phase3 最小闭环已完成；如果继续扩 Phase3，优先做 `router -> specialist` 与更完整的 child interrupt / resume 语义
+2. 如果要回头再补一轮 Phase2 细项，优先补：
    - provider contract tests
    - event ordering 专项测试
    - restart/resume + streaming 联动专项测试

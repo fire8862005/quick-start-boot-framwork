@@ -470,7 +470,8 @@ sequenceDiagram
 - LiteFlow 负责控制流，AI 骨架不再自研并行/子流程/复杂条件引擎
 - 默认工作流规则文件为 `classpath:liteflow/flow.el.xml`
 - 如果业务需要拆成多份规则文件，再显式配置成 `classpath*:liteflow/*.el.xml`
-- 多 Agent、Planner、多模态能力后置，在当前分层之上继续扩展
+- Phase3 当前已经落地最小多 Agent 运行时：`planner -> worker`
+- `router -> specialist` 与多模态仍顺延到后续阶段
 
 ## 最小接入方式
 
@@ -1364,6 +1365,48 @@ AgentResponse response = agentGateway.start(request);
 #### 恢复语义（resume）
 
 `resume(runId, command)` 会从 checkpoint 里原样恢复 `AgentState`，因此身份字段（`agentId/parentAgentId/rootAgentId`）不会在恢复阶段重新生成或被覆盖；这保证同一个 run 在“中断前后”的事件归属稳定一致。
+
+#### Phase3 最小多 Agent 运行时（当前状态）
+
+当前 Phase3 已经先落地一条最小可运行路线：`planner -> worker`。
+
+这版不是“每个 agent 都单独开 run”，而是明确保持：
+
+- 主 agent 与子 agent 共用同一个 `runId`
+- 子 agent 只切换自己的 `workflowId`
+- 子 agent 继承父级 `rootAgentId`
+- 子 agent 的 `parentAgentId` 固定指向父 agent
+
+当前职责边界如下：
+
+- `AgentIdentityAllocator`
+  - 负责统一生成子 agent 的 `agentId`
+  - 负责保证 `agentId / parentAgentId / rootAgentId` 的传播规则一致
+- `ChildAgentExecutor`
+  - 负责在当前 run 内派生并执行子 workflow
+  - 当前 LiteFlow 实现为 `LiteflowChildAgentExecutor`
+- `AgentStreamEventPublisherSupport`
+  - 负责统一按运行态身份构造 `AgentStreamEvent`
+  - 负责把“发布失败不打断主流程”作为共享边界，避免不同入口各自实现一套
+
+当前已经对外稳定的多 Agent 生命周期事件有：
+
+- `AGENT_SPAWNED`
+  - 表示父 agent 已派生子 agent scope
+- `AGENT_HANDOFF`
+  - 表示控制权已从父 agent 交给子 agent
+- `AGENT_STARTED`
+  - 表示子 agent workflow 已开始执行
+- `AGENT_COMPLETED`
+  - 表示子 agent 成功完成
+- `AGENT_FAILED`
+  - 表示子 agent 执行失败；无论是返回失败响应还是执行过程直接抛异常，都会发布该事件
+
+当前完成边界要点：
+
+- 只承诺 `planner -> worker` 最小闭环
+- 已有测试覆盖同 `runId` 下的父子身份传播与生命周期事件顺序
+- `router -> specialist` 还没有进入这一版 README 所描述的已完成能力范围
 
 ## 常用配置
 
