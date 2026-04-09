@@ -1,7 +1,9 @@
 package org.dw.ai.orchestration.liteflow.runtime;
 
+import java.util.Map;
 import java.util.List;
 
+import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentResponse;
@@ -131,6 +133,65 @@ class LiteflowChildAgentExecutorTest {
         assertThat(eventCaptor.getAllValues().get(0).payload())
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.map(String.class, Object.class))
                 .containsEntry("agentRole", "child");
+    }
+
+    @Test
+    void shouldCarryRouteMetadataForSpawnedAndHandoffLifecycleEvents() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+
+        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
+        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        AgentState completedState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        completedState.moveToNode("workerReplyCmp");
+        completedState.updateOutputText("worker-finished");
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest(
+                "worker-analysis",
+                "summarize user intent",
+                "worker",
+                Map.of(
+                        AgentChildExecutionMetadataKeys.ROUTE_NODE_ID, "plannerSpawnWorkerCmp",
+                        AgentChildExecutionMetadataKeys.ROUTE_KEY, "analysis",
+                        AgentChildExecutionMetadataKeys.SPECIALIST_KIND, "reasoner"));
+
+        LiteflowResponse response = mock(LiteflowResponse.class);
+        AgentFlowContext flowContext = new AgentFlowContext();
+        flowContext.setState(completedState);
+
+        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
+        when(response.isSuccess()).thenReturn(true);
+        when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
+
+        LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
+        executor.execute(parentState, request);
+
+        ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(publisher, times(4)).publish(eventCaptor.capture());
+        List<AgentStreamEvent> events = eventCaptor.getAllValues();
+
+        AgentStreamEvent spawnedEvent = events.stream()
+                .filter(event -> event.eventType() == AgentStreamEventType.AGENT_SPAWNED)
+                .findFirst()
+                .orElseThrow();
+        assertThat(spawnedEvent.payload())
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.map(String.class, Object.class))
+                .containsEntry("routeNodeId", "plannerSpawnWorkerCmp")
+                .containsEntry("routeKey", "analysis")
+                .containsEntry("specialistKind", "reasoner");
+
+        AgentStreamEvent handoffEvent = events.stream()
+                .filter(event -> event.eventType() == AgentStreamEventType.AGENT_HANDOFF)
+                .findFirst()
+                .orElseThrow();
+        assertThat(handoffEvent.payload())
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.map(String.class, Object.class))
+                .containsEntry("routeNodeId", "plannerSpawnWorkerCmp")
+                .containsEntry("routeKey", "analysis")
+                .containsEntry("specialistKind", "reasoner");
     }
 
     private static AgentState buildState(String runId,

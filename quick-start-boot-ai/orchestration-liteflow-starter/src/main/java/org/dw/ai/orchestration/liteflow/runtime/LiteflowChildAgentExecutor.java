@@ -3,6 +3,7 @@ package org.dw.ai.orchestration.liteflow.runtime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentResponse;
@@ -46,12 +47,9 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
     public AgentResponse execute(AgentState parentState, AgentChildExecutionRequest request) {
         AgentState childState = this.agentRuntimeService.initializeChildState(parentState, request);
         long[] sequence = new long[]{1L};
-        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_SPAWNED, payloadOf(
-                "childWorkflowId", childState.getWorkflowId(),
-                "agentRole", normalizeAgentRole(request.agentRole())));
-        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_HANDOFF, payloadOf(
-                "fromAgentId", parentState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
-                "toAgentId", childState.getAttribute(AgentStateAttributeKeys.AGENT_ID)));
+        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_SPAWNED, buildSpawnedPayload(childState, request));
+        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_HANDOFF,
+                buildHandoffPayload(parentState, childState, request));
         publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_STARTED, payloadOf(
                 "workflowId", childState.getWorkflowId(),
                 null, null));
@@ -113,6 +111,45 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
     }
 
     /**
+     * AGENT_SPAWNED 事件统一在这里组装 payload，避免调用点分散后出现字段漂移。
+     */
+    private static Map<String, Object> buildSpawnedPayload(AgentState childState, AgentChildExecutionRequest request) {
+        Map<String, Object> basePayload = payloadOf(
+                "childWorkflowId", childState.getWorkflowId(),
+                "agentRole", normalizeAgentRole(request.agentRole()));
+        return mergeRouterMetadata(basePayload, request == null ? null : request.attributes());
+    }
+
+    /**
+     * AGENT_HANDOFF 事件统一在这里组装 payload，确保与 AGENT_SPAWNED 的路由元数据口径一致。
+     */
+    private static Map<String, Object> buildHandoffPayload(AgentState parentState,
+                                                           AgentState childState,
+                                                           AgentChildExecutionRequest request) {
+        Map<String, Object> basePayload = payloadOf(
+                "fromAgentId", parentState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
+                "toAgentId", childState.getAttribute(AgentStateAttributeKeys.AGENT_ID));
+        return mergeRouterMetadata(basePayload, request == null ? null : request.attributes());
+    }
+
+    /**
+     * 把路由元数据映射为生命周期事件稳定字段，缺省值统一忽略，避免覆盖已有 payload 语义。
+     */
+    private static Map<String, Object> mergeRouterMetadata(Map<String, Object> payload, Map<String, Object> attributes) {
+        Map<String, Object> mergedPayload = new LinkedHashMap<>();
+        if (payload != null && !payload.isEmpty()) {
+            mergedPayload.putAll(payload);
+        }
+        putIfPresent(mergedPayload, "routeNodeId",
+                normalizeTextAttribute(attributes, AgentChildExecutionMetadataKeys.ROUTE_NODE_ID));
+        putIfPresent(mergedPayload, "routeKey",
+                normalizeTextAttribute(attributes, AgentChildExecutionMetadataKeys.ROUTE_KEY));
+        putIfPresent(mergedPayload, "specialistKind",
+                normalizeTextAttribute(attributes, AgentChildExecutionMetadataKeys.SPECIALIST_KIND));
+        return Map.copyOf(mergedPayload);
+    }
+
+    /**
      * 生命周期事件当前只需要轻量结构，但 `Map.of(...)` 不接受 null，这里统一做一次去空封装，
      * 避免 child workflow / role / outputText 缺省时把执行链路打断。
      */
@@ -139,6 +176,21 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
             return "child";
         }
         return normalized;
+    }
+
+    private static String normalizeTextAttribute(Map<String, Object> attributes, String key) {
+        if (attributes == null || attributes.isEmpty() || key == null || key.isBlank()) {
+            return null;
+        }
+        Object value = attributes.get(key);
+        if (value == null) {
+            return null;
+        }
+        String text = String.valueOf(value).trim();
+        if (text.isBlank() || "null".equalsIgnoreCase(text)) {
+            return null;
+        }
+        return text;
     }
 
     private static String resolveErrorMessage(LiteflowResponse response, Throwable throwable) {
