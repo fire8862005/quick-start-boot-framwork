@@ -2,8 +2,10 @@ package org.dw.ai.orchestration.liteflow;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageRole;
@@ -62,7 +64,13 @@ class LiteflowRouterSpecialistIntegrationTest {
 
             assertThat(response.status()).isEqualTo(AgentRunStatus.COMPLETED);
             assertThat(response.outputText()).isEqualTo("time-specialist-finished");
-            assertLifecycleEventsForRole(response, publishedEvents, "time-specialist");
+            assertLifecycleEventsForRole(
+                    response,
+                    publishedEvents,
+                    "time-specialist",
+                    "routerInvokeTimeSpecialistCmp",
+                    "time",
+                    "time-specialist");
         }
         finally {
             closeable.close();
@@ -79,7 +87,13 @@ class LiteflowRouterSpecialistIntegrationTest {
 
             assertThat(response.status()).isEqualTo(AgentRunStatus.COMPLETED);
             assertThat(response.outputText()).isEqualTo("todo-specialist-finished");
-            assertLifecycleEventsForRole(response, publishedEvents, "todo-specialist");
+            assertLifecycleEventsForRole(
+                    response,
+                    publishedEvents,
+                    "todo-specialist",
+                    "routerInvokeTodoSpecialistCmp",
+                    "todo",
+                    "todo-specialist");
         }
         finally {
             closeable.close();
@@ -88,7 +102,10 @@ class LiteflowRouterSpecialistIntegrationTest {
 
     private static void assertLifecycleEventsForRole(AgentResponse response,
                                                      List<AgentStreamEvent> publishedEvents,
-                                                     String specialistRole) {
+                                                     String specialistRole,
+                                                     String expectedRouteNodeId,
+                                                     String expectedRouteKey,
+                                                     String expectedSpecialistKind) {
         // 这里验证的是 child executor 产出的生命周期事件，而不是主链路 MESSAGE_COMPLETED。
         assertThat(publishedEvents)
                 .extracting(AgentStreamEvent::eventType)
@@ -107,6 +124,26 @@ class LiteflowRouterSpecialistIntegrationTest {
                 .filter(event -> event.eventType() == AgentStreamEventType.AGENT_STARTED)
                 .map(AgentStreamEvent::agentId))
                 .anyMatch(agentId -> agentId != null && agentId.contains(specialistRole));
+
+        AgentStreamEvent spawnedEvent = publishedEvents.stream()
+                .filter(event -> event.eventType() == AgentStreamEventType.AGENT_SPAWNED)
+                .findFirst()
+                .orElseThrow();
+        assertThat(spawnedEvent.payload())
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.map(String.class, Object.class))
+                .containsEntry("routeNodeId", expectedRouteNodeId)
+                .containsEntry("routeKey", expectedRouteKey)
+                .containsEntry("specialistKind", expectedSpecialistKind);
+
+        AgentStreamEvent handoffEvent = publishedEvents.stream()
+                .filter(event -> event.eventType() == AgentStreamEventType.AGENT_HANDOFF)
+                .findFirst()
+                .orElseThrow();
+        assertThat(handoffEvent.payload())
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.map(String.class, Object.class))
+                .containsEntry("routeNodeId", expectedRouteNodeId)
+                .containsEntry("routeKey", expectedRouteKey)
+                .containsEntry("specialistKind", expectedSpecialistKind);
     }
 
     @SpringBootApplication(scanBasePackageClasses = LiteflowRouterSpecialistIntegrationTest.class)
@@ -174,7 +211,14 @@ class LiteflowRouterSpecialistIntegrationTest {
             // router 节点通过 ChildAgentExecutor 派发 time specialist，要求与父级共享同一 runId。
             AgentResponse childResponse = this.childAgentExecutor.execute(
                     flowContext.getState(),
-                    new AgentChildExecutionRequest("time-specialist", flowContext.getState().getInputText(), "time-specialist"));
+                    new AgentChildExecutionRequest(
+                            "time-specialist",
+                            flowContext.getState().getInputText(),
+                            "time-specialist",
+                            Map.of(
+                                    AgentChildExecutionMetadataKeys.ROUTE_NODE_ID, "routerInvokeTimeSpecialistCmp",
+                                    AgentChildExecutionMetadataKeys.ROUTE_KEY, "time",
+                                    AgentChildExecutionMetadataKeys.SPECIALIST_KIND, "time-specialist")));
             flowContext.getState().updateOutputText(childResponse.outputText());
             flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, childResponse.outputText()));
         }
@@ -191,7 +235,14 @@ class LiteflowRouterSpecialistIntegrationTest {
             // router 节点通过 ChildAgentExecutor 派发 todo specialist，要求与父级共享同一 runId。
             AgentResponse childResponse = this.childAgentExecutor.execute(
                     flowContext.getState(),
-                    new AgentChildExecutionRequest("todo-specialist", flowContext.getState().getInputText(), "todo-specialist"));
+                    new AgentChildExecutionRequest(
+                            "todo-specialist",
+                            flowContext.getState().getInputText(),
+                            "todo-specialist",
+                            Map.of(
+                                    AgentChildExecutionMetadataKeys.ROUTE_NODE_ID, "routerInvokeTodoSpecialistCmp",
+                                    AgentChildExecutionMetadataKeys.ROUTE_KEY, "todo",
+                                    AgentChildExecutionMetadataKeys.SPECIALIST_KIND, "todo-specialist")));
             flowContext.getState().updateOutputText(childResponse.outputText());
             flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, childResponse.outputText()));
         }
