@@ -45,6 +45,60 @@
 5. Web / SSE / 查询接口能表达 run tree 关系
 6. 为后续多层委派、并行 child、多模态调度打下清晰的数据模型基础
 
+## 2.1 阶段定位
+
+这份设计文档对应的是：
+
+- Phase3 已完成 `planner -> worker` 与 `router -> specialist` 两条最小多 Agent 路线之后
+- 继续补 Phase3 的增强项：
+  - `child manual interrupt / resume`
+
+它不是 Phase4 多模态设计，也不是 Phase2 稳态增强设计。
+
+## 2.2 后续计划（基于本设计）
+
+如果这份设计被接受，后续建议按下面顺序推进：
+
+1. 先实现 `child manual interrupt / resume`
+   - 把 child 从“parent run 内 scope”升级成独立 child run
+   - 打通最小恢复闭环
+2. 再补 run tree 查询与 Web/SSE 聚合视角
+   - 让前端和调试链路能正确看到 parent / child 关系
+3. 再补 `child approval interrupt / resume`
+   - 这是本设计明确 defer 的下一阶段
+4. 最后视需要补更复杂编排
+   - 并行 child
+   - child failure 补偿分支
+   - 多层 child 恢复
+
+## 2.3 进入条件
+
+这份设计对应实现真正开始前，应满足下面条件：
+
+1. Phase3 两条最小多 Agent 路线已完成并稳定
+   - `planner -> worker`
+   - `router -> specialist`
+2. 统一身份模型已稳定
+   - `agentId / parentAgentId / rootAgentId`
+3. 当前运行时已具备单 run 的 interrupt / resume 基础能力
+4. 当前 checkpoint / run / interrupt 持久化链路可稳定工作
+
+## 2.4 当前进入状态
+
+截至这份设计文档落盘时，进入条件状态如下：
+
+| 条件 | 当前状态 | 说明 |
+| --- | --- | --- |
+| `planner -> worker` 已完成 | 已满足 | 已落地并验证 |
+| `router -> specialist` 已完成 | 已满足 | 已落地并验证 |
+| 统一身份模型已稳定 | 已满足 | Phase1 / Phase3 已收口 |
+| 单 run interrupt / resume 基础能力已存在 | 已满足 | 当前 parent run 已支持 interrupt / resume |
+| checkpoint / run / interrupt 持久化链路可用 | 已满足 | 当前主链路已在使用 |
+
+结论：
+
+- **这份设计已经具备进入 implementation plan 的条件**
+
 ## 3. 方案选择
 
 围绕 child interrupt / resume，有三种候选方案：
@@ -360,6 +414,51 @@ Web / API 层至少要支持：
    - child resume
    - parent 继续完成
 
+## 11.1 验收条件
+
+为了避免后续实现阶段把“主链路能跑”和“能力真正验收通过”混在一起，这里把验收条件单独写明：
+
+1. child run 能独立创建 run record
+2. child run 能独立写 checkpoint
+3. child run manual interrupt 后，child 自己进入 `INTERRUPTED`
+4. child manual interrupt 后，parent 进入 `WAITING_CHILD`
+5. `resume(childRunId, command)` 能只恢复 child run
+6. child 恢复完成后，parent 能继续完成，而不是整条 parent 流程重建
+7. `resume(parentRunId, command)` 在 parent 等待 child 时，会明确提示正确的 child target
+8. 查询接口至少能查到：
+   - `parentRunId`
+   - `childRunId`
+   - `rootRunId`
+   - 当前 pending child
+9. SSE / 流事件至少能表达 run tree 关系
+10. end-to-end 测试完整覆盖：
+    - parent dispatch child
+    - child manual interrupt
+    - child resume
+    - parent continue and complete
+
+## 11.2 验收状态
+
+截至当前设计阶段，这些验收条件状态统一记为：
+
+| 验收项 | 当前状态 | 说明 |
+| --- | --- | --- |
+| child 独立 run record | 未开始 | 设计已定，尚未实现 |
+| child 独立 checkpoint | 未开始 | 设计已定，尚未实现 |
+| child manual interrupt | 未开始 | 设计已定，尚未实现 |
+| parent `WAITING_CHILD` | 未开始 | 设计已定，尚未实现 |
+| child resume | 未开始 | 设计已定，尚未实现 |
+| parent continue after child resume | 未开始 | 设计已定，尚未实现 |
+| resume target 提示 | 未开始 | 设计已定，尚未实现 |
+| run tree 查询 | 未开始 | 设计已定，尚未实现 |
+| run tree SSE / event 聚合 | 未开始 | 设计已定，尚未实现 |
+| e2e 测试闭环 | 未开始 | 设计已定，尚未实现 |
+
+结论：
+
+- **当前状态是“设计完成，验收尚未开始”**
+- 后续只有在实现与专项验证都完成后，才允许把这些项从“未开始”改成“已完成”或“部分完成”
+
 ## 12. 非目标
 
 本设计明确不覆盖：
@@ -381,3 +480,10 @@ Web / API 层至少要支持：
 - **事件流中心从单 run 升级为 run tree**
 
 这版虽然比“同 runId child scope”更重，但它是从实现语义和长期架构上都更干净的最优解。
+
+当前文档状态总结：
+
+- 设计：已完成
+- 进入条件：已满足
+- implementation plan：待开始
+- 实现验收：未开始
