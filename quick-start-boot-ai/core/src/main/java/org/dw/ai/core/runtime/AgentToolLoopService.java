@@ -233,7 +233,7 @@ public class AgentToolLoopService {
                                          AgentStreamEventType eventType,
                                          AgentStreamPayloadType payloadType,
                                          Object payload) {
-        AgentIdentity identity = resolveIdentity(state);
+        AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
         safePublish(this.agentStreamPublisher, new AgentStreamEvent(
                 AgentIds.newId(),
                 state.getRunId(),
@@ -264,46 +264,6 @@ public class AgentToolLoopService {
             log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
                     event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
         }
-    }
-
-    /**
-     * 统一从 AgentState 解析事件身份字段。
-     * <p>
-     * 优先使用显式身份字段；当显式字段缺失时，使用确定性的兜底规则避免“同一次运行不同发布点身份不一致”。
-     */
-    private static AgentIdentity resolveIdentity(AgentState state) {
-        if (state == null) {
-            return new AgentIdentity(null, null, null);
-        }
-        String agentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.AGENT_ID));
-        if (agentId == null) {
-            // 与运行时身份模型保持一致：显式 AGENT_ID 缺失时，稳定兜底为 agent:<runId>:root
-            String runId = normalizeBlank(state.getRunId());
-            if (runId != null) {
-                agentId = "agent:" + runId + ":root";
-            }
-        }
-        String parentAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID));
-        String rootAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID));
-        if (rootAgentId == null) {
-            // rootAgentId 缺失时，确保有稳定值，便于串联整条调用链
-            rootAgentId = agentId;
-        }
-        return new AgentIdentity(agentId, parentAgentId, rootAgentId);
-    }
-
-    private static String normalizeBlank(String text) {
-        if (text == null) {
-            return null;
-        }
-        String trimmed = text.trim();
-        if (trimmed.isBlank() || "null".equalsIgnoreCase(trimmed)) {
-            return null;
-        }
-        return trimmed;
-    }
-
-    private record AgentIdentity(String agentId, String parentAgentId, String rootAgentId) {
     }
 
     private record ToolLoopModelResult(String text, List<AgentToolCallRequest> toolCalls) {
@@ -352,7 +312,7 @@ public class AgentToolLoopService {
             if (agentType == null || agentPayloadType == null) {
                 return;
             }
-            AgentIdentity identity = resolveIdentity(state);
+            AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
             safePublish(this.publisher, new AgentStreamEvent(
                     AgentIds.newId(),
                     state.getRunId(),

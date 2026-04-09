@@ -3,7 +3,6 @@ package org.dw.ai.orchestration.liteflow.gateway;
 import java.time.LocalDateTime;
 
 import org.dw.ai.api.gateway.AgentGateway;
-import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentState;
@@ -12,6 +11,7 @@ import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
 import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.AgentStreamPublisher;
+import org.dw.ai.core.runtime.AgentStreamIdentityResolver;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
@@ -89,7 +89,7 @@ public class LiteflowAgentGateway implements AgentGateway {
         if (state == null || response == null) {
             return;
         }
-        AgentIdentity identity = resolveIdentity(state);
+        AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
         safePublish(new AgentStreamEvent(
                 AgentIds.newId(),
                 state.getRunId(),
@@ -121,50 +121,6 @@ public class LiteflowAgentGateway implements AgentGateway {
             log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
                     event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
         }
-    }
-
-    private String resolveAgentId(AgentState state) {
-        // 保留方法签名，避免误用；真实逻辑统一走 resolveIdentity
-        return resolveIdentity(state).agentId();
-    }
-
-    /**
-     * 统一从 AgentState 解析事件身份字段。
-     * <p>
-     * 优先使用显式身份字段；当显式字段缺失时，使用确定性的兜底规则避免“同一次运行不同发布点身份不一致”。
-     */
-    private AgentIdentity resolveIdentity(AgentState state) {
-        if (state == null) {
-            return new AgentIdentity(null, null, null);
-        }
-        String agentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.AGENT_ID));
-        if (agentId == null) {
-            // 与运行时身份模型保持一致：显式 AGENT_ID 缺失时，稳定兜底为 agent:<runId>:root
-            String runId = normalizeBlank(state.getRunId());
-            if (runId != null) {
-                agentId = "agent:" + runId + ":root";
-            }
-        }
-        String parentAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID));
-        String rootAgentId = normalizeBlank(state.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID));
-        if (rootAgentId == null) {
-            rootAgentId = agentId;
-        }
-        return new AgentIdentity(agentId, parentAgentId, rootAgentId);
-    }
-
-    private static String normalizeBlank(String text) {
-        if (text == null) {
-            return null;
-        }
-        String trimmed = text.trim();
-        if (trimmed.isBlank() || "null".equalsIgnoreCase(trimmed)) {
-            return null;
-        }
-        return trimmed;
-    }
-
-    private record AgentIdentity(String agentId, String parentAgentId, String rootAgentId) {
     }
 
 }
