@@ -103,6 +103,56 @@ class AgentToolLoopServiceTest {
     }
 
     @Test
+    void shouldPublishUsageEventsFromModelStream() {
+        StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
+        AgentToolRegistry registry = mock(AgentToolRegistry.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        ToolInvocationHandler toolInvocationHandler = mock(ToolInvocationHandler.class);
+        AgentStreamPublisher agentStreamPublisher = mock(AgentStreamPublisher.class);
+
+        when(registry.descriptors()).thenReturn(List.of());
+        doAnswer(invocation -> {
+            org.dw.ai.api.port.ModelStreamSink sink = invocation.getArgument(1);
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.USAGE_UPDATED,
+                    ModelStreamPayloadType.USAGE,
+                    Map.of("promptTokens", 12, "completionTokens", 34),
+                    1L));
+            sink.onEvent(new ModelStreamEvent(
+                    ModelStreamEventType.TEXT_DELTA,
+                    ModelStreamPayloadType.TEXT_DELTA,
+                    Map.of("text", "hello"),
+                    2L));
+            sink.onComplete();
+            return null;
+        }).when(modelGateway).streamChat(any(), any());
+
+        AgentToolLoopService service = new AgentToolLoopService(
+                modelGateway,
+                agentStreamPublisher,
+                registry,
+                observer,
+                new AgentExecutionOptions(1, 5),
+                runtimeService,
+                toolInvocationHandler);
+        AgentState state = new AgentState();
+        state.bindRunContext("run-usage", "wf-usage", "u1", "s1", null);
+        state.moveToNode("agentToolLoopCmp");
+
+        service.execute(state);
+
+        ArgumentCaptor<AgentStreamEvent> captor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(agentStreamPublisher, atLeastOnce()).publish(captor.capture());
+        AgentStreamEvent usageEvent = captor.getAllValues().stream()
+                .filter(event -> event.eventType() == AgentStreamEventType.MODEL_USAGE_UPDATED)
+                .findFirst()
+                .orElseThrow();
+        assertThat(usageEvent.payloadType()).isEqualTo(AgentStreamPayloadType.USAGE);
+        assertThat(usageEvent.payload()).isEqualTo(Map.of("promptTokens", 12, "completionTokens", 34));
+    }
+
+    @Test
     void shouldFallbackRootAgentIdToAgentIdWhenOnlyAgentIdExplicitPresent() {
         StreamingModelGateway modelGateway = mock(StreamingModelGateway.class);
         AgentToolRegistry registry = mock(AgentToolRegistry.class);

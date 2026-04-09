@@ -127,6 +127,43 @@ class SpringAiOpenAiModelGatewayTest {
         assertThat(toolCall.argumentsJson()).isEqualTo("{\"city\":\"shanghai\"}");
     }
 
+    @Test
+    void shouldPublishUsageUpdatesAndAggregateUsageIntoChatResponse() {
+        OpenAiChatModel chatModel = Mockito.mock(OpenAiChatModel.class);
+        JsonOperations jsonOperations = Mockito.mock(JsonOperations.class);
+        SpringAiOpenAiModelGateway gateway = new SpringAiOpenAiModelGateway(chatModel, null, jsonOperations);
+
+        ChatResponse chunk = Mockito.mock(ChatResponse.class, RETURNS_DEEP_STUBS);
+        when(chunk.getResult().getOutput().getText()).thenReturn("hello");
+        when(chunk.getResult().getOutput().hasToolCalls()).thenReturn(false);
+        when(chunk.getMetadata().getUsage().getPromptTokens()).thenReturn(12);
+        when(chunk.getMetadata().getUsage().getCompletionTokens()).thenReturn(34);
+
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(chunk));
+
+        AgentModelChatRequest request = new AgentModelChatRequest(
+                null,
+                List.of(new AgentMessage(AgentMessageRole.USER, "say hello")),
+                List.of(),
+                Map.of());
+
+        CollectingSink sink = new CollectingSink();
+        gateway.streamChat(request, sink);
+
+        assertThat(sink.error).isNull();
+        assertThat(sink.completed).isTrue();
+        ModelStreamEvent usageEvent = sink.events.stream()
+                .filter(event -> event.eventType() == ModelStreamEventType.USAGE_UPDATED)
+                .findFirst()
+                .orElseThrow();
+        assertThat(usageEvent.payload()).isEqualTo(Map.of("promptTokens", 12, "completionTokens", 34));
+
+        AgentModelChatResponse response = gateway.chat(request);
+        assertThat(response.text()).isEqualTo("hello");
+        assertThat(response.promptTokens()).isEqualTo(12);
+        assertThat(response.completionTokens()).isEqualTo(34);
+    }
+
     private static class CollectingSink implements ModelStreamSink {
 
         private final List<ModelStreamEvent> events = new ArrayList<>();

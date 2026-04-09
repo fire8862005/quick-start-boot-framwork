@@ -16,9 +16,12 @@ import org.dw.ai.api.port.StreamingModelGateway;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import reactor.core.publisher.Flux;
 
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.zhipuai.ZhiPuAiChatModel;
 import quick.start.boot.json.api.JsonOperations;
@@ -40,13 +43,10 @@ class SpringAiZhipuModelGatewayTest {
 
         assertThat(gateway).isInstanceOf(StreamingModelGateway.class);
 
-        ChatResponse chunk1 = Mockito.mock(ChatResponse.class, RETURNS_DEEP_STUBS);
-        when(chunk1.getResult().getOutput().getText()).thenReturn("he");
-        when(chunk1.getResult().getOutput().hasToolCalls()).thenReturn(false);
-
-        ChatResponse chunk2 = Mockito.mock(ChatResponse.class, RETURNS_DEEP_STUBS);
-        when(chunk2.getResult().getOutput().getText()).thenReturn("llo");
-        when(chunk2.getResult().getOutput().hasToolCalls()).thenReturn(false);
+        ChatResponse chunk1 = new ChatResponse(List.of(new Generation(new AssistantMessage("he"))));
+        ChatResponse chunk2 = new ChatResponse(
+                List.of(new Generation(new AssistantMessage("llo"))),
+                ChatResponseMetadata.builder().usage(new DefaultUsage(12, 34)).build());
 
         when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(chunk1, chunk2));
         when(chatModel.call(any(Prompt.class))).thenThrow(new IllegalStateException("不应走同步 call"));
@@ -70,10 +70,17 @@ class SpringAiZhipuModelGatewayTest {
                 .map(event -> String.valueOf(((Map<?, ?>) event.payload()).get("text")))
                 .toList();
         assertThat(textDeltas).containsExactly("he", "llo");
+        List<ModelStreamEvent> usageEvents = sink.events.stream()
+                .filter(event -> event.eventType() == ModelStreamEventType.USAGE_UPDATED)
+                .toList();
+        assertThat(usageEvents).isNotEmpty();
+        assertThat(usageEvents.get(usageEvents.size() - 1).payload()).isEqualTo(Map.of("promptTokens", 12, "completionTokens", 34));
 
         AgentModelChatResponse response = gateway.chat(request);
         assertThat(response).isNotNull();
         assertThat(response.text()).isEqualTo("hello");
+        assertThat(response.promptTokens()).isEqualTo(12);
+        assertThat(response.completionTokens()).isEqualTo(34);
         verify(chatModel, never()).call(any(Prompt.class));
     }
 

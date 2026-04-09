@@ -51,6 +51,20 @@ class AgentStreamContractTest {
     }
 
     @Test
+    void shouldExposeStableUsageStreamEnvelope() {
+        ModelStreamEvent event = new ModelStreamEvent(
+                ModelStreamEventType.USAGE_UPDATED,
+                ModelStreamPayloadType.USAGE,
+                Map.of("promptTokens", 12, "completionTokens", 34),
+                4L);
+
+        assertThat(event.sequence()).isEqualTo(4L);
+        assertThat(event.eventType()).isEqualTo(ModelStreamEventType.USAGE_UPDATED);
+        assertThat(event.payloadType()).isEqualTo(ModelStreamPayloadType.USAGE);
+        assertThat(event.payload()).isEqualTo(Map.of("promptTokens", 12, "completionTokens", 34));
+    }
+
+    @Test
     void shouldKeepListenerSignatureFocusedOnSingleEvent() {
         AgentStreamListener listener = event -> {
         };

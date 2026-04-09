@@ -74,7 +74,7 @@ public class SpringAiOpenAiModelGateway implements ModelGateway, StreamingModelG
         List<AgentToolCallRequest> completedToolCalls = toolCalls.completedCalls().stream()
                 .map(call -> new AgentToolCallRequest(call.toolCallId(), call.toolName(), call.argumentsJson()))
                 .toList();
-        return new AgentModelChatResponse(assistant.text(), completedToolCalls, null, null);
+        return new AgentModelChatResponse(assistant.text(), completedToolCalls, sink.promptTokens, sink.completionTokens);
     }
 
     @Override
@@ -131,6 +131,26 @@ public class SpringAiOpenAiModelGateway implements ModelGateway, StreamingModelG
         if (response == null || response.getResult() == null) {
             return;
         }
+
+        if (response.getMetadata() != null && response.getMetadata().getUsage() != null) {
+            Integer promptTokens = response.getMetadata().getUsage().getPromptTokens();
+            Integer completionTokens = response.getMetadata().getUsage().getCompletionTokens();
+            if (promptTokens != null || completionTokens != null) {
+                Map<String, Object> usagePayload = new LinkedHashMap<>();
+                if (promptTokens != null) {
+                    usagePayload.put("promptTokens", promptTokens);
+                }
+                if (completionTokens != null) {
+                    usagePayload.put("completionTokens", completionTokens);
+                }
+                sink.onEvent(new ModelStreamEvent(
+                        ModelStreamEventType.USAGE_UPDATED,
+                        ModelStreamPayloadType.USAGE,
+                        usagePayload,
+                        sequence[0]++));
+            }
+        }
+
         AssistantMessage output = response.getResult().getOutput();
         if (output == null) {
             return;
@@ -250,7 +270,7 @@ public class SpringAiOpenAiModelGateway implements ModelGateway, StreamingModelG
     }
 
     /**
-     * 在同步聚合场景下把流事件交给状态机累加，并记录异常状态。
+     * 在同步聚合场景下把流事件交给状态机累加，并记录异常与 usage 状态。
      */
     private static class AggregationSink implements ModelStreamSink {
 
@@ -258,12 +278,26 @@ public class SpringAiOpenAiModelGateway implements ModelGateway, StreamingModelG
 
         private Throwable error;
 
+        private Integer promptTokens;
+
+        private Integer completionTokens;
+
         private AggregationSink(ToolLoopStreamStateMachine machine) {
             this.machine = machine;
         }
 
         @Override
         public void onEvent(ModelStreamEvent event) {
+            if (event != null && event.eventType() == ModelStreamEventType.USAGE_UPDATED && event.payload() instanceof Map<?, ?> map) {
+                Object promptTokens = map.get("promptTokens");
+                Object completionTokens = map.get("completionTokens");
+                if (promptTokens != null) {
+                    this.promptTokens = Integer.valueOf(String.valueOf(promptTokens));
+                }
+                if (completionTokens != null) {
+                    this.completionTokens = Integer.valueOf(String.valueOf(completionTokens));
+                }
+            }
             this.machine.onModelEvent(event);
         }
 
