@@ -48,7 +48,10 @@ public class AgentIdentityAllocator {
             return null;
         }
         String normalized = text.trim();
-        return normalized.isBlank() ? null : normalized;
+        if (normalized.isBlank() || "null".equalsIgnoreCase(normalized)) {
+            return null;
+        }
+        return normalized;
     }
 
     /**

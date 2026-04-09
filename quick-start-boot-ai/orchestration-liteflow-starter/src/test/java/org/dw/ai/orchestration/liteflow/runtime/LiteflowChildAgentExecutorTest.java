@@ -97,6 +97,42 @@ class LiteflowChildAgentExecutorTest {
         assertThat(result.outputText()).isEqualTo("worker-finished");
     }
 
+    @Test
+    void shouldAllowMissingAgentRoleWithoutBreakingLifecyclePublish() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+
+        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
+        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:child-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        AgentState completedState = buildState("run-1", "worker-analysis", "agent:run-1:child-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        completedState.moveToNode("workerReplyCmp");
+        completedState.updateOutputText("worker-finished");
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", null);
+
+        LiteflowResponse response = mock(LiteflowResponse.class);
+        AgentFlowContext flowContext = new AgentFlowContext();
+        flowContext.setState(completedState);
+
+        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
+        when(response.isSuccess()).thenReturn(true);
+        when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
+
+        LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
+
+        AgentResponse result = executor.execute(parentState, request);
+
+        assertThat(result.status()).isEqualTo(AgentRunStatus.COMPLETED);
+        ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(publisher, times(4)).publish(eventCaptor.capture());
+        assertThat(eventCaptor.getAllValues().get(0).payload())
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.map(String.class, Object.class))
+                .containsEntry("agentRole", "child");
+    }
+
     private static AgentState buildState(String runId,
                                          String workflowId,
                                          String agentId,

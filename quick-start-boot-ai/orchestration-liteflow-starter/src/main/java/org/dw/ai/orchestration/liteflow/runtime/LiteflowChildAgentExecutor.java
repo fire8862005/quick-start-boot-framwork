@@ -1,5 +1,6 @@
 package org.dw.ai.orchestration.liteflow.runtime;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
@@ -45,14 +46,15 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
     public AgentResponse execute(AgentState parentState, AgentChildExecutionRequest request) {
         AgentState childState = this.agentRuntimeService.initializeChildState(parentState, request);
         long[] sequence = new long[]{1L};
-        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_SPAWNED, Map.of(
-                "childWorkflowId", request.workflowId(),
-                "agentRole", request.agentRole()));
-        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_HANDOFF, Map.of(
+        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_SPAWNED, payloadOf(
+                "childWorkflowId", childState.getWorkflowId(),
+                "agentRole", normalizeAgentRole(request.agentRole())));
+        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_HANDOFF, payloadOf(
                 "fromAgentId", parentState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
                 "toAgentId", childState.getAttribute(AgentStateAttributeKeys.AGENT_ID)));
-        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_STARTED, Map.of(
-                "workflowId", request.workflowId()));
+        publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_STARTED, payloadOf(
+                "workflowId", childState.getWorkflowId(),
+                null, null));
 
         LiteflowResponse response;
         try {
@@ -75,7 +77,7 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
                     latestState.getOutputText(),
                     null,
                     null);
-            publishLifecycle(latestState, sequence, AgentStreamEventType.AGENT_COMPLETED, Map.of(
+            publishLifecycle(latestState, sequence, AgentStreamEventType.AGENT_COMPLETED, payloadOf(
                     "workflowId", latestState.getWorkflowId(),
                     "outputText", latestState.getOutputText()));
             return childResponse;
@@ -100,14 +102,43 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
                                   long[] sequence,
                                   AgentStreamEventType eventType,
                                   Object payload) {
-        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, null, null, null, sequence[0]++,
+        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, null, null, sequence[0]++,
                 eventType, AgentStreamPayloadType.STATUS, payload);
     }
 
     private void publishAgentFailed(AgentState state, long[] sequence, String errorMessage) {
-        publishLifecycle(state, sequence, AgentStreamEventType.AGENT_FAILED, Map.of(
+        publishLifecycle(state, sequence, AgentStreamEventType.AGENT_FAILED, payloadOf(
                 "workflowId", state == null ? null : state.getWorkflowId(),
                 "error", errorMessage));
+    }
+
+    /**
+     * 生命周期事件当前只需要轻量结构，但 `Map.of(...)` 不接受 null，这里统一做一次去空封装，
+     * 避免 child workflow / role / outputText 缺省时把执行链路打断。
+     */
+    private static Map<String, Object> payloadOf(String key1, Object value1, String key2, Object value2) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        putIfPresent(payload, key1, value1);
+        putIfPresent(payload, key2, value2);
+        return Map.copyOf(payload);
+    }
+
+    private static void putIfPresent(Map<String, Object> payload, String key, Object value) {
+        if (key == null || key.isBlank() || value == null) {
+            return;
+        }
+        payload.put(key, value);
+    }
+
+    private static String normalizeAgentRole(String agentRole) {
+        if (agentRole == null) {
+            return "child";
+        }
+        String normalized = agentRole.trim();
+        if (normalized.isBlank() || "null".equalsIgnoreCase(normalized)) {
+            return "child";
+        }
+        return normalized;
     }
 
     private static String resolveErrorMessage(LiteflowResponse response, Throwable throwable) {

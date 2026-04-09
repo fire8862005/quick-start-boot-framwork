@@ -84,7 +84,7 @@ public class LiteflowAgentGateway implements AgentGateway {
         if (state == null || response == null) {
             return;
         }
-        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, AgentIds.newId(), null, null, 1L,
+        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, AgentIds.newId(), null, 1L,
                 AgentStreamEventType.MESSAGE_COMPLETED, AgentStreamPayloadType.MESSAGE, response);
     }
 

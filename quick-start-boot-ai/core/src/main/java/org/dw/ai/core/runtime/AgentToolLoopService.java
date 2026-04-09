@@ -229,7 +229,7 @@ public class AgentToolLoopService {
                                          AgentStreamEventType eventType,
                                          AgentStreamPayloadType payloadType,
                                          Object payload) {
-        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, streamId, null, null, sequence,
+        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, streamId, null, sequence,
                 eventType, payloadType, payload);
     }
 
@@ -279,7 +279,7 @@ public class AgentToolLoopService {
             if (agentType == null || agentPayloadType == null) {
                 return;
             }
-            AgentStreamEventPublisherSupport.publish(this.publisher, state, streamId, null, null, sequence[0]++,
+            AgentStreamEventPublisherSupport.publish(this.publisher, state, streamId, null, sequence[0]++,
                     agentType, agentPayloadType, event.payload());
         }
 

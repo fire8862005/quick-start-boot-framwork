@@ -128,10 +128,12 @@ public class AgentRuntimeService {
                 parentState.getSessionId(), request.input());
         child.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
 
+        // 子 agent 身份传播复用统一解析口径，避免父级缺少 ROOT_AGENT_ID 时把子级错误降级为新的 root。
+        AgentStreamIdentityResolver.AgentIdentity parentIdentity = AgentStreamIdentityResolver.resolve(parentState);
         AgentIdentityAllocator.AllocatedIdentity identity = this.agentIdentityAllocator.allocateChild(
                 parentState.getRunId(),
-                parentState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
-                parentState.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID),
+                parentIdentity.agentId(),
+                parentIdentity.rootAgentId(),
                 request.agentRole());
         child.putAttribute(AgentStateAttributeKeys.AGENT_ID, identity.agentId());
         child.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, identity.parentAgentId());

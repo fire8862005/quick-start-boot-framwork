@@ -51,4 +51,28 @@ class AgentRuntimeServiceChildStateTest {
             assertThat(message.content()).isEqualTo("summarize");
         });
     }
+
+    @Test
+    void shouldFallbackChildRootAgentIdToParentAgentIdWhenParentRootMissing() {
+        RunStore runStore = mock(RunStore.class);
+        CheckpointStore checkpointStore = mock(CheckpointStore.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        JsonOperations jsonOperations = mock(JsonOperations.class);
+        AgentRuntimeService runtimeService = new AgentRuntimeService(
+                runStore,
+                checkpointStore,
+                observer,
+                jsonOperations,
+                new AgentIdentityAllocator());
+
+        AgentState parent = new AgentState();
+        parent.bindRunContext("run-1", "planner-main", "u1", "s1", "input");
+        parent.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent:run-1:planner");
+
+        AgentState child = runtimeService.initializeChildState(parent,
+                new AgentChildExecutionRequest("worker-analysis", "summarize", "worker"));
+
+        assertThat(child.getAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID)).isEqualTo("agent:run-1:planner");
+        assertThat(child.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID)).isEqualTo("agent:run-1:planner");
+    }
 }

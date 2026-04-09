@@ -39,4 +39,19 @@ class AgentIdentityAllocatorTest {
         assertThat(first.agentId()).isEqualTo("agent:run-1:worker-1");
         assertThat(second.agentId()).isEqualTo("agent:run-1:worker-2");
     }
+
+    @Test
+    void shouldTreatLiteralNullTextAsMissingIdentityInput() {
+        AgentIdentityAllocator allocator = new AgentIdentityAllocator();
+
+        AgentIdentityAllocator.AllocatedIdentity identity = allocator.allocateChild(
+                "run-1",
+                "null",
+                "null",
+                null);
+
+        assertThat(identity.agentId()).isEqualTo("agent:run-1:child-1");
+        assertThat(identity.parentAgentId()).isNull();
+        assertThat(identity.rootAgentId()).isNull();
+    }
 }

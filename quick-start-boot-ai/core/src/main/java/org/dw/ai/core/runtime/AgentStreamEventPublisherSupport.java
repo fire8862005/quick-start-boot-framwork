@@ -34,7 +34,6 @@ public final class AgentStreamEventPublisherSupport {
                                AgentState state,
                                String streamId,
                                String messageId,
-                               String correlationId,
                                long sequence,
                                AgentStreamEventType eventType,
                                AgentStreamPayloadType payloadType,
