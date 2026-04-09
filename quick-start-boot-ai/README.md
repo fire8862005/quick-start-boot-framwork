@@ -300,10 +300,59 @@ sequenceDiagram
 当前 SSE 的 `token` 事件已经是“真实的模型增量输出”，不再是把最终文本按字符或按空格切分后伪造 token：
 
 - `token` 来自运行时统一流事件 `MODEL_TEXT_DELTA`（由模型侧的 `TEXT_DELTA` 映射而来）
-- 当前阶段（phase1）只有 OpenAI starter 在仓库内明确落地了 `StreamingModelGateway` 的原生流式接入，并把增量推给运行时事件流
+- 当前阶段（phase2）已经落地的 provider 支持状态如下：
+  - `model-openai-starter`
+    OpenAI-compatible 路线已接入 `StreamingModelGateway`，文本增量、tool call 增量和 usage 聚合都已打通
+  - `model-ollama-starter`
+    已接入 `StreamingModelGateway`，同步 `chat(...)` 会复用 `streamChat(...)` 聚合结果
+  - `model-zhipu-starter`
+    已接入 `StreamingModelGateway`，同步 `chat(...)` 会复用 `streamChat(...)` 聚合结果
+  - `model-dashscope-starter`
+    当前不单独提供重复网关实现，而是复用 OpenAI-compatible 路线；流式能力通过复用链路验证
 - `final_message` 只认统一完成语义 `MESSAGE_COMPLETED`，并且必须在“整次 LiteFlow run 全链路成功”后才会发布与下发
   - 这条约束的目的，是避免“后续节点失败，但 SSE 已经把 final_message 发出去”导致前端误判整轮执行已成功
   - 因此 SSE 链路不会基于同步返回的 `AgentResponse` 去拼装或伪造 `final_message`
+
+### 模型流事件语义（Phase2）
+
+当前模型侧统一流事件，已经不只承载文本增量，还承载 tool call 与 usage 语义：
+
+- `TEXT_DELTA`
+  - 载荷：`{ "text": "..." }`
+  - 语义：模型输出的真实文本增量
+- `TOOL_CALL_STARTED / TOOL_CALL_NAME_DELTA / TOOL_CALL_ARGUMENTS_DELTA / TOOL_CALL_COMPLETED`
+  - 载荷里会带 `toolCallId`，名称增量带 `toolName`，参数增量带 `fragment`
+  - 语义：统一描述 provider 间不同形态的 tool call 分片
+- `USAGE_UPDATED`
+  - 载荷：`{ "promptTokens": x, "completionTokens": y }`
+  - 语义：模型侧 usage 更新事件。不同 provider 可能先发默认值、后发最终值，因此消费方应以同一 `streamId` 的最新累计值为准
+
+同步消费形态也已经和流式语义对齐：
+
+- `ModelGateway.chat(...)` 不再维护独立同步内核，而是基于 `streamChat(...)` 聚合得到最终文本、tool calls 和 usage
+- 当前 `AgentModelChatResponse` 已可稳定回填：
+  - `text`
+  - `toolCalls`
+  - `promptTokens`
+  - `completionTokens`
+
+### 可观测与评测接流（Phase2）
+
+从 phase2 开始，`observability-starter` 和 `evaluation-starter` 不再只盯传统 `AgentEvent`，而是已经接入统一 `AgentStreamEvent`：
+
+- `observability-starter`
+  - 通过 `AgentStreamMetricsObserver` 消费统一流事件
+  - 当前已统计：
+    - `agent.stream.prompt.tokens.total`
+    - `agent.stream.completion.tokens.total`
+    - `agent.stream.tool.call.total`
+    - `agent.stream.first.token.latency`
+- `evaluation-starter`
+  - 在原有 run/tool/memory 摘要之外，当前 `summary()` 已补齐：
+    - `tokenCount`
+    - `toolCallCount`
+    - `averageFirstTokenLatencyMillis`
+  - 这些统计来自统一流事件，而不是同步返回值的事后推断
 
 如果你把它放到 Spring MVC 的习惯里去理解，这里其实就是“同一套 AgentGateway，给了两种控制器包装方式”：
 
@@ -328,7 +377,14 @@ sequenceDiagram
 5. 如果发生 `agent.tool.started`、`agent.tool.executed` 这类事件，监听器会把它们转成 `tool_started`、`tool_finished` 等 SSE 事件发给前端
 6. 当整轮执行成功完成后，运行时会发布 `MESSAGE_COMPLETED`，SSE 侧再下发 `final_message` 并注销监听器
 
-所以当前这版 Web/SSE 模板既能“把一轮 Agent 执行过程可视化”，也能在支持原生流式的 provider（当前为 OpenAI starter）下，把模型增量输出以统一事件的方式推给前端。
+所以当前这版 Web/SSE 模板既能“把一轮 Agent 执行过程可视化”，也能在已经接入统一流式能力的 provider 路线上，把模型增量输出以统一事件的方式推给前端。
+
+如果按当前仓库内的落地状态区分：
+
+- OpenAI / Ollama / Zhipu
+  都已经接入统一 `StreamingModelGateway`
+- DashScope
+  当前通过 OpenAI-compatible 路线复用流式能力
 
 另外，同步消费形态仍然保留：
 

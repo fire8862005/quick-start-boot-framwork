@@ -32,25 +32,48 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 
 > 先把单 Agent 流式内核做稳，再进入多 Agent 和多模态。
 
+### 2.1.1 当前完成状态（截至 2026-04-09）
+
+目前 phase2 前三条主线已经落地：
+
+1. provider 补齐
+   - `model-openai-starter`
+     已打通原生 `StreamingModelGateway`，文本/tool call/usage 已接入统一事件流
+   - `model-ollama-starter`
+     已打通 `StreamingModelGateway`，同步 `chat(...)` 通过流式事件聚合得到最终结果
+   - `model-zhipu-starter`
+     已打通 `StreamingModelGateway`，同步 `chat(...)` 通过流式事件聚合得到最终结果
+   - `model-dashscope-starter`
+     当前不单独复制 gateway，而是复用 OpenAI-compatible 路线；复用链路已通过验证
+2. usage 收口
+   - `USAGE_UPDATED` / `USAGE` 已成为统一 usage 语义
+   - `AgentModelChatResponse` 已可聚合回填 `promptTokens` / `completionTokens`
+3. observability / evaluation 接流
+   - `observability-starter` 已开始消费统一 `AgentStreamEvent`
+   - `evaluation-starter` 已开始消费统一 `AgentStreamEvent`
+   - token/tool/首 token 延迟三类统计已接入最小闭环
+
+也就是说，phase2 现在剩下的重点已从“把能力接起来”转成“文档收口 + 总体验证 + 为 phase3 留干净边界”。
+
 ### 2.2 建议能力范围
 
 #### 2.2.1 补齐其他 provider 的 `StreamingModelGateway`
 
-当前 OpenAI 已经是第一条完整打通的 provider 流式链路。  
-phase2 应继续补齐：
+这条能力在 phase2 当前状态下已经完成。  
+如果按“phase2 原始目标”回看，这一段对应的工作内容是：
 
 - `model-ollama-starter`
 - `model-zhipu-starter`
 - `model-dashscope-starter`
 
-要求不是简单地“能调起来”，而是要逐个确认：
+实际已经落地并验证的约束是：
 
 - 文本增量是否按 chunk 原样返回
 - tool call 增量是否为片段还是累计字符串
 - usage/tokens 是否在流式场景下可稳定获取
 - 流结束事件是否稳定
 
-这里要特别避免一个误区：
+当前仍要特别避免一个误区：
 
 > 不要假设 OpenAI 的流式语义就是所有 provider 的流式语义。
 
@@ -70,6 +93,20 @@ phase2 应补齐：
 - 模型流事件中的 `USAGE_UPDATED`
 - 或运行时最终聚合结果中的 usage summary
 
+当前状态补充：
+
+- `USAGE_UPDATED` 已经成为统一 usage 事件
+- `promptTokens`
+- `completionTokens`
+  这两项已在 OpenAI / Ollama / Zhipu 路线上接回同步聚合结果
+- `observability-starter` / `evaluation-starter` 也已经开始消费这类事件
+
+尚未做全的部分主要是：
+
+- 全量输出耗时
+- 每轮 tool loop 的模型耗时
+- 中断 / 恢复次数等更强运行时指标
+
 #### 2.2.3 明确事件排序与完成语义
 
 phase2 应把下面这些约束定成硬规则：
@@ -86,9 +123,10 @@ phase2 应把下面这些约束定成硬规则：
 
 #### 2.2.4 可观测与评测接流
 
-phase2 开始，`observability-starter` 和 `evaluation-starter` 不应该继续只盯传统 run 事件，而应该开始消费统一流事件。
+这条能力在 phase2 当前状态下也已经完成。  
+如果按“phase2 原始目标”回看，这一段对应的是：`observability-starter` 和 `evaluation-starter` 不再只盯传统 run 事件，而开始消费统一流事件。
 
-建议至少补齐：
+当时建议补齐的指标方向是：
 
 - token 数
 - tool call 数
@@ -98,6 +136,22 @@ phase2 开始，`observability-starter` 和 `evaluation-starter` 不应该继续
 - memory hit 次数与耗时
 
 这些数据会直接决定后面多 Agent 阶段是否可排障。
+
+当前状态补充：
+
+- `observability-starter`
+  已通过统一流事件统计：
+  - prompt tokens
+  - completion tokens
+  - tool call 数
+  - 首 token 延迟
+- `evaluation-starter`
+  已通过统一流事件汇总：
+  - `tokenCount`
+  - `toolCallCount`
+  - `averageFirstTokenLatencyMillis`
+
+因此这条主线已经从“phase2 计划项”升级为“已落地的 phase2 基础件”；后续更多指标补齐时，应继续沿这条统一流事件消费链扩展，而不是重新回到旧 run 事件模型里补丁式追加。
 
 #### 2.2.5 测试体系补强
 
@@ -235,12 +289,13 @@ phase4 开始，要明确传输层边界：
 
 按收益和风险排序，我建议顺序如下：
 
-### 5.1 Phase2 优先
+### 5.1 Phase2 收尾
 
-1. 补齐 `ollama / zhipu / dashscope` 的 `StreamingModelGateway`
-2. 补齐 usage / tokens / latency 统计
-3. 补齐 provider contract tests
-4. 补齐 observability / evaluation 对流事件的消费
+截至当前状态，phase2 的 provider / usage / observability-evaluation 三条主线已经落地，因此剩余收尾动作应聚焦：
+
+1. 文档口径收口
+2. Phase2 定向总验证
+3. 若后续继续补 phase2 细项，则优先补 provider contract tests 与更完整的 latency/恢复类指标
 
 ### 5.2 再做 Phase3
 
@@ -274,9 +329,16 @@ phase4 开始，要明确传输层边界：
 - 统一 SSE token / final_message
 - 完整 5 字段身份模型
 
+当前 phase2 已经额外完成的是：
+
+- OpenAI / Ollama / Zhipu 的统一流式网关接入
+- DashScope 通过 OpenAI-compatible 路线复用流式能力
+- usage 事件与同步聚合收口
+- observability / evaluation 接流并形成最小统计闭环
+
 接下来的正确顺序应该是：
 
-1. **Phase2：把单 Agent 流式做稳、做全 provider**
+1. **Phase2：完成文档收口与总验证，确认单 Agent 流式底座稳定**
 2. **Phase3：把多 Agent 生命周期与身份分配器做出来**
 3. **Phase4：把事件流扩展到多模态**
 
