@@ -470,8 +470,8 @@ sequenceDiagram
 - LiteFlow 负责控制流，AI 骨架不再自研并行/子流程/复杂条件引擎
 - 默认工作流规则文件为 `classpath:liteflow/flow.el.xml`
 - 如果业务需要拆成多份规则文件，再显式配置成 `classpath*:liteflow/*.el.xml`
-- Phase3 当前已经落地最小多 Agent 运行时：`planner -> worker`
-- `router -> specialist` 与多模态仍顺延到后续阶段
+- Phase3 当前已经落地两条最小多 Agent 运行时路线：`planner -> worker` 与 `router -> specialist`
+- 两条路线都复用单 `runId` runtime scope（子 agent 不会另起 run）；多模态仍顺延到 Phase4
 
 ## 最小接入方式
 
@@ -1368,7 +1368,7 @@ AgentResponse response = agentGateway.start(request);
 
 #### Phase3 最小多 Agent 运行时（当前状态）
 
-当前 Phase3 已经先落地一条最小可运行路线：`planner -> worker`。
+当前 Phase3 已经落地两条最小可运行路线：`planner -> worker` 与 `router -> specialist`。
 
 这版不是“每个 agent 都单独开 run”，而是明确保持：
 
@@ -1376,6 +1376,7 @@ AgentResponse response = agentGateway.start(request);
 - 子 agent 只切换自己的 `workflowId`
 - 子 agent 继承父级 `rootAgentId`
 - 子 agent 的 `parentAgentId` 固定指向父 agent
+- `router -> specialist` 在 router 节点通过 `ChildAgentExecutor` 派发 specialist 时，也继续复用父级 `runId`，不会新建 run
 
 当前职责边界如下：
 
@@ -1402,11 +1403,35 @@ AgentResponse response = agentGateway.start(request);
 - `AGENT_FAILED`
   - 表示子 agent 执行失败；无论是返回失败响应还是执行过程直接抛异常，都会发布该事件
 
+当前 route metadata 的统一键与生命周期事件载荷语义如下（适用于 `planner -> worker` 与 `router -> specialist`）：
+
+- `quickAi.child.routeNodeId`
+  - 路由节点 id；在生命周期事件 payload 中映射为 `routeNodeId`
+- `quickAi.child.routeKey`
+  - 路由分支键；在生命周期事件 payload 中映射为 `routeKey`
+- `quickAi.child.specialistKind`
+  - specialist 类型；在生命周期事件 payload 中映射为 `specialistKind`
+
+生命周期事件语义补充：
+
+- `AGENT_SPAWNED`
+  - 语义：父 agent 已创建子 agent scope；payload 至少包含 `childWorkflowId`，并可带 route metadata
+- `AGENT_HANDOFF`
+  - 语义：控制权已从父 agent 交接给子 agent；payload 至少包含 `fromAgentId/toAgentId`，并可带 route metadata
+- `AGENT_STARTED`
+  - 语义：子 agent workflow 已开始执行（在当前 `runId` scope 内）
+- `AGENT_COMPLETED`
+  - 语义：子 agent 在当前 `runId` scope 内成功完成
+- `AGENT_FAILED`
+  - 语义：子 agent 在当前 `runId` scope 内失败（失败响应或异常都会发布）
+
 当前完成边界要点：
 
-- 只承诺 `planner -> worker` 最小闭环
-- 已有测试覆盖同 `runId` 下的父子身份传播与生命周期事件顺序
-- `router -> specialist` 还没有进入这一版 README 所描述的已完成能力范围
+- `planner -> worker` 与 `router -> specialist` 两条最小闭环都已完成
+- 已有测试覆盖同 `runId` 下的父子身份传播、生命周期事件顺序与 route metadata 传播
+- Phase3 当前剩余 defer 只保留：
+  - child interrupt / resume 语义
+  - 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票、自反式 agent 社会）
 
 ## 常用配置
 

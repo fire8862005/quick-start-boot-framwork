@@ -74,7 +74,7 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 | Phase2 | 测试体系补强 | Partial | provider 定向测试、tool-call chunk、SSE/恢复相关测试已有覆盖 | 视需要补 contract suite 与更完整 E2E 矩阵 | 核心链路有专项测试，增强项不阻塞 Phase3 | 否 |
 | Phase3 | 多 Agent 生命周期事件 | Done | `AGENT_STARTED / AGENT_COMPLETED / AGENT_FAILED / AGENT_SPAWNED / AGENT_HANDOFF` 已落地 | 无 | 生命周期与 handoff 可观测 | 否 |
 | Phase3 | `AgentIdentityAllocator` | Done | 子 agent 身份已统一从分配器生成 | 无 | 子 agent 不再手搓 id | 否 |
-| Phase3 | 最小多 Agent 编排 | Done | `planner -> worker` 已落地并通过集成验证 | `router -> specialist` 作为后续增强 | 至少一条最小多 Agent 调度闭环可用 | 否 |
+| Phase3 | 最小多 Agent 编排 | Done | `planner -> worker` 与 `router -> specialist` 已落地并通过集成验证，且都复用单 `runId` runtime scope | 无 | 两条最小多 Agent 调度闭环可用 | 否 |
 | Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
 | Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
 
@@ -248,9 +248,10 @@ Phase3 至少满足下面条件，才应视为完成：
 
 1. 多 Agent 生命周期事件已落地并可观测
 2. `AgentIdentityAllocator` 已成为统一身份分配入口
-3. 至少落地一条最小多 Agent 路线：
+3. 两条最小多 Agent 路线都已落地：
    - `planner -> worker`
-   - 或 `router -> specialist`
+   - `router -> specialist`
+   - 且两条路线都复用单 `runId` runtime scope（子 agent 不另起 run）
 4. 主子 agent 的 `runId / rootAgentId / parentAgentId / agentId` 传播规则已有测试验证
 
 #### 非目标
@@ -261,15 +262,15 @@ Phase3 至少满足下面条件，才应视为完成：
 
 ### 3.1.2 当前完成状态（截至 2026-04-09）
 
-当前 Phase3 的最小闭环已经落地，范围明确限定为 `planner -> worker`：
+当前 Phase3 的最小闭环已经全部落地，包含两条路线：`planner -> worker` 与 `router -> specialist`。
 
 1. 多 Agent 生命周期事件已落地
-   - 已新增：
+   - 已新增并稳定发布：
+     - `AGENT_SPAWNED`
+     - `AGENT_HANDOFF`
      - `AGENT_STARTED`
      - `AGENT_COMPLETED`
      - `AGENT_FAILED`
-     - `AGENT_HANDOFF`
-     - `AGENT_SPAWNED`
 2. 统一身份分配器已落地
    - `AgentIdentityAllocator`
      已成为子 agent `agentId` 的统一生成入口
@@ -279,10 +280,20 @@ Phase3 至少满足下面条件，才应视为完成：
    - `ChildAgentExecutor`
      作为统一 child 执行入口
    - `LiteflowChildAgentExecutor`
-     负责在同一 `runId` 内执行子 workflow，并发布 `AGENT_*` 生命周期事件
+     负责在同一 `runId` runtime scope 内执行子 workflow，并发布 `AGENT_*` 生命周期事件
    - `planner-worker-phase3-flow.el.xml`
      已验证 `planner -> worker` 在同一 run 内闭环执行
-4. 事件发布边界已收口
+   - `router-specialist-phase3-flow.el.xml`
+     已验证 `router -> specialist` 在同一 run 内闭环执行（router 派发 specialist 不会另起 run）
+4. route metadata 统一键已收口
+   - `AgentChildExecutionMetadataKeys.ROUTE_NODE_ID = quickAi.child.routeNodeId`
+   - `AgentChildExecutionMetadataKeys.ROUTE_KEY = quickAi.child.routeKey`
+   - `AgentChildExecutionMetadataKeys.SPECIALIST_KIND = quickAi.child.specialistKind`
+   - 在 `AGENT_SPAWNED / AGENT_HANDOFF` payload 中分别映射为：
+     - `routeNodeId`
+     - `routeKey`
+     - `specialistKind`
+5. 事件发布边界已收口
    - `AgentStreamEventPublisherSupport`
      已作为共享 helper，统一处理：
      - 5 字段身份解析
@@ -291,82 +302,69 @@ Phase3 至少满足下面条件，才应视为完成：
 
 当前这一版的结论应表述为：
 
-- **Phase3 最小闭环已完成**
-- **`router -> specialist` 仍未进入当前已完成范围**
-- **后续如果继续扩 Phase3，应视为在已落地最小多 Agent 运行时之上扩展，而不是继续补最小闭环**
+- **Phase3 两条最小闭环都已完成**
+- **`router -> specialist` 与 `planner -> worker` 一样，复用单 `runId` runtime scope**
+- **Phase3 当前剩余 defer 只保留 child interrupt / resume 语义与更复杂编排策略**
 
-### 3.2 事件模型扩展
+### 3.2 生命周期事件语义（当前基线）
 
-建议新增这类运行时事件：
+当前 Phase3 统一按下面语义消费多 Agent 生命周期事件：
 
-- `AGENT_STARTED`
-- `AGENT_COMPLETED`
-- `AGENT_FAILED`
 - `AGENT_SPAWNED`
+  - 含义：父 agent 已派生子 agent scope
+  - 基线 payload：`childWorkflowId`、`agentRole`，可附带 route metadata（`routeNodeId/routeKey/specialistKind`）
 - `AGENT_HANDOFF`
+  - 含义：控制权从父 agent 交给子 agent
+  - 基线 payload：`fromAgentId`、`toAgentId`，可附带 route metadata（`routeNodeId/routeKey/specialistKind`）
+- `AGENT_STARTED`
+  - 含义：子 agent workflow 已启动（仍在当前 `runId` scope 内）
+- `AGENT_COMPLETED`
+  - 含义：子 agent workflow 成功完成
+- `AGENT_FAILED`
+  - 含义：子 agent workflow 失败（返回失败响应或抛异常都发布）
 
-这些事件的重点不是“好看”，而是为了让下面这些场景可观测：
+### 3.3 身份分配器（已落地）
 
-- 谁派生了谁
-- 哪个子 agent 卡住了
-- handoff 后当前负责输出的是谁
-
-### 3.3 身份分配器
-
-phase3 最值得优先补的基础件是：
-
-- `AgentIdentityAllocator`
-
-它的职责应该是：
+`AgentIdentityAllocator` 当前已承担统一身份分配职责：
 
 - 生成 root agent id
 - 生成 child agent id
 - 接收 parent/root 上下文并产出完整身份对象
 
-这样以后就不会出现：
+这条收口确保不同模块不再各自拼接 `agentId`，避免格式与唯一性规则漂移。
 
-- A 模块自己拼 `agent:run-1:root`
-- B 模块自己拼 `agent-run-1-worker-1`
+### 3.4 编排方式（当前落地范围）
 
-导致格式与唯一性规则再次漂移。
-
-### 3.4 编排方式
-
-建议 phase3 先只支持两种最小多 Agent 模式：
+Phase3 当前已稳定支持两种最小多 Agent 模式：
 
 1. `planner -> worker`
 2. `router -> specialist`
 
-不建议一开始就做：
+同时继续保持非目标范围不变：
 
 - 多 agent 协商
 - 群体投票
 - 自反式 agent 社会
 
-因为这些会迅速把问题从“运行时”扩大成“策略系统”。
-
 ### 3.5 父子关系传播
 
-phase3 要保证：
+Phase3 当前保证：
 
 - 子 agent 继承父级 `runId`
 - 子 agent 继承父级 `rootAgentId`
 - 子 agent 的 `parentAgentId = 父 agentId`
 - 子 agent 自己生成新的 `agentId`
 
-也就是说，phase1 打好的 5 字段身份模型，到 phase3 才真正开始发挥作用。
+也就是说，phase1 打好的 5 字段身份模型，到 phase3 已进入稳定可复用状态。
 
 ### 3.6 Phase3 当前 defer 边界
 
-为了避免 README、Spec 和后续实现口径再次漂移，这里把当前未进入已完成范围的内容明确列出：
+为了避免 README、Spec 和后续实现口径再次漂移，这里把当前仍未进入已完成范围的内容明确列出：
 
-1. `router -> specialist`
-   - 还没有进入实现
-   - 不能在对外文档中表述成“Phase3 已支持的第二条多 Agent 路线”
-2. 子 agent 中断 / 审批恢复语义
+1. child interrupt / resume 语义
    - 当前没有作为 Phase3 最小闭环承诺项
    - 后续若进入实现，应补单独 spec 与专项测试
-3. 更复杂的多 Agent 编排策略
+2. 更复杂的多 Agent 编排策略
    - 包括多 agent 协商、群体投票、自反式 agent 社会
    - 继续保持为非目标
 
@@ -453,13 +451,10 @@ phase4 开始，要明确传输层边界：
 2. Phase2 定向总验证
 3. 若后续继续补 phase2 细项，则优先补 provider contract tests 与更完整的 latency/恢复类指标
 
-### 5.2 再做 Phase3
+### 5.2 Phase3 增强项（非 blocker）
 
-1. 新增多 Agent 生命周期事件
-2. 落地 `AgentIdentityAllocator`
-3. 至少落地一条最小多 Agent 路线
-   - 推荐先做 `planner -> worker`
-   - `router -> specialist` 可作为第二条补齐路线，而不是一开始强制同时完成
+1. child interrupt / resume 语义补齐
+2. 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票）
 
 ### 5.3 最后做 Phase4
 
@@ -498,7 +493,7 @@ phase4 开始，要明确传输层边界：
 接下来的正确顺序应该是：
 
 1. **Phase2：完成文档收口与总验证，确认单 Agent 流式底座稳定**
-2. **Phase3：把多 Agent 生命周期与身份分配器做出来**
+2. **Phase3：在已完成的两条最小多 Agent 路线上，按 defer 边界补充增强项**
 3. **Phase4：把事件流扩展到多模态**
 
 一句话总结：
@@ -552,7 +547,7 @@ phase4 开始，要明确传输层边界：
 
 基于当前状态，后续工作建议按下面顺序推进：
 
-1. Phase3 最小闭环已完成；如果继续扩 Phase3，优先做 `router -> specialist` 与更完整的 child interrupt / resume 语义
+1. Phase3 最小闭环已完成；如果继续扩 Phase3，优先做更完整的 child interrupt / resume 语义与复杂编排策略
 2. 如果要回头再补一轮 Phase2 细项，优先补：
    - provider contract tests
    - event ordering 专项测试
