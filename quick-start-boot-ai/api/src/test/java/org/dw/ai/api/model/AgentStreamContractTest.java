@@ -3,6 +3,7 @@ package org.dw.ai.api.model;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.port.ChildAgentExecutor;
 import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.port.AgentStreamListener;
 import org.junit.jupiter.api.Test;
@@ -69,5 +70,31 @@ class AgentStreamContractTest {
         AgentStreamListener listener = event -> {
         };
         assertThat(listener).isNotNull();
+    }
+
+    @Test
+    void shouldExposePhase3AgentLifecycleEventTypes() {
+        assertThat(AgentStreamEventType.valueOf("AGENT_STARTED")).isEqualTo(AgentStreamEventType.AGENT_STARTED);
+        assertThat(AgentStreamEventType.valueOf("AGENT_COMPLETED")).isEqualTo(AgentStreamEventType.AGENT_COMPLETED);
+        assertThat(AgentStreamEventType.valueOf("AGENT_FAILED")).isEqualTo(AgentStreamEventType.AGENT_FAILED);
+        assertThat(AgentStreamEventType.valueOf("AGENT_HANDOFF")).isEqualTo(AgentStreamEventType.AGENT_HANDOFF);
+        assertThat(AgentStreamEventType.valueOf("AGENT_SPAWNED")).isEqualTo(AgentStreamEventType.AGENT_SPAWNED);
+    }
+
+    @Test
+    void shouldExposeChildAgentExecutionRequestContract() {
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest(
+                "worker-analysis",
+                "summarize user intent",
+                "worker",
+                Map.of("temperature", 0));
+
+        ChildAgentExecutor executor = (parentState, childRequest) -> null;
+
+        assertThat(request.workflowId()).isEqualTo("worker-analysis");
+        assertThat(request.input()).isEqualTo("summarize user intent");
+        assertThat(request.agentRole()).isEqualTo("worker");
+        assertThat(request.attributes()).containsEntry("temperature", 0);
+        assertThat(executor).isNotNull();
     }
 }
