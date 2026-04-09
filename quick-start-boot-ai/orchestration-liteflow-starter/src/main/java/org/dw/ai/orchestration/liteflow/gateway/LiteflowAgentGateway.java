@@ -6,12 +6,11 @@ import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentState;
-import org.dw.ai.api.model.AgentStreamEvent;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
 import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.AgentStreamPublisher;
-import org.dw.ai.core.runtime.AgentStreamIdentityResolver;
+import org.dw.ai.core.runtime.AgentStreamEventPublisherSupport;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
@@ -19,15 +18,11 @@ import org.dw.ai.orchestration.liteflow.AgentInterruptException;
 
 import com.yomahub.liteflow.core.FlowExecutor;
 import com.yomahub.liteflow.flow.LiteflowResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * 基于 LiteFlow 的 Agent 网关。
  */
 public class LiteflowAgentGateway implements AgentGateway {
-
-    private static final Logger log = LoggerFactory.getLogger(LiteflowAgentGateway.class);
 
     private final FlowExecutor flowExecutor;
 
@@ -89,38 +84,8 @@ public class LiteflowAgentGateway implements AgentGateway {
         if (state == null || response == null) {
             return;
         }
-        AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
-        safePublish(new AgentStreamEvent(
-                AgentIds.newId(),
-                state.getRunId(),
-                state.getWorkflowId(),
-                identity.agentId(),
-                identity.parentAgentId(),
-                identity.rootAgentId(),
-                state.getCurrentNodeId(),
-                AgentIds.newId(),
-                null,
-                1L,
-                AgentStreamEventType.MESSAGE_COMPLETED,
-                AgentStreamPayloadType.MESSAGE,
-                response,
-                LocalDateTime.now()));
-    }
-
-    /**
-     * 发布边界：事件发布失败不允许中断主流程，但需要可观测。
-     */
-    private void safePublish(AgentStreamEvent event) {
-        if (this.agentStreamPublisher == null || event == null) {
-            return;
-        }
-        try {
-            this.agentStreamPublisher.publish(event);
-        }
-        catch (Throwable throwable) {
-            log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
-                    event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
-        }
+        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, AgentIds.newId(), null, null, 1L,
+                AgentStreamEventType.MESSAGE_COMPLETED, AgentStreamPayloadType.MESSAGE, response);
     }
 
 }

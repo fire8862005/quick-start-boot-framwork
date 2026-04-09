@@ -3,6 +3,7 @@ package org.dw.ai.orchestration.liteflow.autoconfigure;
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.port.ModelGateway;
 import org.dw.ai.api.port.AgentStreamPublisher;
+import org.dw.ai.api.port.ChildAgentExecutor;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.runtime.AgentToolLoopService;
 import org.dw.ai.orchestration.liteflow.cmp.AgentApprovalComponent;
@@ -12,6 +13,7 @@ import org.dw.ai.orchestration.liteflow.cmp.AgentMemoryWriteComponent;
 import org.dw.ai.orchestration.liteflow.cmp.AgentPromptComponent;
 import org.dw.ai.orchestration.liteflow.cmp.AgentToolLoopComponent;
 import org.dw.ai.orchestration.liteflow.gateway.LiteflowAgentGateway;
+import org.dw.ai.orchestration.liteflow.runtime.LiteflowChildAgentExecutor;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -80,6 +82,14 @@ public class QuickAiLiteflowAutoConfiguration {
     @ConditionalOnMissingBean(name = "agentFinalizeCmp")
     public AgentFinalizeComponent agentFinalizeComponent() {
         return new AgentFinalizeComponent();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(ChildAgentExecutor.class)
+    public ChildAgentExecutor childAgentExecutor(FlowExecutor flowExecutor,
+                                                 AgentRuntimeService agentRuntimeService,
+                                                 AgentStreamPublisher agentStreamPublisher) {
+        return new LiteflowChildAgentExecutor(flowExecutor, agentRuntimeService, agentStreamPublisher);
     }
 
     @Bean

@@ -1,0 +1,113 @@
+package org.dw.ai.orchestration.liteflow.runtime;
+
+import java.util.List;
+
+import org.dw.ai.api.constant.AgentStateAttributeKeys;
+import org.dw.ai.api.model.AgentChildExecutionRequest;
+import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentState;
+import org.dw.ai.api.model.AgentStreamEvent;
+import org.dw.ai.api.model.AgentStreamEventType;
+import org.dw.ai.api.port.AgentStreamPublisher;
+import org.dw.ai.core.runtime.AgentRuntimeService;
+import org.dw.ai.orchestration.liteflow.AgentFlowContext;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import com.yomahub.liteflow.core.FlowExecutor;
+import com.yomahub.liteflow.flow.LiteflowResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * 验证子 agent 执行器在异常与事件发布抖动下仍能保持生命周期语义完整。
+ */
+class LiteflowChildAgentExecutorTest {
+
+    @Test
+    void shouldPublishAgentFailedWhenFlowExecutorThrowsUnexpectedException() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+
+        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
+        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", "worker");
+
+        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class)))
+                .thenThrow(new IllegalStateException("boom"));
+
+        LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
+
+        assertThatThrownBy(() -> executor.execute(parentState, request))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("boom");
+
+        ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
+        verify(publisher, times(4)).publish(eventCaptor.capture());
+        assertThat(eventCaptor.getAllValues())
+                .extracting(AgentStreamEvent::eventType)
+                .containsExactly(
+                        AgentStreamEventType.AGENT_SPAWNED,
+                        AgentStreamEventType.AGENT_HANDOFF,
+                        AgentStreamEventType.AGENT_STARTED,
+                        AgentStreamEventType.AGENT_FAILED);
+    }
+
+    @Test
+    void shouldIgnorePublisherFailureAndStillReturnChildResponse() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+
+        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
+        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        AgentState completedState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
+                "agent:run-1:root");
+        completedState.moveToNode("workerReplyCmp");
+        completedState.updateOutputText("worker-finished");
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", "worker");
+
+        LiteflowResponse response = mock(LiteflowResponse.class);
+        AgentFlowContext flowContext = new AgentFlowContext();
+        flowContext.setState(completedState);
+
+        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
+        when(response.isSuccess()).thenReturn(true);
+        when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
+        org.mockito.Mockito.doThrow(new IllegalStateException("publish failed")).when(publisher).publish(org.mockito.ArgumentMatchers.any());
+
+        LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
+
+        AgentResponse result = executor.execute(parentState, request);
+
+        assertThat(result.status()).isEqualTo(AgentRunStatus.COMPLETED);
+        assertThat(result.outputText()).isEqualTo("worker-finished");
+    }
+
+    private static AgentState buildState(String runId,
+                                         String workflowId,
+                                         String agentId,
+                                         String parentAgentId,
+                                         String rootAgentId) {
+        AgentState state = new AgentState();
+        state.bindRunContext(runId, workflowId, "u1", "s1", "input");
+        state.putAttribute(AgentStateAttributeKeys.AGENT_ID, agentId);
+        state.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, parentAgentId);
+        state.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, rootAgentId);
+        state.moveToNode("plannerSpawnWorkerCmp");
+        return state;
+    }
+}
