@@ -54,7 +54,7 @@ class QuickAiEvaluationControllerTest {
 
     @Test
     void shouldRequireTokenWhenEvaluationEndpointsEnabled() throws Exception {
-        when(this.agentEvaluationService.summary()).thenReturn(new AgentEvaluationSummary(1, 1, 0, 0, 1, 2));
+        when(this.agentEvaluationService.summary()).thenReturn(new AgentEvaluationSummary(1, 1, 0, 0, 1, 2, 5, 2, 120));
         when(this.agentEvaluationService.promptTraces()).thenReturn(List.of(new AgentPromptTraceRecord("run-1", "wf-1",
                 "n1", "prompt", 1, 1, LocalDateTime.now())));
 
@@ -64,7 +64,10 @@ class QuickAiEvaluationControllerTest {
         this.mockMvc.perform(get("/quick-ai/api/evaluation/summary")
                         .header(EVALUATION_HEADER, "test-eval-token"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalRuns").value(1));
+                .andExpect(jsonPath("$.totalRuns").value(1))
+                .andExpect(jsonPath("$.tokenCount").value(5))
+                .andExpect(jsonPath("$.toolCallCount").value(2))
+                .andExpect(jsonPath("$.averageFirstTokenLatencyMillis").value(120));
 
         this.mockMvc.perform(get("/quick-ai/api/evaluation/prompt-traces")
                         .header(EVALUATION_HEADER, "test-eval-token"))
