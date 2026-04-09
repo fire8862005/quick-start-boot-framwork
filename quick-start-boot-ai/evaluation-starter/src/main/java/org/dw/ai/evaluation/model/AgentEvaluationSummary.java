@@ -9,5 +9,8 @@ public record AgentEvaluationSummary(
         long failedRuns,
         long interruptedRuns,
         long toolExecutedCount,
-        long memoryHitCount) {
+        long memoryHitCount,
+        long tokenCount,
+        long toolCallCount,
+        long averageFirstTokenLatencyMillis) {
 }
