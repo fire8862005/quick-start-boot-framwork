@@ -7,8 +7,11 @@ import org.dw.ai.api.constant.ApprovalMetadataKeys;
 import org.dw.ai.api.constant.AgentRequestMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentCheckpoint;
+import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentEvent;
 import org.dw.ai.api.model.AgentInterrupt;
+import org.dw.ai.api.model.AgentMessage;
+import org.dw.ai.api.model.AgentMessageRole;
 import org.dw.ai.api.model.AgentNodeExecutionRecord;
 import org.dw.ai.api.model.AgentNodeStatus;
 import org.dw.ai.api.model.AgentRequest;
@@ -39,14 +42,25 @@ public class AgentRuntimeService {
 
     private final JsonOperations jsonOperations;
 
+    private final AgentIdentityAllocator agentIdentityAllocator;
+
     public AgentRuntimeService(RunStore runStore,
                                CheckpointStore checkpointStore,
                                AgentObserver observer,
                                JsonOperations jsonOperations) {
+        this(runStore, checkpointStore, observer, jsonOperations, new AgentIdentityAllocator());
+    }
+
+    public AgentRuntimeService(RunStore runStore,
+                               CheckpointStore checkpointStore,
+                               AgentObserver observer,
+                               JsonOperations jsonOperations,
+                               AgentIdentityAllocator agentIdentityAllocator) {
         this.runStore = runStore;
         this.checkpointStore = checkpointStore;
         this.observer = observer;
         this.jsonOperations = jsonOperations;
+        this.agentIdentityAllocator = agentIdentityAllocator;
     }
 
     public AgentState initializeState(AgentRequest request) {
@@ -95,6 +109,35 @@ public class AgentRuntimeService {
         state.beginResumeReplay();
         applyResumeCommand(state, resumeCommand);
         return state;
+    }
+
+    /**
+     * 基于父级运行态初始化子 agent state。
+     *
+     * <p>
+     * Phase3 第一版保持单 runId 语义：子 agent 与父级共享同一个 runId、ownerId、sessionId，
+     * 只切换 workflowId / input / agent 身份三元组。
+     *
+     * @param parentState 父级 state
+     * @param request 子 agent 请求
+     * @return 初始化后的子 agent state
+     */
+    public AgentState initializeChildState(AgentState parentState, AgentChildExecutionRequest request) {
+        AgentState child = new AgentState();
+        child.bindRunContext(parentState.getRunId(), request.workflowId(), parentState.getOwnerId(),
+                parentState.getSessionId(), request.input());
+        child.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
+
+        AgentIdentityAllocator.AllocatedIdentity identity = this.agentIdentityAllocator.allocateChild(
+                parentState.getRunId(),
+                parentState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
+                parentState.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID),
+                request.agentRole());
+        child.putAttribute(AgentStateAttributeKeys.AGENT_ID, identity.agentId());
+        child.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, identity.parentAgentId());
+        child.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, identity.rootAgentId());
+        child.appendMessage(new AgentMessage(AgentMessageRole.USER, request.input()));
+        return child;
     }
 
     public void createRun(AgentState state) {
