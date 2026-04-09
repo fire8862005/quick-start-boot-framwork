@@ -3,6 +3,7 @@ package org.dw.ai.api.model;
 import java.time.LocalDateTime;
 import java.util.Map;
 
+import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
 import org.dw.ai.api.port.ChildAgentExecutor;
 import org.dw.ai.api.model.ModelStreamPayloadType;
 import org.dw.ai.api.port.AgentStreamListener;
@@ -96,5 +97,15 @@ class AgentStreamContractTest {
         assertThat(request.agentRole()).isEqualTo("worker");
         assertThat(request.attributes()).containsEntry("temperature", 0);
         assertThat(executor).isNotNull();
+    }
+
+    @Test
+    void shouldExposeRouterSpecialistChildExecutionMetadataKeys() {
+        assertThat(AgentChildExecutionMetadataKeys.ROUTE_NODE_ID)
+                .isEqualTo("quickAi.child.routeNodeId");
+        assertThat(AgentChildExecutionMetadataKeys.ROUTE_KEY)
+                .isEqualTo("quickAi.child.routeKey");
+        assertThat(AgentChildExecutionMetadataKeys.SPECIALIST_KIND)
+                .isEqualTo("quickAi.child.specialistKind");
     }
 }
