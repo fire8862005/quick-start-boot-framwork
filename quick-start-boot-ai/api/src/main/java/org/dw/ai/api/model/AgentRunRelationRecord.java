@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
  * parent/child run 关系记录。
  */
 public record AgentRunRelationRecord(
-        String runId,
+        String childRunId,
         String parentRunId,
         String rootRunId,
         String parentAgentId,

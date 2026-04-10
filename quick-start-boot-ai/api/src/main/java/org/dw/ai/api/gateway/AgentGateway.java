@@ -39,7 +39,7 @@ public interface AgentGateway {
     /**
      * 查询一次运行树。
      *
-     * @param runId 任意节点 run id
+     * @param runId 任意节点 run id；实现需返回根 run、全部关联 run 与关系边
      * @return 运行树视图
      */
     AgentRunTreeView getRunTree(String runId);

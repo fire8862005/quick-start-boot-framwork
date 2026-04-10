@@ -34,7 +34,7 @@ class AgentRunContractTest {
                 "time-specialist",
                 LocalDateTime.of(2026, 4, 10, 10, 0));
 
-        assertThat(relation.runId()).isEqualTo("child-run-1");
+        assertThat(relation.childRunId()).isEqualTo("child-run-1");
         assertThat(relation.parentRunId()).isEqualTo("parent-run-1");
         assertThat(relation.dispatchType()).isEqualTo("router-specialist");
     }
@@ -51,7 +51,6 @@ class AgentRunContractTest {
                 null,
                 null);
         AgentChildDispatchResult result = new AgentChildDispatchResult(
-                "child-run-1",
                 "agent-child",
                 "parent-run-1",
                 "agent-parent",
@@ -59,7 +58,7 @@ class AgentRunContractTest {
                 "agent-root",
                 childResponse);
 
-        assertThat(result.childRunId()).isEqualTo("child-run-1");
+        assertThat(result.childResponse().runId()).isEqualTo("child-run-1");
         assertThat(result.childResponse().status()).isEqualTo(AgentRunStatus.INTERRUPTED);
     }
 
@@ -91,11 +90,24 @@ class AgentRunContractTest {
                 LocalDateTime.of(2026, 4, 10, 10, 2),
                 null,
                 null);
-        AgentRunTreeView treeView = new AgentRunTreeView(root, List.of(child));
+        AgentRunRelationRecord relation = new AgentRunRelationRecord(
+                "child-run-1",
+                "parent-run-1",
+                "root-run-1",
+                "agent-parent",
+                "agent-child",
+                "routerDispatchCmp",
+                "router-specialist",
+                "time",
+                "time-specialist",
+                LocalDateTime.of(2026, 4, 10, 10, 0));
+        AgentRunTreeView treeView = new AgentRunTreeView(root, List.of(child), List.of(relation));
 
         assertThat(root.waitingChildRunId()).isEqualTo("child-run-1");
         assertThat(treeView.root().runId()).isEqualTo("parent-run-1");
-        assertThat(treeView.children()).extracting(AgentRunView::runId).containsExactly("child-run-1");
+        assertThat(treeView.runs()).extracting(AgentRunView::runId).containsExactly("child-run-1");
+        assertThat(treeView.relations()).singleElement().satisfies(runRelation ->
+                assertThat(runRelation.dispatchNodeId()).isEqualTo("routerDispatchCmp"));
     }
 
     @Test

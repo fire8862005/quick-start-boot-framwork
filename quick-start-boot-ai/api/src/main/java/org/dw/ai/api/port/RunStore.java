@@ -67,7 +67,7 @@ public interface RunStore {
     /**
      * 按 runId 查询 run 关系记录。
      *
-     * @param runId 子 run id
+     * @param runId child run id
      * @return run 关系记录
      */
     Optional<AgentRunRelationRecord> findRunRelation(String runId);

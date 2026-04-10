@@ -7,5 +7,6 @@ import java.util.List;
  */
 public record AgentRunTreeView(
         AgentRunView root,
-        List<AgentRunView> children) {
+        List<AgentRunView> runs,
+        List<AgentRunRelationRecord> relations) {
 }
