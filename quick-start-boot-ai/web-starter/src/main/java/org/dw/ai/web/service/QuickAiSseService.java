@@ -139,6 +139,11 @@ public class QuickAiSseService {
             safeComplete(emitter);
             return;
         }
+        if (event.eventType() == AgentStreamEventType.AGENT_SPAWNED
+                || event.eventType() == AgentStreamEventType.AGENT_HANDOFF) {
+            emitter.send(SseEmitter.event().name("child_run").data(new AgentSseEvent("child_run", event.payload())));
+            return;
+        }
         if (event.eventType() == AgentStreamEventType.TOOL_STARTED) {
             emitter.send(SseEmitter.event().name("tool_started").data(new AgentSseEvent("tool_started", event.payload())));
             return;
