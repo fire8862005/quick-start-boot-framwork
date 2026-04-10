@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
+import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageRole;
@@ -209,7 +210,7 @@ class LiteflowRouterSpecialistIntegrationTest {
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
             // router 节点通过 ChildAgentExecutor 派发 time specialist，要求与父级共享同一 runId。
-            AgentResponse childResponse = this.childAgentExecutor.execute(
+            AgentChildDispatchResult dispatchResult = this.childAgentExecutor.execute(
                     flowContext.getState(),
                     new AgentChildExecutionRequest(
                             "time-specialist",
@@ -219,6 +220,7 @@ class LiteflowRouterSpecialistIntegrationTest {
                                     AgentChildExecutionMetadataKeys.ROUTE_NODE_ID, "routerInvokeTimeSpecialistCmp",
                                     AgentChildExecutionMetadataKeys.ROUTE_KEY, "time",
                                     AgentChildExecutionMetadataKeys.SPECIALIST_KIND, "time-specialist")));
+            AgentResponse childResponse = dispatchResult.childResponse();
             flowContext.getState().updateOutputText(childResponse.outputText());
             flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, childResponse.outputText()));
         }
@@ -233,7 +235,7 @@ class LiteflowRouterSpecialistIntegrationTest {
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
             // router 节点通过 ChildAgentExecutor 派发 todo specialist，要求与父级共享同一 runId。
-            AgentResponse childResponse = this.childAgentExecutor.execute(
+            AgentChildDispatchResult dispatchResult = this.childAgentExecutor.execute(
                     flowContext.getState(),
                     new AgentChildExecutionRequest(
                             "todo-specialist",
@@ -243,6 +245,7 @@ class LiteflowRouterSpecialistIntegrationTest {
                                     AgentChildExecutionMetadataKeys.ROUTE_NODE_ID, "routerInvokeTodoSpecialistCmp",
                                     AgentChildExecutionMetadataKeys.ROUTE_KEY, "todo",
                                     AgentChildExecutionMetadataKeys.SPECIALIST_KIND, "todo-specialist")));
+            AgentResponse childResponse = dispatchResult.childResponse();
             flowContext.getState().updateOutputText(childResponse.outputText());
             flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, childResponse.outputText()));
         }

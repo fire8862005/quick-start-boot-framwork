@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentMessage;
 import org.dw.ai.api.model.AgentMessageRole;
@@ -132,9 +133,10 @@ class LiteflowPlannerWorkerIntegrationTest {
 
         @Override
         protected void doProcess(AgentFlowContext flowContext) {
-            AgentResponse childResponse = this.childAgentExecutor.execute(
+            AgentChildDispatchResult dispatchResult = this.childAgentExecutor.execute(
                     flowContext.getState(),
                     new AgentChildExecutionRequest("worker-analysis", "summarize user intent", "worker"));
+            AgentResponse childResponse = dispatchResult.childResponse();
             flowContext.getState().updateOutputText(childResponse.outputText());
             flowContext.getState().appendMessage(new AgentMessage(AgentMessageRole.ASSISTANT, childResponse.outputText()));
         }

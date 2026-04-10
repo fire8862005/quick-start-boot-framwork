@@ -65,6 +65,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "agentFinalizeCmp",
                 "ok",
                 null,
+                null,
                 null);
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
@@ -117,6 +118,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "agentFinalizeCmp",
                 "ok",
                 null,
+                null,
                 null);
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
@@ -160,6 +162,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "agentFinalizeCmp",
                 "ok",
                 null,
+                null,
                 null);
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
@@ -201,6 +204,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 AgentRunStatus.COMPLETED,
                 "agentFinalizeCmp",
                 "ok",
+                null,
                 null,
                 null);
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
@@ -244,6 +248,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "agentToolLoopCmp",
                 null,
                 "boom",
+                null,
                 null));
 
         LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
