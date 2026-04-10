@@ -1,5 +1,6 @@
 package org.dw.ai.core.store;
 
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.List;
@@ -17,6 +18,10 @@ import org.dw.ai.api.port.RunStore;
  * 内存版运行态存储，适合单测和最小工作流运行。
  */
 public class InMemoryRunStore implements RunStore {
+
+    private static final Comparator<AgentRunRelationRecord> RELATION_ORDER =
+            Comparator.comparing(AgentRunRelationRecord::createdAt)
+                    .thenComparing(AgentRunRelationRecord::childRunId);
 
     private final Map<String, AgentRunRecord> runRecordById = new ConcurrentHashMap<>();
 
@@ -61,7 +66,7 @@ public class InMemoryRunStore implements RunStore {
     }
 
     @Override
-    public void saveRunRelation(AgentRunRelationRecord relationRecord) {
+    public synchronized void saveRunRelation(AgentRunRelationRecord relationRecord) {
         AgentRunRelationRecord previousRecord = this.relationByChildRunId.put(relationRecord.childRunId(), relationRecord);
         if (previousRecord != null) {
             List<AgentRunRelationRecord> previousRelations = this.relationByParentRunId.get(previousRecord.parentRunId());
@@ -83,7 +88,9 @@ public class InMemoryRunStore implements RunStore {
 
     @Override
     public List<AgentRunRelationRecord> findChildRunRelations(String parentRunId) {
-        return List.copyOf(this.relationByParentRunId.getOrDefault(parentRunId, List.of()));
+        return this.relationByParentRunId.getOrDefault(parentRunId, List.of()).stream()
+                .sorted(RELATION_ORDER)
+                .toList();
     }
 
 }
