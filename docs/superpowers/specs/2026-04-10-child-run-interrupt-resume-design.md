@@ -439,25 +439,25 @@ Web / API 层至少要支持：
 
 ## 11.2 验收状态
 
-截至当前设计阶段，这些验收条件状态统一记为：
+截至当前实现与专项验证完成后，这些验收条件状态如下：
 
 | 验收项 | 当前状态 | 说明 |
 | --- | --- | --- |
-| child 独立 run record | 未开始 | 设计已定，尚未实现 |
-| child 独立 checkpoint | 未开始 | 设计已定，尚未实现 |
-| child manual interrupt | 未开始 | 设计已定，尚未实现 |
-| parent `WAITING_CHILD` | 未开始 | 设计已定，尚未实现 |
-| child resume | 未开始 | 设计已定，尚未实现 |
-| parent continue after child resume | 未开始 | 设计已定，尚未实现 |
-| resume target 提示 | 未开始 | 设计已定，尚未实现 |
-| run tree 查询 | 未开始 | 设计已定，尚未实现 |
-| run tree SSE / event 聚合 | 未开始 | 设计已定，尚未实现 |
-| e2e 测试闭环 | 未开始 | 设计已定，尚未实现 |
+| child 独立 run record | 已完成 | `ChildAgentExecutor` 已创建独立 child run，并落 `agent_run` / relation 记录 |
+| child 独立 checkpoint | 已完成 | child interrupt / resume 期间 checkpoint 已独立持久化 |
+| child manual interrupt | 已完成 | child 可独立进入 `INTERRUPTED` |
+| parent `WAITING_CHILD` | 已完成 | parent 会记录 `waitingChildRunId` 并进入 `WAITING_CHILD` |
+| child resume | 已完成 | `resume(childRunId, command)` 已可独立恢复 child run |
+| parent continue after child resume | 已完成 | child 完成后 parent 会继续执行并完成 |
+| resume target 提示 | 已完成 | `resume(parentRunId, ...)` 在等待 child 时会明确提示正确 child target |
+| run tree 查询 | 已完成 | `AgentGateway.getRunTree(...)` 与 Web `GET /runs/{runId}/tree` 已落地 |
+| run tree SSE / event 聚合 | 已完成 | Web/SSE 已暴露 `child_run` 提示事件并可消费 run tree 关系 |
+| e2e 测试闭环 | 已完成 | `LiteflowChildRunManualResumeIntegrationTest` 已覆盖完整闭环 |
 
 结论：
 
-- **当前状态是“设计完成，验收尚未开始”**
-- 后续只有在实现与专项验证都完成后，才允许把这些项从“未开始”改成“已完成”或“部分完成”
+- **当前状态是“设计完成、实现完成、定向验收已通过”**
+- 后续如果继续扩展 child approval interrupt / resume、并行 child 或多层 child，应在新 spec 中继续补阶段状态
 
 ## 12. 非目标
 
@@ -485,5 +485,5 @@ Web / API 层至少要支持：
 
 - 设计：已完成
 - 进入条件：已满足
-- implementation plan：待开始
-- 实现验收：未开始
+- implementation plan：已完成
+- 实现验收：已完成

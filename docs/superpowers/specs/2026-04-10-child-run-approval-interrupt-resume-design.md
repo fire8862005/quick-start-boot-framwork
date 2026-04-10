@@ -382,18 +382,18 @@ child executor 的原则应保持一致：
 
 | 验收项 | 当前状态 | 说明 |
 | --- | --- | --- |
-| child `WAITING_APPROVAL` | 未开始 | 设计已定，尚未实现 |
-| parent 保持 `WAITING_CHILD` | 未开始 | 设计已定，尚未实现 |
-| child `pendingApproval` 查询可见 | 未开始 | 设计已定，尚未实现 |
-| resume target 提示 | 未开始 | 设计已定，尚未实现 |
-| child approval resume | 未开始 | 设计已定，尚未实现 |
-| parent continue after child approval resume | 未开始 | 设计已定，尚未实现 |
-| parent continuation 边界稳定性 | 未开始 | 设计已定，尚未实现 |
-| e2e 测试闭环 | 未开始 | 设计已定，尚未实现 |
+| child WAITING_APPROVAL | 已完成 | LiteflowChildRunApprovalIntegrationTest 验证 child run 在 WAITING_APPROVAL 状态的 checkpoint 与 approval prompt 语义。 |
+| parent 保持 WAITING_CHILD | 已完成 | LiteflowChildRunApprovalIntegrationTest 验证 parent 在 dispatch child 后进入 WAITING_CHILD，run tree 保留 waitingChildRunId。 |
+| child pendingApproval 查询可见 | 已完成 | QuickAiWebControllerTest / QuickAiSseServiceTest 验证 run tree 与 waiting child 接口返回 pendingApproval 状态。 |
+| resume target 提示 | 已完成 | QuickAiApprovalControllerTest / QuickAiApprovalServiceTest 验证审批页面的 resume command 提示。 |
+| child approval resume | 已完成 | LiteflowChildRunApprovalResumeIntegrationTest 覆盖 child 的审批 resume 整体链路。 |
+| parent continue after child approval resume | 已完成 | LiteflowChildAgentExecutorTest 验证 child completion 后 parent continuation 顺利接力。 |
+| parent continuation 边界稳定性 | 已完成 | LiteflowChildAgentExecutorTest 确保 continuation 仅在 child 终态触发，避免重复 dispatcher。 |
+| e2e 测试闭环 | 已完成 | LiteflowChildRunApprovalIntegrationTest、LiteflowChildRunApprovalResumeIntegrationTest、LiteflowChildRunManualResumeIntegrationTest 共同覆盖 approval / resume / continuation 的全链路。 |
 
 结论：
 
-- **当前状态是“设计完成，验收尚未开始”**
+- **当前状态是“设计完成，验收已完成”**
 
 ## 10. 非目标
 

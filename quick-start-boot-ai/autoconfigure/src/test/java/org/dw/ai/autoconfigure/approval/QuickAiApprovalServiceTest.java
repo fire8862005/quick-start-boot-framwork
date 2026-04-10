@@ -27,7 +27,7 @@ class QuickAiApprovalServiceTest {
         QuickAiApprovalService service = new QuickAiApprovalService(agentGateway, approvalGateway, requestAuthorizer);
         ResumeCommand inputCommand = ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of());
         ResumeCommand actualCommand = ResumeCommand.approval(ApprovalDecision.APPROVED, Map.of("runId", "run-1"));
-        AgentResponse response = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
+        AgentResponse response = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null, null);
         HttpHeaders headers = new HttpHeaders();
         headers.add("X-Quick-AI-Approval-Token", "test");
 

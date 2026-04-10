@@ -2,6 +2,7 @@ package org.dw.ai.core.runtime;
 
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Optional;
 
 import org.dw.ai.api.constant.ApprovalMetadataKeys;
 import org.dw.ai.api.constant.AgentRequestMetadataKeys;
@@ -102,15 +103,47 @@ public class AgentRuntimeService {
     public AgentState restoreState(String runId, ResumeCommand resumeCommand) {
         AgentRunRecord runRecord = this.runStore.findRun(runId)
                 .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
+        AgentState state = loadLatestState(runId);
+        if (runRecord.status() == AgentRunStatus.WAITING_CHILD) {
+            String waitingChildRunId = state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
+            if (waitingChildRunId != null && !waitingChildRunId.isBlank()) {
+                throw new IllegalStateException("当前运行正在等待 child run 完成，请恢复子运行: " + waitingChildRunId);
+            }
+            throw new IllegalStateException("当前运行状态不允许恢复: " + runRecord.status().getCode());
+        }
         if (runRecord.status() != AgentRunStatus.WAITING_APPROVAL && runRecord.status() != AgentRunStatus.INTERRUPTED) {
             throw new IllegalStateException("当前运行状态不允许恢复: " + runRecord.status().getCode());
         }
-        AgentCheckpoint checkpoint = this.checkpointStore.findLatest(runId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
-        AgentState state = deserializeState(checkpoint.stateJson());
         state.attachResumeCommand(resumeCommand);
         state.beginResumeReplay();
         applyResumeCommand(state, resumeCommand);
+        return state;
+    }
+
+    /**
+     * 为“child 已完成，parent 需要继续执行”场景恢复等待中的 parent state。
+     *
+     * <p>
+     * 这是运行时内部 continuation 入口，不暴露给外部 resume API，
+     * 这样可以保持“外部 resume 只恢复目标 run”与“内部 parent continuation”两套语义边界清晰。
+     *
+     * @param runId parent run id
+     * @param expectedChildRunId 当前已完成的 child run id
+     * @return 可继续执行的 parent state
+     */
+    public AgentState restoreWaitingChildParentState(String runId, String expectedChildRunId) {
+        AgentRunRecord runRecord = this.runStore.findRun(runId)
+                .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
+        if (runRecord.status() != AgentRunStatus.WAITING_CHILD) {
+            throw new IllegalStateException("当前运行并未等待 child: " + runRecord.status().getCode());
+        }
+        AgentState state = loadLatestState(runId);
+        String waitingChildRunId = state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
+        if (expectedChildRunId != null && !expectedChildRunId.isBlank() && !expectedChildRunId.equals(waitingChildRunId)) {
+            throw new IllegalStateException("等待中的 child run 不匹配，期望: " + expectedChildRunId + "，实际: " + waitingChildRunId);
+        }
+        state.clearResumeCommand();
+        state.beginResumeReplay();
         return state;
     }
 
@@ -178,6 +211,10 @@ public class AgentRuntimeService {
 
     public void saveRunRelation(AgentRunRelationRecord relationRecord) {
         this.runStore.saveRunRelation(relationRecord);
+    }
+
+    public Optional<AgentRunRelationRecord> findRunRelation(String runId) {
+        return this.runStore.findRunRelation(runId);
     }
 
     public void markWaitingChild(AgentState parentState, AgentChildDispatchResult dispatchResult) {
@@ -368,6 +405,12 @@ public class AgentRuntimeService {
 
     private String serializeState(AgentState state) {
         return this.jsonOperations.toJson(AgentStateSnapshot.fromState(state));
+    }
+
+    private AgentState loadLatestState(String runId) {
+        AgentCheckpoint checkpoint = this.checkpointStore.findLatest(runId)
+                .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
+        return deserializeState(checkpoint.stateJson());
     }
 
     private AgentState deserializeState(String stateJson) {

@@ -8,11 +8,12 @@ import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentResponse;
-import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentRunRelationRecord;
+import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
+import org.dw.ai.api.model.ApprovalRequest;
 import org.dw.ai.api.model.InterruptType;
 import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.api.port.ChildAgentExecutor;
@@ -50,6 +51,10 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
 
     @Override
     public AgentChildDispatchResult execute(AgentState parentState, AgentChildExecutionRequest request) {
+        AgentChildDispatchResult replayedCompletedChild = tryReuseCompletedWaitingChild(parentState);
+        if (replayedCompletedChild != null) {
+            return replayedCompletedChild;
+        }
         AgentState childState = this.agentRuntimeService.initializeChildRunState(parentState, request);
         AgentStreamIdentityResolver.AgentIdentity parentIdentity = AgentStreamIdentityResolver.resolve(parentState);
         clearParentWaitingChild(parentState);
@@ -103,7 +108,11 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
             return buildDispatchResult(parentState, childState, childResponse);
         }
         if (response != null && response.getCause() instanceof AgentInterruptException interruptException) {
-            latestState.awaitApproval(interruptException.getApprovalRequest());
+            ApprovalRequest approvalRequest = interruptException.getApprovalRequest();
+            if (approvalRequest != null) {
+                // child approval interrupt 只让 child 自己持有 pendingApproval，parent 继续保持 WAITING_CHILD 只绑定 waitingChild* 元数据
+                latestState.awaitApproval(approvalRequest);
+            }
             this.agentRuntimeService.interrupt(latestState, interruptException.getInterruptType(), interruptException.getMessage());
             this.agentRuntimeService.saveCheckpoint(latestState);
             bindParentWaitingChild(parentState, latestState, dispatchNodeId);
@@ -114,6 +123,44 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
         String errorMessage = resolveErrorMessage(response, null);
         publishAgentFailed(latestState, sequence, errorMessage);
         throw new IllegalStateException("子 agent 执行失败: " + errorMessage);
+    }
+
+    /**
+     * parent 在 WAITING_CHILD -> replay continuation 场景下会重新进入派发节点。
+     *
+     * <p>
+     * 这里优先检查等待中的 child run 是否已经完成；如果已完成，就直接回放 child 响应，
+     * 避免 parent 继续执行时再次派生一条重复 child run。
+     */
+    private AgentChildDispatchResult tryReuseCompletedWaitingChild(AgentState parentState) {
+        if (parentState == null) {
+            return null;
+        }
+        String waitingChildRunId = parentState.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
+        if (waitingChildRunId == null || waitingChildRunId.isBlank()) {
+            return null;
+        }
+        AgentRunRelationRecord relationRecord = this.agentRuntimeService.findRunRelation(waitingChildRunId)
+                .orElse(null);
+        if (relationRecord == null) {
+            throw new IllegalStateException("WAITING_CHILD 状态缺少 child run relation: " + waitingChildRunId);
+        }
+        if (!parentState.getRunId().equals(relationRecord.parentRunId())) {
+            throw new IllegalStateException("WAITING_CHILD 关系与当前 parent run 不匹配: expected="
+                    + parentState.getRunId() + ", actual=" + relationRecord.parentRunId());
+        }
+        AgentResponse childResponse = this.agentRuntimeService.toResponse(waitingChildRunId);
+        if (childResponse.status() != AgentRunStatus.COMPLETED) {
+            throw new IllegalStateException("child run 尚未完成，无法继续 parent run: " + waitingChildRunId);
+        }
+        clearParentWaitingChild(parentState);
+        return new AgentChildDispatchResult(
+                relationRecord.childAgentId(),
+                relationRecord.parentRunId(),
+                relationRecord.parentAgentId(),
+                relationRecord.rootRunId(),
+                parentState.getAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID),
+                childResponse);
     }
 
     private static AgentChildDispatchResult buildDispatchResult(AgentState parentState,

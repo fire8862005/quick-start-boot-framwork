@@ -74,7 +74,8 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 | Phase2 | 测试体系补强 | Partial | provider 定向测试、tool-call chunk、SSE/恢复相关测试已有覆盖 | 视需要补 contract suite 与更完整 E2E 矩阵 | 核心链路有专项测试，增强项不阻塞 Phase3 | 否 |
 | Phase3 | 多 Agent 生命周期事件 | Done | `AGENT_STARTED / AGENT_COMPLETED / AGENT_FAILED / AGENT_SPAWNED / AGENT_HANDOFF` 已落地 | 无 | 生命周期与 handoff 可观测 | 否 |
 | Phase3 | `AgentIdentityAllocator` | Done | 子 agent 身份已统一从分配器生成 | 无 | 子 agent 不再手搓 id | 否 |
-| Phase3 | 最小多 Agent 编排 | Done | `planner -> worker` 与 `router -> specialist` 已落地并通过集成验证，且都复用单 `runId` runtime scope | 无 | 两条最小多 Agent 调度闭环可用 | 否 |
+| Phase3 | 最小多 Agent 编排 | Done | `planner -> worker` 与 `router -> specialist` 已落地并通过集成验证 | 无 | 两条最小多 Agent 调度闭环可用 | 否 |
+| Phase3 | child run interrupt / resume | Done | 独立 child run、`WAITING_CHILD`、run tree 查询、resume target 提示与 parent continuation 已落地 | 无 | child resume 后 parent 可继续完成 | 否 |
 | Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
 | Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
 
@@ -251,8 +252,8 @@ Phase3 至少满足下面条件，才应视为完成：
 3. 两条最小多 Agent 路线都已落地：
    - `planner -> worker`
    - `router -> specialist`
-   - 且两条路线都复用单 `runId` runtime scope（子 agent 不另起 run）
 4. 主子 agent 的 `runId / rootAgentId / parentAgentId / agentId` 传播规则已有测试验证
+5. child run manual interrupt / resume 已落地，且 parent continuation 语义已完成
 
 #### 非目标
 
@@ -274,17 +275,17 @@ Phase3 至少满足下面条件，才应视为完成：
 2. 统一身份分配器已落地
    - `AgentIdentityAllocator`
      已成为子 agent `agentId` 的统一生成入口
-   - `AgentRuntimeService.initializeChildState(...)`
-     已负责共享 `runId`、传播 `parentAgentId / rootAgentId`，并初始化 child state
+   - `AgentRuntimeService.initializeChildRunState(...)`
+     已负责分配 child `runId`、传播 `parentAgentId / rootAgentId`，并初始化 child state
 3. LiteFlow 最小多 Agent 路线已落地
    - `ChildAgentExecutor`
      作为统一 child 执行入口
    - `LiteflowChildAgentExecutor`
-     负责在同一 `runId` runtime scope 内执行子 workflow，并发布 `AGENT_*` 生命周期事件
+     负责执行独立 child run，并发布 `AGENT_*` 生命周期事件
    - `planner-worker-phase3-flow.el.xml`
-     已验证 `planner -> worker` 在同一 run 内闭环执行
+     已验证 `planner -> worker` 闭环执行
    - `router-specialist-phase3-flow.el.xml`
-     已验证 `router -> specialist` 在同一 run 内闭环执行（router 派发 specialist 不会另起 run）
+     已验证 `router -> specialist` 闭环执行
 4. route metadata 统一键已收口
    - `AgentChildExecutionMetadataKeys.ROUTE_NODE_ID = quickAi.child.routeNodeId`
    - `AgentChildExecutionMetadataKeys.ROUTE_KEY = quickAi.child.routeKey`
@@ -299,12 +300,19 @@ Phase3 至少满足下面条件，才应视为完成：
      - 5 字段身份解析
      - `AgentStreamEvent` 构造
      - “发布失败不打断主流程”的边界
+6. child run manual interrupt / resume 已落地
+   - parent / child 已切换为独立 run
+   - parent 等待 child 时进入 `WAITING_CHILD`
+   - `AgentGateway.getRunTree(...)` / Web `GET /runs/{runId}/tree` 已可查询 run tree
+   - `resume(parentRunId, ...)` 在 parent 等待 child 时会明确提示正确 child target
+   - `resume(childRunId, ...)` 完成后，parent 会继续执行并完成
 
 当前这一版的结论应表述为：
 
 - **Phase3 两条最小闭环都已完成**
-- **`router -> specialist` 与 `planner -> worker` 一样，复用单 `runId` runtime scope**
-- **Phase3 当前剩余 defer 只保留 child interrupt / resume 语义与更复杂编排策略**
+- **Phase3 的 child run interrupt / resume 增强项也已完成**
+- **当前多 Agent 运行时已采用独立 child run，而不是复用单 `runId` runtime scope**
+- **Phase3 当前剩余 defer 只保留更复杂编排策略与 child approval interrupt / resume**
 
 ### 3.2 生命周期事件语义（当前基线）
 
@@ -361,12 +369,12 @@ Phase3 当前保证：
 
 为了避免 README、Spec 和后续实现口径再次漂移，这里把当前仍未进入已完成范围的内容明确列出：
 
-1. child interrupt / resume 语义
-   - 当前没有作为 Phase3 最小闭环承诺项
-   - 后续若进入实现，应补单独 spec 与专项测试
-2. 更复杂的多 Agent 编排策略
+1. 更复杂的多 Agent 编排策略
    - 包括多 agent 协商、群体投票、自反式 agent 社会
    - 继续保持为非目标
+2. child approval interrupt / resume
+   - 当前 manual interrupt / resume 已完成
+   - approval 型 child 恢复继续保持 defer
 
 ## 4. Phase4：多模态
 
@@ -453,7 +461,8 @@ phase4 开始，要明确传输层边界：
 
 ### 5.2 Phase3 增强项（非 blocker）
 
-1. child interrupt / resume 语义补齐
+1. child approval interrupt / resume（已完成）
+   - 通过 LiteflowChildRunApprovalIntegrationTest、LiteflowChildRunApprovalResumeIntegrationTest、LiteflowChildAgentExecutorTest，以及 QuickAiApprovalControllerTest、QuickAiApprovalServiceTest、QuickAiWebControllerTest、QuickAiSseServiceTest、QuickAiSseControllerTest 对 waiting-child/run tree/approval prompt 语义的完整覆盖，确认该增强已经落地，phase3 defer 现在只剩更复杂的编排策略。
 2. 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票）
 
 ### 5.3 最后做 Phase4
@@ -547,7 +556,7 @@ phase4 开始，要明确传输层边界：
 
 基于当前状态，后续工作建议按下面顺序推进：
 
-1. Phase3 最小闭环已完成；如果继续扩 Phase3，优先做更完整的 child interrupt / resume 语义与复杂编排策略
+1. Phase3 主线已完成；如果继续扩 Phase3，优先做 child approval interrupt / resume 与更复杂编排策略
 2. 如果要回头再补一轮 Phase2 细项，优先补：
    - provider contract tests
    - event ordering 专项测试

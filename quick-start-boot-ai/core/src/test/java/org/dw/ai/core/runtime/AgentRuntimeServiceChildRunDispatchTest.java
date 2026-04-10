@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import quick.start.boot.json.api.JsonOperations;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -145,5 +146,77 @@ class AgentRuntimeServiceChildRunDispatchTest {
 
         assertThat(runView.waitingChildRunId()).isEqualTo("child-run-1");
         assertThat(runtimeService.toResponse("parent-run-1").waitingChildRunId()).isEqualTo("child-run-1");
+    }
+
+    @Test
+    void shouldPointToChildRunWhenResumingWaitingChildParent() {
+        RunStore runStore = mock(RunStore.class);
+        CheckpointStore checkpointStore = mock(CheckpointStore.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        JsonOperations jsonOperations = mock(JsonOperations.class);
+        AgentRuntimeService runtimeService = new AgentRuntimeService(runStore, checkpointStore, observer, jsonOperations);
+
+        AgentRunRecord runRecord = new AgentRunRecord(
+                "parent-run-1",
+                "router-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "routerDispatchCmp",
+                null,
+                null,
+                LocalDateTime.of(2026, 4, 10, 10, 0),
+                LocalDateTime.of(2026, 4, 10, 10, 1));
+        AgentState state = new AgentState();
+        state.bindRunContext("parent-run-1", "router-main", "u1", "s1", "hello");
+        state.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, "child-run-1");
+        AgentStateSnapshot snapshot = AgentStateSnapshot.fromState(state);
+        AgentCheckpoint checkpoint = new AgentCheckpoint("cp-1", "parent-run-1", "router-main", null, 1L,
+                "{\"runId\":\"parent-run-1\"}", LocalDateTime.now());
+
+        when(runStore.findRun("parent-run-1")).thenReturn(Optional.of(runRecord));
+        when(checkpointStore.findLatest("parent-run-1")).thenReturn(Optional.of(checkpoint));
+        when(jsonOperations.fromJson(checkpoint.stateJson(), AgentStateSnapshot.class)).thenReturn(snapshot);
+
+        assertThatThrownBy(() -> runtimeService.restoreState("parent-run-1", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("child-run-1");
+    }
+
+    @Test
+    void shouldRestoreWaitingChildParentStateForInternalContinuation() {
+        RunStore runStore = mock(RunStore.class);
+        CheckpointStore checkpointStore = mock(CheckpointStore.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        JsonOperations jsonOperations = mock(JsonOperations.class);
+        AgentRuntimeService runtimeService = new AgentRuntimeService(runStore, checkpointStore, observer, jsonOperations);
+
+        AgentRunRecord runRecord = new AgentRunRecord(
+                "parent-run-1",
+                "router-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "routerDispatchCmp",
+                null,
+                null,
+                LocalDateTime.of(2026, 4, 10, 10, 0),
+                LocalDateTime.of(2026, 4, 10, 10, 1));
+        AgentState state = new AgentState();
+        state.bindRunContext("parent-run-1", "router-main", "u1", "s1", "hello");
+        state.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, "child-run-1");
+        state.markNodeCompleted("prepareCmp");
+        AgentStateSnapshot snapshot = AgentStateSnapshot.fromState(state);
+        AgentCheckpoint checkpoint = new AgentCheckpoint("cp-1", "parent-run-1", "router-main", null, 1L,
+                "{\"runId\":\"parent-run-1\"}", LocalDateTime.now());
+
+        when(runStore.findRun("parent-run-1")).thenReturn(Optional.of(runRecord));
+        when(checkpointStore.findLatest("parent-run-1")).thenReturn(Optional.of(checkpoint));
+        when(jsonOperations.fromJson(checkpoint.stateJson(), AgentStateSnapshot.class)).thenReturn(snapshot);
+
+        AgentState restored = runtimeService.restoreWaitingChildParentState("parent-run-1", "child-run-1");
+
+        assertThat(restored.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID)).isEqualTo("child-run-1");
+        assertThat(restored.tryConsumeHistoricalNodeVisit("prepareCmp")).isZero();
     }
 }

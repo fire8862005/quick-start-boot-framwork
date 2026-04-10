@@ -3,8 +3,11 @@ package org.dw.ai.orchestration.liteflow.gateway;
 import java.time.LocalDateTime;
 
 import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentRunView;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
@@ -49,7 +52,9 @@ public class LiteflowAgentGateway implements AgentGateway {
     @Override
     public AgentResponse resume(String runId, ResumeCommand command) {
         AgentState state = this.agentRuntimeService.restoreState(runId, command);
-        return execute(state);
+        AgentResponse response = execute(state);
+        cascadeParentContinuationIfNeeded(runId, response);
+        return response;
     }
 
     @Override
@@ -90,6 +95,35 @@ public class LiteflowAgentGateway implements AgentGateway {
         this.agentRuntimeService.fail(latestState, errorMessage);
         this.agentRuntimeService.saveCheckpoint(latestState);
         return this.agentRuntimeService.toResponse(latestState.getRunId());
+    }
+
+    /**
+     * child run 完成后，若它的父 run 正停在 WAITING_CHILD，则在网关内部继续推进父链路。
+     *
+     * <p>
+     * 这里不改变 public resume 的输入语义，外部仍然只恢复目标 run；
+     * parent continuation 只是在 child 已完成这个事实落定之后，由编排层做的一次内部续跑。
+     */
+    private void cascadeParentContinuationIfNeeded(String completedRunId, AgentResponse completedResponse) {
+        if (completedRunId == null || completedRunId.isBlank() || completedResponse == null
+                || completedResponse.status() != AgentRunStatus.COMPLETED) {
+            return;
+        }
+        AgentRunRelationRecord relationRecord = this.agentRuntimeService.findRunRelation(completedRunId)
+                .orElse(null);
+        if (relationRecord == null) {
+            return;
+        }
+        AgentRunView parentRunView = this.agentRuntimeService.getRunView(relationRecord.parentRunId());
+        if (parentRunView.status() != AgentRunStatus.WAITING_CHILD
+                || !completedRunId.equals(parentRunView.waitingChildRunId())) {
+            return;
+        }
+        AgentState parentState = this.agentRuntimeService.restoreWaitingChildParentState(
+                relationRecord.parentRunId(),
+                completedRunId);
+        AgentResponse parentResponse = execute(parentState);
+        cascadeParentContinuationIfNeeded(parentResponse.runId(), parentResponse);
     }
 
     private void publishMessageCompleted(AgentState state, AgentResponse response) {

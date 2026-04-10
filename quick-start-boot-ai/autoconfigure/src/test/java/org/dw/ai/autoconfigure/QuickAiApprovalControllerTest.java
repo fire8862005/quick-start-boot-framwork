@@ -52,15 +52,15 @@ class QuickAiApprovalControllerTest {
         ApprovalRequest approvalRequest = new ApprovalRequest("a1", "run-1", "wf-1", "审批标题", "审批消息",
                 LocalDateTime.now(), Map.of());
         AgentRunView runView = new AgentRunView("run-1", "wf-1", "u1", "s1", AgentRunStatus.WAITING_APPROVAL,
-                "agentApprovalCmp", null, null, LocalDateTime.now(), LocalDateTime.now(), approvalRequest);
-        AgentResponse approved = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
+                "agentApprovalCmp", null, null, LocalDateTime.now(), LocalDateTime.now(), approvalRequest, null);
+        AgentResponse approved = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null, null);
 
         when(this.quickAiApprovalService.getApproval(eq("run-1"), any()))
                 .thenReturn(runView);
         when(this.quickAiApprovalService.approve(eq("run-1"), any()))
                 .thenReturn(approved);
         when(this.quickAiApprovalService.reject(eq("run-1"), any()))
-                .thenReturn(new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "rejected", null, null));
+                .thenReturn(new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "rejected", null, null, null));
 
         this.mockMvc.perform(get("/quick-ai/approvals/run-1")
                         .header(APPROVAL_HEADER, "test-approval-token"))

@@ -470,8 +470,8 @@ sequenceDiagram
 - LiteFlow 负责控制流，AI 骨架不再自研并行/子流程/复杂条件引擎
 - 默认工作流规则文件为 `classpath:liteflow/flow.el.xml`
 - 如果业务需要拆成多份规则文件，再显式配置成 `classpath*:liteflow/*.el.xml`
-- Phase3 当前已经落地两条最小多 Agent 运行时路线：`planner -> worker` 与 `router -> specialist`
-- 两条路线都复用单 `runId` runtime scope（子 agent 不会另起 run）；多模态仍顺延到 Phase4
+- Phase3 当前已经完成三块能力：`planner -> worker`、`router -> specialist`、`child run manual interrupt / resume`
+- 当前多 Agent 运行时已经采用独立 child run + `WAITING_CHILD` 语义；多模态仍顺延到 Phase4
 
 ## 最小接入方式
 
@@ -1366,17 +1366,21 @@ AgentResponse response = agentGateway.start(request);
 
 `resume(runId, command)` 会从 checkpoint 里原样恢复 `AgentState`，因此身份字段（`agentId/parentAgentId/rootAgentId`）不会在恢复阶段重新生成或被覆盖；这保证同一个 run 在“中断前后”的事件归属稳定一致。
 
-#### Phase3 最小多 Agent 运行时（当前状态）
+#### Phase3 多 Agent 运行时（当前状态）
 
-当前 Phase3 已经落地两条最小可运行路线：`planner -> worker` 与 `router -> specialist`。
+当前 Phase3 已经完成三块能力：
 
-这版不是“每个 agent 都单独开 run”，而是明确保持：
+- `planner -> worker`
+- `router -> specialist`
+- `child run manual interrupt / resume`
 
-- 主 agent 与子 agent 共用同一个 `runId`
-- 子 agent 只切换自己的 `workflowId`
-- 子 agent 继承父级 `rootAgentId`
-- 子 agent 的 `parentAgentId` 固定指向父 agent
-- `router -> specialist` 在 router 节点通过 `ChildAgentExecutor` 派发 specialist 时，也继续复用父级 `runId`，不会新建 run
+当前这版不再把 child 视为 parent run 内部 scope，而是明确采用：
+
+- parent / child 各自拥有独立 `runId`
+- child run 继承父级 `rootAgentId`
+- child run 的 `parentAgentId` 固定指向父 agent
+- parent 在 child 未完成时进入 `WAITING_CHILD`
+- `resume(runId, command)` 永远只恢复目标 run；如果误恢复 parent，会明确提示真正需要恢复的 `childRunId`
 
 当前职责边界如下：
 
@@ -1384,7 +1388,7 @@ AgentResponse response = agentGateway.start(request);
   - 负责统一生成子 agent 的 `agentId`
   - 负责保证 `agentId / parentAgentId / rootAgentId` 的传播规则一致
 - `ChildAgentExecutor`
-  - 负责在当前 run 内派生并执行子 workflow
+  - 负责派生并执行独立 child run
   - 当前 LiteFlow 实现为 `LiteflowChildAgentExecutor`
 - `AgentStreamEventPublisherSupport`
   - 负责统一按运行态身份构造 `AgentStreamEvent`
@@ -1403,6 +1407,19 @@ AgentResponse response = agentGateway.start(request);
 - `AGENT_FAILED`
   - 表示子 agent 执行失败；无论是返回失败响应还是执行过程直接抛异常，都会发布该事件
 
+同时，当前对外已经稳定的 child-run 查询与恢复语义还有：
+
+- `WAITING_CHILD`
+  - 表示 parent run 当前正在等待某个 child run 完成
+- `waitingChildRunId`
+  - 在 `AgentRunView / AgentResponse` 中暴露当前等待中的 child run
+- `AgentGateway.getRunTree(runId)`
+  - 返回根 run、全部关联 child runs 与 relation 边
+- `GET /quick-ai/api/runs/{runId}/tree`
+  - Web 层对应的 run tree 查询接口
+- `child_run` SSE 事件
+  - Web/SSE 层对 `AGENT_SPAWNED / AGENT_HANDOFF` 的聚合提示事件
+
 当前 route metadata 的统一键与生命周期事件载荷语义如下（适用于 `planner -> worker` 与 `router -> specialist`）：
 
 - `quickAi.child.routeNodeId`
@@ -1419,19 +1436,20 @@ AgentResponse response = agentGateway.start(request);
 - `AGENT_HANDOFF`
   - 语义：控制权已从父 agent 交接给子 agent；payload 至少包含 `fromAgentId/toAgentId`，并可带 route metadata
 - `AGENT_STARTED`
-  - 语义：子 agent workflow 已开始执行（在当前 `runId` scope 内）
+  - 语义：子 agent workflow 已开始执行
 - `AGENT_COMPLETED`
-  - 语义：子 agent 在当前 `runId` scope 内成功完成
+  - 语义：子 agent 成功完成
 - `AGENT_FAILED`
-  - 语义：子 agent 在当前 `runId` scope 内失败（失败响应或异常都会发布）
+  - 语义：子 agent 失败（失败响应或异常都会发布）
 
 当前完成边界要点：
 
-- `planner -> worker` 与 `router -> specialist` 两条最小闭环都已完成
-- 已有测试覆盖同 `runId` 下的父子身份传播、生命周期事件顺序与 route metadata 传播
+- `planner -> worker`、`router -> specialist` 与 `child run manual interrupt / resume` 都已完成
+- 已有测试覆盖独立 child run、`WAITING_CHILD`、resume target 提示、parent continuation、run tree 查询与 SSE 提示
 - Phase3 当前剩余 defer 只保留：
-  - child interrupt / resume 语义
   - 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票、自反式 agent 社会）
+  - child approval interrupt / resume
+  - 并行 child / 多层 child 恢复
 
 ## 常用配置
 
