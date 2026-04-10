@@ -76,6 +76,20 @@ public class AgentJdbcSchemaInitializer {
                 "started_at TIMESTAMP NOT NULL," +
                 "finished_at TIMESTAMP" +
                 ")");
+        this.jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS agent_run_relation (" +
+                "child_run_id VARCHAR(64) PRIMARY KEY," +
+                "parent_run_id VARCHAR(64) NOT NULL," +
+                "root_run_id VARCHAR(64) NOT NULL," +
+                "parent_agent_id VARCHAR(128)," +
+                "child_agent_id VARCHAR(128)," +
+                "dispatch_node_id VARCHAR(128)," +
+                "dispatch_type VARCHAR(64)," +
+                "route_key VARCHAR(128)," +
+                "specialist_kind VARCHAR(64)," +
+                "created_at TIMESTAMP NOT NULL" +
+                ")");
+        this.jdbcTemplate.execute(
+                "CREATE INDEX IF NOT EXISTS idx_agent_run_relation_parent_created ON agent_run_relation(parent_run_id, created_at DESC)");
     }
 
 }
