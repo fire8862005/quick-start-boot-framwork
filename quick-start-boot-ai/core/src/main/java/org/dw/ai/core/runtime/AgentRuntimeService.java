@@ -7,6 +7,7 @@ import org.dw.ai.api.constant.ApprovalMetadataKeys;
 import org.dw.ai.api.constant.AgentRequestMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
 import org.dw.ai.api.model.AgentCheckpoint;
+import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentEvent;
 import org.dw.ai.api.model.AgentInterrupt;
@@ -17,7 +18,9 @@ import org.dw.ai.api.model.AgentNodeStatus;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunRecord;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentRunTreeView;
 import org.dw.ai.api.model.AgentRunView;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentToolExecutionRecord;
@@ -142,6 +145,52 @@ public class AgentRuntimeService {
         return child;
     }
 
+    /**
+     * 基于父级运行态初始化独立 child run。
+     *
+     * <p>
+     * 这里不再复用 parent runId，而是为 child 分配新的 runId，
+     * 让 child interrupt / resume 可以独立挂在自己的 run 上。
+     *
+     * @param parentState 父级 state
+     * @param request child 请求
+     * @return child run state
+     */
+    public AgentState initializeChildRunState(AgentState parentState, AgentChildExecutionRequest request) {
+        AgentState child = new AgentState();
+        String childRunId = AgentIds.newId();
+        child.bindRunContext(childRunId, request.workflowId(), parentState.getOwnerId(),
+                parentState.getSessionId(), request.input());
+        child.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
+
+        AgentStreamIdentityResolver.AgentIdentity parentIdentity = AgentStreamIdentityResolver.resolve(parentState);
+        AgentIdentityAllocator.AllocatedIdentity identity = this.agentIdentityAllocator.allocateChild(
+                childRunId,
+                parentIdentity.agentId(),
+                parentIdentity.rootAgentId(),
+                request.agentRole());
+        child.putAttribute(AgentStateAttributeKeys.AGENT_ID, identity.agentId());
+        child.putAttribute(AgentStateAttributeKeys.PARENT_AGENT_ID, identity.parentAgentId());
+        child.putAttribute(AgentStateAttributeKeys.ROOT_AGENT_ID, identity.rootAgentId());
+        child.appendMessage(new AgentMessage(AgentMessageRole.USER, request.input()));
+        return child;
+    }
+
+    public void saveRunRelation(AgentRunRelationRecord relationRecord) {
+        this.runStore.saveRunRelation(relationRecord);
+    }
+
+    public void markWaitingChild(AgentState parentState, AgentChildDispatchResult dispatchResult) {
+        if (parentState == null || dispatchResult == null || dispatchResult.childResponse() == null) {
+            return;
+        }
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, dispatchResult.childResponse().runId());
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID, dispatchResult.childAgentId());
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID, parentState.getCurrentNodeId());
+        updateRun(parentState, AgentRunStatus.WAITING_CHILD, null);
+        saveCheckpoint(parentState);
+    }
+
     public void createRun(AgentState state) {
         LocalDateTime now = LocalDateTime.now();
         AgentRunRecord runRecord = new AgentRunRecord(state.getRunId(), state.getWorkflowId(), state.getOwnerId(),
@@ -253,7 +302,20 @@ public class AgentRuntimeService {
     }
 
     public void interrupt(AgentState state, InterruptType type, String reason) {
-        AgentRunStatus status = type == InterruptType.APPROVAL ? AgentRunStatus.WAITING_APPROVAL : AgentRunStatus.INTERRUPTED;
+        AgentRunStatus status;
+        if (type == InterruptType.APPROVAL) {
+            status = AgentRunStatus.WAITING_APPROVAL;
+        }
+        else if (state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID) != null) {
+            status = AgentRunStatus.WAITING_CHILD;
+        }
+        else {
+            status = AgentRunStatus.INTERRUPTED;
+            // 只有 WAITING_CHILD 才保留 child 派发元数据，普通中断要及时清理，避免污染后续响应。
+            state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
+            state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID);
+            state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID);
+        }
         updateRun(state, status, reason);
     }
 
@@ -270,13 +332,24 @@ public class AgentRuntimeService {
                 .orElse(null);
         return new AgentRunView(runRecord.runId(), runRecord.workflowId(), runRecord.ownerId(), runRecord.sessionId(),
                 runRecord.status(), runRecord.currentNodeId(), runRecord.outputText(), runRecord.errorMessage(),
-                runRecord.createdAt(), runRecord.updatedAt(), state == null ? null : state.getPendingApproval());
+                runRecord.createdAt(), runRecord.updatedAt(), state == null ? null : state.getPendingApproval(),
+                state == null ? null : state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID));
     }
 
     public AgentResponse toResponse(String runId) {
         AgentRunView runView = getRunView(runId);
         return new AgentResponse(runView.runId(), runView.workflowId(), runView.status(), runView.currentNodeId(),
-                runView.outputText(), runView.errorMessage(), runView.pendingApproval());
+                runView.outputText(), runView.errorMessage(), runView.pendingApproval(), runView.waitingChildRunId());
+    }
+
+    public AgentRunTreeView getRunTree(String runId) {
+        AgentRunView root = getRunView(runId);
+        var relations = this.runStore.findChildRunRelations(runId);
+        var runs = relations.stream()
+                .map(AgentRunRelationRecord::childRunId)
+                .map(this::getRunView)
+                .toList();
+        return new AgentRunTreeView(root, runs, relations);
     }
 
     private void updateRun(AgentState state, AgentRunStatus status, String errorMessage) {

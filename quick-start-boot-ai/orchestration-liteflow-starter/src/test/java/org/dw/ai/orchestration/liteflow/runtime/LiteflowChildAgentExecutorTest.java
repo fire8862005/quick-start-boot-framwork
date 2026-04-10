@@ -5,15 +5,17 @@ import java.util.List;
 
 import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
+import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
-import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentStreamEvent;
 import org.dw.ai.api.model.AgentStreamEventType;
+import org.dw.ai.api.model.InterruptType;
 import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
+import org.dw.ai.orchestration.liteflow.AgentInterruptException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -40,12 +42,12 @@ class LiteflowChildAgentExecutorTest {
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
 
-        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
-        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
-                "agent:run-1:root");
+        AgentState parentState = buildState("parent-run-1", "planner-main", "agent:parent-run-1:planner", null, "agent:root");
+        AgentState childState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:worker-1",
+                "agent:parent-run-1:planner", "agent:root");
         AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", "worker");
 
-        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(runtimeService.initializeChildRunState(same(parentState), eq(request))).thenReturn(childState);
         when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class)))
                 .thenThrow(new IllegalStateException("boom"));
 
@@ -72,11 +74,11 @@ class LiteflowChildAgentExecutorTest {
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
 
-        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
-        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
-                "agent:run-1:root");
-        AgentState completedState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
-                "agent:run-1:root");
+        AgentState parentState = buildState("parent-run-1", "planner-main", "agent:parent-run-1:planner", null, "agent:root");
+        AgentState childState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:worker-1",
+                "agent:parent-run-1:planner", "agent:root");
+        AgentState completedState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:worker-1",
+                "agent:parent-run-1:planner", "agent:root");
         completedState.moveToNode("workerReplyCmp");
         completedState.updateOutputText("worker-finished");
         AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", "worker");
@@ -85,7 +87,7 @@ class LiteflowChildAgentExecutorTest {
         AgentFlowContext flowContext = new AgentFlowContext();
         flowContext.setState(completedState);
 
-        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(runtimeService.initializeChildRunState(same(parentState), eq(request))).thenReturn(childState);
         when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
         when(response.isSuccess()).thenReturn(true);
         when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
@@ -93,10 +95,13 @@ class LiteflowChildAgentExecutorTest {
 
         LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
 
-        AgentResponse result = executor.execute(parentState, request);
+        AgentChildDispatchResult result = executor.execute(parentState, request);
 
-        assertThat(result.status()).isEqualTo(AgentRunStatus.COMPLETED);
-        assertThat(result.outputText()).isEqualTo("worker-finished");
+        assertThat(result.parentRunId()).isEqualTo("parent-run-1");
+        assertThat(result.childAgentId()).isEqualTo("agent:child-run-1:worker-1");
+        assertThat(result.childResponse().runId()).isEqualTo("child-run-1");
+        assertThat(result.childResponse().status()).isEqualTo(AgentRunStatus.COMPLETED);
+        assertThat(result.childResponse().outputText()).isEqualTo("worker-finished");
     }
 
     @Test
@@ -105,11 +110,11 @@ class LiteflowChildAgentExecutorTest {
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
 
-        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
-        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:child-1", "agent:run-1:planner",
-                "agent:run-1:root");
-        AgentState completedState = buildState("run-1", "worker-analysis", "agent:run-1:child-1", "agent:run-1:planner",
-                "agent:run-1:root");
+        AgentState parentState = buildState("parent-run-1", "planner-main", "agent:parent-run-1:planner", null, "agent:root");
+        AgentState childState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:child-1",
+                "agent:parent-run-1:planner", "agent:root");
+        AgentState completedState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:child-1",
+                "agent:parent-run-1:planner", "agent:root");
         completedState.moveToNode("workerReplyCmp");
         completedState.updateOutputText("worker-finished");
         AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", null);
@@ -118,16 +123,16 @@ class LiteflowChildAgentExecutorTest {
         AgentFlowContext flowContext = new AgentFlowContext();
         flowContext.setState(completedState);
 
-        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(runtimeService.initializeChildRunState(same(parentState), eq(request))).thenReturn(childState);
         when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
         when(response.isSuccess()).thenReturn(true);
         when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
 
         LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
 
-        AgentResponse result = executor.execute(parentState, request);
+        AgentChildDispatchResult result = executor.execute(parentState, request);
 
-        assertThat(result.status()).isEqualTo(AgentRunStatus.COMPLETED);
+        assertThat(result.childResponse().status()).isEqualTo(AgentRunStatus.COMPLETED);
         ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
         verify(publisher, times(4)).publish(eventCaptor.capture());
         assertThat(eventCaptor.getAllValues().get(0).payload())
@@ -141,11 +146,11 @@ class LiteflowChildAgentExecutorTest {
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
 
-        AgentState parentState = buildState("run-1", "planner-main", "agent:run-1:planner", null, "agent:run-1:root");
-        AgentState childState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
-                "agent:run-1:root");
-        AgentState completedState = buildState("run-1", "worker-analysis", "agent:run-1:worker-1", "agent:run-1:planner",
-                "agent:run-1:root");
+        AgentState parentState = buildState("parent-run-1", "planner-main", "agent:parent-run-1:planner", null, "agent:root");
+        AgentState childState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:worker-1",
+                "agent:parent-run-1:planner", "agent:root");
+        AgentState completedState = buildState("child-run-1", "worker-analysis", "agent:child-run-1:worker-1",
+                "agent:parent-run-1:planner", "agent:root");
         completedState.moveToNode("workerReplyCmp");
         completedState.updateOutputText("worker-finished");
         AgentChildExecutionRequest request = new AgentChildExecutionRequest(
@@ -161,13 +166,14 @@ class LiteflowChildAgentExecutorTest {
         AgentFlowContext flowContext = new AgentFlowContext();
         flowContext.setState(completedState);
 
-        when(runtimeService.initializeChildState(same(parentState), eq(request))).thenReturn(childState);
+        when(runtimeService.initializeChildRunState(same(parentState), eq(request))).thenReturn(childState);
         when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
         when(response.isSuccess()).thenReturn(true);
         when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
 
         LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
-        executor.execute(parentState, request);
+        AgentChildDispatchResult result = executor.execute(parentState, request);
+        assertThat(result.childResponse().status()).isEqualTo(AgentRunStatus.COMPLETED);
 
         ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
         verify(publisher, times(4)).publish(eventCaptor.capture());
@@ -192,6 +198,45 @@ class LiteflowChildAgentExecutorTest {
                 .containsEntry("routeNodeId", "plannerSpawnWorkerCmp")
                 .containsEntry("routeKey", "analysis")
                 .containsEntry("specialistKind", "reasoner");
+    }
+
+    @Test
+    void shouldMarkParentWaitingChildWhenChildRunInterrupted() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+
+        AgentState parentState = buildState("parent-run-1", "planner-main", "agent:parent-run-1:planner", null, "agent:root");
+        parentState.moveToNode("plannerSpawnWorkerCmp");
+        AgentState childState = buildState("child-run-9", "worker-analysis", "agent:child-run-9:worker-1",
+                "agent:parent-run-1:planner", "agent:root");
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest(
+                "worker-analysis",
+                "summarize user intent",
+                "worker",
+                Map.of(AgentChildExecutionMetadataKeys.ROUTE_NODE_ID, "plannerSpawnWorkerCmp"));
+
+        LiteflowResponse response = mock(LiteflowResponse.class);
+        AgentFlowContext flowContext = new AgentFlowContext();
+        flowContext.setState(childState);
+
+        when(runtimeService.initializeChildRunState(same(parentState), eq(request))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
+        when(response.isSuccess()).thenReturn(false);
+        when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
+        when(response.getCause()).thenReturn(new AgentInterruptException(InterruptType.MANUAL, "child waiting", null));
+
+        LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
+
+        assertThatThrownBy(() -> executor.execute(parentState, request))
+                .isInstanceOf(AgentInterruptException.class)
+                .extracting(ex -> ((AgentInterruptException) ex).getInterruptType())
+                .isEqualTo(InterruptType.MANUAL);
+        assertThat(parentState.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID)).isEqualTo("child-run-9");
+        assertThat(parentState.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID))
+                .isEqualTo("agent:child-run-9:worker-1");
+        assertThat(parentState.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID))
+                .isEqualTo("plannerSpawnWorkerCmp");
     }
 
     private static AgentState buildState(String runId,

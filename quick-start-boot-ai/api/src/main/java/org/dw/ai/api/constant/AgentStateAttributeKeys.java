@@ -53,6 +53,24 @@ public final class AgentStateAttributeKeys {
             AttributeKey.valueOf("rootAgentId", String.class);
 
     /**
+     * 当前 parent run 等待中的 childRunId。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_RUN_ID =
+            AttributeKey.valueOf("waitingChildRunId", String.class);
+
+    /**
+     * 当前 parent run 等待中的 childAgentId。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_AGENT_ID =
+            AttributeKey.valueOf("waitingChildAgentId", String.class);
+
+    /**
+     * 当前 parent run 派发 child 的节点 id。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_DISPATCH_NODE_ID =
+            AttributeKey.valueOf("waitingChildDispatchNodeId", String.class);
+
+    /**
      * 审批标题。
      */
     public static final AttributeKey<String> APPROVAL_TITLE =

@@ -8,6 +8,7 @@ import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
+import org.dw.ai.api.model.InterruptType;
 import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.core.runtime.AgentStreamEventPublisherSupport;
@@ -56,6 +57,11 @@ public class LiteflowAgentGateway implements AgentGateway {
         return this.agentRuntimeService.getRunView(runId);
     }
 
+    @Override
+    public org.dw.ai.api.model.AgentRunTreeView getRunTree(String runId) {
+        return this.agentRuntimeService.getRunTree(runId);
+    }
+
     private AgentResponse execute(AgentState state) {
         LiteflowResponse response = this.flowExecutor.execute2Resp(state.getWorkflowId(), state, AgentFlowContext.class);
         AgentFlowContext flowContext = response.getContextBean(AgentFlowContext.class);
@@ -69,7 +75,13 @@ public class LiteflowAgentGateway implements AgentGateway {
         }
         Exception cause = response.getCause();
         if (cause instanceof AgentInterruptException interruptException) {
-            latestState.awaitApproval(interruptException.getApprovalRequest());
+            if (interruptException.getInterruptType() == InterruptType.APPROVAL) {
+                latestState.awaitApproval(interruptException.getApprovalRequest());
+            }
+            else {
+                // child interrupt 等非审批中断不应挂审批态，避免 run 误显示为 WAITING_APPROVAL。
+                latestState.clearPendingApproval();
+            }
             this.agentRuntimeService.interrupt(latestState, interruptException.getInterruptType(), interruptException.getMessage());
             this.agentRuntimeService.saveCheckpoint(latestState);
             return this.agentRuntimeService.toResponse(latestState.getRunId());

@@ -5,17 +5,22 @@ import java.util.Map;
 
 import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
 import org.dw.ai.api.constant.AgentStateAttributeKeys;
+import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentChildExecutionRequest;
 import org.dw.ai.api.model.AgentResponse;
 import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentState;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
+import org.dw.ai.api.model.InterruptType;
 import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.api.port.ChildAgentExecutor;
 import org.dw.ai.core.runtime.AgentStreamEventPublisherSupport;
 import org.dw.ai.core.runtime.AgentRuntimeService;
+import org.dw.ai.core.runtime.AgentStreamIdentityResolver;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
+import org.dw.ai.orchestration.liteflow.AgentInterruptException;
 
 import com.yomahub.liteflow.core.FlowExecutor;
 import com.yomahub.liteflow.flow.LiteflowResponse;
@@ -24,8 +29,8 @@ import com.yomahub.liteflow.flow.LiteflowResponse;
  * LiteFlow 子 agent 执行器。
  *
  * <p>
- * Phase3 第一版保持“单 runId、多 agent scope”的运行时语义：
- * 子 agent 在同一条 run 内执行独立 workflow，并通过 `AGENT_*` 事件暴露生命周期。
+ * Phase3 child-run 版语义：
+ * 子 agent 拥有独立 runId，并通过 relation + 生命周期事件与 parent run 关联。
  */
 public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
 
@@ -44,8 +49,23 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
     }
 
     @Override
-    public AgentResponse execute(AgentState parentState, AgentChildExecutionRequest request) {
-        AgentState childState = this.agentRuntimeService.initializeChildState(parentState, request);
+    public AgentChildDispatchResult execute(AgentState parentState, AgentChildExecutionRequest request) {
+        AgentState childState = this.agentRuntimeService.initializeChildRunState(parentState, request);
+        AgentStreamIdentityResolver.AgentIdentity parentIdentity = AgentStreamIdentityResolver.resolve(parentState);
+        clearParentWaitingChild(parentState);
+        String dispatchNodeId = resolveDispatchNodeId(parentState, request);
+        this.agentRuntimeService.createRun(childState);
+        this.agentRuntimeService.saveRunRelation(new AgentRunRelationRecord(
+                childState.getRunId(),
+                parentState.getRunId(),
+                parentState.getRunId(),
+                parentIdentity.agentId(),
+                childState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
+                dispatchNodeId,
+                "child-run",
+                normalizeTextAttribute(request == null ? null : request.attributes(), AgentChildExecutionMetadataKeys.ROUTE_KEY),
+                normalizeTextAttribute(request == null ? null : request.attributes(), AgentChildExecutionMetadataKeys.SPECIALIST_KIND),
+                java.time.LocalDateTime.now()));
         long[] sequence = new long[]{1L};
         publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_SPAWNED, buildSpawnedPayload(childState, request));
         publishLifecycle(childState, sequence, AgentStreamEventType.AGENT_HANDOFF,
@@ -74,15 +94,67 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
                     latestState.getCurrentNodeId(),
                     latestState.getOutputText(),
                     null,
+                    null,
                     null);
             publishLifecycle(latestState, sequence, AgentStreamEventType.AGENT_COMPLETED, payloadOf(
                     "workflowId", latestState.getWorkflowId(),
                     "outputText", latestState.getOutputText()));
-            return childResponse;
+            clearParentWaitingChild(parentState);
+            return buildDispatchResult(parentState, childState, childResponse);
         }
+        if (response != null && response.getCause() instanceof AgentInterruptException interruptException) {
+            latestState.awaitApproval(interruptException.getApprovalRequest());
+            this.agentRuntimeService.interrupt(latestState, interruptException.getInterruptType(), interruptException.getMessage());
+            this.agentRuntimeService.saveCheckpoint(latestState);
+            bindParentWaitingChild(parentState, latestState, dispatchNodeId);
+            throw new AgentInterruptException(InterruptType.MANUAL,
+                    "child run waiting: " + latestState.getRunId(), null);
+        }
+        clearParentWaitingChild(parentState);
         String errorMessage = resolveErrorMessage(response, null);
         publishAgentFailed(latestState, sequence, errorMessage);
         throw new IllegalStateException("子 agent 执行失败: " + errorMessage);
+    }
+
+    private static AgentChildDispatchResult buildDispatchResult(AgentState parentState,
+                                                                AgentState childState,
+                                                                AgentResponse childResponse) {
+        AgentStreamIdentityResolver.AgentIdentity parentIdentity = AgentStreamIdentityResolver.resolve(parentState);
+        return new AgentChildDispatchResult(
+                childState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
+                parentState.getRunId(),
+                parentIdentity.agentId(),
+                parentState.getRunId(),
+                parentIdentity.rootAgentId(),
+                childResponse);
+    }
+
+    private static String resolveDispatchNodeId(AgentState parentState, AgentChildExecutionRequest request) {
+        String routedNodeId = normalizeTextAttribute(request == null ? null : request.attributes(),
+                AgentChildExecutionMetadataKeys.ROUTE_NODE_ID);
+        if (routedNodeId != null) {
+            return routedNodeId;
+        }
+        return parentState == null ? null : parentState.getCurrentNodeId();
+    }
+
+    private static void bindParentWaitingChild(AgentState parentState, AgentState childState, String dispatchNodeId) {
+        if (parentState == null || childState == null) {
+            return;
+        }
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, childState.getRunId());
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID,
+                childState.getAttribute(AgentStateAttributeKeys.AGENT_ID));
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID, dispatchNodeId);
+    }
+
+    private static void clearParentWaitingChild(AgentState parentState) {
+        if (parentState == null) {
+            return;
+        }
+        parentState.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
+        parentState.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID);
+        parentState.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID);
     }
 
     private AgentState extractState(LiteflowResponse response, AgentState fallback) {
