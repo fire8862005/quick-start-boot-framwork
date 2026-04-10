@@ -10,5 +10,6 @@ public record AgentResponse(
         String currentNodeId,
         String outputText,
         String errorMessage,
-        ApprovalRequest approvalRequest) {
+        ApprovalRequest approvalRequest,
+        String waitingChildRunId) {
 }

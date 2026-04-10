@@ -1,9 +1,11 @@
 package org.dw.ai.api.port;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.dw.ai.api.model.AgentInterrupt;
 import org.dw.ai.api.model.AgentNodeExecutionRecord;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentRunRecord;
 import org.dw.ai.api.model.AgentToolExecutionRecord;
 
@@ -54,5 +56,28 @@ public interface RunStore {
      * @return 运行记录
      */
     Optional<AgentRunRecord> findRun(String runId);
+
+    /**
+     * 保存 run 树关系记录。
+     *
+     * @param relationRecord run 关系记录
+     */
+    void saveRunRelation(AgentRunRelationRecord relationRecord);
+
+    /**
+     * 按 runId 查询 run 关系记录。
+     *
+     * @param runId 子 run id
+     * @return run 关系记录
+     */
+    Optional<AgentRunRelationRecord> findRunRelation(String runId);
+
+    /**
+     * 查询指定父 run 的直接子 run 关系集合。
+     *
+     * @param parentRunId 父 run id
+     * @return 子 run 关系集合
+     */
+    List<AgentRunRelationRecord> findChildRunRelations(String parentRunId);
 
 }

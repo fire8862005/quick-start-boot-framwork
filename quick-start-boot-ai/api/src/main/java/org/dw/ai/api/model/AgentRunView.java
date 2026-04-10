@@ -16,5 +16,6 @@ public record AgentRunView(
         String errorMessage,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        ApprovalRequest pendingApproval) {
+        ApprovalRequest pendingApproval,
+        String waitingChildRunId) {
 }

@@ -1,7 +1,7 @@
 package org.dw.ai.api.port;
 
 import org.dw.ai.api.model.AgentChildExecutionRequest;
-import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentChildDispatchResult;
 import org.dw.ai.api.model.AgentState;
 
 /**
@@ -9,5 +9,5 @@ import org.dw.ai.api.model.AgentState;
  */
 public interface ChildAgentExecutor {
 
-    AgentResponse execute(AgentState parentState, AgentChildExecutionRequest request);
+    AgentChildDispatchResult execute(AgentState parentState, AgentChildExecutionRequest request);
 }
