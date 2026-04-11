@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="multi-level-parallel-child-phase-b-all-success-main">
+        THEN(phaseBParentDispatchAllSuccessCmp,phaseBParentAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-parallel-child-phase-b-one-failed-main">
+        THEN(phaseBParentDispatchOneFailedCmp,phaseBParentAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-parallel-child-phase-b-all-success-child">
+        THEN(phaseBChildDispatchAllSuccessCmp,phaseBChildAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-parallel-child-phase-b-one-failed-child">
+        THEN(phaseBChildDispatchOneFailedCmp,phaseBChildAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-parallel-child-phase-b-grandchild-success-1">
+        THEN(phaseBGrandchildManualInterruptCmp,phaseBGrandchildSuccessReplyACmp);
+    </chain>
+
+    <chain name="multi-level-parallel-child-phase-b-grandchild-success-2">
+        THEN(phaseBGrandchildManualInterruptCmp,phaseBGrandchildSuccessReplyBCmp);
+    </chain>
+
+    <chain name="multi-level-parallel-child-phase-b-grandchild-failure">
+        THEN(phaseBGrandchildManualInterruptCmp,phaseBGrandchildFailureCmp);
+    </chain>
+</flow>

@@ -302,9 +302,16 @@ Phase B 本轮明确不做：
 
 截至当前设计阶段：
 
-- Phase B 设计边界：`已确定`
-- Phase B 详细实现：`未开始`
-- Phase B 首期验收：`未开始`
+- Phase B 设计边界：已确定
+- Phase B 详细实现：已完成
+- Phase B 首期验收：已通过
+
+已完成亮点：
+
+1. 任意层 child 现在可以 fan-out 多个 grandchild，waitingChildRunIds 与 dispatchGroupId 仍作为当前层等待组的聚合源，等待语义继续统一为 WAITING_CHILD。
+2. 当前层的并行等待组只会触发一次 continuation，任一 grandchild 失败时先让直接父 child 失败，再由父链逐层冒泡。
+3. LiteflowMultiLevelParallelChildIntegrationTest 等多层集成测试覆盖了全成功与单失败场景，验证 child -> grandchild fan-out 逻辑及 parent 恢复语义。
+4. run tree 查询、restore 目标与 parent continuation 在 child 层并行场景中都保持了指向最内层真实等待点的统一边界。
 
 ## 11. 结论
 

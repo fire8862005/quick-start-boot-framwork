@@ -13,11 +13,11 @@
 也就是说，当前框架已经具备：
 
 1. child 作为独立 run 存在
-2. parent 等待 child 时统一使用 `WAITING_CHILD`
+2. parent 等待 child 时统一使用 ```WAITING_CHILD```
 3. `resume(runId, command)` 永远只恢复目标 run
 4. child 完成后，parent 通过内部 continuation 继续执行
-5. parent 可通过 `waitingChildRunIds` 表达当前等待集合
-6. 单层并行 child 已支持 `all-success` 聚合语义
+5. parent 可通过 ```waitingChildRunIds``` 表达当前等待集合
+6. 单层并行 child 已支持 ```all-success``` 聚合语义
 
 但当前能力边界仍然停留在“单层 parent 直接等待 child”：
 
@@ -318,7 +318,16 @@ Phase B 至少应满足：
 
 ### 6.2.4 当前状态
 
-- 当前状态：`未开始`
+- 当前状态：已完成
+- 验收状态：已通过
+
+已完成：
+
+1. child 层可以一次派发多个 grandchild，`waitingChildRunIds` 与 ```dispatchGroupId``` 仍聚合当前等待组；等待语义继续统一为 `WAITING_CHILD`，未引入额外层级状态。
+2. 当前层的并行等待组只会触发一次 continuation，任一 grandchild 失败时先让直接父 child 失败，再沿父链逐层传播。
+3. ``LiteflowMultiLevelParallelChildIntegrationTest`` 与已有多层 parallel child integration 套件覆盖 ll-success 与 ailure 两类闭环，验证 child -> grandchild 的聚合逻辑。
+4. run tree 查询与恢复逻辑在 child 层并行场景中依旧指向最内层等待点，parent 只能在所有子 run 完成后恢复一次。
+5. multi-level parallel child e2e 说明 child 完成后 parent 可继续完成，``failure`` 场景沿父链递归传播。
 
 ### 6.2.5 非目标
 
@@ -400,7 +409,7 @@ Phase C 当前不要求：
 | --- | --- | --- | --- | --- | --- |
 | 当前基线 | 单层 child run + 单层并行 + 单层审批 / 中断恢复 | 已完成 | 已满足 | 已完成 | 否 |
 | Phase A | 递归多层 child 串行运行时 | 已完成 | 单层 child / 并行 / 审批能力稳定 | 3 层串行闭环 | 否 |
-| Phase B | 多层并行 child | 未开始 | Phase A 完成 | 多层并行闭环 | 是 |
+| Phase B | 多层并行 child | 已完成 | Phase A 完成 | 多层并行闭环 | 否 |
 | Phase C | 多层审批 / 中断嵌套 | 未开始 | Phase B 完成 | 多层审批嵌套闭环 | 否 |
 
 ## 9. 不允许的技术债形态
