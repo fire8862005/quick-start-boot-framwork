@@ -258,7 +258,22 @@ Phase A 至少应满足：
 
 ### 6.1.4 当前状态
 
-- 当前状态：`未开始`
+- 当前状态：`已完成`
+- 验收状态：`已通过`
+
+已完成：
+
+1. child 可以继续派发 child
+2. `rootRunId / rootAgentId / parentAgentId` 递归传播已成立
+3. child 等 grandchild 时继续统一使用 `WAITING_CHILD`
+4. `getRunTree(...)` 已从直接 children 查询升级为递归 run tree 查询
+5. `resume(parentRunId, ...)` / `resume(childRunId, ...)` 已能继续指向最深层真实等待点
+6. `parent -> child -> grandchild -> child -> parent` 三层串行 e2e 已完成
+
+说明：
+
+- Phase A 的首期验收边界是“三层串行闭环已证明成立”
+- 能力模型本身仍保持递归，不写死最多三层
 
 ### 6.1.5 非目标
 
@@ -380,7 +395,7 @@ Phase C 当前不要求：
 | 阶段 | 目标 | 当前状态 | 进入条件 | 验收条件 | 是否阻塞后续 |
 | --- | --- | --- | --- | --- | --- |
 | 当前基线 | 单层 child run + 单层并行 + 单层审批 / 中断恢复 | 已完成 | 已满足 | 已完成 | 否 |
-| Phase A | 递归多层 child 串行运行时 | 未开始 | 单层 child / 并行 / 审批能力稳定 | 3 层串行闭环 | 是 |
+| Phase A | 递归多层 child 串行运行时 | 已完成 | 单层 child / 并行 / 审批能力稳定 | 3 层串行闭环 | 否 |
 | Phase B | 多层并行 child | 未开始 | Phase A 完成 | 多层并行闭环 | 是 |
 | Phase C | 多层审批 / 中断嵌套 | 未开始 | Phase B 完成 | 多层审批嵌套闭环 | 否 |
 
