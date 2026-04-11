@@ -153,6 +153,8 @@ public class LiteflowAgentGateway implements AgentGateway {
             finally {
                 releaseWaitingChildGroupIfAdvanced(parentRunId, continuationKey);
             }
+            AgentResponse parentFailureResponse = this.agentRuntimeService.toResponse(parentRunId);
+            cascadeParentContinuationIfNeeded(parentRunId, parentFailureResponse);
             return;
         }
         if (!areWaitingChildrenCompleted(waitingChildRunIds)) {
