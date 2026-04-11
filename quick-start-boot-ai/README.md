@@ -1812,6 +1812,12 @@ flowchart TB
 
 > LiteFlow 是编排层，不是原生可暂停工作流引擎；当前项目的 checkpoint / resume 是 `quick-start-boot-ai` 在 LiteFlow 之上补出来的运行时能力。
 
+### 子运行审批 / 中断 / 恢复（Phase3）
+
+`child-run-approval` / `child-run-manual-resume` 这类 parent+child 链路已经可以稳定触发审批、中断和手动恢复：LiteFlow 侧会把 parent run 的 `waitingChildRunId`、resume command、`ParentContinuation` metadata 等上下文写入 `AgentState`，再通过 `LiteflowAgentGateway` 抛出 child 级中断；`cascadeParentContinuationIfNeeded(state, response.status())` 仅在 child run 进入 `COMPLETED` / `FAILED` 等终态后触发，从 `AgentRuntimeService` 恢复 parent run 并继续后续节点，同时把 continuation metadata 清理掉，避免重复触发。审批决策、SSE 事件、Web 接口和 run tree 查询都保留了 child run / parent run 之间的 `waitingChildRunId` 与状态字段，调用方看到的语义和直接跑一条单 run 链路保持一致。
+
+这套语义在 [docs/superpowers/specs/2026-04-10-parent-continuation-design.md] 里有详细说明，并由 `LiteflowChildRunApprovalIntegrationTest`、`LiteflowChildRunApprovalResumeIntegrationTest`、`LiteflowChildRunManualResumeIntegrationTest`、`LiteflowChildAgentExecutorTest` 等集成测试以及 `QuickAiApprovalControllerTest`、`QuickAiApprovalServiceTest`、`QuickAiWebControllerTest`、`QuickAiSseServiceTest`、`QuickAiSseControllerTest` 等 API/SSE 覆盖验证，child run 审批中断/恢复场景可以认为已经完成。
+
 ## 样例入口
 
 当前样例里已经包含这些可直接参考的链路：
