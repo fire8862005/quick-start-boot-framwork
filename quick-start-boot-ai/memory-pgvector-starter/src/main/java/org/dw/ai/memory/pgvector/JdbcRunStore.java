@@ -2,10 +2,12 @@ package org.dw.ai.memory.pgvector;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Optional;
 
 import org.dw.ai.api.model.AgentInterrupt;
 import org.dw.ai.api.model.AgentNodeExecutionRecord;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentRunRecord;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentToolExecutionRecord;
@@ -73,6 +75,41 @@ public class JdbcRunStore implements RunStore {
                 .findFirst();
     }
 
+    @Override
+    public void saveRunRelation(AgentRunRelationRecord relationRecord) {
+        this.jdbcTemplate.update(
+                "INSERT INTO agent_run_relation(child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, dispatch_group_id, created_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                        "ON CONFLICT (child_run_id) DO UPDATE SET parent_run_id = EXCLUDED.parent_run_id, root_run_id = EXCLUDED.root_run_id, parent_agent_id = EXCLUDED.parent_agent_id, child_agent_id = EXCLUDED.child_agent_id, dispatch_node_id = EXCLUDED.dispatch_node_id, dispatch_type = EXCLUDED.dispatch_type, route_key = EXCLUDED.route_key, specialist_kind = EXCLUDED.specialist_kind, dispatch_group_id = EXCLUDED.dispatch_group_id, created_at = EXCLUDED.created_at",
+                relationRecord.childRunId(),
+                relationRecord.parentRunId(),
+                relationRecord.rootRunId(),
+                relationRecord.parentAgentId(),
+                relationRecord.childAgentId(),
+                relationRecord.dispatchNodeId(),
+                relationRecord.dispatchType(),
+                relationRecord.routeKey(),
+                relationRecord.specialistKind(),
+                relationRecord.dispatchGroupId(),
+                relationRecord.createdAt());
+    }
+
+    @Override
+    public Optional<AgentRunRelationRecord> findRunRelation(String runId) {
+        return this.jdbcTemplate.query(
+                        "SELECT child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, dispatch_group_id, created_at FROM agent_run_relation WHERE child_run_id = ?",
+                        new AgentRunRelationRowMapper(), runId)
+                .stream()
+                .findFirst();
+    }
+
+    @Override
+    public List<AgentRunRelationRecord> findChildRunRelations(String parentRunId) {
+        return this.jdbcTemplate.query(
+                "SELECT child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, dispatch_group_id, created_at FROM agent_run_relation WHERE parent_run_id = ? ORDER BY created_at ASC, child_run_id ASC",
+                new AgentRunRelationRowMapper(), parentRunId);
+    }
+
     private static final class AgentRunRowMapper implements RowMapper<AgentRunRecord> {
 
         @Override
@@ -88,6 +125,25 @@ public class JdbcRunStore implements RunStore {
                     rs.getString("error_message"),
                     rs.getTimestamp("created_at").toLocalDateTime(),
                     rs.getTimestamp("updated_at").toLocalDateTime());
+        }
+    }
+
+    private static final class AgentRunRelationRowMapper implements RowMapper<AgentRunRelationRecord> {
+
+        @Override
+        public AgentRunRelationRecord mapRow(ResultSet rs, int rowNum) throws SQLException {
+            return new AgentRunRelationRecord(
+                    rs.getString("child_run_id"),
+                    rs.getString("parent_run_id"),
+                    rs.getString("root_run_id"),
+                    rs.getString("parent_agent_id"),
+                    rs.getString("child_agent_id"),
+                    rs.getString("dispatch_node_id"),
+                    rs.getString("dispatch_type"),
+                    rs.getString("route_key"),
+                    rs.getString("specialist_kind"),
+                    rs.getString("dispatch_group_id"),
+                    rs.getTimestamp("created_at").toLocalDateTime());
         }
     }
 

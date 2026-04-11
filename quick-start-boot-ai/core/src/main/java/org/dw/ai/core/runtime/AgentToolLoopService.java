@@ -38,15 +38,11 @@ import org.dw.ai.core.runtime.stream.ToolLoopStreamStateMachine;
 import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.core.tool.AgentToolRegistry;
 import org.dw.ai.core.tool.ToolInvocationHandler;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * 模型调用与工具循环统一服务。
  */
 public class AgentToolLoopService {
-
-    private static final Logger log = LoggerFactory.getLogger(AgentToolLoopService.class);
 
     private final StreamingModelGateway modelGateway;
 
@@ -233,37 +229,8 @@ public class AgentToolLoopService {
                                          AgentStreamEventType eventType,
                                          AgentStreamPayloadType payloadType,
                                          Object payload) {
-        AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
-        safePublish(this.agentStreamPublisher, new AgentStreamEvent(
-                AgentIds.newId(),
-                state.getRunId(),
-                state.getWorkflowId(),
-                identity.agentId(),
-                identity.parentAgentId(),
-                identity.rootAgentId(),
-                state.getCurrentNodeId(),
-                streamId,
-                null,
-                sequence,
-                eventType,
-                payloadType,
-                payload,
-                LocalDateTime.now()));
-    }
-
-    /**
-     * 发布边界：事件发布失败不允许中断主流程，但需要可观测。
-     */
-    private static void safePublish(AgentStreamPublisher publisher, AgentStreamEvent event) {
-        if (publisher == null || event == null) {
-            return;
-        }
-        try {
-            publisher.publish(event);
-        } catch (Throwable throwable) {
-            log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
-                    event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
-        }
+        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, streamId, null, sequence,
+                eventType, payloadType, payload);
     }
 
     private record ToolLoopModelResult(String text, List<AgentToolCallRequest> toolCalls) {
@@ -312,22 +279,8 @@ public class AgentToolLoopService {
             if (agentType == null || agentPayloadType == null) {
                 return;
             }
-            AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
-            safePublish(this.publisher, new AgentStreamEvent(
-                    AgentIds.newId(),
-                    state.getRunId(),
-                    state.getWorkflowId(),
-                    identity.agentId(),
-                    identity.parentAgentId(),
-                    identity.rootAgentId(),
-                    state.getCurrentNodeId(),
-                    streamId,
-                    null,
-                    sequence[0]++,
-                    agentType,
-                    agentPayloadType,
-                    event.payload(),
-                    LocalDateTime.now()));
+            AgentStreamEventPublisherSupport.publish(this.publisher, state, streamId, null, sequence[0]++,
+                    agentType, agentPayloadType, event.payload());
         }
 
         @Override

@@ -2,6 +2,7 @@ package org.dw.ai.api.gateway;
 
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunTreeView;
 import org.dw.ai.api.model.AgentRunView;
 import org.dw.ai.api.model.ResumeCommand;
 
@@ -34,5 +35,13 @@ public interface AgentGateway {
      * @return 运行态摘要
      */
     AgentRunView getRun(String runId);
+
+    /**
+     * 查询一次运行树。
+     *
+     * @param runId 任意节点 run id；实现需返回根 run、全部关联 run 与关系边
+     * @return 运行树视图
+     */
+    AgentRunTreeView getRunTree(String runId);
 
 }

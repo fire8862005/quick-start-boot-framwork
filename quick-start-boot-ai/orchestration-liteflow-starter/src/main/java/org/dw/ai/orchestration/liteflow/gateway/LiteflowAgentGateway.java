@@ -1,45 +1,57 @@
 package org.dw.ai.orchestration.liteflow.gateway;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.dw.ai.api.gateway.AgentGateway;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunStatus;
+import org.dw.ai.api.model.AgentRunView;
 import org.dw.ai.api.model.AgentState;
-import org.dw.ai.api.model.AgentStreamEvent;
 import org.dw.ai.api.model.AgentStreamEventType;
 import org.dw.ai.api.model.AgentStreamPayloadType;
+import org.dw.ai.api.model.InterruptType;
 import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.AgentStreamPublisher;
-import org.dw.ai.core.runtime.AgentStreamIdentityResolver;
+import org.dw.ai.core.runtime.AgentStreamEventPublisherSupport;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.core.support.AgentIds;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
 import org.dw.ai.orchestration.liteflow.AgentInterruptException;
+import org.dw.ai.orchestration.liteflow.runtime.WaitingChildParentStateLoader;
 
 import com.yomahub.liteflow.core.FlowExecutor;
 import com.yomahub.liteflow.flow.LiteflowResponse;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * 基于 LiteFlow 的 Agent 网关。
  */
 public class LiteflowAgentGateway implements AgentGateway {
 
-    private static final Logger log = LoggerFactory.getLogger(LiteflowAgentGateway.class);
-
     private final FlowExecutor flowExecutor;
 
     private final AgentRuntimeService agentRuntimeService;
 
+    private final WaitingChildParentStateLoader waitingChildParentStateLoader;
+
     private final AgentStreamPublisher agentStreamPublisher;
+
+    /**
+     * 只为仍处于 WAITING_CHILD 的 parent run 保留当前等待组，避免历史 group 常驻内存。
+     */
+    private final Map<String, String> activeWaitingChildGroupsByParent = new ConcurrentHashMap<>();
 
     public LiteflowAgentGateway(FlowExecutor flowExecutor,
                                 AgentRuntimeService agentRuntimeService,
+                                WaitingChildParentStateLoader waitingChildParentStateLoader,
                                 AgentStreamPublisher agentStreamPublisher) {
         this.flowExecutor = flowExecutor;
         this.agentRuntimeService = agentRuntimeService;
+        this.waitingChildParentStateLoader = waitingChildParentStateLoader;
         this.agentStreamPublisher = agentStreamPublisher;
     }
 
@@ -47,18 +59,27 @@ public class LiteflowAgentGateway implements AgentGateway {
     public AgentResponse start(AgentRequest request) {
         AgentState state = this.agentRuntimeService.initializeState(request);
         this.agentRuntimeService.createRun(state);
-        return execute(state);
+        AgentResponse response = execute(state);
+        cascadeParentContinuationIfNeeded(response.runId(), response);
+        return response;
     }
 
     @Override
     public AgentResponse resume(String runId, ResumeCommand command) {
         AgentState state = this.agentRuntimeService.restoreState(runId, command);
-        return execute(state);
+        AgentResponse response = execute(state);
+        cascadeParentContinuationIfNeeded(runId, response);
+        return response;
     }
 
     @Override
     public org.dw.ai.api.model.AgentRunView getRun(String runId) {
         return this.agentRuntimeService.getRunView(runId);
+    }
+
+    @Override
+    public org.dw.ai.api.model.AgentRunTreeView getRunTree(String runId) {
+        return this.agentRuntimeService.getRunTree(runId);
     }
 
     private AgentResponse execute(AgentState state) {
@@ -74,7 +95,13 @@ public class LiteflowAgentGateway implements AgentGateway {
         }
         Exception cause = response.getCause();
         if (cause instanceof AgentInterruptException interruptException) {
-            latestState.awaitApproval(interruptException.getApprovalRequest());
+            if (interruptException.getInterruptType() == InterruptType.APPROVAL) {
+                latestState.awaitApproval(interruptException.getApprovalRequest());
+            }
+            else {
+                // child interrupt 等非审批中断不应挂审批态，避免 run 误显示为 WAITING_APPROVAL。
+                latestState.clearPendingApproval();
+            }
             this.agentRuntimeService.interrupt(latestState, interruptException.getInterruptType(), interruptException.getMessage());
             this.agentRuntimeService.saveCheckpoint(latestState);
             return this.agentRuntimeService.toResponse(latestState.getRunId());
@@ -85,42 +112,142 @@ public class LiteflowAgentGateway implements AgentGateway {
         return this.agentRuntimeService.toResponse(latestState.getRunId());
     }
 
+    /**
+     * child run 完成后，若它的父 run 正停在 WAITING_CHILD，则在网关内部继续推进父链路。
+     *
+     * <p>
+     * 这里不改变 public resume 的输入语义，外部仍然只恢复目标 run；
+     * parent continuation 只是在 child 已完成这个事实落定之后，由编排层做的一次内部续跑。
+     */
+    private void cascadeParentContinuationIfNeeded(String completedRunId, AgentResponse completedResponse) {
+        if (completedRunId == null || completedRunId.isBlank() || completedResponse == null) {
+            return;
+        }
+        AgentRunStatus childStatus = completedResponse.status();
+        if (childStatus != AgentRunStatus.COMPLETED && childStatus != AgentRunStatus.FAILED) {
+            return;
+        }
+        AgentRunRelationRecord relationRecord = this.agentRuntimeService.findRunRelation(completedRunId)
+                .orElse(null);
+        if (relationRecord == null) {
+            return;
+        }
+        AgentRunView parentRunView = this.agentRuntimeService.getRunView(relationRecord.parentRunId());
+        if (parentRunView.status() != AgentRunStatus.WAITING_CHILD) {
+            this.activeWaitingChildGroupsByParent.remove(relationRecord.parentRunId());
+            return;
+        }
+        List<String> waitingChildRunIds = normalizeWaitingChildRunIds(parentRunView.waitingChildRunIds());
+        if (waitingChildRunIds.isEmpty() || !waitingChildRunIds.contains(completedRunId)) {
+            return;
+        }
+        String parentRunId = relationRecord.parentRunId();
+        String continuationKey = buildContinuationKey(parentRunId, waitingChildRunIds);
+        if (childStatus == AgentRunStatus.FAILED) {
+            if (!tryAcquireWaitingChildGroup(parentRunId, continuationKey)) {
+                return;
+            }
+            try {
+                failParentWaitingChild(parentRunId, completedRunId, completedResponse.errorMessage());
+            }
+            finally {
+                releaseWaitingChildGroupIfAdvanced(parentRunId, continuationKey);
+            }
+            return;
+        }
+        if (!areWaitingChildrenCompleted(waitingChildRunIds)) {
+            return;
+        }
+        if (!tryAcquireWaitingChildGroup(parentRunId, continuationKey)) {
+            return;
+        }
+        try {
+            AgentState parentState = this.waitingChildParentStateLoader.restore(
+                    parentRunId,
+                    completedRunId);
+            AgentResponse parentResponse = execute(parentState);
+            cascadeParentContinuationIfNeeded(parentResponse.runId(), parentResponse);
+        }
+        finally {
+            releaseWaitingChildGroupIfAdvanced(parentRunId, continuationKey);
+        }
+    }
+
+    private void failParentWaitingChild(String parentRunId, String childRunId, String errorMessage) {
+        if (parentRunId == null) {
+            return;
+        }
+        AgentState parentState = this.waitingChildParentStateLoader.restore(parentRunId, childRunId);
+        String resolvedMessage = errorMessage;
+        if (resolvedMessage == null || resolvedMessage.isBlank()) {
+            resolvedMessage = "child run failed: " + childRunId;
+        }
+        this.agentRuntimeService.fail(parentState, resolvedMessage);
+        this.agentRuntimeService.saveCheckpoint(parentState);
+    }
+
+    private boolean areWaitingChildrenCompleted(List<String> childRunIds) {
+        if (childRunIds == null || childRunIds.isEmpty()) {
+            return false;
+        }
+        for (String childRunId : childRunIds) {
+            AgentRunView childView = this.agentRuntimeService.getRunView(childRunId);
+            if (childView == null || childView.status() != AgentRunStatus.COMPLETED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<String> normalizeWaitingChildRunIds(List<String> waitingChildRunIds) {
+        if (waitingChildRunIds == null || waitingChildRunIds.isEmpty()) {
+            return List.of();
+        }
+        return waitingChildRunIds.stream()
+                .filter(runId -> runId != null && !runId.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+    }
+
+    private static String buildContinuationKey(String parentRunId, List<String> waitingChildRunIds) {
+        return parentRunId + "::" + String.join(",", normalizeWaitingChildRunIds(waitingChildRunIds));
+    }
+
+    private boolean tryAcquireWaitingChildGroup(String parentRunId, String continuationKey) {
+        while (true) {
+            String existingKey = this.activeWaitingChildGroupsByParent.putIfAbsent(parentRunId, continuationKey);
+            if (existingKey == null) {
+                return true;
+            }
+            if (continuationKey.equals(existingKey)) {
+                return false;
+            }
+            if (this.activeWaitingChildGroupsByParent.replace(parentRunId, existingKey, continuationKey)) {
+                return true;
+            }
+        }
+    }
+
+    private void releaseWaitingChildGroupIfAdvanced(String parentRunId, String continuationKey) {
+        AgentRunView latestParentRunView = this.agentRuntimeService.getRunView(parentRunId);
+        if (latestParentRunView.status() != AgentRunStatus.WAITING_CHILD) {
+            this.activeWaitingChildGroupsByParent.remove(parentRunId, continuationKey);
+            return;
+        }
+        String latestContinuationKey = buildContinuationKey(parentRunId,
+                normalizeWaitingChildRunIds(latestParentRunView.waitingChildRunIds()));
+        if (!continuationKey.equals(latestContinuationKey)) {
+            this.activeWaitingChildGroupsByParent.remove(parentRunId, continuationKey);
+        }
+    }
+
     private void publishMessageCompleted(AgentState state, AgentResponse response) {
         if (state == null || response == null) {
             return;
         }
-        AgentStreamIdentityResolver.AgentIdentity identity = AgentStreamIdentityResolver.resolve(state);
-        safePublish(new AgentStreamEvent(
-                AgentIds.newId(),
-                state.getRunId(),
-                state.getWorkflowId(),
-                identity.agentId(),
-                identity.parentAgentId(),
-                identity.rootAgentId(),
-                state.getCurrentNodeId(),
-                AgentIds.newId(),
-                null,
-                1L,
-                AgentStreamEventType.MESSAGE_COMPLETED,
-                AgentStreamPayloadType.MESSAGE,
-                response,
-                LocalDateTime.now()));
-    }
-
-    /**
-     * 发布边界：事件发布失败不允许中断主流程，但需要可观测。
-     */
-    private void safePublish(AgentStreamEvent event) {
-        if (this.agentStreamPublisher == null || event == null) {
-            return;
-        }
-        try {
-            this.agentStreamPublisher.publish(event);
-        }
-        catch (Throwable throwable) {
-            log.warn("Agent 流事件发布失败，已忽略以保证主流程不中断: eventType={}, runId={}, workflowId={}, nodeId={}",
-                    event.eventType(), event.runId(), event.workflowId(), event.nodeId(), throwable);
-        }
+        AgentStreamEventPublisherSupport.publish(this.agentStreamPublisher, state, AgentIds.newId(), null, 1L,
+                AgentStreamEventType.MESSAGE_COMPLETED, AgentStreamPayloadType.MESSAGE, response);
     }
 
 }

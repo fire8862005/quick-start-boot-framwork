@@ -55,7 +55,7 @@ class QuickAiSseServiceTest {
         AgentGateway agentGateway = mock(AgentGateway.class);
         when(agentGateway.start(any())).thenAnswer(invocation -> {
             gatewayRelease.await(5, TimeUnit.SECONDS);
-            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null, null);
         });
         AgentStreamSubscriptionRegistry registry = (filter, listener) -> {
             listenerRegistered.countDown();
@@ -90,7 +90,7 @@ class QuickAiSseServiceTest {
             requestCaptured.countDown();
             gatewayRelease.await(5, TimeUnit.SECONDS);
             // 如果这里回放 outputText 作为 token，则会导致 token 事件被“伪造”重复发送。
-            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "fake-token", null, null);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "fake-token", null, null, null);
         });
         CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered);
         QuickAiWebProperties properties = new QuickAiWebProperties();
@@ -142,7 +142,7 @@ class QuickAiSseServiceTest {
             capturedRequest.set(request);
             requestCaptured.countDown();
             gatewayRelease.await(5, TimeUnit.SECONDS);
-            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null, null);
         });
         CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered);
         QuickAiWebProperties properties = new QuickAiWebProperties();
@@ -216,7 +216,7 @@ class QuickAiSseServiceTest {
             capturedRequest.set(request);
             requestCaptured.countDown();
             gatewayRelease.await(5, TimeUnit.SECONDS);
-            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null, null);
         });
         CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered, closeCount);
         QuickAiWebProperties properties = new QuickAiWebProperties();
@@ -228,7 +228,7 @@ class QuickAiSseServiceTest {
         assertThat(listenerRegistered.await(3, TimeUnit.SECONDS)).isTrue();
         assertThat(requestCaptured.await(3, TimeUnit.SECONDS)).isTrue();
         String runId = String.valueOf(capturedRequest.get().attributes().get(AgentRequestMetadataKeys.INTERNAL_RUN_ID));
-        AgentResponse finalPayload = new AgentResponse(runId, "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
+        AgentResponse finalPayload = new AgentResponse(runId, "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null, null);
         registry.publish(new AgentStreamEvent(
                 "evt-2",
                 runId,
@@ -263,7 +263,7 @@ class QuickAiSseServiceTest {
         when(agentGateway.start(any())).thenAnswer(invocation -> {
             gatewayRelease.await(5, TimeUnit.SECONDS);
             // 即使同步响应有 outputText，也不允许生成 final_message。
-            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "should-not-appear", null, null);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "should-not-appear", null, null, null);
         });
         AgentStreamSubscriptionRegistry registry = (filter, listener) -> {
             listenerRegistered.countDown();
@@ -281,6 +281,61 @@ class QuickAiSseServiceTest {
         TimeUnit.MILLISECONDS.sleep(200);
 
         assertThat(emitter.sentEvents.stream().anyMatch(event -> "final_message".equals(event.type()))).isFalse();
+        emitter.fireCompletion();
+    }
+
+    @Test
+    void shouldEmitChildRunEventWhenChildLifecycleEventReceived() throws Exception {
+        CountDownLatch listenerRegistered = new CountDownLatch(1);
+        CountDownLatch requestCaptured = new CountDownLatch(1);
+        CountDownLatch gatewayRelease = new CountDownLatch(1);
+        AtomicReference<AgentRequest> capturedRequest = new AtomicReference<>();
+        AgentGateway agentGateway = mock(AgentGateway.class);
+        when(agentGateway.start(any())).thenAnswer(invocation -> {
+            AgentRequest request = invocation.getArgument(0);
+            capturedRequest.set(request);
+            requestCaptured.countDown();
+            gatewayRelease.await(5, TimeUnit.SECONDS);
+            return new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ignored", null, null, null);
+        });
+        CapturingAgentStreamRegistry registry = new CapturingAgentStreamRegistry(listenerRegistered);
+        QuickAiWebProperties properties = new QuickAiWebProperties();
+        RecordingSseEmitter emitter = new RecordingSseEmitter();
+        QuickAiSseService service = new TestableQuickAiSseService(agentGateway, this.executorService, properties, registry, emitter);
+
+        service.startStream(new AgentRunRequest("wf-1", "u1", "s1", "hello", Map.of()));
+
+        assertThat(listenerRegistered.await(3, TimeUnit.SECONDS)).isTrue();
+        assertThat(requestCaptured.await(3, TimeUnit.SECONDS)).isTrue();
+        String runId = String.valueOf(capturedRequest.get().attributes().get(AgentRequestMetadataKeys.INTERNAL_RUN_ID));
+        Map<String, Object> payload = Map.of(
+                "parentRunId", runId,
+                "childRunId", "child-run-1",
+                "dispatchNodeId", "routerDispatchCmp");
+
+        registry.publish(new AgentStreamEvent(
+                "evt-child",
+                runId,
+                "wf-1",
+                "agent-main",
+                null,
+                "agent-main",
+                "routerDispatchCmp",
+                "stream-child",
+                null,
+                3L,
+                AgentStreamEventType.AGENT_SPAWNED,
+                AgentStreamPayloadType.STATUS,
+                payload,
+                LocalDateTime.now()));
+
+        assertThat(waitUntil(emitter.sentCount, 1, 3)).isTrue();
+        assertThat(emitter.sentEvents.stream()
+                .filter(event -> "child_run".equals(event.type()))
+                .toList())
+                .containsExactly(new AgentSseEvent("child_run", payload));
+
+        gatewayRelease.countDown();
         emitter.fireCompletion();
     }
 

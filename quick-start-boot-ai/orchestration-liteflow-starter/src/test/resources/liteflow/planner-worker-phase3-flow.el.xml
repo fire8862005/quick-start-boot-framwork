@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="planner-worker-main">
+        THEN(plannerSpawnWorkerCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="worker-analysis">
+        THEN(workerReplyCmp);
+    </chain>
+</flow>

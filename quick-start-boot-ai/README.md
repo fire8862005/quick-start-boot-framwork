@@ -470,7 +470,8 @@ sequenceDiagram
 - LiteFlow 负责控制流，AI 骨架不再自研并行/子流程/复杂条件引擎
 - 默认工作流规则文件为 `classpath:liteflow/flow.el.xml`
 - 如果业务需要拆成多份规则文件，再显式配置成 `classpath*:liteflow/*.el.xml`
-- 多 Agent、Planner、多模态能力后置，在当前分层之上继续扩展
+- Phase3 当前已经完成三块能力：`planner -> worker`、`router -> specialist`、`child run manual interrupt / resume`
+- 当前多 Agent 运行时已经采用独立 child run + `WAITING_CHILD` 语义；多模态仍顺延到 Phase4
 
 ## 最小接入方式
 
@@ -1365,6 +1366,91 @@ AgentResponse response = agentGateway.start(request);
 
 `resume(runId, command)` 会从 checkpoint 里原样恢复 `AgentState`，因此身份字段（`agentId/parentAgentId/rootAgentId`）不会在恢复阶段重新生成或被覆盖；这保证同一个 run 在“中断前后”的事件归属稳定一致。
 
+#### Phase3 多 Agent 运行时（当前状态）
+
+当前 Phase3 已经完成三块能力：
+
+- `planner -> worker`
+- `router -> specialist`
+- `child run manual interrupt / resume`
+
+当前这版不再把 child 视为 parent run 内部 scope，而是明确采用：
+
+- parent / child 各自拥有独立 `runId`
+- child run 继承父级 `rootAgentId`
+- child run 的 `parentAgentId` 固定指向父 agent
+- parent 在 child 未完成时进入 `WAITING_CHILD`
+- `resume(runId, command)` 永远只恢复目标 run；如果误恢复 parent，会明确提示真正需要恢复的 `childRunId`
+
+当前职责边界如下：
+
+- `AgentIdentityAllocator`
+  - 负责统一生成子 agent 的 `agentId`
+  - 负责保证 `agentId / parentAgentId / rootAgentId` 的传播规则一致
+- `ChildAgentExecutor`
+  - 负责派生并执行独立 child run
+  - 当前 LiteFlow 实现为 `LiteflowChildAgentExecutor`
+- `AgentStreamEventPublisherSupport`
+  - 负责统一按运行态身份构造 `AgentStreamEvent`
+  - 负责把“发布失败不打断主流程”作为共享边界，避免不同入口各自实现一套
+
+当前已经对外稳定的多 Agent 生命周期事件有：
+
+- `AGENT_SPAWNED`
+  - 表示父 agent 已派生子 agent scope
+- `AGENT_HANDOFF`
+  - 表示控制权已从父 agent 交给子 agent
+- `AGENT_STARTED`
+  - 表示子 agent workflow 已开始执行
+- `AGENT_COMPLETED`
+  - 表示子 agent 成功完成
+- `AGENT_FAILED`
+  - 表示子 agent 执行失败；无论是返回失败响应还是执行过程直接抛异常，都会发布该事件
+
+同时，当前对外已经稳定的 child-run 查询与恢复语义还有：
+
+- `WAITING_CHILD`
+  - 表示 parent run 当前正在等待某个 child run 完成
+- `waitingChildRunId`
+  - 在 `AgentRunView / AgentResponse` 中暴露当前等待中的 child run
+- `AgentGateway.getRunTree(runId)`
+  - 返回根 run、全部关联 child runs 与 relation 边
+- `GET /quick-ai/api/runs/{runId}/tree`
+  - Web 层对应的 run tree 查询接口
+- `child_run` SSE 事件
+  - Web/SSE 层对 `AGENT_SPAWNED / AGENT_HANDOFF` 的聚合提示事件
+
+当前 route metadata 的统一键与生命周期事件载荷语义如下（适用于 `planner -> worker` 与 `router -> specialist`）：
+
+- `quickAi.child.routeNodeId`
+  - 路由节点 id；在生命周期事件 payload 中映射为 `routeNodeId`
+- `quickAi.child.routeKey`
+  - 路由分支键；在生命周期事件 payload 中映射为 `routeKey`
+- `quickAi.child.specialistKind`
+  - specialist 类型；在生命周期事件 payload 中映射为 `specialistKind`
+
+生命周期事件语义补充：
+
+- `AGENT_SPAWNED`
+  - 语义：父 agent 已创建子 agent scope；payload 至少包含 `childWorkflowId`，并可带 route metadata
+- `AGENT_HANDOFF`
+  - 语义：控制权已从父 agent 交接给子 agent；payload 至少包含 `fromAgentId/toAgentId`，并可带 route metadata
+- `AGENT_STARTED`
+  - 语义：子 agent workflow 已开始执行
+- `AGENT_COMPLETED`
+  - 语义：子 agent 成功完成
+- `AGENT_FAILED`
+  - 语义：子 agent 失败（失败响应或异常都会发布）
+
+当前完成边界要点：
+
+- `planner -> worker`、`router -> specialist` 与 `child run manual interrupt / resume` 都已完成
+- 已有测试覆盖独立 child run、`WAITING_CHILD`、resume target 提示、parent continuation、run tree 查询与 SSE 提示
+- Phase3 当前剩余 defer 只保留：
+  - 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票、自反式 agent 社会）
+  - child approval interrupt / resume
+  - 并行 child / 多层 child 恢复
+
 ## 常用配置
 
 ```yaml
@@ -1725,6 +1811,12 @@ flowchart TB
 如果你后面要和团队解释这件事，可以直接用下面这句：
 
 > LiteFlow 是编排层，不是原生可暂停工作流引擎；当前项目的 checkpoint / resume 是 `quick-start-boot-ai` 在 LiteFlow 之上补出来的运行时能力。
+
+### 子运行审批 / 中断 / 恢复（Phase3）
+
+`child-run-approval` / `child-run-manual-resume` 这类 parent+child 链路已经可以稳定触发审批、中断和手动恢复：LiteFlow 侧会把 parent run 的 `waitingChildRunId`、resume command、`ParentContinuation` metadata 等上下文写入 `AgentState`，再通过 `LiteflowAgentGateway` 抛出 child 级中断；`cascadeParentContinuationIfNeeded(state, response.status())` 仅在 child run 进入 `COMPLETED` / `FAILED` 等终态后触发，从 `AgentRuntimeService` 恢复 parent run 并继续后续节点，同时把 continuation metadata 清理掉，避免重复触发。审批决策、SSE 事件、Web 接口和 run tree 查询都保留了 child run / parent run 之间的 `waitingChildRunId` 与状态字段，调用方看到的语义和直接跑一条单 run 链路保持一致。
+
+这套语义在 [docs/superpowers/specs/2026-04-10-parent-continuation-design.md] 里有详细说明，并由 `LiteflowChildRunApprovalIntegrationTest`、`LiteflowChildRunApprovalResumeIntegrationTest`、`LiteflowChildRunManualResumeIntegrationTest`、`LiteflowChildAgentExecutorTest` 等集成测试以及 `QuickAiApprovalControllerTest`、`QuickAiApprovalServiceTest`、`QuickAiWebControllerTest`、`QuickAiSseServiceTest`、`QuickAiSseControllerTest` 等 API/SSE 覆盖验证，child run 审批中断/恢复场景可以认为已经完成。
 
 ## 样例入口
 

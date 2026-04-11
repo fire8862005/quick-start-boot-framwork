@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="child-run-approval-main">
+        THEN(parentDispatchApprovalChildCmp,parentContinueAfterApprovalCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="child-run-approval-worker">
+        THEN(childApprovalInterruptCmp,childApprovalReplyCmp);
+    </chain>
+</flow>

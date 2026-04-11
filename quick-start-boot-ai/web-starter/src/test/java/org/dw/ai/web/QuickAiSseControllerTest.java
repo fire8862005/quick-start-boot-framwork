@@ -50,7 +50,7 @@ class QuickAiSseControllerTest {
     @Test
     void shouldExposeSseRunEndpoint() throws Exception {
         SseEmitter emitter = new SseEmitter();
-        AgentResponse response = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null);
+        AgentResponse response = new AgentResponse("run-1", "wf-1", AgentRunStatus.COMPLETED, null, "ok", null, null, null);
         emitter.send(SseEmitter.event().name("final_message").data(new AgentSseEvent("final_message", response)));
         emitter.complete();
         when(this.quickAiSseService.startStream(any())).thenReturn(emitter);

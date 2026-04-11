@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentRequest;
 import org.dw.ai.api.model.AgentResponse;
+import org.dw.ai.api.model.AgentRunTreeView;
 import org.dw.ai.api.model.AgentRunView;
 import org.dw.ai.web.dto.AgentRunRequest;
 import org.dw.ai.web.dto.ResumeRunRequest;
@@ -40,6 +41,11 @@ public class QuickAiWebController {
     @GetMapping("/{runId}")
     public AgentRunView getRun(@PathVariable String runId) {
         return this.agentGateway.getRun(runId);
+    }
+
+    @GetMapping("/{runId}/tree")
+    public AgentRunTreeView getRunTree(@PathVariable String runId) {
+        return this.agentGateway.getRunTree(runId);
     }
 
     @PostMapping("/{runId}/resume")

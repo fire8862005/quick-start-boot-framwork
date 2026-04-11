@@ -1,5 +1,6 @@
 package org.dw.ai.api.constant;
 
+import java.util.List;
 import java.util.Map;
 
 import org.dw.ai.api.model.ApprovalDecision;
@@ -51,6 +52,32 @@ public final class AgentStateAttributeKeys {
      */
     public static final AttributeKey<String> ROOT_AGENT_ID =
             AttributeKey.valueOf("rootAgentId", String.class);
+
+    /**
+     * 当前运行链的 rootRunId 属性键，用于表达“整条运行链回溯到的最初 run”。
+     * <p>
+     * 初始化时会设置为请求中传递的 runId，子级 run 会继承这个值，父级缺失时向上回退到自身的 runId。
+     */
+    public static final AttributeKey<String> ROOT_RUN_ID =
+            AttributeKey.valueOf("rootRunId", String.class);
+
+    /**
+     * 当前 parent run 等待中的 childRunId。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_RUN_ID =
+            AttributeKey.valueOf("waitingChildRunId", String.class);
+
+    /**
+     * 当前 parent run 等待中的 childAgentId。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_AGENT_ID =
+            AttributeKey.valueOf("waitingChildAgentId", String.class);
+
+    /**
+     * 当前 parent run 派发 child 的节点 id。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_DISPATCH_NODE_ID =
+            AttributeKey.valueOf("waitingChildDispatchNodeId", String.class);
 
     /**
      * 审批标题。
@@ -133,5 +160,18 @@ public final class AgentStateAttributeKeys {
     public static AttributeKey<String> switchRoute(String nodeId) {
         return AttributeKey.valueOf("switchRoute:" + nodeId, String.class);
     }
+
+    /**
+     * 当前 parent run 等待中的 childRunId 集合。
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    public static final AttributeKey<List<String>> WAITING_CHILD_RUN_IDS =
+            (AttributeKey) AttributeKey.valueOf("waitingChildRunIds", List.class);
+
+    /**
+     * 当前 parent run 派发 child 时使用的 dispatch group id。
+     */
+    public static final AttributeKey<String> WAITING_CHILD_DISPATCH_GROUP_ID =
+            AttributeKey.valueOf("waitingChildDispatchGroupId", String.class);
 
 }

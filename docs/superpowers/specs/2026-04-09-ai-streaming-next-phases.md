@@ -72,9 +72,13 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 | Phase2 | 事件模型稳定化 | Partial | 完成语义与关键事件已落地，但还没有独立 event-ordering 套件 | 补 event ordering 专项测试 | 排序/完成语义既有代码约束又有专项测试 | 否 |
 | Phase2 | observability / evaluation 接流 | Done | 两个 starter 已消费统一流事件并形成最小统计闭环 | 无 | token/tool/首 token 延迟已接通 | 否 |
 | Phase2 | 测试体系补强 | Partial | provider 定向测试、tool-call chunk、SSE/恢复相关测试已有覆盖 | 视需要补 contract suite 与更完整 E2E 矩阵 | 核心链路有专项测试，增强项不阻塞 Phase3 | 否 |
-| Phase3 | 多 Agent 生命周期事件 | Todo | 尚未进入实现 | 落地 `AGENT_*` 事件族 | 生命周期与 handoff 可观测 | 是 |
-| Phase3 | `AgentIdentityAllocator` | Todo | 尚未进入实现 | 统一身份分配器 | 子 agent 不再手搓 id | 是 |
-| Phase3 | 最小多 Agent 编排 | Todo | 尚未进入实现 | 至少落地一条最小多 Agent 路线 | 最小多 Agent 调度闭环可用 | 是 |
+| Phase3 | 多 Agent 生命周期事件 | Done | `AGENT_STARTED / AGENT_COMPLETED / AGENT_FAILED / AGENT_SPAWNED / AGENT_HANDOFF` 已落地 | 无 | 生命周期与 handoff 可观测 | 否 |
+| Phase3 | `AgentIdentityAllocator` | Done | 子 agent 身份已统一从分配器生成 | 无 | 子 agent 不再手搓 id | 否 |
+| Phase3 | 最小多 Agent 编排 | Done | `planner -> worker` 与 `router -> specialist` 已落地并通过集成验证 | 无 | 两条最小多 Agent 调度闭环可用 | 否 |
+| Phase3 | child run interrupt / resume | Done | 独立 child run、`WAITING_CHILD`、run tree 查询、resume target 提示与 parent continuation 已落地 | 无 | child resume 后 parent 可继续完成 | 否 |
+| Phase3 | 多层 child 串行运行时（Phase A） | Done | `rootRunId` 递归传播、递归 run tree、最深 waiting target 解析、三层串行 e2e 已落地 | 无 | `parent -> child -> grandchild -> child -> parent` 首期验收已通过 | 否 |
+| Phase3 | 多层并行 child（Phase B） | Todo | 尚未开始 | 进入条件：Phase A 已完成 | child 层并行 fan-out 与多层聚合 e2e 通过 | 是 |
+| Phase3 | 多层审批 / 中断嵌套（Phase C） | Todo | 尚未开始 | 进入条件：Phase B 已完成 | 多层 approval/manual interrupt 嵌套 e2e 通过 | 否 |
 | Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
 | Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
 
@@ -248,10 +252,11 @@ Phase3 至少满足下面条件，才应视为完成：
 
 1. 多 Agent 生命周期事件已落地并可观测
 2. `AgentIdentityAllocator` 已成为统一身份分配入口
-3. 至少落地一条最小多 Agent 路线：
+3. 两条最小多 Agent 路线都已落地：
    - `planner -> worker`
-   - 或 `router -> specialist`
+   - `router -> specialist`
 4. 主子 agent 的 `runId / rootAgentId / parentAgentId / agentId` 传播规则已有测试验证
+5. child run manual interrupt / resume 已落地，且 parent continuation 语义已完成
 
 #### 非目标
 
@@ -259,66 +264,152 @@ Phase3 至少满足下面条件，才应视为完成：
 2. 群体投票 / 社会化 agent
 3. 在 Phase3 同时引入多模态扩展
 
-### 3.2 事件模型扩展
+### 3.1.2 当前完成状态（截至 2026-04-09）
 
-建议新增这类运行时事件：
+当前 Phase3 的最小闭环已经全部落地，包含两条路线：`planner -> worker` 与 `router -> specialist`。
 
-- `AGENT_STARTED`
-- `AGENT_COMPLETED`
-- `AGENT_FAILED`
+1. 多 Agent 生命周期事件已落地
+   - 已新增并稳定发布：
+     - `AGENT_SPAWNED`
+     - `AGENT_HANDOFF`
+     - `AGENT_STARTED`
+     - `AGENT_COMPLETED`
+     - `AGENT_FAILED`
+2. 统一身份分配器已落地
+   - `AgentIdentityAllocator`
+     已成为子 agent `agentId` 的统一生成入口
+   - `AgentRuntimeService.initializeChildRunState(...)`
+     已负责分配 child `runId`、传播 `parentAgentId / rootAgentId`，并初始化 child state
+3. LiteFlow 最小多 Agent 路线已落地
+   - `ChildAgentExecutor`
+     作为统一 child 执行入口
+   - `LiteflowChildAgentExecutor`
+     负责执行独立 child run，并发布 `AGENT_*` 生命周期事件
+   - `planner-worker-phase3-flow.el.xml`
+     已验证 `planner -> worker` 闭环执行
+   - `router-specialist-phase3-flow.el.xml`
+     已验证 `router -> specialist` 闭环执行
+4. route metadata 统一键已收口
+   - `AgentChildExecutionMetadataKeys.ROUTE_NODE_ID = quickAi.child.routeNodeId`
+   - `AgentChildExecutionMetadataKeys.ROUTE_KEY = quickAi.child.routeKey`
+   - `AgentChildExecutionMetadataKeys.SPECIALIST_KIND = quickAi.child.specialistKind`
+   - 在 `AGENT_SPAWNED / AGENT_HANDOFF` payload 中分别映射为：
+     - `routeNodeId`
+     - `routeKey`
+     - `specialistKind`
+5. 事件发布边界已收口
+   - `AgentStreamEventPublisherSupport`
+     已作为共享 helper，统一处理：
+     - 5 字段身份解析
+     - `AgentStreamEvent` 构造
+     - “发布失败不打断主流程”的边界
+6. child run manual interrupt / resume 已落地
+   - parent / child 已切换为独立 run
+   - parent 等待 child 时进入 `WAITING_CHILD`
+   - `AgentGateway.getRunTree(...)` / Web `GET /runs/{runId}/tree` 已可查询 run tree
+   - `resume(parentRunId, ...)` 在 parent 等待 child 时会明确提示正确 child target
+   - `resume(childRunId, ...)` 完成后，parent 会继续执行并完成
+
+当前这一版的结论应表述为：
+
+- **Phase3 两条最小闭环都已完成**
+- **Phase3 的 child run interrupt / resume 增强项也已完成**
+- **当前多 Agent 运行时已采用独立 child run，而不是复用单 `runId` runtime scope**
+- **Phase3 当前剩余 defer 只保留更复杂编排策略与 child approval interrupt / resume**
+
+### 3.2 生命周期事件语义（当前基线）
+
+当前 Phase3 统一按下面语义消费多 Agent 生命周期事件：
+
 - `AGENT_SPAWNED`
+  - 含义：父 agent 已派生子 agent scope
+  - 基线 payload：`childWorkflowId`、`agentRole`，可附带 route metadata（`routeNodeId/routeKey/specialistKind`）
 - `AGENT_HANDOFF`
+  - 含义：控制权从父 agent 交给子 agent
+  - 基线 payload：`fromAgentId`、`toAgentId`，可附带 route metadata（`routeNodeId/routeKey/specialistKind`）
+- `AGENT_STARTED`
+  - 含义：子 agent workflow 已启动（仍在当前 `runId` scope 内）
+- `AGENT_COMPLETED`
+  - 含义：子 agent workflow 成功完成
+- `AGENT_FAILED`
+  - 含义：子 agent workflow 失败（返回失败响应或抛异常都发布）
 
-这些事件的重点不是“好看”，而是为了让下面这些场景可观测：
+### 3.3 身份分配器（已落地）
 
-- 谁派生了谁
-- 哪个子 agent 卡住了
-- handoff 后当前负责输出的是谁
-
-### 3.3 身份分配器
-
-phase3 最值得优先补的基础件是：
-
-- `AgentIdentityAllocator`
-
-它的职责应该是：
+`AgentIdentityAllocator` 当前已承担统一身份分配职责：
 
 - 生成 root agent id
 - 生成 child agent id
 - 接收 parent/root 上下文并产出完整身份对象
 
-这样以后就不会出现：
+这条收口确保不同模块不再各自拼接 `agentId`，避免格式与唯一性规则漂移。
 
-- A 模块自己拼 `agent:run-1:root`
-- B 模块自己拼 `agent-run-1-worker-1`
+### 3.4 编排方式（当前落地范围）
 
-导致格式与唯一性规则再次漂移。
-
-### 3.4 编排方式
-
-建议 phase3 先只支持两种最小多 Agent 模式：
+Phase3 当前已稳定支持两种最小多 Agent 模式：
 
 1. `planner -> worker`
 2. `router -> specialist`
 
-不建议一开始就做：
+同时继续保持非目标范围不变：
 
 - 多 agent 协商
 - 群体投票
 - 自反式 agent 社会
 
-因为这些会迅速把问题从“运行时”扩大成“策略系统”。
-
 ### 3.5 父子关系传播
 
-phase3 要保证：
+Phase3 当前保证：
 
 - 子 agent 继承父级 `runId`
 - 子 agent 继承父级 `rootAgentId`
 - 子 agent 的 `parentAgentId = 父 agentId`
 - 子 agent 自己生成新的 `agentId`
 
-也就是说，phase1 打好的 5 字段身份模型，到 phase3 才真正开始发挥作用。
+也就是说，phase1 打好的 5 字段身份模型，到 phase3 已进入稳定可复用状态。
+
+### 3.6 Phase3 当前 defer 边界
+
+为了避免 README、Spec 和后续实现口径再次漂移，这里把当前仍未进入已完成范围的内容明确列出：
+
+1. 更复杂的多 Agent 编排策略
+   - 包括多 agent 协商、群体投票、自反式 agent 社会
+   - 继续保持为非目标
+2. 多层并行 child（Phase B）
+   - 当前单层并行 child 已完成
+   - 下一步进入 child 层并行 fan-out 与多层聚合闭环
+3. 多层审批 / 中断嵌套（Phase C）
+   - 当前单层 approval/manual interrupt 与多层串行 child 已完成
+   - 下一步进入“最深层真实等待点恢复”在审批 / 中断场景下的多层闭环
+
+### 3.7 Phase3 多层 child 长期计划状态
+
+当前 Phase3 在“多层 child 长期规划”上的状态如下：
+
+1. Phase A：递归多层 child 串行运行时
+   - 当前状态：`已完成`
+   - 已满足进入条件：单层 child / 单层并行 / 单层审批与中断恢复 / run tree 查询都已稳定
+   - 已满足验收条件：
+     - child 可以继续派发 child
+     - `rootRunId / agentId / parentAgentId / rootAgentId` 递归传播成立
+     - `getRunTree(...)` 已升级为递归树查询
+     - `resume(parentRunId, ...)` / `resume(childRunId, ...)` 会继续指向最深层真实等待点
+     - 三层串行 e2e 已通过
+2. Phase B：多层并行 child
+   - 当前状态：`未开始`
+   - 进入条件：Phase A 已完成
+   - 验收条件：
+     - child 层可以一次派发多个 grandchild
+     - child 层继续统一使用 `WAITING_CHILD`
+     - 直接父 child 只在其全部 grandchild 完成后恢复一次
+     - 至少 1 组多层并行 e2e 通过
+3. Phase C：多层审批 / 中断嵌套
+   - 当前状态：`未开始`
+   - 进入条件：Phase B 已完成
+   - 验收条件：
+     - parent / child / grandchild 在审批与中断嵌套下仍保持统一状态语义
+     - `resume(...)` 始终指向最深层真实等待点
+     - 至少 1 组多层审批 / 中断嵌套 e2e 通过
 
 ## 4. Phase4：多模态
 
@@ -403,13 +494,15 @@ phase4 开始，要明确传输层边界：
 2. Phase2 定向总验证
 3. 若后续继续补 phase2 细项，则优先补 provider contract tests 与更完整的 latency/恢复类指标
 
-### 5.2 再做 Phase3
+### 5.2 Phase3 增强项（非 blocker）
 
-1. 新增多 Agent 生命周期事件
-2. 落地 `AgentIdentityAllocator`
-3. 至少落地一条最小多 Agent 路线
-   - 推荐先做 `planner -> worker`
-   - `router -> specialist` 可作为第二条补齐路线，而不是一开始强制同时完成
+1. 多层并行 child（Phase B）
+   - 这是多层 child 长期规划里下一个应进入的实现阶段
+   - 目标是把当前单层并行能力扩到 child 层，同时保持递归统一模型
+2. 多层审批 / 中断嵌套（Phase C）
+   - 在 Phase B 完成后进入
+   - 目标是让审批 / 手动中断 / 工具中断在多层 child 链路下继续闭环
+3. 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票）
 
 ### 5.3 最后做 Phase4
 
@@ -448,7 +541,7 @@ phase4 开始，要明确传输层边界：
 接下来的正确顺序应该是：
 
 1. **Phase2：完成文档收口与总验证，确认单 Agent 流式底座稳定**
-2. **Phase3：把多 Agent 生命周期与身份分配器做出来**
+2. **Phase3：在已完成的两条最小多 Agent 路线上，按 defer 边界补充增强项**
 3. **Phase4：把事件流扩展到多模态**
 
 一句话总结：
@@ -502,10 +595,11 @@ phase4 开始，要明确传输层边界：
 
 基于当前状态，后续工作建议按下面顺序推进：
 
-1. 进入 Phase3，优先做多 Agent 生命周期事件和 `AgentIdentityAllocator`
-2. 如果 Phase3 启动前想再补一轮 Phase2 细项，优先补：
+1. Phase3 主线已完成；如果继续扩 Phase3，优先做 child approval interrupt / resume 与更复杂编排策略
+2. Phase3 的多层 child 长期规划里，当前应按 `Phase B -> Phase C` 递进推进
+3. 如果要回头再补一轮 Phase2 细项，优先补：
    - provider contract tests
    - event ordering 专项测试
    - restart/resume + streaming 联动专项测试
    - 更完整 latency / 中断恢复指标
-3. Phase4 再扩展 payloadType、多模态模型事件和第二传输通道（例如 WebSocket）
+4. Phase4 再扩展 payloadType、多模态模型事件和第二传输通道（例如 WebSocket）

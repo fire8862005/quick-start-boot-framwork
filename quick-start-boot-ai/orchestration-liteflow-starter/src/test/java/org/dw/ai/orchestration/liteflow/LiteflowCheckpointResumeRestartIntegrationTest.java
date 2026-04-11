@@ -17,6 +17,7 @@ import org.dw.ai.api.gateway.AgentGateway;
 import org.dw.ai.api.model.AgentCheckpoint;
 import org.dw.ai.api.model.AgentInterrupt;
 import org.dw.ai.api.model.AgentNodeExecutionRecord;
+import org.dw.ai.api.model.AgentRunRelationRecord;
 import org.dw.ai.api.model.AgentRunRecord;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentToolExecutionRecord;
@@ -453,6 +454,32 @@ class LiteflowCheckpointResumeRestartIntegrationTest {
                             runRowMapper(), runId)
                     .stream()
                     .findFirst();
+        }
+
+        @Override
+        public void saveRunRelation(AgentRunRelationRecord relationRecord) {
+            this.jdbcTemplate.update(
+                    "INSERT INTO agent_run_relation(child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    relationRecord.childRunId(),
+                    relationRecord.parentRunId(),
+                    relationRecord.rootRunId(),
+                    relationRecord.parentAgentId(),
+                    relationRecord.childAgentId(),
+                    relationRecord.dispatchNodeId(),
+                    relationRecord.dispatchType(),
+                    relationRecord.routeKey(),
+                    relationRecord.specialistKind(),
+                    relationRecord.createdAt());
+        }
+
+        @Override
+        public java.util.Optional<AgentRunRelationRecord> findRunRelation(String runId) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public java.util.List<AgentRunRelationRecord> findChildRunRelations(String parentRunId) {
+            return java.util.List.of();
         }
     }
 
