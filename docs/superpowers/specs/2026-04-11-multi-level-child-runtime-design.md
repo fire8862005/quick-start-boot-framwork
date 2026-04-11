@@ -292,6 +292,10 @@ Phase B 的目标是：
 - 任意层都允许等待多个 child
 - 首期继续统一使用 `all-success`
 
+详细设计见：
+
+- `docs/superpowers/specs/2026-04-11-multi-level-parallel-child-phase-b-design.md`
+
 ### 6.2.2 进入条件
 
 进入 Phase B 前，应满足：
