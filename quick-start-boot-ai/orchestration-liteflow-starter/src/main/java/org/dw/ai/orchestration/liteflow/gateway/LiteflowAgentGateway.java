@@ -153,8 +153,6 @@ public class LiteflowAgentGateway implements AgentGateway {
             finally {
                 releaseWaitingChildGroupIfAdvanced(parentRunId, continuationKey);
             }
-            AgentResponse parentFailureResponse = this.agentRuntimeService.toResponse(parentRunId);
-            cascadeParentContinuationIfNeeded(parentRunId, parentFailureResponse);
             return;
         }
         if (!areWaitingChildrenCompleted(waitingChildRunIds)) {
@@ -186,6 +184,8 @@ public class LiteflowAgentGateway implements AgentGateway {
         }
         this.agentRuntimeService.fail(parentState, resolvedMessage);
         this.agentRuntimeService.saveCheckpoint(parentState);
+        AgentResponse parentFailureResponse = this.agentRuntimeService.toResponse(parentRunId);
+        cascadeParentContinuationIfNeeded(parentRunId, parentFailureResponse);
     }
 
     private boolean areWaitingChildrenCompleted(List<String> childRunIds) {

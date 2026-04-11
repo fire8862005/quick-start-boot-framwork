@@ -1198,8 +1198,11 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 org.dw.ai.api.model.ApprovalDecision.APPROVED,
                 Map.of("source", "manual")));
 
-        verify(runtimeService).fail(childState, "grandchild failure");
-        verify(runtimeService).fail(rootState, "grandchild failure");
+        InOrder inOrder = inOrder(runtimeService);
+        inOrder.verify(runtimeService).fail(childState, "grandchild failure");
+        inOrder.verify(runtimeService).toResponse("child-run-1");
+        inOrder.verify(runtimeService).fail(rootState, "grandchild failure");
+        inOrder.verify(runtimeService).toResponse("root-run-1");
         verify(waitingChildParentStateLoader).restore("child-run-1", "grandchild-run-1");
         verify(waitingChildParentStateLoader).restore("root-run-1", "child-run-1");
     }
