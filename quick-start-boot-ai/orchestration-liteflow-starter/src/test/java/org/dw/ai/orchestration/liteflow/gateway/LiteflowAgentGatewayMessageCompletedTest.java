@@ -1,5 +1,7 @@
 package org.dw.ai.orchestration.liteflow.gateway;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -18,6 +20,7 @@ import org.dw.ai.api.model.ResumeCommand;
 import org.dw.ai.api.port.AgentStreamPublisher;
 import org.dw.ai.core.runtime.AgentRuntimeService;
 import org.dw.ai.orchestration.liteflow.AgentFlowContext;
+import org.dw.ai.orchestration.liteflow.runtime.WaitingChildParentStateLoader;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
@@ -32,6 +35,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +48,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldPublishMessageCompletedAfterRuntimeCompleteAndAfterFinalResponseReady() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
 
@@ -70,10 +75,10 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "ok",
                 null,
                 null,
-                null);
+                List.of());
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
         AgentResponse returned = gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello",
                 Map.of(AgentRequestMetadataKeys.AGENT_ID, "agent-main")));
 
@@ -99,6 +104,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldFallbackIdentityWhenExplicitAgentIdMissing() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
 
@@ -123,10 +129,10 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "ok",
                 null,
                 null,
-                null);
+                List.of());
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
         gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
 
         ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
@@ -141,6 +147,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldNotWipeExplicitParentAndRootWhenAgentIdMissing() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
 
@@ -167,10 +174,10 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "ok",
                 null,
                 null,
-                null);
+                List.of());
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
         gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
 
         ArgumentCaptor<AgentStreamEvent> eventCaptor = ArgumentCaptor.forClass(AgentStreamEvent.class);
@@ -185,6 +192,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldFallbackRootAgentIdToAgentIdWhenOnlyAgentIdExplicitPresent() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
 
@@ -210,10 +218,10 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "ok",
                 null,
                 null,
-                null);
+                List.of());
         when(runtimeService.toResponse("run-1")).thenReturn(finalResponse);
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
         gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello",
                 Map.of(AgentRequestMetadataKeys.AGENT_ID, "agent-main")));
 
@@ -229,6 +237,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldNotPublishMessageCompletedWhenLiteflowFails() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse liteflowResponse = mock(LiteflowResponse.class);
 
@@ -253,9 +262,9 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 null,
                 "boom",
                 null,
-                null));
+                List.of()));
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
         gateway.start(new AgentRequest("wf-1", "u1", "s1", "hello"));
 
         verify(runtimeService).fail(state, "boom");
@@ -266,6 +275,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldContinueWaitingParentAfterApprovedChildResume() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse childResponse = mock(LiteflowResponse.class);
         LiteflowResponse parentResponse = mock(LiteflowResponse.class);
@@ -299,7 +309,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "child-resumed",
                 null,
                 null,
-                null));
+                List.of()));
 
         when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(new AgentRunRelationRecord(
                 "child-run-1",
@@ -325,7 +335,20 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 java.time.LocalDateTime.now(),
                 null,
                 "child-run-1"));
-        when(runtimeService.restoreWaitingChildParentState("parent-run-1", "child-run-1")).thenReturn(parentState);
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childResumeReplyCmp",
+                null,
+                null,
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now(),
+                null,
+                List.of()));
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-1")).thenReturn(parentState);
         when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class))).thenReturn(parentResponse);
         when(parentResponse.isSuccess()).thenReturn(true);
         when(parentResponse.getContextBean(AgentFlowContext.class)).thenReturn(parentContext);
@@ -337,17 +360,17 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "parent-done",
                 null,
                 null,
-                null));
+                List.of()));
         when(runtimeService.findRunRelation("parent-run-1")).thenReturn(Optional.empty());
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
 
         AgentResponse returned = gateway.resume("child-run-1", ResumeCommand.approval(
                 org.dw.ai.api.model.ApprovalDecision.APPROVED,
                 Map.of("source", "manual")));
 
         assertThat(returned.runId()).isEqualTo("child-run-1");
-        verify(runtimeService).restoreWaitingChildParentState("parent-run-1", "child-run-1");
+        verify(waitingChildParentStateLoader).restore("parent-run-1", "child-run-1");
         verify(flowExecutor).execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class));
     }
 
@@ -355,6 +378,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldStopCascadeWhenParentContinuationReentersWaitingApproval() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse childLiteflowResponse = mock(LiteflowResponse.class);
         LiteflowResponse parentLiteflowResponse = mock(LiteflowResponse.class);
@@ -387,7 +411,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "child-resumed",
                 null,
                 null,
-                null));
+                List.of()));
 
         when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(new AgentRunRelationRecord(
                 "child-run-1",
@@ -413,7 +437,20 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 java.time.LocalDateTime.now(),
                 null,
                 "child-run-1"));
-        when(runtimeService.restoreWaitingChildParentState("parent-run-1", "child-run-1")).thenReturn(parentState);
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childResumeReplyCmp",
+                null,
+                null,
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now(),
+                null,
+                List.of()));
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-1")).thenReturn(parentState);
         when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class)))
                 .thenReturn(parentLiteflowResponse);
         when(parentLiteflowResponse.isSuccess()).thenReturn(false);
@@ -437,9 +474,9 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 null,
                 null,
                 null,
-                null));
+                List.of()));
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
 
         AgentResponse returned = gateway.resume("child-run-1", ResumeCommand.approval(
                 org.dw.ai.api.model.ApprovalDecision.APPROVED,
@@ -454,6 +491,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldStopCascadeWhenParentContinuationReentersWaitingChild() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse childLiteflowResponse = mock(LiteflowResponse.class);
         LiteflowResponse parentLiteflowResponse = mock(LiteflowResponse.class);
@@ -486,7 +524,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "child-resumed",
                 null,
                 null,
-                null));
+                List.of()));
 
         when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(new AgentRunRelationRecord(
                 "child-run-1",
@@ -512,7 +550,20 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 java.time.LocalDateTime.now(),
                 null,
                 "child-run-1"));
-        when(runtimeService.restoreWaitingChildParentState("parent-run-1", "child-run-1")).thenReturn(parentState);
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childResumeReplyCmp",
+                null,
+                null,
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now(),
+                null,
+                List.of()));
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-1")).thenReturn(parentState);
         when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class)))
                 .thenReturn(parentLiteflowResponse);
         when(parentLiteflowResponse.isSuccess()).thenReturn(false);
@@ -532,7 +583,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 null,
                 "child-run-2"));
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
 
         AgentResponse returned = gateway.resume("child-run-1", ResumeCommand.approval(
                 org.dw.ai.api.model.ApprovalDecision.APPROVED,
@@ -547,6 +598,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
     void shouldStopCascadeWhenParentContinuationFails() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
         AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
         LiteflowResponse childLiteflowResponse = mock(LiteflowResponse.class);
         LiteflowResponse parentLiteflowResponse = mock(LiteflowResponse.class);
@@ -579,7 +631,7 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 "child-resumed",
                 null,
                 null,
-                null));
+                List.of()));
 
         when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(new AgentRunRelationRecord(
                 "child-run-1",
@@ -605,7 +657,20 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 java.time.LocalDateTime.now(),
                 null,
                 "child-run-1"));
-        when(runtimeService.restoreWaitingChildParentState("parent-run-1", "child-run-1")).thenReturn(parentState);
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childResumeReplyCmp",
+                null,
+                null,
+                java.time.LocalDateTime.now(),
+                java.time.LocalDateTime.now(),
+                null,
+                List.of()));
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-1")).thenReturn(parentState);
         when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class)))
                 .thenReturn(parentLiteflowResponse);
         when(parentLiteflowResponse.isSuccess()).thenReturn(false);
@@ -619,9 +684,10 @@ class LiteflowAgentGatewayMessageCompletedTest {
                 null,
                 "parent failed",
                 null,
-                null));
+                List.of()));
+        when(runtimeService.findRunRelation("parent-run-1")).thenReturn(Optional.empty());
 
-        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, publisher);
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
 
         AgentResponse returned = gateway.resume("child-run-1", ResumeCommand.approval(
                 org.dw.ai.api.model.ApprovalDecision.APPROVED,
@@ -629,6 +695,594 @@ class LiteflowAgentGatewayMessageCompletedTest {
 
         assertThat(returned.runId()).isEqualTo("child-run-1");
         verify(runtimeService).fail(parentState, "parent failed");
-        verify(runtimeService, never()).findRunRelation("parent-run-1");
     }
+
+    @Test
+    void shouldKeepParentWaitingUntilEveryParallelChildCompletes() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse childResponse = mock(LiteflowResponse.class);
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-1", "child-worker", "u1", "s1", "hello");
+        childState.moveToNode("childResumeReplyCmp");
+        childState.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-child");
+
+        AgentFlowContext childContext = new AgentFlowContext();
+        childContext.setState(childState);
+
+        when(runtimeService.restoreState("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("child-worker"), same(childState), eq(AgentFlowContext.class)))
+                .thenReturn(childResponse);
+        when(childResponse.isSuccess()).thenReturn(true);
+        when(childResponse.getContextBean(AgentFlowContext.class)).thenReturn(childContext);
+        when(runtimeService.toResponse("child-run-1")).thenReturn(new AgentResponse(
+                "child-run-1",
+                "child-worker",
+                AgentRunStatus.COMPLETED,
+                "childResumeReplyCmp",
+                "child-done",
+                null,
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord relation1 = new AgentRunRelationRecord(
+                "child-run-1",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now);
+        AgentRunRelationRecord relation2 = new AgentRunRelationRecord(
+                "child-run-2",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child-2",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now.plusSeconds(1));
+
+        when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(relation1));
+        when(runtimeService.findChildRunRelations("parent-run-1")).thenReturn(List.of(relation1, relation2));
+        when(runtimeService.getRunView("parent-run-1")).thenReturn(new AgentRunView(
+                "parent-run-1",
+                "parent-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "parentDispatchChildCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-1", "child-run-2")));
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childResumeReplyCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("child-run-2")).thenReturn(new AgentRunView(
+                "child-run-2",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "childWaitingCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
+
+        gateway.resume("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        verify(waitingChildParentStateLoader, never()).restore(any(), any());
+        verify(flowExecutor, never()).execute2Resp(eq("parent-main"), any(), eq(AgentFlowContext.class));
+    }
+
+    @Test
+    void shouldCascadeParentContinuationOnlyAfterLastParallelChildCompletes() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse childResponse = mock(LiteflowResponse.class);
+        LiteflowResponse parentResponse = mock(LiteflowResponse.class);
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-2", "child-worker", "u1", "s1", "hello");
+        childState.moveToNode("childFinalCmp");
+        childState.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-child-2");
+
+        AgentState parentState = new AgentState();
+        parentState.bindRunContext("parent-run-1", "parent-main", "u1", "s1", "hello");
+        parentState.moveToNode("parentContinueCmp");
+
+        AgentFlowContext childContext = new AgentFlowContext();
+        childContext.setState(childState);
+        AgentFlowContext parentContext = new AgentFlowContext();
+        parentContext.setState(parentState);
+
+        when(runtimeService.restoreState("child-run-2", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("child-worker"), same(childState), eq(AgentFlowContext.class)))
+                .thenReturn(childResponse);
+        when(childResponse.isSuccess()).thenReturn(true);
+        when(childResponse.getContextBean(AgentFlowContext.class)).thenReturn(childContext);
+        when(runtimeService.toResponse("child-run-2")).thenReturn(new AgentResponse(
+                "child-run-2",
+                "child-worker",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                "child-done",
+                null,
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord relation1 = new AgentRunRelationRecord(
+                "child-run-1",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now);
+        AgentRunRelationRecord relation2 = new AgentRunRelationRecord(
+                "child-run-2",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child-2",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now.plusSeconds(1));
+
+        when(runtimeService.findRunRelation("child-run-2")).thenReturn(Optional.of(relation2));
+        when(runtimeService.findChildRunRelations("parent-run-1")).thenReturn(List.of(relation1, relation2));
+        when(runtimeService.getRunView("parent-run-1")).thenReturn(new AgentRunView(
+                "parent-run-1",
+                "parent-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "parentDispatchChildCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-1", "child-run-2")));
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("child-run-2")).thenReturn(new AgentRunView(
+                "child-run-2",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-2")).thenReturn(parentState);
+        when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class)))
+                .thenReturn(parentResponse);
+        when(parentResponse.isSuccess()).thenReturn(true);
+        when(parentResponse.getContextBean(AgentFlowContext.class)).thenReturn(parentContext);
+        when(runtimeService.toResponse("parent-run-1")).thenReturn(new AgentResponse(
+                "parent-run-1",
+                "parent-main",
+                AgentRunStatus.COMPLETED,
+                "parentContinueCmp",
+                "parent-done",
+                null,
+                null,
+                List.of()));
+        when(runtimeService.findRunRelation("parent-run-1")).thenReturn(Optional.empty());
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
+
+        gateway.resume("child-run-2", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        verify(waitingChildParentStateLoader).restore("parent-run-1", "child-run-2");
+        verify(flowExecutor).execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class));
+    }
+
+    @Test
+    void shouldFailParentWhenParallelChildFails() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse childResponse = mock(LiteflowResponse.class);
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-1", "child-worker", "u1", "s1", "hello");
+        childState.moveToNode("childResumeReplyCmp");
+        childState.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-child");
+
+        AgentState parentState = new AgentState();
+        parentState.bindRunContext("parent-run-1", "parent-main", "u1", "s1", "hello");
+        parentState.moveToNode("parentContinueCmp");
+
+        AgentFlowContext childContext = new AgentFlowContext();
+        childContext.setState(childState);
+
+        when(runtimeService.restoreState("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("child-worker"), same(childState), eq(AgentFlowContext.class)))
+                .thenReturn(childResponse);
+        when(childResponse.isSuccess()).thenReturn(false);
+        when(childResponse.getContextBean(AgentFlowContext.class)).thenReturn(childContext);
+        when(childResponse.getCause()).thenReturn(new IllegalStateException("child failure"));
+        when(runtimeService.toResponse("child-run-1")).thenReturn(new AgentResponse(
+                "child-run-1",
+                "child-worker",
+                AgentRunStatus.FAILED,
+                "childResumeReplyCmp",
+                null,
+                "child failure",
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord relation1 = new AgentRunRelationRecord(
+                "child-run-1",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now);
+        AgentRunRelationRecord relation2 = new AgentRunRelationRecord(
+                "child-run-2",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child-2",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now.plusSeconds(1));
+
+        when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(relation1));
+        when(runtimeService.findChildRunRelations("parent-run-1")).thenReturn(List.of(relation1, relation2));
+        when(runtimeService.getRunView("parent-run-1")).thenReturn(new AgentRunView(
+                "parent-run-1",
+                "parent-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "parentDispatchChildCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-1", "child-run-2")));
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.FAILED,
+                "childResumeReplyCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("child-run-2")).thenReturn(new AgentRunView(
+                "child-run-2",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "childWaitingCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-1")).thenReturn(parentState);
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
+
+        gateway.resume("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        verify(runtimeService).fail(parentState, "child failure");
+        verify(flowExecutor, never()).execute2Resp(eq("parent-main"), any(), eq(AgentFlowContext.class));
+    }
+
+    @Test
+    void shouldCascadeParentContinuationAfterChildStartCompletesLastWaitingChild() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse childResponse = mock(LiteflowResponse.class);
+        LiteflowResponse parentResponse = mock(LiteflowResponse.class);
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-2", "child-worker", "u1", "s1", "hello");
+        childState.moveToNode("childFinalCmp");
+        childState.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-child-2");
+
+        AgentState parentState = new AgentState();
+        parentState.bindRunContext("parent-run-1", "parent-main", "u1", "s1", "hello");
+        parentState.moveToNode("parentContinueCmp");
+
+        AgentFlowContext childContext = new AgentFlowContext();
+        childContext.setState(childState);
+        AgentFlowContext parentContext = new AgentFlowContext();
+        parentContext.setState(parentState);
+
+        when(runtimeService.initializeState(any())).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("child-worker"), same(childState), eq(AgentFlowContext.class)))
+                .thenReturn(childResponse);
+        when(childResponse.isSuccess()).thenReturn(true);
+        when(childResponse.getContextBean(AgentFlowContext.class)).thenReturn(childContext);
+        when(runtimeService.toResponse("child-run-2")).thenReturn(new AgentResponse(
+                "child-run-2",
+                "child-worker",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                "child-done",
+                null,
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord relation = new AgentRunRelationRecord(
+                "child-run-2",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child-2",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now);
+        when(runtimeService.findRunRelation("child-run-2")).thenReturn(Optional.of(relation));
+        when(runtimeService.getRunView("parent-run-1")).thenReturn(new AgentRunView(
+                "parent-run-1",
+                "parent-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "parentDispatchChildCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-1", "child-run-2")));
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("child-run-2")).thenReturn(new AgentRunView(
+                "child-run-2",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-2")).thenReturn(parentState);
+        when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class)))
+                .thenReturn(parentResponse);
+        when(parentResponse.isSuccess()).thenReturn(true);
+        when(parentResponse.getContextBean(AgentFlowContext.class)).thenReturn(parentContext);
+        when(runtimeService.toResponse("parent-run-1")).thenReturn(new AgentResponse(
+                "parent-run-1",
+                "parent-main",
+                AgentRunStatus.COMPLETED,
+                "parentContinueCmp",
+                "parent-done",
+                null,
+                null,
+                List.of()));
+        when(runtimeService.findRunRelation("parent-run-1")).thenReturn(Optional.empty());
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
+
+        AgentResponse returned = gateway.start(new AgentRequest("child-worker", "u1", "s1", "hello"));
+
+        assertThat(returned.runId()).isEqualTo("child-run-2");
+        verify(waitingChildParentStateLoader).restore("parent-run-1", "child-run-2");
+        verify(flowExecutor).execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class));
+    }
+
+    @Test
+    void shouldOnlyContinueParentOnceForSameWaitingChildGroup() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse childResponse = mock(LiteflowResponse.class);
+        LiteflowResponse parentResponse = mock(LiteflowResponse.class);
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-1", "child-worker", "u1", "s1", "hello");
+        childState.moveToNode("childFinalCmp");
+        childState.putAttribute(AgentStateAttributeKeys.AGENT_ID, "agent-child");
+
+        AgentState parentState = new AgentState();
+        parentState.bindRunContext("parent-run-1", "parent-main", "u1", "s1", "hello");
+        parentState.moveToNode("parentContinueCmp");
+
+        AgentFlowContext childContext = new AgentFlowContext();
+        childContext.setState(childState);
+        AgentFlowContext parentContext = new AgentFlowContext();
+        parentContext.setState(parentState);
+
+        when(runtimeService.restoreState("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("child-worker"), same(childState), eq(AgentFlowContext.class)))
+                .thenReturn(childResponse);
+        when(childResponse.isSuccess()).thenReturn(true);
+        when(childResponse.getContextBean(AgentFlowContext.class)).thenReturn(childContext);
+        when(runtimeService.toResponse("child-run-1")).thenReturn(new AgentResponse(
+                "child-run-1",
+                "child-worker",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                "child-done",
+                null,
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord relation = new AgentRunRelationRecord(
+                "child-run-1",
+                "parent-run-1",
+                "parent-run-1",
+                "agent-parent",
+                "agent-child",
+                "parentDispatchChildCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now);
+        when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(relation));
+        when(runtimeService.getRunView("parent-run-1")).thenReturn(new AgentRunView(
+                "parent-run-1",
+                "parent-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "parentDispatchChildCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-1")));
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "childFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(waitingChildParentStateLoader.restore("parent-run-1", "child-run-1")).thenReturn(parentState);
+        when(flowExecutor.execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class)))
+                .thenReturn(parentResponse);
+        when(parentResponse.isSuccess()).thenReturn(true);
+        when(parentResponse.getContextBean(AgentFlowContext.class)).thenReturn(parentContext);
+        when(runtimeService.toResponse("parent-run-1")).thenReturn(new AgentResponse(
+                "parent-run-1",
+                "parent-main",
+                AgentRunStatus.COMPLETED,
+                "parentContinueCmp",
+                "parent-done",
+                null,
+                null,
+                List.of()));
+        when(runtimeService.findRunRelation("parent-run-1")).thenReturn(Optional.empty());
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
+
+        gateway.resume("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+        gateway.resume("child-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        verify(waitingChildParentStateLoader, times(1)).restore("parent-run-1", "child-run-1");
+        verify(flowExecutor, times(1)).execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class));
+    }
+
 }

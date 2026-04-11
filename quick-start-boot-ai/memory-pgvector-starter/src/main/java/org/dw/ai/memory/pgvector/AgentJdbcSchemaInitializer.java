@@ -86,8 +86,10 @@ public class AgentJdbcSchemaInitializer {
                 "dispatch_type VARCHAR(64)," +
                 "route_key VARCHAR(128)," +
                 "specialist_kind VARCHAR(64)," +
+                "dispatch_group_id VARCHAR(128)," +
                 "created_at TIMESTAMP NOT NULL" +
                 ")");
+        this.jdbcTemplate.execute("ALTER TABLE agent_run_relation ADD COLUMN IF NOT EXISTS dispatch_group_id VARCHAR(128)");
         this.jdbcTemplate.execute(
                 "CREATE INDEX IF NOT EXISTS idx_agent_run_relation_parent_created ON agent_run_relation(parent_run_id, created_at DESC)");
     }

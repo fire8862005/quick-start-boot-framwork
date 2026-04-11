@@ -1,6 +1,7 @@
 package org.dw.ai.orchestration.liteflow.runtime;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.dw.ai.api.constant.AgentChildExecutionMetadataKeys;
@@ -60,10 +61,11 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
         clearParentWaitingChild(parentState);
         String dispatchNodeId = resolveDispatchNodeId(parentState, request);
         this.agentRuntimeService.createRun(childState);
+        String rootRunId = resolveRootRunId(parentState);
         this.agentRuntimeService.saveRunRelation(new AgentRunRelationRecord(
                 childState.getRunId(),
                 parentState.getRunId(),
-                parentState.getRunId(),
+                rootRunId,
                 parentIdentity.agentId(),
                 childState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
                 dispatchNodeId,
@@ -100,7 +102,7 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
                     latestState.getOutputText(),
                     null,
                     null,
-                    null);
+                    List.of());
             publishLifecycle(latestState, sequence, AgentStreamEventType.AGENT_COMPLETED, payloadOf(
                     "workflowId", latestState.getWorkflowId(),
                     "outputText", latestState.getOutputText()));
@@ -171,7 +173,7 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
                 childState.getAttribute(AgentStateAttributeKeys.AGENT_ID),
                 parentState.getRunId(),
                 parentIdentity.agentId(),
-                parentState.getRunId(),
+                resolveRootRunId(parentState),
                 parentIdentity.rootAgentId(),
                 childResponse);
     }
@@ -183,6 +185,17 @@ public class LiteflowChildAgentExecutor implements ChildAgentExecutor {
             return routedNodeId;
         }
         return parentState == null ? null : parentState.getCurrentNodeId();
+    }
+
+    private static String resolveRootRunId(AgentState state) {
+        if (state == null) {
+            return null;
+        }
+        String rootRunId = state.getAttribute(AgentStateAttributeKeys.ROOT_RUN_ID);
+        if (rootRunId == null || rootRunId.isBlank()) {
+            return state.getRunId();
+        }
+        return rootRunId;
     }
 
     private static void bindParentWaitingChild(AgentState parentState, AgentState childState, String dispatchNodeId) {

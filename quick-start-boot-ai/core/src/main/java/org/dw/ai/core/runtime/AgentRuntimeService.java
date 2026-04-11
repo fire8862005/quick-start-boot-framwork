@@ -1,8 +1,15 @@
 package org.dw.ai.core.runtime;
 
 import java.time.LocalDateTime;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Queue;
+import java.util.Set;
 
 import org.dw.ai.api.constant.ApprovalMetadataKeys;
 import org.dw.ai.api.constant.AgentRequestMetadataKeys;
@@ -78,6 +85,7 @@ public class AgentRuntimeService {
         }
         state.bindRunContext(requestedRunId, request.workflowId(), request.ownerId(), request.sessionId(), request.input());
         state.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, requestAttributes);
+        state.putAttribute(AgentStateAttributeKeys.ROOT_RUN_ID, requestedRunId);
 
         String agentId = normalizeTextAttribute(requestAttributes, AgentRequestMetadataKeys.AGENT_ID);
         if (agentId == null) {
@@ -105,9 +113,9 @@ public class AgentRuntimeService {
                 .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
         AgentState state = loadLatestState(runId);
         if (runRecord.status() == AgentRunStatus.WAITING_CHILD) {
-            String waitingChildRunId = state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
-            if (waitingChildRunId != null && !waitingChildRunId.isBlank()) {
-                throw new IllegalStateException("当前运行正在等待 child run 完成，请恢复子运行: " + waitingChildRunId);
+            List<String> waitingChildRunIds = resolveDeepestWaitingRunIds(snapshotWaitingChildRunIds(state));
+            if (!waitingChildRunIds.isEmpty()) {
+                throw new IllegalStateException("当前运行正在等待 child run 完成，请恢复子运行: " + String.join(", ", waitingChildRunIds));
             }
             throw new IllegalStateException("当前运行状态不允许恢复: " + runRecord.status().getCode());
         }
@@ -117,33 +125,6 @@ public class AgentRuntimeService {
         state.attachResumeCommand(resumeCommand);
         state.beginResumeReplay();
         applyResumeCommand(state, resumeCommand);
-        return state;
-    }
-
-    /**
-     * 为“child 已完成，parent 需要继续执行”场景恢复等待中的 parent state。
-     *
-     * <p>
-     * 这是运行时内部 continuation 入口，不暴露给外部 resume API，
-     * 这样可以保持“外部 resume 只恢复目标 run”与“内部 parent continuation”两套语义边界清晰。
-     *
-     * @param runId parent run id
-     * @param expectedChildRunId 当前已完成的 child run id
-     * @return 可继续执行的 parent state
-     */
-    public AgentState restoreWaitingChildParentState(String runId, String expectedChildRunId) {
-        AgentRunRecord runRecord = this.runStore.findRun(runId)
-                .orElseThrow(() -> new IllegalArgumentException("未找到运行记录: " + runId));
-        if (runRecord.status() != AgentRunStatus.WAITING_CHILD) {
-            throw new IllegalStateException("当前运行并未等待 child: " + runRecord.status().getCode());
-        }
-        AgentState state = loadLatestState(runId);
-        String waitingChildRunId = state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
-        if (expectedChildRunId != null && !expectedChildRunId.isBlank() && !expectedChildRunId.equals(waitingChildRunId)) {
-            throw new IllegalStateException("等待中的 child run 不匹配，期望: " + expectedChildRunId + "，实际: " + waitingChildRunId);
-        }
-        state.clearResumeCommand();
-        state.beginResumeReplay();
         return state;
     }
 
@@ -195,6 +176,11 @@ public class AgentRuntimeService {
         child.bindRunContext(childRunId, request.workflowId(), parentState.getOwnerId(),
                 parentState.getSessionId(), request.input());
         child.putAttribute(AgentStateAttributeKeys.REQUEST_ATTRIBUTES, request.attributes());
+        String rootRunId = parentState.getAttribute(AgentStateAttributeKeys.ROOT_RUN_ID);
+        if (rootRunId == null || rootRunId.isBlank()) {
+            rootRunId = parentState.getRunId();
+        }
+        child.putAttribute(AgentStateAttributeKeys.ROOT_RUN_ID, rootRunId);
 
         AgentStreamIdentityResolver.AgentIdentity parentIdentity = AgentStreamIdentityResolver.resolve(parentState);
         AgentIdentityAllocator.AllocatedIdentity identity = this.agentIdentityAllocator.allocateChild(
@@ -217,13 +203,60 @@ public class AgentRuntimeService {
         return this.runStore.findRunRelation(runId);
     }
 
+    /**
+     * 查询 parent run 下当前已登记的全部 child relation。
+     *
+     * <p>
+     * 并行 child 聚合需要按 parent + dispatchGroupId 回看同批 child，
+     * 这里统一透出 runtime 查询入口，避免编排层直接下探到底层 store。
+     *
+     * @param parentRunId parent run id
+     * @return child relation 列表，缺省时返回空列表
+     */
+    public List<AgentRunRelationRecord> findChildRunRelations(String parentRunId) {
+        return this.runStore.findChildRunRelations(parentRunId);
+    }
+
     public void markWaitingChild(AgentState parentState, AgentChildDispatchResult dispatchResult) {
         if (parentState == null || dispatchResult == null || dispatchResult.childResponse() == null) {
             return;
         }
-        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, dispatchResult.childResponse().runId());
-        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID, dispatchResult.childAgentId());
-        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID, parentState.getCurrentNodeId());
+        markWaitingChildren(parentState,
+                List.of(dispatchResult.childResponse().runId()),
+                dispatchResult.childResponse().runId(),
+                dispatchResult.childAgentId(),
+                parentState.getCurrentNodeId());
+    }
+
+    public void markWaitingChildren(AgentState parentState,
+                                    List<String> childRunIds,
+                                    String dispatchGroupId,
+                                    String childAgentId,
+                                    String dispatchNodeId) {
+        if (parentState == null || childRunIds == null || childRunIds.isEmpty()) {
+            return;
+        }
+        List<String> normalizedChildRunIds = childRunIds.stream()
+                .filter(runId -> runId != null && !runId.isBlank())
+                .distinct()
+                .sorted()
+                .toList();
+        if (normalizedChildRunIds.isEmpty()) {
+            return;
+        }
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, normalizedChildRunIds.get(0));
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_IDS, List.copyOf(normalizedChildRunIds));
+        String effectiveDispatchGroupId = dispatchGroupId;
+        if (effectiveDispatchGroupId == null || effectiveDispatchGroupId.isBlank()) {
+            effectiveDispatchGroupId = String.join(",", normalizedChildRunIds);
+        }
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_GROUP_ID, effectiveDispatchGroupId);
+        if (childAgentId != null) {
+            parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID, childAgentId);
+        }
+        if (dispatchNodeId != null) {
+            parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID, dispatchNodeId);
+        }
         updateRun(parentState, AgentRunStatus.WAITING_CHILD, null);
         saveCheckpoint(parentState);
     }
@@ -343,7 +376,7 @@ public class AgentRuntimeService {
         if (type == InterruptType.APPROVAL) {
             status = AgentRunStatus.WAITING_APPROVAL;
         }
-        else if (state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID) != null) {
+        else if (!snapshotWaitingChildRunIds(state).isEmpty()) {
             status = AgentRunStatus.WAITING_CHILD;
         }
         else {
@@ -352,6 +385,8 @@ public class AgentRuntimeService {
             state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
             state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_AGENT_ID);
             state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_NODE_ID);
+            state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_IDS);
+            state.removeAttribute(AgentStateAttributeKeys.WAITING_CHILD_DISPATCH_GROUP_ID);
         }
         updateRun(state, status, reason);
     }
@@ -370,23 +405,158 @@ public class AgentRuntimeService {
         return new AgentRunView(runRecord.runId(), runRecord.workflowId(), runRecord.ownerId(), runRecord.sessionId(),
                 runRecord.status(), runRecord.currentNodeId(), runRecord.outputText(), runRecord.errorMessage(),
                 runRecord.createdAt(), runRecord.updatedAt(), state == null ? null : state.getPendingApproval(),
-                state == null ? null : state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID));
+                state == null ? List.of() : snapshotWaitingChildRunIds(state));
     }
 
     public AgentResponse toResponse(String runId) {
         AgentRunView runView = getRunView(runId);
         return new AgentResponse(runView.runId(), runView.workflowId(), runView.status(), runView.currentNodeId(),
-                runView.outputText(), runView.errorMessage(), runView.pendingApproval(), runView.waitingChildRunId());
+                runView.outputText(), runView.errorMessage(), runView.pendingApproval(), runView.waitingChildRunIds());
     }
 
     public AgentRunTreeView getRunTree(String runId) {
-        AgentRunView root = getRunView(runId);
-        var relations = this.runStore.findChildRunRelations(runId);
-        var runs = relations.stream()
+        String rootRunId = resolveRootRunId(runId);
+        AgentRunView root = getRunView(rootRunId);
+        List<AgentRunRelationRecord> relations = collectDescendantRelations(rootRunId);
+        List<AgentRunView> runs = relations.stream()
                 .map(AgentRunRelationRecord::childRunId)
+                .filter(childRunId -> !rootRunId.equals(childRunId))
+                .distinct()
                 .map(this::getRunView)
                 .toList();
         return new AgentRunTreeView(root, runs, relations);
+    }
+
+    /**
+     * 从任意 runId 向上回溯到真正 root run。
+     *
+     * <p>
+     * 优先使用 relation 里已持久化的 rootRunId；若历史数据缺失则按 parentRunId 逐级回溯，
+     * 直到找不到 parent relation 为止。
+     *
+     * @param runId 任意 run id
+     * @return root run id
+     */
+    private String resolveRootRunId(String runId) {
+        String normalizedRunId = normalizeRunId(runId);
+        if (normalizedRunId == null) {
+            return runId;
+        }
+        String cursor = normalizedRunId;
+        Set<String> visited = new HashSet<>();
+        while (visited.add(cursor)) {
+            Optional<AgentRunRelationRecord> relation = this.runStore.findRunRelation(cursor);
+            if (relation.isEmpty()) {
+                return cursor;
+            }
+            String rootRunId = normalizeRunId(relation.get().rootRunId());
+            if (rootRunId != null) {
+                return rootRunId;
+            }
+            String parentRunId = normalizeRunId(relation.get().parentRunId());
+            if (parentRunId == null) {
+                return cursor;
+            }
+            cursor = parentRunId;
+        }
+        return normalizedRunId;
+    }
+
+    /**
+     * 从 root run 开始按层级收集整棵 run tree 的 descendant relation。
+     *
+     * @param rootRunId root run id
+     * @return 去重后的 descendant relation 列表（不包含 root 本身）
+     */
+    private List<AgentRunRelationRecord> collectDescendantRelations(String rootRunId) {
+        String normalizedRootRunId = normalizeRunId(rootRunId);
+        if (normalizedRootRunId == null) {
+            return List.of();
+        }
+        Queue<String> queue = new ArrayDeque<>();
+        queue.offer(normalizedRootRunId);
+        Set<String> discoveredRunIds = new LinkedHashSet<>();
+        discoveredRunIds.add(normalizedRootRunId);
+        List<AgentRunRelationRecord> collected = new ArrayList<>();
+        while (!queue.isEmpty()) {
+            String parentRunId = queue.poll();
+            List<AgentRunRelationRecord> childRelations = this.runStore.findChildRunRelations(parentRunId);
+            for (AgentRunRelationRecord relation : childRelations) {
+                String childRunId = normalizeRunId(relation.childRunId());
+                if (childRunId == null || !discoveredRunIds.add(childRunId)) {
+                    continue;
+                }
+                collected.add(relation);
+                queue.offer(childRunId);
+            }
+        }
+        return List.copyOf(collected);
+    }
+
+    /**
+     * 从当前 run 直接等待的 child 列表继续向下解析，定位真正可恢复的最深层 target。
+     *
+     * <p>
+     * 对多层串行 child 而言，root 可能只直接等待 child，但 child 自己仍在等待 grandchild。
+     * 这时对外 resume 提示应直接指向 grandchild，而不是停留在中间层 child。
+     *
+     * @param waitingChildRunIds 当前 run 的直接等待集合
+     * @return 最深层可恢复 run id 集合
+     */
+    private List<String> resolveDeepestWaitingRunIds(List<String> waitingChildRunIds) {
+        List<String> normalizedWaitingChildRunIds = normalizeWaitingChildRunIds(waitingChildRunIds);
+        if (normalizedWaitingChildRunIds.isEmpty()) {
+            return List.of();
+        }
+        Queue<String> queue = new ArrayDeque<>(normalizedWaitingChildRunIds);
+        Set<String> visited = new LinkedHashSet<>();
+        LinkedHashSet<String> resolvedTargets = new LinkedHashSet<>();
+        while (!queue.isEmpty()) {
+            String candidateRunId = normalizeRunId(queue.poll());
+            if (candidateRunId == null || !visited.add(candidateRunId)) {
+                continue;
+            }
+            AgentRunView candidateRunView;
+            try {
+                candidateRunView = getRunView(candidateRunId);
+            }
+            catch (IllegalArgumentException ex) {
+                // 如果中间 run 记录已经缺失，至少把原始 runId 作为恢复提示暴露出来，避免完全丢失 target。
+                resolvedTargets.add(candidateRunId);
+                continue;
+            }
+            List<String> nestedWaitingChildRunIds = normalizeWaitingChildRunIds(candidateRunView.waitingChildRunIds());
+            if (candidateRunView.status() == AgentRunStatus.WAITING_CHILD && !nestedWaitingChildRunIds.isEmpty()) {
+                queue.addAll(nestedWaitingChildRunIds);
+                continue;
+            }
+            if (candidateRunView.status() != AgentRunStatus.COMPLETED) {
+                resolvedTargets.add(candidateRunId);
+            }
+        }
+        if (!resolvedTargets.isEmpty()) {
+            return List.copyOf(resolvedTargets);
+        }
+        return normalizedWaitingChildRunIds;
+    }
+
+    private static List<String> normalizeWaitingChildRunIds(List<String> waitingChildRunIds) {
+        if (waitingChildRunIds == null || waitingChildRunIds.isEmpty()) {
+            return List.of();
+        }
+        return waitingChildRunIds.stream()
+                .map(AgentRuntimeService::normalizeRunId)
+                .filter(runId -> runId != null && !runId.isBlank())
+                .distinct()
+                .toList();
+    }
+
+    private static String normalizeRunId(String runId) {
+        if (runId == null) {
+            return null;
+        }
+        String normalized = runId.trim();
+        return normalized.isBlank() ? null : normalized;
     }
 
     private void updateRun(AgentState state, AgentRunStatus status, String errorMessage) {
@@ -411,6 +581,21 @@ public class AgentRuntimeService {
         AgentCheckpoint checkpoint = this.checkpointStore.findLatest(runId)
                 .orElseThrow(() -> new IllegalArgumentException("未找到 checkpoint: " + runId));
         return deserializeState(checkpoint.stateJson());
+    }
+
+    private static List<String> snapshotWaitingChildRunIds(AgentState state) {
+        if (state == null) {
+            return List.of();
+        }
+        List<String> waitingChildRunIds = state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_IDS);
+        if (waitingChildRunIds == null || waitingChildRunIds.isEmpty()) {
+            String waitingChildRunId = state.getAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID);
+            if (waitingChildRunId == null || waitingChildRunId.isBlank()) {
+                return List.of();
+            }
+            return List.of(waitingChildRunId);
+        }
+        return List.copyOf(waitingChildRunIds);
     }
 
     private AgentState deserializeState(String stateJson) {

@@ -78,9 +78,9 @@ public class JdbcRunStore implements RunStore {
     @Override
     public void saveRunRelation(AgentRunRelationRecord relationRecord) {
         this.jdbcTemplate.update(
-                "INSERT INTO agent_run_relation(child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, created_at) " +
-                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
-                        "ON CONFLICT (child_run_id) DO UPDATE SET parent_run_id = EXCLUDED.parent_run_id, root_run_id = EXCLUDED.root_run_id, parent_agent_id = EXCLUDED.parent_agent_id, child_agent_id = EXCLUDED.child_agent_id, dispatch_node_id = EXCLUDED.dispatch_node_id, dispatch_type = EXCLUDED.dispatch_type, route_key = EXCLUDED.route_key, specialist_kind = EXCLUDED.specialist_kind, created_at = EXCLUDED.created_at",
+                "INSERT INTO agent_run_relation(child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, dispatch_group_id, created_at) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                        "ON CONFLICT (child_run_id) DO UPDATE SET parent_run_id = EXCLUDED.parent_run_id, root_run_id = EXCLUDED.root_run_id, parent_agent_id = EXCLUDED.parent_agent_id, child_agent_id = EXCLUDED.child_agent_id, dispatch_node_id = EXCLUDED.dispatch_node_id, dispatch_type = EXCLUDED.dispatch_type, route_key = EXCLUDED.route_key, specialist_kind = EXCLUDED.specialist_kind, dispatch_group_id = EXCLUDED.dispatch_group_id, created_at = EXCLUDED.created_at",
                 relationRecord.childRunId(),
                 relationRecord.parentRunId(),
                 relationRecord.rootRunId(),
@@ -90,13 +90,14 @@ public class JdbcRunStore implements RunStore {
                 relationRecord.dispatchType(),
                 relationRecord.routeKey(),
                 relationRecord.specialistKind(),
+                relationRecord.dispatchGroupId(),
                 relationRecord.createdAt());
     }
 
     @Override
     public Optional<AgentRunRelationRecord> findRunRelation(String runId) {
         return this.jdbcTemplate.query(
-                        "SELECT child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, created_at FROM agent_run_relation WHERE child_run_id = ?",
+                        "SELECT child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, dispatch_group_id, created_at FROM agent_run_relation WHERE child_run_id = ?",
                         new AgentRunRelationRowMapper(), runId)
                 .stream()
                 .findFirst();
@@ -105,7 +106,7 @@ public class JdbcRunStore implements RunStore {
     @Override
     public List<AgentRunRelationRecord> findChildRunRelations(String parentRunId) {
         return this.jdbcTemplate.query(
-                "SELECT child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, created_at FROM agent_run_relation WHERE parent_run_id = ? ORDER BY created_at ASC, child_run_id ASC",
+                "SELECT child_run_id, parent_run_id, root_run_id, parent_agent_id, child_agent_id, dispatch_node_id, dispatch_type, route_key, specialist_kind, dispatch_group_id, created_at FROM agent_run_relation WHERE parent_run_id = ? ORDER BY created_at ASC, child_run_id ASC",
                 new AgentRunRelationRowMapper(), parentRunId);
     }
 
@@ -141,6 +142,7 @@ public class JdbcRunStore implements RunStore {
                     rs.getString("dispatch_type"),
                     rs.getString("route_key"),
                     rs.getString("specialist_kind"),
+                    rs.getString("dispatch_group_id"),
                     rs.getTimestamp("created_at").toLocalDateTime());
         }
     }

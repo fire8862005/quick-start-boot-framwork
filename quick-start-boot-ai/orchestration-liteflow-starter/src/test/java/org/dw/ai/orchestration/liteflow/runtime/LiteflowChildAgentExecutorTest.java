@@ -320,7 +320,7 @@ class LiteflowChildAgentExecutorTest {
                 "worker-finished",
                 null,
                 null,
-                null);
+                List.of());
         when(runtimeService.findRunRelation("child-run-9")).thenReturn(Optional.of(new AgentRunRelationRecord(
                 "child-run-9",
                 "parent-run-1",
@@ -364,6 +364,47 @@ class LiteflowChildAgentExecutorTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("child-run-9");
         verify(flowExecutor, never()).execute2Resp(any(), any(), eq(AgentFlowContext.class));
+    }
+
+    @Test
+    void shouldPersistNestedChildRelationWithTopRootRunId() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+
+        AgentState parentState = buildState("parent-run-2", "planner-main", "agent:parent-run-2:planner",
+                "agent:root-planner", "agent:root-planner");
+        parentState.putAttribute(AgentStateAttributeKeys.ROOT_RUN_ID, "root-run-1");
+        AgentState childState = buildState("child-run-10", "worker-analysis", "agent:child-run-10:worker-1",
+                "agent:parent-run-2:planner", "agent:root-planner");
+        childState.putAttribute(AgentStateAttributeKeys.ROOT_RUN_ID, "root-run-1");
+        AgentState completedState = buildState("child-run-10", "worker-analysis", "agent:child-run-10:worker-1",
+                "agent:parent-run-2:planner", "agent:root-planner");
+        completedState.putAttribute(AgentStateAttributeKeys.ROOT_RUN_ID, "root-run-1");
+        completedState.moveToNode("workerReplyCmp");
+        completedState.updateOutputText("worker-finished");
+        AgentChildExecutionRequest request = new AgentChildExecutionRequest("worker-analysis", "summarize user intent", "worker");
+
+        LiteflowResponse response = mock(LiteflowResponse.class);
+        AgentFlowContext flowContext = new AgentFlowContext();
+        flowContext.setState(completedState);
+
+        when(runtimeService.initializeChildRunState(same(parentState), eq(request))).thenReturn(childState);
+        when(flowExecutor.execute2Resp(eq("worker-analysis"), same(childState), eq(AgentFlowContext.class))).thenReturn(response);
+        when(response.isSuccess()).thenReturn(true);
+        when(response.getContextBean(AgentFlowContext.class)).thenReturn(flowContext);
+
+        LiteflowChildAgentExecutor executor = new LiteflowChildAgentExecutor(flowExecutor, runtimeService, publisher);
+        AgentChildDispatchResult result = executor.execute(parentState, request);
+
+        ArgumentCaptor<AgentRunRelationRecord> relationCaptor = ArgumentCaptor.forClass(AgentRunRelationRecord.class);
+        verify(runtimeService).saveRunRelation(relationCaptor.capture());
+        assertThat(relationCaptor.getValue().parentRunId()).isEqualTo("parent-run-2");
+        assertThat(relationCaptor.getValue().rootRunId()).isEqualTo("root-run-1");
+        assertThat(relationCaptor.getValue().rootRunId())
+                .isEqualTo(parentState.getAttribute(AgentStateAttributeKeys.ROOT_RUN_ID));
+        assertThat(relationCaptor.getValue().rootRunId()).isNotEqualTo(parentState.getRunId());
+        assertThat(result.rootRunId()).isEqualTo("root-run-1");
     }
 
     private static AgentState buildState(String runId,
