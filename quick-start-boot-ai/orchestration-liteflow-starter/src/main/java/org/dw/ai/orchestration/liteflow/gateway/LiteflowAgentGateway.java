@@ -184,6 +184,8 @@ public class LiteflowAgentGateway implements AgentGateway {
         }
         this.agentRuntimeService.fail(parentState, resolvedMessage);
         this.agentRuntimeService.saveCheckpoint(parentState);
+        AgentResponse parentFailureResponse = this.agentRuntimeService.toResponse(parentRunId);
+        cascadeParentContinuationIfNeeded(parentRunId, parentFailureResponse);
     }
 
     private boolean areWaitingChildrenCompleted(List<String> childRunIds) {

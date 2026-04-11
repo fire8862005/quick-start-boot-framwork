@@ -1061,6 +1061,153 @@ class LiteflowAgentGatewayMessageCompletedTest {
     }
 
     @Test
+    void shouldCascadeFailureFromGrandchildToRoot() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse childResponse = mock(LiteflowResponse.class);
+
+        AgentState grandchildState = new AgentState();
+        grandchildState.bindRunContext("grandchild-run-1", "grandchild-workflow", "u1", "s1", "hello");
+        grandchildState.moveToNode("grandchildFinalCmp");
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-1", "child-workflow", "u1", "s1", "hello");
+        childState.moveToNode("childContinueCmp");
+
+        AgentState rootState = new AgentState();
+        rootState.bindRunContext("root-run-1", "root-workflow", "u1", "s1", "hello");
+        rootState.moveToNode("rootContinueCmp");
+
+        AgentFlowContext childContext = new AgentFlowContext();
+        childContext.setState(grandchildState);
+
+        when(runtimeService.restoreState("grandchild-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(grandchildState);
+        when(flowExecutor.execute2Resp(eq("grandchild-workflow"), same(grandchildState), eq(AgentFlowContext.class)))
+                .thenReturn(childResponse);
+        when(childResponse.isSuccess()).thenReturn(false);
+        when(childResponse.getContextBean(AgentFlowContext.class)).thenReturn(childContext);
+        when(childResponse.getCause()).thenReturn(new IllegalStateException("grandchild failure"));
+        when(runtimeService.toResponse("grandchild-run-1")).thenReturn(new AgentResponse(
+                "grandchild-run-1",
+                "grandchild-workflow",
+                AgentRunStatus.FAILED,
+                "grandchildResumeCmp",
+                null,
+                "grandchild failure",
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord relationToChild = new AgentRunRelationRecord(
+                "grandchild-run-1",
+                "child-run-1",
+                "child-run-1",
+                "agent-child",
+                "agent-grandchild",
+                "childDispatchCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now);
+        AgentRunRelationRecord relationToRoot = new AgentRunRelationRecord(
+                "child-run-1",
+                "root-run-1",
+                "root-run-1",
+                "agent-root",
+                "agent-child",
+                "rootDispatchCmp",
+                "child-run",
+                null,
+                null,
+                "parallel-group",
+                now.plusSeconds(1));
+
+        when(runtimeService.findRunRelation("grandchild-run-1")).thenReturn(Optional.of(relationToChild));
+        when(runtimeService.findRunRelation("child-run-1")).thenReturn(Optional.of(relationToRoot));
+        when(runtimeService.findRunRelation("root-run-1")).thenReturn(Optional.empty());
+        when(runtimeService.getRunView("grandchild-run-1")).thenReturn(new AgentRunView(
+                "grandchild-run-1",
+                "grandchild-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.FAILED,
+                "grandchildResumeCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("child-run-1")).thenReturn(new AgentRunView(
+                "child-run-1",
+                "child-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "childDispatchCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("grandchild-run-1")));
+        when(runtimeService.getRunView("root-run-1")).thenReturn(new AgentRunView(
+                "root-run-1",
+                "root-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "rootDispatchCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-1")));
+
+        when(waitingChildParentStateLoader.restore("child-run-1", "grandchild-run-1")).thenReturn(childState);
+        when(waitingChildParentStateLoader.restore("root-run-1", "child-run-1")).thenReturn(rootState);
+
+        when(runtimeService.toResponse("child-run-1")).thenReturn(new AgentResponse(
+                "child-run-1",
+                "child-workflow",
+                AgentRunStatus.FAILED,
+                "childContinueCmp",
+                null,
+                "grandchild failure",
+                null,
+                List.of()));
+        when(runtimeService.toResponse("root-run-1")).thenReturn(new AgentResponse(
+                "root-run-1",
+                "root-workflow",
+                AgentRunStatus.FAILED,
+                "rootContinueCmp",
+                null,
+                "grandchild failure",
+                null,
+                List.of()));
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService, waitingChildParentStateLoader, publisher);
+
+        gateway.resume("grandchild-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        InOrder inOrder = inOrder(runtimeService);
+        inOrder.verify(runtimeService).fail(childState, "grandchild failure");
+        inOrder.verify(runtimeService).toResponse("child-run-1");
+        inOrder.verify(runtimeService).fail(rootState, "grandchild failure");
+        inOrder.verify(runtimeService).toResponse("root-run-1");
+        verify(waitingChildParentStateLoader).restore("child-run-1", "grandchild-run-1");
+        verify(waitingChildParentStateLoader).restore("root-run-1", "child-run-1");
+    }
+
+    @Test
     void shouldCascadeParentContinuationAfterChildStartCompletesLastWaitingChild() {
         FlowExecutor flowExecutor = mock(FlowExecutor.class);
         AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
