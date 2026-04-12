@@ -1,0 +1,60 @@
+{
+  "modules": [
+    {
+      "id": "better-code-review-graph",
+      "kind": "mcp",
+      "enabled": true,
+      "source": {
+        "type": "pypi",
+        "package": "better-code-review-graph"
+      },
+      "install": {
+        "type": "mcp-package",
+        "package": "better-code-review-graph",
+        "python": "3.13"
+      },
+      "update": {
+        "mode": "check-download-confirm-switch",
+        "ttl_hours": 168
+      }
+    },
+    {
+      "id": "example-skill",
+      "kind": "skill",
+      "enabled": false,
+      "source": {
+        "type": "git",
+        "url": "https://gitee.com/example/example-skill.git",
+        "branch": "main",
+        "path": "."
+      },
+      "install": {
+        "type": "skill",
+        "target_dir": "skills/example-skill"
+      },
+      "update": {
+        "mode": "check-and-apply",
+        "ttl_hours": 24
+      }
+    },
+    {
+      "id": "example-routing-fragment",
+      "kind": "agents-fragment",
+      "enabled": false,
+      "source": {
+        "type": "git",
+        "url": "https://github.com/example/codex-rules.git",
+        "branch": "main",
+        "path": "fragments/default-enhancements.md"
+      },
+      "install": {
+        "type": "agents-fragment",
+        "order": 100
+      },
+      "update": {
+        "mode": "check-and-apply",
+        "ttl_hours": 24
+      }
+    }
+  ]
+}
