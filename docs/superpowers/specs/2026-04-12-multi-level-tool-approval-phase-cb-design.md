@@ -311,9 +311,17 @@ Phase C-B 完成后，至少应满足：
 
 ## 10. 当前状态
 
-- 当前状态：`设计中`
-- 实现状态：`未开始`
+- 当前状态：`设计完成`
+- 实现状态：`未完成`
 - 验收状态：`未开始`
+
+已完成核查：
+
+1. `LiteflowMultiLevelToolApprovalIntegrationTest` 与 `LiteflowMultiLevelParallelChildIntegrationTest` 复现了 approved、rejected、approved-then-failed 等关键链路，验证了 grandchild tool approval 决策后能按父链继续或失败传播，表明设计思路成立。
+2. `LiteflowMultiLevelChildIntegrationTest`、`LiteflowMultiLevelApprovalInterruptIntegrationTest` 与 `LiteflowMultiLevelParallelChildIntegrationTest` 合作覆盖了在 parent / child 等级错误 resume 时必须提示最深层 grandchild run id 的行为。
+3. 核心 contract / approval / routing 测试集（`AgentRunContractTest`、`AgentRuntimeServiceChildRunDispatchTest`、`AgentRuntimeServiceRecursiveRunTreeTest`、`InMemoryRunStoreChildRunRelationTest`、`QuickAiApprovalControllerTest`、`QuickAiApprovalServiceTest`、`LiteflowChildAgentExecutorTest`、`LiteflowAgentGatewayMessageCompletedTest`、`WaitingChildParentStateLoaderTest`）确保 resume 目标、run tree 查询与等待状态在多层 tool approval 场景下保持一致。
+
+以上测试已通过 `mvn --% -pl quick-start-boot-ai/api,quick-start-boot-ai/core,quick-start-boot-ai/autoconfigure,quick-start-boot-ai/orchestration-liteflow-starter -am -Dtest=AgentRunContractTest,AgentRuntimeServiceChildRunDispatchTest,AgentRuntimeServiceRecursiveRunTreeTest,InMemoryRunStoreChildRunRelationTest,QuickAiApprovalControllerTest,QuickAiApprovalServiceTest,LiteflowChildAgentExecutorTest,LiteflowAgentGatewayMessageCompletedTest,WaitingChildParentStateLoaderTest,LiteflowMultiLevelChildIntegrationTest,LiteflowMultiLevelParallelChildIntegrationTest,LiteflowMultiLevelApprovalInterruptIntegrationTest,LiteflowMultiLevelToolApprovalIntegrationTest -Dsurefire.failIfNoSpecifiedTests=false test` 验证通过，后续仍需在更复杂负载与并行场景下补齐验收。
 
 ## 11. 结论
 
@@ -324,3 +332,5 @@ Phase C-B 的正确推进方式是：
 等这条链路验证稳定之后，再进入：
 
 1. Phase C-C：多层并行 + approval / interrupt / tool approval 混合矩阵
+
+当前 Phase C-B 的设计已经进入验证，后续仍需补齐整体实现与验收，C-C 保持作为下一阶段目标。
