@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="multi-level-approval-interrupt-phase-c-main-manual">
+        THEN(phaseCParentDispatchManualChildCmp,phaseCParentAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-approval-interrupt-phase-c-main-approval-success">
+        THEN(phaseCParentDispatchApprovalChildCmp,phaseCParentAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-approval-interrupt-phase-c-main-approval-failure">
+        THEN(phaseCParentDispatchApprovalFailureChildCmp,phaseCParentAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-approval-interrupt-phase-c-child-manual">
+        THEN(phaseCChildDispatchManualGrandchildCmp,phaseCChildAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-approval-interrupt-phase-c-child-approval">
+        THEN(phaseCChildDispatchApprovalGrandchildCmp,phaseCChildAfterCmp,agentFinalizeCmp);
+    </chain>
+
+    <chain name="multi-level-approval-interrupt-phase-c-grandchild-manual">
+        THEN(phaseCGrandchildManualInterruptCmp,phaseCGrandchildManualResumeCmp);
+    </chain>
+
+    <chain name="multi-level-approval-interrupt-phase-c-grandchild-approval">
+        THEN(phaseCGrandchildApprovalInterruptCmp,phaseCGrandchildApprovalOutcomeCmp);
+    </chain>
+</flow>
