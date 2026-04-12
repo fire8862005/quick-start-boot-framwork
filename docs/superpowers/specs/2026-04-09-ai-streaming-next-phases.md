@@ -78,7 +78,7 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 | Phase3 | child run interrupt / resume | Done | 独立 child run、`WAITING_CHILD`、run tree 查询、resume target 提示与 parent continuation 已落地 | 无 | child resume 后 parent 可继续完成 | 否 |
 | Phase3 | 多层 child 串行运行时（Phase A） | Done | `rootRunId` 递归传播、递归 run tree、最深 waiting target 解析、三层串行 e2e 已落地 | 无 | `parent -> child -> grandchild -> child -> parent` 首期验收已通过 | 否 |
 | Phase3 | 多层并行 child（Phase B） | Done | child 层并行 fan-out 与多层聚合 e2e 通过 | 无 | child 层并行 fan-out 与多层聚合 e2e 通过 | 否 |
-| Phase3 | 多层审批 / 中断嵌套（Phase C） | Done | 尚未开始 | Phase B 已完成 | 多层 approval/manual interrupt 嵌套 e2e 通过 | 否 |
+| Phase3 | 多层审批 / 中断嵌套（Phase C） | Done | 多层 manual / approval interrupt 嵌套恢复已落地 | 无 | grandchild 最深 waiting target 恢复闭环通过 | 否 |
 | Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
 | Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
 
@@ -376,8 +376,8 @@ Phase3 当前保证：
    - 包括多 agent 协商、群体投票、自反式 agent 社会
    - 继续保持为非目标
 2. 多层审批 / 中断嵌套（Phase C）
-   - 当前单层 approval/manual interrupt 与多层串行 child 已完成
-   - 下一步进入
+   - 多层 manual / approval interrupt 嵌套恢复已完成
+   - 下一步进入 tool approval 嵌套与并行混合矩阵
 ### 3.7 Phase3 多层 child 长期计划状态
 
 当前 Phase3 在“多层 child 长期规划”上的状态如下：
@@ -400,12 +400,12 @@ Phase3 当前保证：
      - 直接父 child 只在其全部 grandchild 完成后恢复一次
      - 至少 1 组多层并行 e2e 通过
 3. Phase C：多层审批 / 中断嵌套
-   - 当前状态：`未开始`
-   - 进入条件：Phase B 已完成
+   - 当前状态：`已完成`
+   - 已满足进入条件：Phase B 已完成
    - 验收条件：
      - parent / child / grandchild 在审批与中断嵌套下仍保持统一状态语义
      - `resume(...)` 始终指向最深层真实等待点
-     - 至少 1 组多层审批 / 中断嵌套 e2e 通过
+     - manual / approval / reject 三组多层审批 / 中断嵌套 e2e 已通过
 
 ## 4. Phase4：多模态
 
@@ -496,8 +496,8 @@ phase4 开始，要明确传输层边界：
    - 已完成当前 child 层 fan-out 与多层聚合闭环
    - 目标是把单层并行能力稳定地用在 child 层，并为 Phase C 恢复语义打下基础
 2. 多层审批 / 中断嵌套（Phase C）
-   - 在 Phase B 完成后进入
-   - 目标是让审批 / 手动中断 / 工具中断在多层 child 链路下继续闭环
+   - 多层 manual / approval interrupt 嵌套恢复已完成
+   - 下一步目标是把 tool approval 嵌套与并行混合矩阵继续补齐
 3. 更复杂的多 Agent 编排策略（如多 agent 协商、群体投票）
 ### 5.3 最后做 Phase4
 
@@ -591,7 +591,7 @@ phase4 开始，要明确传输层边界：
 基于当前状态，后续工作建议按下面顺序推进：
 
 1. Phase3 主线已完成；如果继续扩 Phase3，优先做 child approval interrupt / resume 与更复杂编排策略
-2. Phase3 的多层 child 长期规划里，当前应按 `Phase B -> Phase C` 递进推进
+2. Phase3 的多层 child 长期规划里，当前主线已经完成到 `Phase C-A`，后续优先推进 `Phase C-B / Phase C-C`
 3. 如果要回头再补一轮 Phase2 细项，优先补：
    - provider contract tests
    - event ordering 专项测试
