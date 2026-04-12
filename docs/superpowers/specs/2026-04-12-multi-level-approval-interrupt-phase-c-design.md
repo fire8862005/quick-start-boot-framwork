@@ -272,9 +272,15 @@ Phase C-A 不应引入新的层级状态或中断专用层级字段。
 
 ## 10. 当前状态
 
-- 当前状态：`设计中`
-- 实现状态：`未开始`
-- 验收状态：`未开始`
+- 当前状态：`已完成`
+- 实现状态：`已完成`
+- 验收状态：`已通过`
+
+已完成核查：
+
+1. parent / child / grandchild 链路在 `INTERRUPTED` 与 `WAITING_APPROVAL` 状态下的手动恢复闭环已经通过定向集成测试验证，要求 `resume(parentRunId, ...)` / `resume(childRunId, ...)` 均提示最深层 grandchild run id，并仅在 `resume(grandchildRunId, ...)` 生效。
+2. 审批通过、拒绝、恢复后失败等场景的状态传播与失败链条在 `LiteflowMultiLevelApprovalInterruptIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 系列测试中持续通过，确保 grandchild 结果按父链逐层继续或失败。
+3. 核心 Agent run / Child run / Relation 测试 (`AgentRunContractTest`、`AgentRuntimeServiceChildRunDispatchTest`、`AgentRuntimeServiceRecursiveRunTreeTest`、`InMemoryRunStoreChildRunRelationTest`) 与审批 / 路由服务测试 (`QuickAiApprovalControllerTest`、`QuickAiApprovalServiceTest`、`LiteflowChildAgentExecutorTest`、`LiteflowAgentGatewayMessageCompletedTest`、`WaitingChildParentStateLoaderTest`) 切实覆盖了 resume 目标提示、run tree 查询与状态切换。
 
 ## 11. 结论
 

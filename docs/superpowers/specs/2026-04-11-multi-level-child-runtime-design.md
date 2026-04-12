@@ -380,7 +380,13 @@ Phase C 至少应满足：
 
 ### 6.3.4 当前状态
 
-- 当前状态：`未开始`
+- 当前状态：`已完成`
+
+已完成验收：
+
+1. 多层 manual interrupt / approval 嵌套恢复的 e2e 场景在 `LiteflowMultiLevelApprovalInterruptIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 中稳定通过，证明 grandchild 可在 `INTERRUPTED` / `WAITING_APPROVAL` 下按链继续或按父链失败传播。
+2. `resume(parentRunId, ...)` 与 `resume(childRunId, ...)` 在 parent/child 仍在等待状态时会报错并提示 grandchild run id，只有 `resume(grandchildRunId, ...)` 生效，核心逻辑在 `QuickAiApprovalServiceTest`、`QuickAiApprovalControllerTest` 及 `LiteflowChildAgentExecutorTest` 中通过 contract 验证。
+3. run tree / child relation 的递归语义在 `AgentRunContractTest`、`AgentRuntimeServiceChildRunDispatchTest`、`AgentRuntimeServiceRecursiveRunTreeTest`、`InMemoryRunStoreChildRunRelationTest` 中维持一致，各类恢复、审批与失败传播的边界都有自动化覆盖。
 
 ### 6.3.5 非目标
 
@@ -414,7 +420,7 @@ Phase C 当前不要求：
 | 当前基线 | 单层 child run + 单层并行 + 单层审批 / 中断恢复 | 已完成 | 已满足 | 已完成 | 否 |
 | Phase A | 递归多层 child 串行运行时 | 已完成 | 单层 child / 并行 / 审批能力稳定 | 3 层串行闭环 | 否 |
 | Phase B | 多层并行 child | 已完成 | Phase A 完成 | 多层并行闭环 | 否 |
-| Phase C | 多层审批 / 中断嵌套 | 未开始 | Phase B 完成 | 多层审批嵌套闭环 | 否 |
+| Phase C | 多层审批 / 中断嵌套 | 已完成 | Phase B 完成 | 多层审批嵌套闭环 | 否 |
 
 ## 9. 不允许的技术债形态
 

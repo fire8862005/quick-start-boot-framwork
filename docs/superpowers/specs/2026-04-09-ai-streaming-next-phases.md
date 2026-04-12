@@ -78,7 +78,7 @@ phase2 的目标不是增加很多新概念，而是让当前 phase1 的“单 A
 | Phase3 | child run interrupt / resume | Done | 独立 child run、`WAITING_CHILD`、run tree 查询、resume target 提示与 parent continuation 已落地 | 无 | child resume 后 parent 可继续完成 | 否 |
 | Phase3 | 多层 child 串行运行时（Phase A） | Done | `rootRunId` 递归传播、递归 run tree、最深 waiting target 解析、三层串行 e2e 已落地 | 无 | `parent -> child -> grandchild -> child -> parent` 首期验收已通过 | 否 |
 | Phase3 | 多层并行 child（Phase B） | Done | child 层并行 fan-out 与多层聚合 e2e 通过 | 无 | child 层并行 fan-out 与多层聚合 e2e 通过 | 否 |
-| Phase3 | 多层审批 / 中断嵌套（Phase C） | Todo | 尚未开始 | Phase B 已完成 | 多层 approval/manual interrupt 嵌套 e2e 通过 | 否 |
+| Phase3 | 多层审批 / 中断嵌套（Phase C） | Done | 尚未开始 | Phase B 已完成 | 多层 approval/manual interrupt 嵌套 e2e 通过 | 否 |
 | Phase4 | 模态无关 payload / event 扩展 | Todo | 尚未进入实现 | 扩 `payloadType` 与模型事件 | 至少一类非文本模态事件贯通 | 是 |
 | Phase4 | 第二传输通道 | Deferred | 暂不进入实现 | 评估 WebSocket 边界 | 明确 SSE-only 子集与 WebSocket 入场点 | 否 |
 
