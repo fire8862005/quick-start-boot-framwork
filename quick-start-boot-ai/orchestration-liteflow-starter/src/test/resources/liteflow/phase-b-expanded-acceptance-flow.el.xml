@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="phase-b-expanded-acceptance-main">
+        THEN(phaseBExpandedParentDispatchCmp, phaseBExpandedParentContinueCmp, agentFinalizeCmp);
+    </chain>
+
+    <chain name="phase-b-expanded-child-a">
+        THEN(phaseBExpandedChildADispatchCmp, phaseBExpandedChildAContinueCmp);
+    </chain>
+
+    <chain name="phase-b-expanded-child-b">
+        THEN(phaseBExpandedManualInterruptCmp, phaseBExpandedChildBResultCmp);
+    </chain>
+
+    <chain name="phase-b-expanded-grandchild-a1">
+        THEN(phaseBExpandedManualInterruptCmp, phaseBExpandedGrandchildResultCmp);
+    </chain>
+
+    <chain name="phase-b-expanded-grandchild-a2">
+        THEN(phaseBExpandedManualInterruptCmp, phaseBExpandedGrandchildResultCmp);
+    </chain>
+</flow>

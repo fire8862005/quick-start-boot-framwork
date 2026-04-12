@@ -269,3 +269,23 @@
 2. 直接压测当前底座
 3. 只做通过这些验收所需的最小修复
 4. 拿到更硬的通用性证据后，再进入 Phase C
+
+## 11. 当前状态
+
+- 当前状态：`已完成`
+- 验收状态：`已通过`
+- 最小修复状态：`未触发`
+
+已完成：
+
+1. 组合型 all-success 已通过
+2. nested branch failure 已通过
+3. sibling branch failure 已通过
+4. root 层 waiting group 与 child 层 waiting group 的组合场景已有 e2e 验证
+5. 当前扩展验收直接压过 Phase B 现有底座，未暴露必须修复的运行时缺口
+
+说明：
+
+- 这轮扩展验收没有改变 Phase B 的主线完成结论
+- 这轮扩展验收也没有进入 Phase C 的 approval / manual interrupt 嵌套范围
+- 当前结果说明 `parent -> [child-a, child-b]` 且 `child-a -> [grandchild-a1, grandchild-a2]` 的组合型并行场景已经可以基于现有 Phase B 底座闭环
