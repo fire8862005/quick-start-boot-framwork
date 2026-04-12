@@ -16,6 +16,7 @@ import org.dw.ai.api.model.AgentRunRecord;
 import org.dw.ai.api.model.AgentRunStatus;
 import org.dw.ai.api.model.AgentRunView;
 import org.dw.ai.api.model.AgentState;
+import org.dw.ai.api.model.ApprovalRequest;
 import org.dw.ai.api.port.AgentObserver;
 import org.dw.ai.api.port.CheckpointStore;
 import org.dw.ai.api.port.RunStore;
@@ -506,6 +507,106 @@ class AgentRuntimeServiceChildRunDispatchTest {
         assertThatThrownBy(() -> runtimeService.restoreState("child-run-1", null))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("grandchild-run-1");
+    }
+
+    @Test
+    void shouldReportDeepestToolApprovalTargetForParentAndChildResume() {
+        RunStore runStore = mock(RunStore.class);
+        CheckpointStore checkpointStore = mock(CheckpointStore.class);
+        AgentObserver observer = mock(AgentObserver.class);
+        JsonOperations jsonOperations = mock(JsonOperations.class);
+        AgentRuntimeService runtimeService = new AgentRuntimeService(
+                runStore,
+                checkpointStore,
+                observer,
+                jsonOperations,
+                new AgentIdentityAllocator());
+
+        LocalDateTime now = LocalDateTime.of(2026, 4, 10, 10, 0);
+        AgentRunRecord parentRunRecord = new AgentRunRecord(
+                "parent-run-1",
+                "router-main",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "routerDispatchCmp",
+                null,
+                null,
+                now,
+                now);
+        AgentRunRecord childRunRecord = new AgentRunRecord(
+                "child-run-1",
+                "child-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "childDispatchCmp",
+                null,
+                null,
+                now.plusMinutes(1),
+                now.plusMinutes(1));
+        AgentRunRecord grandChildRunRecord = new AgentRunRecord(
+                "grandchild-run-1",
+                "grandchild-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_APPROVAL,
+                "grandchildApprovalCmp",
+                null,
+                null,
+                now.plusMinutes(2),
+                now.plusMinutes(2));
+
+        AgentState parentState = new AgentState();
+        parentState.bindRunContext("parent-run-1", "router-main", "u1", "s1", "root input");
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, "child-run-1");
+        parentState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_IDS, List.of("child-run-1"));
+
+        AgentState childState = new AgentState();
+        childState.bindRunContext("child-run-1", "child-workflow", "u1", "s1", "child input");
+        childState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_ID, "grandchild-run-1");
+        childState.putAttribute(AgentStateAttributeKeys.WAITING_CHILD_RUN_IDS, List.of("grandchild-run-1"));
+
+        AgentState grandChildState = new AgentState();
+        grandChildState.bindRunContext("grandchild-run-1", "grandchild-workflow", "u1", "s1", "grandchild input");
+        grandChildState.moveToNode("grandchildApprovalCmp");
+        grandChildState.awaitApproval(new ApprovalRequest(
+                "tool-appr-1",
+                "grandchild-run-1",
+                "grandchild-workflow",
+                "审批",
+                "请授权",
+                now,
+                Map.of("toolCallId", "tool-call-1")));
+
+        AgentCheckpoint parentCheckpoint = new AgentCheckpoint("cp-parent-appr", "parent-run-1", "router-main", null, 1L,
+                "snapshot-parent-appr", LocalDateTime.now());
+        AgentCheckpoint childCheckpoint = new AgentCheckpoint("cp-child-appr", "child-run-1", "child-workflow", null, 1L,
+                "snapshot-child-appr", LocalDateTime.now());
+        AgentCheckpoint grandChildCheckpoint = new AgentCheckpoint("cp-grandchild-appr", "grandchild-run-1",
+                "grandchild-workflow", null, 1L, "snapshot-grandchild-appr", LocalDateTime.now());
+
+        when(runStore.findRun("parent-run-1")).thenReturn(Optional.of(parentRunRecord));
+        when(runStore.findRun("child-run-1")).thenReturn(Optional.of(childRunRecord));
+        when(runStore.findRun("grandchild-run-1")).thenReturn(Optional.of(grandChildRunRecord));
+        when(checkpointStore.findLatest("parent-run-1")).thenReturn(Optional.of(parentCheckpoint));
+        when(checkpointStore.findLatest("child-run-1")).thenReturn(Optional.of(childCheckpoint));
+        when(checkpointStore.findLatest("grandchild-run-1")).thenReturn(Optional.of(grandChildCheckpoint));
+        when(jsonOperations.fromJson(parentCheckpoint.stateJson(), AgentStateSnapshot.class)).thenReturn(
+                AgentStateSnapshot.fromState(parentState));
+        when(jsonOperations.fromJson(childCheckpoint.stateJson(), AgentStateSnapshot.class)).thenReturn(
+                AgentStateSnapshot.fromState(childState));
+        when(jsonOperations.fromJson(grandChildCheckpoint.stateJson(), AgentStateSnapshot.class)).thenReturn(
+                AgentStateSnapshot.fromState(grandChildState));
+
+        String expectedMessage = "当前运行正在等待 child run 完成，请恢复子运行: grandchild-run-1";
+
+        assertThatThrownBy(() -> runtimeService.restoreState("parent-run-1", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(expectedMessage);
+        assertThatThrownBy(() -> runtimeService.restoreState("child-run-1", null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(expectedMessage);
     }
 
     @Test
