@@ -376,8 +376,8 @@ Phase3 当前保证：
    - 包括多 agent 协商、群体投票、自反式 agent 社会
    - 继续保持为非目标
 2. 多层审批 / 中断嵌套（Phase C）
-   - 多层 manual / approval interrupt 嵌套恢复已完成
-   - 下一步进入 tool approval 嵌套与并行混合矩阵
+   - Phase C-A（manual / approval interrupt 嵌套恢复）和 Phase C-B（tool approval 嵌套恢复）已完成
+   - 下一步进入 Phase C-C：多层并行 + approval / interrupt / tool approval 混合矩阵
 ### 3.7 Phase3 多层 child 长期计划状态
 
 当前 Phase3 在“多层 child 长期规划”上的状态如下：
@@ -400,12 +400,16 @@ Phase3 当前保证：
      - 直接父 child 只在其全部 grandchild 完成后恢复一次
      - 至少 1 组多层并行 e2e 通过
 3. Phase C：多层审批 / 中断嵌套
-   - 当前状态：`已完成`
-   - 已满足进入条件：Phase B 已完成
+   - Phase C-A（manual / approval interrupt 嵌套）已完成
+   - Phase C-B（tool approval 嵌套恢复）已完成
+   - Phase C-C（多层并行 + approval / interrupt / tool approval 混合矩阵）未开始
+   - C-A 已满足进入条件：Phase B 已完成，且 manual / approval interrupt 场景在多层链路中稳定运行
+   - C-B 已满足进入条件：Phase C-A 已完成，tool approval 链路闭环通过
+   - C-C 进入条件：Phase C-B 完成
    - 验收条件：
-     - parent / child / grandchild 在审批与中断嵌套下仍保持统一状态语义
-     - `resume(...)` 始终指向最深层真实等待点
-     - manual / approval / reject 三组多层审批 / 中断嵌套 e2e 已通过
+     - C-A：parent / child / grandchild 在审批与中断嵌套下保持统一状态语义，`resume(...)` 指向最深层等待点，多层 manual / approval / reject e2e 成功
+     - C-B：tool approval approved / rejected / 后续节点失败通过集成测试，parent / child 提示最深层 grandchild run id，状态和 run tree 语义与 Phase C-A 一致
+     - C-C：混合并行 e2e 覆盖多层 parallel + approval / interrupt / tool approval 场景
 
 ## 4. Phase4：多模态
 
@@ -591,7 +595,7 @@ phase4 开始，要明确传输层边界：
 基于当前状态，后续工作建议按下面顺序推进：
 
 1. Phase3 主线已完成；如果继续扩 Phase3，优先做 child approval interrupt / resume 与更复杂编排策略
-2. Phase3 的多层 child 长期规划里，当前主线已经完成到 `Phase C-A`，后续优先推进 `Phase C-B / Phase C-C`
+2. Phase3 的多层 child 长期规划里，当前主线已经完成到 `Phase C-A` 和 `Phase C-B`，后续优先推进 `Phase C-C`
 3. 如果要回头再补一轮 Phase2 细项，优先补：
    - provider contract tests
    - event ordering 专项测试

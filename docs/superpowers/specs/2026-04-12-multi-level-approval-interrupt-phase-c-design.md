@@ -272,15 +272,16 @@ Phase C-A 不应引入新的层级状态或中断专用层级字段。
 
 ## 10. 当前状态
 
-- 当前状态：`已完成`
-- 实现状态：`已完成`
-- 验收状态：`已通过`
+- Phase C-A：`已完成`（多层 manual / approval interrupt 嵌套恢复）
+- Phase C-B：`已完成`（多层 tool approval 嵌套恢复）
+- Phase C-C：`未开始`（多层并行 + approval / interrupt / tool approval 混合矩阵）
 
 已完成核查：
 
 1. parent / child / grandchild 链路在 `INTERRUPTED` 与 `WAITING_APPROVAL` 状态下的手动恢复闭环已经通过定向集成测试验证，要求 `resume(parentRunId, ...)` / `resume(childRunId, ...)` 均提示最深层 grandchild run id，并仅在 `resume(grandchildRunId, ...)` 生效。
 2. 审批通过、拒绝、恢复后失败等场景的状态传播与失败链条在 `LiteflowMultiLevelApprovalInterruptIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 系列测试中持续通过，确保 grandchild 结果按父链逐层继续或失败。
 3. 核心 Agent run / Child run / Relation 测试 (`AgentRunContractTest`、`AgentRuntimeServiceChildRunDispatchTest`、`AgentRuntimeServiceRecursiveRunTreeTest`、`InMemoryRunStoreChildRunRelationTest`) 与审批 / 路由服务测试 (`QuickAiApprovalControllerTest`、`QuickAiApprovalServiceTest`、`LiteflowChildAgentExecutorTest`、`LiteflowAgentGatewayMessageCompletedTest`、`WaitingChildParentStateLoaderTest`) 切实覆盖了 resume 目标提示、run tree 查询与状态切换。
+4. `LiteflowMultiLevelToolApprovalIntegrationTest`、`LiteflowMultiLevelParallelChildIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 已覆盖 approval / rejected / failure 等工具审批流，以及 parent / child resume 错误提示最深层 grandchild run id，配合 contract 与 routing 测试验证总体一致性。
 
 ## 11. 结论
 
@@ -290,7 +291,6 @@ Phase C 的首期应先做：
 
 这能在不扩大 tool approval 复杂度的前提下，先证明最深层等待点恢复模型成立。
 
-后续再进入：
+当前 Phase C-A / Phase C-B 均已通过定向集成测试与 contract 验证闭环，可以继续推进：
 
-1. Phase C-B：多层 tool approval 嵌套恢复
-2. Phase C-C：多层并行 + approval / interrupt 混合矩阵
+1. Phase C-C：多层并行 + approval / interrupt 混合矩阵
