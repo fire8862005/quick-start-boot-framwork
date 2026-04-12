@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<flow>
+    <chain name="phase-cb-tool-approval-main">
+        THEN(phaseCbParentDispatchChildCmp,phaseCbParentAfterCmp);
+    </chain>
+
+    <chain name="phase-cb-tool-approval-child">
+        THEN(phaseCbChildDispatchGrandchildCmp,phaseCbChildAfterCmp);
+    </chain>
+
+    <chain name="phase-cb-tool-approval-grandchild">
+        THEN(phaseCbGrandchildToolPromptCmp,agentToolLoopCmp,phaseCbGrandchildToolResultCmp);
+    </chain>
+</flow>
