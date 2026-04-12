@@ -381,7 +381,7 @@ Phase C 至少应满足：
 ### 6.3.4 当前状态
 
 - Phase C-A：`已完成`
-- Phase C-B：`已完成`
+- Phase C-B：`未完成（设计已完成，实施仍在推进）`
 - Phase C-C：`未开始`
 
 已完成验收：
@@ -389,7 +389,7 @@ Phase C 至少应满足：
 1. 多层 manual interrupt / approval 嵌套恢复的 e2e 场景在 `LiteflowMultiLevelApprovalInterruptIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 中稳定通过，证明 grandchild 可在 `INTERRUPTED` / `WAITING_APPROVAL` 下按链继续或按父链失败传播。
 2. `resume(parentRunId, ...)` 与 `resume(childRunId, ...)` 在 parent/child 仍在等待状态时会报错并提示 grandchild run id，只有 `resume(grandchildRunId, ...)` 生效，核心逻辑在 `QuickAiApprovalServiceTest`、`QuickAiApprovalControllerTest` 及 `LiteflowChildAgentExecutorTest` 中通过 contract 验证。
 3. run tree / child relation 的递归语义在 `AgentRunContractTest`、`AgentRuntimeServiceChildRunDispatchTest`、`AgentRuntimeServiceRecursiveRunTreeTest`、`InMemoryRunStoreChildRunRelationTest` 中维持一致，各类恢复、审批与失败传播的边界都有自动化覆盖。
-4. `LiteflowMultiLevelToolApprovalIntegrationTest`、`LiteflowMultiLevelParallelChildIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 已覆盖 tool approval 的 approved / rejected / 后续失败闭环，并与 contract / routing 测试一起保证多层 tool approval 下的 resume 目标、状态传播一致。
+4. `LiteflowMultiLevelToolApprovalIntegrationTest`、`LiteflowMultiLevelParallelChildIntegrationTest`、`LiteflowMultiLevelChildIntegrationTest` 已覆盖 tool approval 的 approved / rejected / 后续失败闭环，证明设计思路成立，但整体 Phase C-B 的实施与验收仍需持续推进。
 
 ### 6.3.5 非目标
 
@@ -424,7 +424,7 @@ Phase C 当前不要求：
 | Phase A | 递归多层 child 串行运行时 | 已完成 | 单层 child / 并行 / 审批能力稳定 | 3 层串行闭环 | 否 |
 | Phase B | 多层并行 child | 已完成 | Phase A 完成 | 多层并行闭环 | 否 |
 | Phase C-A | 多层 manual / approval interrupt 嵌套恢复 | 已完成 | Phase B 完成 | 多层 approval / interrupt 嵌套 e2e | 否 |
-| Phase C-B | 多层 tool approval 嵌套恢复 | 已完成 | Phase C-A 完成 | tool approval approved/rejected/failure + resume 指向最深层 grandchild | 否 |
+| Phase C-B | 多层 tool approval 嵌套恢复 | 未完成（设计已完成） | Phase C-A 完成 | tool approval approved/rejected/failure + resume 指向最深层 grandchild | 否 |
 | Phase C-C | 多层并行 + approval / interrupt / tool approval 混合 | 未开始 | Phase C-B 完成 | 混合并行 + 工具审批 e2e | 否 |
 
 ## 9. 不允许的技术债形态
