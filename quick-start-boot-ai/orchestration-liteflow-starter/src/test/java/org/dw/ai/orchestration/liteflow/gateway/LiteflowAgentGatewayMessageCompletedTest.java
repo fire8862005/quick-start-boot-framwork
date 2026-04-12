@@ -1432,4 +1432,225 @@ class LiteflowAgentGatewayMessageCompletedTest {
         verify(flowExecutor, times(1)).execute2Resp(eq("parent-main"), same(parentState), eq(AgentFlowContext.class));
     }
 
+    @Test
+    void shouldNotLetNestedWaitingGroupAdvanceRootWhenSiblingAlreadyCompletedButChildStillWaiting() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse grandchildResponse = mock(LiteflowResponse.class);
+
+        AgentState grandchildState = new AgentState();
+        grandchildState.bindRunContext("grandchild-run-2", "grandchild-worker", "u1", "s1", "hello");
+        grandchildState.moveToNode("grandchildFinalCmp");
+
+        AgentFlowContext grandchildContext = new AgentFlowContext();
+        grandchildContext.setState(grandchildState);
+
+        when(runtimeService.restoreState("grandchild-run-2", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(grandchildState);
+        when(flowExecutor.execute2Resp(eq("grandchild-worker"), same(grandchildState), eq(AgentFlowContext.class)))
+                .thenReturn(grandchildResponse);
+        when(grandchildResponse.isSuccess()).thenReturn(true);
+        when(grandchildResponse.getContextBean(AgentFlowContext.class)).thenReturn(grandchildContext);
+        when(runtimeService.toResponse("grandchild-run-2")).thenReturn(new AgentResponse(
+                "grandchild-run-2",
+                "grandchild-worker",
+                AgentRunStatus.COMPLETED,
+                "grandchildFinalCmp",
+                "grandchild-done",
+                null,
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 10, 0);
+        AgentRunRelationRecord grandchildToChild = new AgentRunRelationRecord(
+                "grandchild-run-2",
+                "child-run-a",
+                "root-run-1",
+                "agent-child-a",
+                "agent-grandchild-2",
+                "childDispatchCmp",
+                "child-run",
+                null,
+                null,
+                "child-a-group",
+                now);
+        AgentRunRelationRecord childToRoot = new AgentRunRelationRecord(
+                "child-run-a",
+                "root-run-1",
+                "root-run-1",
+                "agent-root",
+                "agent-child-a",
+                "rootDispatchCmp",
+                "child-run",
+                null,
+                null,
+                "root-group",
+                now.plusSeconds(1));
+
+        when(runtimeService.findRunRelation("grandchild-run-2")).thenReturn(Optional.of(grandchildToChild));
+        when(runtimeService.findRunRelation("child-run-a")).thenReturn(Optional.of(childToRoot));
+        when(runtimeService.findRunRelation("root-run-1")).thenReturn(Optional.empty());
+
+        // 第一次查看 child-a：仍在等待另一个 grandchild，因此 root 不能被提前恢复。
+        when(runtimeService.getRunView("child-run-a")).thenReturn(
+                new AgentRunView("child-run-a", "child-a-workflow", "u1", "s1", AgentRunStatus.WAITING_CHILD,
+                        "childDispatchCmp", null, null, now, now, null,
+                        List.of("grandchild-run-1", "grandchild-run-2")),
+                new AgentRunView("child-run-a", "child-a-workflow", "u1", "s1", AgentRunStatus.COMPLETED,
+                        "childAfterCmp", "child-a-done", null, now, now.plusSeconds(2), null, List.of()));
+        when(runtimeService.getRunView("grandchild-run-1")).thenReturn(new AgentRunView(
+                "grandchild-run-1",
+                "grandchild-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "grandchildWaitCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("grandchild-run-2")).thenReturn(new AgentRunView(
+                "grandchild-run-2",
+                "grandchild-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "grandchildFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("root-run-1")).thenReturn(new AgentRunView(
+                "root-run-1",
+                "root-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "rootDispatchCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("child-run-a", "child-run-b")));
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService,
+                waitingChildParentStateLoader, publisher);
+
+        gateway.resume("grandchild-run-2", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        // child-a 自己的 waiting group 还未收齐时，不允许恢复 child，更不允许把 root 提前推进。
+        verify(waitingChildParentStateLoader, never()).restore("child-run-a", "grandchild-run-2");
+        verify(waitingChildParentStateLoader, never()).restore("root-run-1", "child-run-a");
+        verify(flowExecutor, never()).execute2Resp(eq("child-a-workflow"), any(), eq(AgentFlowContext.class));
+        verify(flowExecutor, never()).execute2Resp(eq("root-workflow"), any(), eq(AgentFlowContext.class));
+    }
+
+    @Test
+    void shouldKeepDispatchGroupIsolationBetweenRootGroupAndNestedChildGroup() {
+        FlowExecutor flowExecutor = mock(FlowExecutor.class);
+        AgentRuntimeService runtimeService = mock(AgentRuntimeService.class);
+        WaitingChildParentStateLoader waitingChildParentStateLoader = mock(WaitingChildParentStateLoader.class);
+        AgentStreamPublisher publisher = mock(AgentStreamPublisher.class);
+        LiteflowResponse grandchildResponse = mock(LiteflowResponse.class);
+
+        AgentState grandchildState = new AgentState();
+        grandchildState.bindRunContext("grandchild-run-1", "grandchild-worker", "u1", "s1", "hello");
+        grandchildState.moveToNode("grandchildFinalCmp");
+
+        AgentFlowContext grandchildContext = new AgentFlowContext();
+        grandchildContext.setState(grandchildState);
+
+        when(runtimeService.restoreState("grandchild-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")))).thenReturn(grandchildState);
+        when(flowExecutor.execute2Resp(eq("grandchild-worker"), same(grandchildState), eq(AgentFlowContext.class)))
+                .thenReturn(grandchildResponse);
+        when(grandchildResponse.isSuccess()).thenReturn(true);
+        when(grandchildResponse.getContextBean(AgentFlowContext.class)).thenReturn(grandchildContext);
+        when(runtimeService.toResponse("grandchild-run-1")).thenReturn(new AgentResponse(
+                "grandchild-run-1",
+                "grandchild-worker",
+                AgentRunStatus.COMPLETED,
+                "grandchildFinalCmp",
+                "grandchild-done",
+                null,
+                null,
+                List.of()));
+
+        LocalDateTime now = LocalDateTime.of(2026, 1, 1, 11, 0);
+        AgentRunRelationRecord grandchildToChild = new AgentRunRelationRecord(
+                "grandchild-run-1",
+                "child-run-a",
+                "root-run-1",
+                "agent-child-a",
+                "agent-grandchild-1",
+                "childDispatchCmp",
+                "child-run",
+                null,
+                null,
+                "child-a-group",
+                now);
+
+        when(runtimeService.findRunRelation("grandchild-run-1")).thenReturn(Optional.of(grandchildToChild));
+        when(runtimeService.getRunView("child-run-a")).thenReturn(new AgentRunView(
+                "child-run-a",
+                "child-a-workflow",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "childDispatchCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of("grandchild-run-1", "grandchild-run-2")));
+        when(runtimeService.getRunView("grandchild-run-1")).thenReturn(new AgentRunView(
+                "grandchild-run-1",
+                "grandchild-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.COMPLETED,
+                "grandchildFinalCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+        when(runtimeService.getRunView("grandchild-run-2")).thenReturn(new AgentRunView(
+                "grandchild-run-2",
+                "grandchild-worker",
+                "u1",
+                "s1",
+                AgentRunStatus.WAITING_CHILD,
+                "grandchildWaitCmp",
+                null,
+                null,
+                now,
+                now,
+                null,
+                List.of()));
+
+        LiteflowAgentGateway gateway = new LiteflowAgentGateway(flowExecutor, runtimeService,
+                waitingChildParentStateLoader, publisher);
+
+        gateway.resume("grandchild-run-1", ResumeCommand.approval(
+                org.dw.ai.api.model.ApprovalDecision.APPROVED,
+                Map.of("source", "manual")));
+
+        // child 层 waiting group 还没完成时，不允许把 root 组错误地拿出来推进。
+        verify(waitingChildParentStateLoader, never()).restore("root-run-1", "child-run-a");
+    }
+
 }
