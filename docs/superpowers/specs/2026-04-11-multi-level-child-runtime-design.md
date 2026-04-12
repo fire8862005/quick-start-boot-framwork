@@ -346,6 +346,10 @@ Phase C 的目标是：
 - 任意层 child 都可以进入审批 / 手动中断 / 工具中断
 - 恢复目标始终指向最内层真实等待点
 
+详细设计见：
+
+- `docs/superpowers/specs/2026-04-12-multi-level-approval-interrupt-phase-c-design.md`
+
 ### 6.3.2 进入条件
 
 进入 Phase C 前，应满足：
