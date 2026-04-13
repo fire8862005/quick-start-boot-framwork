@@ -4,9 +4,9 @@ import json
 import subprocess
 from typing import Callable
 
+from .graph_mcp_bridge import GRAPH_SERVER, unwrap_graph_bridge_command
 from .registry import ModuleConfig
 
-GRAPH_SERVER = "better-code-review-graph"
 DEFAULT_TIMEOUT_SECONDS = 30
 
 PythonRunner = Callable[[str, list[str], str, int], str]
@@ -26,6 +26,7 @@ def ensure_mcp_runtime_bootstrap(
     args = [str(arg) for arg in entry.get("args", [])]
     if not command:
         raise RuntimeError("mcp entry is missing command")
+    command, args = unwrap_graph_bridge_command(command, args)
 
     package_spec = _extract_package_spec(args)
     python_version = _extract_python_version(args)

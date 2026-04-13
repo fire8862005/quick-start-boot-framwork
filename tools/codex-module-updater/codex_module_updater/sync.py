@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import time
 import tomllib
 import urllib.request
@@ -12,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .agents import build_agents_file, collect_fragments
+from .graph_mcp_bridge import GRAPH_SERVER, wrap_graph_bridge_command
 from .hash_guard import DriftDecision, decide_drift, hash_path
 from .mcp_bootstrap import ensure_mcp_runtime_bootstrap
 from .paths import ManagedPaths
@@ -235,23 +237,33 @@ def _apply_mcp(module: ModuleConfig, paths: ManagedPaths, state: StateStore, can
     current_entry = _load_mcp_entry(paths.config_file, module.id)
     if not current_entry:
         raise ModuleSyncError(f"mcp server block not found for {module.id}")
-    current_version = _extract_package_version(current_entry.get("args", []), package)
-    if candidate_version is None or current_version == candidate_version:
+    current_command = str(current_entry["command"])
+    current_args = [str(arg) for arg in current_entry.get("args", [])]
+    current_version = _extract_package_version(current_args, package)
+    desired_command, desired_args = _build_mcp_entry(
+        module,
+        paths,
+        current_command,
+        current_args,
+        package,
+        candidate_version,
+    )
+    desired_version = candidate_version or current_version
+    if current_command == desired_command and current_args == desired_args:
         bootstrap_result = ensure_mcp_runtime_bootstrap(module, current_entry)
         _record_mcp_bootstrap_result(state, module.id, bootstrap_result)
-        state.record_success(module.id, active_version=current_version)
+        state.record_success(module.id, active_version=desired_version)
         return
     backups = _snapshot_targets(paths, module.id, [paths.config_file])
     try:
-        new_args = _pin_package_arg(current_entry.get("args", []), package, candidate_version)
-        _write_mcp_entry(paths.config_file, module.id, current_entry["command"], new_args)
+        _write_mcp_entry(paths.config_file, module.id, desired_command, desired_args)
         _verify_mcp_config(module, paths.config_file)
         updated_entry = _load_mcp_entry(paths.config_file, module.id)
         if not updated_entry:
             raise ModuleSyncError(f"mcp block missing after update: {module.id}")
         bootstrap_result = ensure_mcp_runtime_bootstrap(module, updated_entry)
         _record_mcp_bootstrap_result(state, module.id, bootstrap_result)
-        state.record_success(module.id, active_version=candidate_version or current_version)
+        state.record_success(module.id, active_version=desired_version)
     except Exception as exc:
         _restore_backups(backups)
         state.record_rolled_back(module.id, str(exc), restored_version=current_version)
@@ -523,6 +535,28 @@ def _extract_package_version(args: list[str], package: str) -> str | None:
         if arg.startswith(f"{package}=="):
             return arg.split("==", 1)[1]
     return None
+
+
+def _build_mcp_entry(
+    module: ModuleConfig,
+    paths: ManagedPaths,
+    command: str,
+    args: list[str],
+    package: str,
+    candidate_version: str | None,
+) -> tuple[str, list[str]]:
+    base_command = str(command)
+    base_args = [str(arg) for arg in args]
+    if candidate_version is not None:
+        base_args = _pin_package_arg(base_args, package, candidate_version)
+    if module.id != GRAPH_SERVER:
+        return base_command, base_args
+    return wrap_graph_bridge_command(
+        base_command,
+        base_args,
+        paths=paths,
+        python_command=sys.executable,
+    )
 
 
 def _pin_package_arg(args: list[str], package: str, version: str | None) -> list[str]:

@@ -56,6 +56,56 @@ C:/Users/roggie/.codex/managed/status/summary.md
 安装 -> 重启 Codex -> 看 summary.md
 ```
 
+## 安装后如何验证当前功能
+
+这次和 `better-code-review-graph` 相关的修复，不建议只看“当前旧会话里能不能马上用上”。更稳的验证要分三层做。
+
+### 第 1 层：先跑仓库源码测试
+
+在仓库根目录执行：
+
+```powershell
+py -3.14 -m pytest tools\codex-module-updater\tests -q
+```
+
+这一步验证的是：
+
+- `better-code-review-graph` 专用 stdio bridge 行为
+- graph 专用 MCP 配置包装/解包逻辑
+- `sync.py` / `mcp_bootstrap.py` 与现有回滚逻辑没有被破坏
+
+### 第 2 层：重装到本机运行态
+
+执行：
+
+```powershell
+python tools\codex-module-updater\install.py
+```
+
+然后检查：
+
+```text
+C:/Users/roggie/.codex/managed/updater/codex_module_updater/**
+C:/Users/roggie/.codex/config.toml
+```
+
+其中 `config.toml` 里 `better-code-review-graph` 的入口应该不再直接指向 `uvx better-code-review-graph`，而是变成：
+
+```text
+python -> mcp_stdio_bridge.py -> uvx -> better-code-review-graph
+```
+
+### 第 3 层：验证运行时握手
+
+先用独立 framed probe 验证 `initialize -> tools/list` 能通，再新开一个 Codex session 验证 live MCP 可用。
+
+原因是：
+
+- 旧会话可能缓存了修复前的 MCP client 状态
+- 当前修复真正解决的是 `better-code-review-graph` 与 Codex framed MCP client 的 stdio 协议不兼容
+
+如果只看旧会话，很容易把“会话缓存”误判成“配置还没生效”。
+
 ## 源码、安装态与运行态边界
 
 ### 1. 需要纳入仓库版本管理的源码
@@ -206,21 +256,27 @@ Codex 启动
 
 这是一个通用框架能力，不只服务于 `better-code-review-graph`。
 
-### 功能二：better-code-review-graph 首启补齐能力
+### 功能二：better-code-review-graph 首启补齐与协议兼容能力
 
 这是加在更新器里的一个**模块专项能力**，不是新的独立更新器。
 
-它只针对 `better-code-review-graph` 做两件事：
+它只针对 `better-code-review-graph` 做三件事：
 
 - 在无云凭据时自动补 `local` fallback 标记
 - 即使在线候选版本检查失败，只要当前已安装 MCP 配置存在，也继续基于当前配置完成 bootstrap
+- 在 Codex framed MCP client 与第三方包 line-delimited stdio 协议之间增加一个本地 bridge
 
-这样做的目标是让用户在自然提需求时，更容易无感触发 `better-code-review-graph-routing`，而不是先卡在 `awaiting_setup`。
+这样做的目标是让用户在自然提需求时，更容易无感触发 `better-code-review-graph-routing`，而不是：
+
+- 先卡在 `awaiting_setup`
+- 或者因为 framed/stdio 协议不兼容直接握手失败
 
 这部分逻辑当前由：
 
 ```text
 tools/codex-module-updater/codex_module_updater/mcp_bootstrap.py
+tools/codex-module-updater/codex_module_updater/graph_mcp_bridge.py
+tools/codex-module-updater/codex_module_updater/mcp_stdio_bridge.py
 ```
 
 负责。
@@ -305,16 +361,30 @@ flowchart TD
 - 成功后写入 `active_version` / `verified_version`
 - 失败则回退到上一个 verified 版本
 
-对于 `better-code-review-graph`，当前额外增加了一个首启补齐步骤：
+对于 `better-code-review-graph`，当前额外增加了两类专项处理：
+
+#### 1. 首启补齐步骤
 
 - 如果已有云凭据：保持 `configured`
 - 如果没有云凭据，但已安装 MCP 配置存在：补写 `local` fallback 标记
 - 如果在线候选版本检查失败：记录 warning，但仍继续基于当前已安装配置执行 bootstrap
 
+#### 2. MCP stdio 协议桥
+
+当前修复只影响 `better-code-review-graph`，不影响其他 MCP。
+
+原因是：
+
+- 第三方 `better-code-review-graph` 当前使用的是 line-delimited JSON stdio
+- 当前 Codex MCP client 使用的是带 `Content-Length` 头的 framed stdio
+
+所以 updater 现在会把 `better-code-review-graph` 的 MCP 入口写成 graph 专用 bridge 形式，而不是直接裸启动第三方包。
+
 这意味着：
 
 - `Setup Tool Mapping` 仍然保留给显式 setup、凭据切换和运行时诊断使用
 - 但“普通自然对话首轮无感可用”不再主要依赖 skill 在会话里现场调用 `setup(skip)`
+- 同时 `better-code-review-graph` 也不再直接暴露给 framed 客户端，而是先经过本地协议桥转换
 
 ### repo 更新
 

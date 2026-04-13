@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from codex_module_updater.graph_mcp_bridge import bridge_script_path
 from codex_module_updater.mcp_bootstrap import ensure_mcp_runtime_bootstrap
 from codex_module_updater.paths import ManagedPaths
 from codex_module_updater.registry import ModuleConfig
@@ -85,6 +86,41 @@ def test_missing_mode_bootstraps_local() -> None:
     assert "get_mode" in snippets[2]
 
 
+def test_bridge_wrapped_entry_is_unwrapped_before_bootstrap() -> None:
+    responses = iter(
+        [
+            json.dumps({"mode": None}),
+            json.dumps({"status": "ok"}),
+            json.dumps({"mode": "local"}),
+        ]
+    )
+    seen: list[tuple[str, list[str]]] = []
+
+    def fake_run(command: str, args: list[str], snippet: str, timeout: int) -> str:
+        seen.append((command, args))
+        return next(responses)
+
+    paths = ManagedPaths.from_codex_home(Path(r"C:\Users\roggie\.codex"))
+    result = ensure_mcp_runtime_bootstrap(
+        _module(),
+        {
+            "command": "C:\\Python314\\python.exe",
+            "args": [
+                str(bridge_script_path(paths)),
+                "uvx.exe",
+                "--python",
+                "3.13",
+                "better-code-review-graph==3.8.0",
+            ],
+        },
+        run_python=fake_run,
+    )
+
+    assert result == {"status": "bootstrapped", "mode": "local"}
+    assert seen[0][0] == "uvx.exe"
+    assert seen[0][1][:4] == ["--python", "3.13", "--from", "better-code-review-graph==3.8.0"]
+
+
 def test_bootstrap_raises_when_local_mode_is_not_persisted() -> None:
     responses = iter(
         [
@@ -149,7 +185,9 @@ def test_apply_mcp_bootstraps_when_version_is_already_current(monkeypatch, tmp_p
 
     _apply_mcp(_module(), paths, state, candidate_version="3.8.0")
 
-    assert bootstrap_calls == [("better-code-review-graph", ["--python", "3.13", "better-code-review-graph==3.8.0"])]
+    assert bootstrap_calls[0][0] == "better-code-review-graph"
+    assert bootstrap_calls[0][1][0].endswith("mcp_stdio_bridge.py")
+    assert bootstrap_calls[0][1][1:] == ["uvx.exe", "--python", "3.13", "better-code-review-graph==3.8.0"]
     assert state.success[0][1]["active_version"] == "3.8.0"
     assert any(message == "runtime bootstrap checked" for _, _, message, _ in state.events)
 
@@ -187,6 +225,7 @@ def test_apply_mcp_bootstraps_without_rewriting_when_candidate_is_unavailable(
     state = DummyState()
     bootstrap_calls: list[str] = []
 
+    monkeypatch.setattr("codex_module_updater.sync._verify_mcp_config", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         "codex_module_updater.sync.ensure_mcp_runtime_bootstrap",
         lambda module, entry: bootstrap_calls.append(str(entry["args"][-1])) or {"status": "bootstrapped", "mode": "local"},
@@ -194,8 +233,10 @@ def test_apply_mcp_bootstraps_without_rewriting_when_candidate_is_unavailable(
 
     _apply_mcp(_module(), paths, state, candidate_version=None)
 
-    assert bootstrap_calls == ["better-code-review-graph==3.8.0"]
-    assert "better-code-review-graph==3.8.0" in paths.config_file.read_text(encoding="utf-8")
+    assert bootstrap_calls[0].endswith("better-code-review-graph==3.8.0")
+    config_text = paths.config_file.read_text(encoding="utf-8")
+    assert "mcp_stdio_bridge.py" in config_text
+    assert "better-code-review-graph==3.8.0" in config_text
     assert state.success[0][1]["active_version"] == "3.8.0"
 
 
@@ -210,6 +251,7 @@ def test_sync_module_bootstraps_when_candidate_check_fails(monkeypatch, tmp_path
         "codex_module_updater.sync._check_mcp_candidate",
         lambda module: (_ for _ in ()).throw(TimeoutError("pypi timeout")),
     )
+    monkeypatch.setattr("codex_module_updater.sync._verify_mcp_config", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         "codex_module_updater.sync.ensure_mcp_runtime_bootstrap",
         lambda module, entry: bootstrap_calls.append(str(entry["args"][-1])) or {"status": "bootstrapped", "mode": "local"},
@@ -217,7 +259,7 @@ def test_sync_module_bootstraps_when_candidate_check_fails(monkeypatch, tmp_path
 
     sync_module(_module(), paths, state, force=True)
 
-    assert bootstrap_calls == ["better-code-review-graph==3.8.0"]
+    assert bootstrap_calls[0].endswith("better-code-review-graph==3.8.0")
     assert not state.failures
     assert any(message == "candidate check failed; using installed mcp config" for _, _, message, _ in state.events)
     assert state.success[0][1]["active_version"] == "3.8.0"
