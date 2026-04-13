@@ -14,8 +14,81 @@
         "python": "3.13"
       },
       "update": {
-        "mode": "check-download-confirm-switch",
-        "ttl_hours": 168
+        "mode": "check-and-apply",
+        "ttl_hours": 24
+      }
+    },
+    {
+      "id": "superpowers",
+      "kind": "repo",
+      "enabled": true,
+      "source": {
+        "type": "archive",
+        "url": "https://github.com/obra/superpowers/archive/refs/heads/main.zip",
+        "root_prefix": "superpowers-main",
+        "path": "."
+      },
+      "install": {
+        "type": "repo",
+        "target_dir": "C:/Users/roggie/.codex/superpowers",
+        "verify_paths": [
+          "AGENTS.md",
+          "skills"
+        ]
+      },
+      "update": {
+        "mode": "check-and-apply",
+        "ttl_hours": 24
+      }
+    },
+    {
+      "id": "pua",
+      "kind": "repo",
+      "enabled": true,
+      "source": {
+        "type": "archive",
+        "url": "https://github.com/tanweai/pua/archive/refs/heads/main.zip",
+        "root_prefix": "pua-main",
+        "path": "."
+      },
+      "install": {
+        "type": "repo",
+        "target_dir": "C:/Users/roggie/.codex/pua",
+        "verify_paths": [
+          "codex/pua/SKILL.md",
+          "commands/pua.md"
+        ],
+        "exports": [
+          {
+            "source_subpath": "codex/pua",
+            "target_path": "C:/Users/roggie/.codex/skills/pua"
+          },
+          {
+            "source_subpath": "commands/pua.md",
+            "target_path": "C:/Users/roggie/.codex/prompts/pua.md"
+          }
+        ]
+      },
+      "update": {
+        "mode": "check-and-apply",
+        "ttl_hours": 24
+      }
+    },
+    {
+      "id": "cn-repo-guardrails",
+      "kind": "skill",
+      "enabled": true,
+      "source": {
+        "type": "local",
+        "path": "C:/Users/roggie/.codex/skills/cn-repo-guardrails"
+      },
+      "install": {
+        "type": "skill",
+        "target_dir": "C:/Users/roggie/.codex/skills/cn-repo-guardrails"
+      },
+      "update": {
+        "mode": "check-and-apply",
+        "ttl_hours": 24
       }
     },
     {

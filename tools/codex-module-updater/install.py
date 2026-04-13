@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 from codex_module_updater.paths import ManagedPaths, default_codex_home
@@ -34,9 +36,15 @@ def main() -> None:
 def _copy_package(source_root: Path, updater_dir: Path) -> None:
     package_source = source_root / "codex_module_updater"
     package_target = updater_dir / "codex_module_updater"
+    staging = updater_dir / f"codex_module_updater.stage-{int(time.time() * 1000)}"
+    previous = updater_dir / f"codex_module_updater.prev-{int(time.time() * 1000)}"
+    shutil.copytree(package_source, staging)
+
     if package_target.exists():
-        shutil.rmtree(package_target)
-    shutil.copytree(package_source, package_target)
+        _rename_with_retry(package_target, previous)
+    _rename_with_retry(staging, package_target)
+    if previous.exists():
+        _remove_tree_with_retry(previous)
 
 
 def _ensure_local_registry(path: Path) -> None:
@@ -78,6 +86,41 @@ def _remove_mcp_block(text: str, server_name: str) -> str:
 
 def _toml_string(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _rename_with_retry(source: Path, target: Path, retries: int = 5, delay: float = 0.2) -> None:
+    last_error: OSError | None = None
+    for _ in range(retries):
+        try:
+            if target.exists():
+                _remove_tree_with_retry(target)
+            source.replace(target)
+            return
+        except OSError as exc:
+            last_error = exc
+            time.sleep(delay)
+    if last_error:
+        raise last_error
+
+
+def _remove_tree_with_retry(path: Path, retries: int = 5, delay: float = 0.2) -> None:
+    last_error: OSError | None = None
+    for _ in range(retries):
+        try:
+            if not path.exists():
+                return
+            shutil.rmtree(path, onexc=_handle_remove_error)
+            return
+        except OSError as exc:
+            last_error = exc
+            time.sleep(delay)
+    if last_error:
+        raise last_error
+
+
+def _handle_remove_error(function, path, excinfo) -> None:
+    os.chmod(path, 0o700)
+    function(path)
 
 
 if __name__ == "__main__":

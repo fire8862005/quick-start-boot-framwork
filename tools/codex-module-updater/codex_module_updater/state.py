@@ -24,12 +24,13 @@ def parse_iso(value: str | None) -> datetime | None:
 
 
 class StateStore:
-    def __init__(self, status_dir: Path):
+    def __init__(self, status_dir: Path, *, max_event_log_bytes: int = 256 * 1024):
         self.status_dir = status_dir
         self.status_dir.mkdir(parents=True, exist_ok=True)
         self.updates_path = self.status_dir / "updates.json"
         self.events_path = self.status_dir / "events.log"
         self.summary_path = self.status_dir / "summary.md"
+        self.max_event_log_bytes = max_event_log_bytes
 
     def load(self) -> dict[str, Any]:
         if not self.updates_path.exists():
@@ -77,10 +78,18 @@ class StateStore:
                 "retry_after": None,
             }
         )
+        current.pop("last_error", None)
+        current.pop("last_error_at", None)
+        previous_verified = current.get("verified_version")
         if active_version is not None:
             current["active_version"] = active_version
+            current["verified_version"] = active_version
+        if previous_verified and previous_verified != current.get("verified_version"):
+            current["previous_verified_version"] = previous_verified
         if pending_version is not None:
             current["pending_version"] = pending_version
+        else:
+            current.pop("pending_version", None)
         if base_hash is not None:
             current["base_hash"] = base_hash
         self.save(state)
@@ -118,6 +127,43 @@ class StateStore:
         current.update({"state": "conflict", "last_error": message, "last_error_at": iso(utc_now())})
         self.save(state)
         self.record_run_result(module_id, "conflict", message)
+
+    def record_rolled_back(
+        self,
+        module_id: str,
+        reason: str,
+        *,
+        occurred_at: datetime | None = None,
+        restored_version: str | None = None,
+        restored_hash: str | None = None,
+    ) -> None:
+        now = occurred_at or utc_now()
+        state = self.load()
+        modules = state.setdefault("modules", {})
+        current = modules.setdefault(module_id, {})
+        current.update(
+            {
+                "state": "rolled_back",
+                "last_error": reason,
+                "last_error_at": iso(now),
+                "last_rollback_at": iso(now),
+                "rollback_available": True,
+                "retry_after": None,
+            }
+        )
+        if restored_version is not None:
+            current["active_version"] = restored_version
+            current["verified_version"] = restored_version
+        if restored_hash is not None:
+            current["base_hash"] = restored_hash
+        self.save(state)
+        self.record_run_result(
+            module_id,
+            "rolled_back",
+            f"rollback completed: {reason}",
+            occurred_at=now,
+            details={"restored_version": restored_version, "restored_hash": restored_hash},
+        )
 
     def record_run_result(
         self,
@@ -164,8 +210,14 @@ class StateStore:
             },
             ensure_ascii=False,
         )
+        payload = line + "\n"
+        if self.events_path.exists():
+            current_size = self.events_path.stat().st_size
+            if current_size + len(payload.encode("utf-8")) > self.max_event_log_bytes:
+                self.events_path.write_text(payload, encoding="utf-8", newline="\n")
+                return
         with self.events_path.open("a", encoding="utf-8", newline="\n") as handle:
-            handle.write(line + "\n")
+            handle.write(payload)
 
     def _write_summary(self, state: dict[str, Any]) -> None:
         lines = ["# Codex Module Updater Status", ""]
@@ -177,8 +229,18 @@ class StateStore:
             last_run = module.get("last_run")
             if last_run:
                 lines.append(f"  - last_run: {last_run.get('level')} - {last_run.get('message')}")
+                lines.append(f"  - time: {last_run.get('time')}")
             if module.get("last_error"):
                 lines.append(f"  - last_error: {module['last_error']}")
+            if module.get("last_rollback_at"):
+                lines.append(f"  - last_rollback_at: {module['last_rollback_at']}")
             if module.get("retry_after"):
                 lines.append(f"  - retry_after: {module['retry_after']}")
+            history = module.get("run_history", [])
+            if history:
+                lines.append("  - timeline:")
+                for entry in history[-5:]:
+                    lines.append(
+                        f"    - {entry.get('time')} | {entry.get('level')} | {entry.get('message')}"
+                    )
         self.summary_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
