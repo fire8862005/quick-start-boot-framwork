@@ -28,6 +28,16 @@
 python tools\codex-module-updater\install.py
 ```
 
+这一步不只是“首次安装”。
+
+只要你修改了下面这些源码并希望本机 Codex 立即使用新逻辑，也需要重新执行一次：
+
+```text
+tools/codex-module-updater/**
+```
+
+因为 Codex 实际运行的不是仓库里的源码目录，而是 `install.py` 复制到本机运行态目录后的那一份。
+
 ### 第 2 步：重启 Codex
 
 安装器会把 `codex-module-updater` MCP 写入全局 `config.toml`，但当前会话不会热加载新 MCP。
@@ -46,20 +56,32 @@ C:/Users/roggie/.codex/managed/status/summary.md
 安装 -> 重启 Codex -> 看 summary.md
 ```
 
-## 版本管理边界
+## 源码、安装态与运行态边界
 
-### 需要纳入仓库版本管理
+### 1. 需要纳入仓库版本管理的源码
 
 ```text
 tools/codex-module-updater/**
 tools/codex-module-updater/README.md
 ```
 
-### 不需要纳入仓库版本管理
+### 2. 本机已安装运行态
 
-下面这些属于本机 Codex 运行态，不建议纳入当前仓库：
+这些文件通常由 `python tools\codex-module-updater\install.py` 从仓库源码复制生成。
 
 ```text
+C:/Users/roggie/.codex/managed/updater/codex_module_updater/**
+```
+
+它们不建议直接手工长期维护；如果你在这里改了但没有回写仓库源码，下次重新执行 `install.py` 时会被仓库版本覆盖。
+
+### 3. 本机运行时状态与配置
+
+这些内容不建议纳入仓库版本管理，但在排查、重置、验收或切换行为时经常需要关注：
+
+```text
+C:/Users/roggie/.codex/config.toml
+C:/Users/roggie/AppData/Local/mcp/config.enc
 C:/Users/roggie/.codex/managed/module-registry.json
 C:/Users/roggie/.codex/managed/module-registry.local.json
 C:/Users/roggie/.codex/managed/status/updates.json
@@ -69,7 +91,32 @@ C:/Users/roggie/.codex/managed/repos/**
 C:/Users/roggie/.codex/managed/pending/**
 C:/Users/roggie/.codex/managed/backups/**
 C:/Users/roggie/.codex/managed/conflicts/**
+```
+
+其中：
+
+- `config.toml`：决定 Codex 当前会话会加载哪些 MCP
+- `config.enc`：保存 MCP 凭据或 `local` 模式标记
+- `updates.json / events.log / summary.md`：记录 updater 最近一次检查和切换结果
+- `module-registry*.json`：决定默认纳管哪些模块
+
+### 不建议纳入当前仓库版本管理
+
+下面这些依然属于本机运行态或状态文件，不建议纳入当前仓库：
+
+```text
 C:/Users/roggie/.codex/managed/updater/**
+C:/Users/roggie/.codex/config.toml
+C:/Users/roggie/AppData/Local/mcp/config.enc
+C:/Users/roggie/.codex/managed/module-registry.json
+C:/Users/roggie/.codex/managed/module-registry.local.json
+C:/Users/roggie/.codex/managed/status/updates.json
+C:/Users/roggie/.codex/managed/status/events.log
+C:/Users/roggie/.codex/managed/status/summary.md
+C:/Users/roggie/.codex/managed/repos/**
+C:/Users/roggie/.codex/managed/pending/**
+C:/Users/roggie/.codex/managed/backups/**
+C:/Users/roggie/.codex/managed/conflicts/**
 ```
 
 ## 总体架构
@@ -145,6 +192,38 @@ Codex 启动
 - `superpowers` 走 `repo`
 - `pua` 走 `repo + exports`
 - `cn-repo-guardrails` 走 `local skill`
+
+## 功能拆分
+
+### 功能一：通用更新器本体
+
+`codex-module-updater` 本体负责：
+
+- 按注册表发现模块
+- 按 TTL 决定是否检查
+- 同步 `skill / repo / agents-fragment / mcp`
+- 做最小验证、状态记录和失败回退
+
+这是一个通用框架能力，不只服务于 `better-code-review-graph`。
+
+### 功能二：better-code-review-graph 首启补齐能力
+
+这是加在更新器里的一个**模块专项能力**，不是新的独立更新器。
+
+它只针对 `better-code-review-graph` 做两件事：
+
+- 在无云凭据时自动补 `local` fallback 标记
+- 即使在线候选版本检查失败，只要当前已安装 MCP 配置存在，也继续基于当前配置完成 bootstrap
+
+这样做的目标是让用户在自然提需求时，更容易无感触发 `better-code-review-graph-routing`，而不是先卡在 `awaiting_setup`。
+
+这部分逻辑当前由：
+
+```text
+tools/codex-module-updater/codex_module_updater/mcp_bootstrap.py
+```
+
+负责。
 
 ## 注册表配置
 
@@ -225,6 +304,17 @@ flowchart TD
 - 立即做最小启动验证
 - 成功后写入 `active_version` / `verified_version`
 - 失败则回退到上一个 verified 版本
+
+对于 `better-code-review-graph`，当前额外增加了一个首启补齐步骤：
+
+- 如果已有云凭据：保持 `configured`
+- 如果没有云凭据，但已安装 MCP 配置存在：补写 `local` fallback 标记
+- 如果在线候选版本检查失败：记录 warning，但仍继续基于当前已安装配置执行 bootstrap
+
+这意味着：
+
+- `Setup Tool Mapping` 仍然保留给显式 setup、凭据切换和运行时诊断使用
+- 但“普通自然对话首轮无感可用”不再主要依赖 skill 在会话里现场调用 `setup(skip)`
 
 ### repo 更新
 
@@ -457,6 +547,27 @@ C:/Users/roggie/.codex/managed/module-registry.local.json
 ```text
 先按 better-code-review-graph-routing 的 awaiting_setup 流程处理，不要直接 fallback。
 ```
+
+### 当本机已经默认写入 local 后，想切到云凭据
+
+默认 `local` 不会把系统锁死在本地模式。
+
+当前优先级是：
+
+1. 环境变量中的云凭据
+2. 已保存到 `config.enc` 的云凭据
+3. `local` fallback 标记
+
+所以后续要切到云端有两种常用方式：
+
+- 临时使用：
+  - 先设置 `OPENAI_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_API_KEY` 等环境变量
+  - 再启动新的 Codex 会话
+- 持久使用：
+  - 走 `better-code-review-graph-routing` 里的 `setup(start)`
+  - 保存凭据后执行 `setup(complete)`，或直接新开会话
+
+一般不需要先 `reset` 再切云；因为云凭据优先级本来就高于 `local`。
 
 ## 最终建议
 

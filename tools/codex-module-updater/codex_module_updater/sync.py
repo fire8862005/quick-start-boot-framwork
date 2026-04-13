@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .agents import build_agents_file, collect_fragments
 from .hash_guard import DriftDecision, decide_drift, hash_path
+from .mcp_bootstrap import ensure_mcp_runtime_bootstrap
 from .paths import ManagedPaths
 from .registry import ModuleConfig
 from .state import StateStore
@@ -46,7 +47,16 @@ def sync_module(module: ModuleConfig, paths: ManagedPaths, state: StateStore, *,
             else:
                 _apply_repo(module, paths, state, remote_path, remote_version)
         elif module.kind == "mcp":
-            candidate_version = _check_mcp_candidate(module)
+            try:
+                candidate_version = _check_mcp_candidate(module)
+            except Exception as exc:
+                state.record_run_result(
+                    module.id,
+                    "warning",
+                    "candidate check failed; using installed mcp config",
+                    details={"error": str(exc)},
+                )
+                candidate_version = None
             _apply_mcp(module, paths, state, candidate_version)
         else:
             raise ModuleSyncError(f"unsupported module kind: {module.kind}")
@@ -226,7 +236,9 @@ def _apply_mcp(module: ModuleConfig, paths: ManagedPaths, state: StateStore, can
     if not current_entry:
         raise ModuleSyncError(f"mcp server block not found for {module.id}")
     current_version = _extract_package_version(current_entry.get("args", []), package)
-    if candidate_version and current_version == candidate_version:
+    if candidate_version is None or current_version == candidate_version:
+        bootstrap_result = ensure_mcp_runtime_bootstrap(module, current_entry)
+        _record_mcp_bootstrap_result(state, module.id, bootstrap_result)
         state.record_success(module.id, active_version=current_version)
         return
     backups = _snapshot_targets(paths, module.id, [paths.config_file])
@@ -234,6 +246,11 @@ def _apply_mcp(module: ModuleConfig, paths: ManagedPaths, state: StateStore, can
         new_args = _pin_package_arg(current_entry.get("args", []), package, candidate_version)
         _write_mcp_entry(paths.config_file, module.id, current_entry["command"], new_args)
         _verify_mcp_config(module, paths.config_file)
+        updated_entry = _load_mcp_entry(paths.config_file, module.id)
+        if not updated_entry:
+            raise ModuleSyncError(f"mcp block missing after update: {module.id}")
+        bootstrap_result = ensure_mcp_runtime_bootstrap(module, updated_entry)
+        _record_mcp_bootstrap_result(state, module.id, bootstrap_result)
         state.record_success(module.id, active_version=candidate_version or current_version)
     except Exception as exc:
         _restore_backups(backups)
@@ -332,6 +349,12 @@ def _verify_agents_output(fragment_target: Path, agents_file: Path) -> None:
     content = agents_file.read_text(encoding="utf-8")
     if not content.strip():
         raise ModuleSyncError("AGENTS.md is empty after rebuild")
+
+
+def _record_mcp_bootstrap_result(state: StateStore, module_id: str, result: dict[str, str]) -> None:
+    if result.get("status") == "not_applicable":
+        return
+    state.record_run_result(module_id, "info", "runtime bootstrap checked", details=result)
 
 
 def _verify_mcp_config(module: ModuleConfig, config_path: Path) -> None:
