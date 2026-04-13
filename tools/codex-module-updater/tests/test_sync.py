@@ -7,10 +7,76 @@ from codex_module_updater.hash_guard import hash_path
 from codex_module_updater.paths import ManagedPaths
 from codex_module_updater.registry import ModuleConfig
 from codex_module_updater.state import StateStore
-from codex_module_updater.sync import sync_module
+from codex_module_updater.sync import _apply_mcp, sync_module
 
 
 class SyncRollbackTests(unittest.TestCase):
+    def test_graph_mcp_candidate_upgrade_keeps_plain_mcp_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            codex_home = root / ".codex"
+            paths = ManagedPaths.from_codex_home(codex_home)
+            paths.ensure()
+            status = StateStore(paths.status)
+            paths.config_file.write_text(
+                '[mcp_servers.better-code-review-graph]\n'
+                'command = "uvx.exe"\n'
+                'args = [ "--python", "3.13", "better-code-review-graph==3.7.0" ]\n',
+                encoding="utf-8",
+            )
+
+            module = ModuleConfig(
+                id="better-code-review-graph",
+                kind="mcp",
+                enabled=True,
+                source={"type": "pypi", "package": "better-code-review-graph"},
+                install={"type": "mcp-package", "package": "better-code-review-graph", "python": "3.13"},
+                update={"mode": "check-and-apply", "ttl_hours": 0},
+            )
+
+            with mock.patch("codex_module_updater.sync._verify_mcp_config", return_value=None):
+                _apply_mcp(module, paths, status, candidate_version="3.8.0")
+
+            config_text = paths.config_file.read_text(encoding="utf-8")
+            state = status.module_state("better-code-review-graph")
+
+        self.assertIn('command = "uvx.exe"', config_text)
+        self.assertIn('better-code-review-graph==3.8.0', config_text)
+        self.assertNotIn("mcp_stdio_bridge.py", config_text)
+        self.assertEqual(state["active_version"], "3.8.0")
+
+    def test_graph_mcp_without_candidate_does_not_rewrite_existing_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            codex_home = root / ".codex"
+            paths = ManagedPaths.from_codex_home(codex_home)
+            paths.ensure()
+            status = StateStore(paths.status)
+            original_config = (
+                '[mcp_servers.better-code-review-graph]\n'
+                'command = "uvx.exe"\n'
+                'args = [ "--python", "3.13", "better-code-review-graph==3.8.0" ]\n'
+            )
+            paths.config_file.write_text(original_config, encoding="utf-8")
+
+            module = ModuleConfig(
+                id="better-code-review-graph",
+                kind="mcp",
+                enabled=True,
+                source={"type": "pypi", "package": "better-code-review-graph"},
+                install={"type": "mcp-package", "package": "better-code-review-graph", "python": "3.13"},
+                update={"mode": "check-and-apply", "ttl_hours": 0},
+            )
+
+            with mock.patch("codex_module_updater.sync._verify_mcp_config", return_value=None):
+                _apply_mcp(module, paths, status, candidate_version=None)
+
+            config_text = paths.config_file.read_text(encoding="utf-8")
+            state = status.module_state("better-code-review-graph")
+
+        self.assertEqual(config_text, original_config)
+        self.assertEqual(state["active_version"], "3.8.0")
+
     def test_skill_no_change_keeps_existing_directory_without_rewrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

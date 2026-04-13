@@ -27,6 +27,23 @@ class StateTests(unittest.TestCase):
         self.assertEqual(state["modules"]["module-a"]["state"], "failed")
         self.assertEqual(state["modules"]["module-a"]["failure_count"], 1)
         self.assertIn("retry_after", state["modules"]["module-a"])
+        self.assertEqual(state["modules"]["module-a"]["retry_after"], "2026-04-12T10:05:00+00:00")
+
+    def test_failure_backoff_uses_expected_schedule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = StateStore(Path(tmp))
+            now = datetime(2026, 4, 12, 10, 0, tzinfo=timezone.utc)
+
+            store.record_failure("module-a", "fail-1", failed_at=now)
+            store.record_failure("module-a", "fail-2", failed_at=now + timedelta(minutes=5))
+            store.record_failure("module-a", "fail-3", failed_at=now + timedelta(minutes=20))
+            store.record_failure("module-a", "fail-4", failed_at=now + timedelta(minutes=80))
+            state = json.loads((Path(tmp) / "updates.json").read_text(encoding="utf-8"))
+
+        module_state = state["modules"]["module-a"]
+        self.assertEqual(module_state["failure_count"], 4)
+        self.assertEqual(module_state["state"], "cooldown")
+        self.assertEqual(module_state["retry_after"], "2026-04-12T13:20:00+00:00")
 
     def test_records_run_result_log_and_summary(self):
         with tempfile.TemporaryDirectory() as tmp:

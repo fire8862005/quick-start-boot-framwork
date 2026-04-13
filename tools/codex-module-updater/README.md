@@ -15,6 +15,7 @@
 - 不使用 Windows 计划任务。
 - 通过 MCP server 让 Codex 启动时拉起更新器进程。
 - MCP 握手后，更新检查在进程内部后台线程执行。
+- 后台线程只负责本次启动期检查与重试，不做长期常驻轮询。
 - 当前 Codex 会话不等待远端检查。
 - `skill / agents-fragment / repo / MCP` 四类模块都支持统一的备份、验证和失败回退。
 
@@ -58,7 +59,7 @@ C:/Users/roggie/.codex/managed/status/summary.md
 
 ## 安装后如何验证当前功能
 
-这次和 `better-code-review-graph` 相关的修复，不建议只看“当前旧会话里能不能马上用上”。更稳的验证要分三层做。
+当前这版建议按三层验证：
 
 ### 第 1 层：先跑仓库源码测试
 
@@ -70,9 +71,8 @@ py -3.14 -m pytest tools\codex-module-updater\tests -q
 
 这一步验证的是：
 
-- `better-code-review-graph` 专用 stdio bridge 行为
-- graph 专用 MCP 配置包装/解包逻辑
-- `sync.py` / `mcp_bootstrap.py` 与现有回滚逻辑没有被破坏
+- `skill / agents-fragment / repo / mcp` 四类模块的核心行为
+- `sync.py`、状态记录、失败回退和安装入口没有被破坏
 
 ### 第 2 层：重装到本机运行态
 
@@ -89,22 +89,13 @@ C:/Users/roggie/.codex/managed/updater/codex_module_updater/**
 C:/Users/roggie/.codex/config.toml
 ```
 
-其中 `config.toml` 里 `better-code-review-graph` 的入口应该不再直接指向 `uvx better-code-review-graph`，而是变成：
-
-```text
-python -> mcp_stdio_bridge.py -> uvx -> better-code-review-graph
-```
-
 ### 第 3 层：验证运行时握手
 
-先用独立 framed probe 验证 `initialize -> tools/list` 能通，再新开一个 Codex session 验证 live MCP 可用。
+新开一个 Codex session，确认 updater MCP 能正常握手，并检查：
 
-原因是：
-
-- 旧会话可能缓存了修复前的 MCP client 状态
-- 当前修复真正解决的是 `better-code-review-graph` 与 Codex framed MCP client 的 stdio 协议不兼容
-
-如果只看旧会话，很容易把“会话缓存”误判成“配置还没生效”。
+- `updater_status`
+- `summary.md`
+- `events.log`
 
 ## 源码、安装态与运行态边界
 
@@ -146,7 +137,7 @@ C:/Users/roggie/.codex/managed/conflicts/**
 其中：
 
 - `config.toml`：决定 Codex 当前会话会加载哪些 MCP
-- `config.enc`：保存 MCP 凭据或 `local` 模式标记
+- `config.enc`：保存 MCP 相关凭据或本地运行状态
 - `updates.json / events.log / summary.md`：记录 updater 最近一次检查和切换结果
 - `module-registry*.json`：决定默认纳管哪些模块
 
@@ -180,7 +171,7 @@ flowchart TD
     R --> W[执行当前开发、分析或审查任务]
 
     subgraph UpdatePath[低干扰更新路径]
-        T[后台更新器 / TTL 到期 / 手动强制刷新] --> M[模块注册表]
+        T[后台更新器 / 手动强制刷新] --> M[模块注册表]
         M --> S1[检查 skill / repo / AGENTS 片段来源]
         M --> S2[检查 MCP 候选版本]
         S1 --> A1[同步到受管缓存]
@@ -199,10 +190,11 @@ flowchart TD
 Codex 启动
 → 启动 codex-module-updater MCP
 → MCP 立即完成握手
-→ 后台线程按 TTL 异步检查远端
+→ 后台线程立刻执行首轮检查
+→ 失败模块按固定间隔重试，最多 3 次
 → skill / repo / fragment 写入 next
 → MCP 自动切换并做最小验证
-→ 失败则回滚，结果写入状态文件
+→ 成功或达到最大重试次数后线程退出，结果写入状态文件
 ```
 
 ### 关键原则
@@ -250,36 +242,11 @@ Codex 启动
 `codex-module-updater` 本体负责：
 
 - 按注册表发现模块
-- 按 TTL 决定是否检查
+- 在启动期执行一次检查并对失败模块做有限次重试
 - 同步 `skill / repo / agents-fragment / mcp`
 - 做最小验证、状态记录和失败回退
 
 这是一个通用框架能力，不只服务于 `better-code-review-graph`。
-
-### 功能二：better-code-review-graph 首启补齐与协议兼容能力
-
-这是加在更新器里的一个**模块专项能力**，不是新的独立更新器。
-
-它只针对 `better-code-review-graph` 做三件事：
-
-- 在无云凭据时自动补 `local` fallback 标记
-- 即使在线候选版本检查失败，只要当前已安装 MCP 配置存在，也继续基于当前配置完成 bootstrap
-- 在 Codex framed MCP client 与第三方包 line-delimited stdio 协议之间增加一个本地 bridge
-
-这样做的目标是让用户在自然提需求时，更容易无感触发 `better-code-review-graph-routing`，而不是：
-
-- 先卡在 `awaiting_setup`
-- 或者因为 framed/stdio 协议不兼容直接握手失败
-
-这部分逻辑当前由：
-
-```text
-tools/codex-module-updater/codex_module_updater/mcp_bootstrap.py
-tools/codex-module-updater/codex_module_updater/graph_mcp_bridge.py
-tools/codex-module-updater/codex_module_updater/mcp_stdio_bridge.py
-```
-
-负责。
 
 ## 注册表配置
 
@@ -308,7 +275,7 @@ tools/codex-module-updater/module-registry.example.json
 - `enabled`：是否启用到运行态。
 - `source`：`pypi`、`local`、`git`、`archive` 等来源。
 - `install`：同步、导出和验证方式。
-- `update`：更新策略与 TTL。
+- `update`：更新策略和模块来源附加参数。
 
 ### 当前推荐来源策略
 
@@ -329,25 +296,20 @@ tools/codex-module-updater/module-registry.example.json
 
 ```mermaid
 flowchart TD
-    A[触发更新检查] --> B{TTL 是否到期}
-    B -- 否 --> C[跳过网络检查]
-    B -- 是 --> D[读取模块注册表]
-    D --> E{模块是否 enabled}
-    E -- 否 --> F[记录 skip 状态]
-    E -- 是 --> G{模块类型}
-    G -- skill / repo / agents-fragment --> H[拉取或解压远端 source]
-    H --> I[检查 drift / 备份 / 校验]
-    I --> J[写入 next 或 active]
-    G -- mcp --> K[检查候选版本]
-    K --> L[改写 MCP 配置]
-    L --> M[最小启动或握手验证]
-    M --> N{成功?}
-    N -- 是 --> O[写入 active_version / verified_version]
-    N -- 否 --> P[恢复上一 verified 版本]
+    A[Codex 启动] --> B[启动 updater MCP]
+    B --> C[创建短生命周期后台线程]
+    C --> D[立刻检查所有启用模块]
+    D --> E{本轮是否有失败模块}
+    E -- 否 --> F[线程退出]
+    E -- 是 --> G{是否达到最大重试次数}
+    G -- 是 --> F
+    G -- 否 --> H[按固定间隔等待]
+    H --> I[仅重试失败模块]
+    I --> E
 ```
 
 - 当前会话只读取本地 `active` 版本。
-- 后台线程按 TTL 检查远端。
+- 后台线程只在启动期存在，不做长期轮询。
 - `skill / repo / fragment` 默认先同步再验证。
 - `MCP` 会自动切换并立即做最小验证。
 
@@ -360,31 +322,6 @@ flowchart TD
 - 立即做最小启动验证
 - 成功后写入 `active_version` / `verified_version`
 - 失败则回退到上一个 verified 版本
-
-对于 `better-code-review-graph`，当前额外增加了两类专项处理：
-
-#### 1. 首启补齐步骤
-
-- 如果已有云凭据：保持 `configured`
-- 如果没有云凭据，但已安装 MCP 配置存在：补写 `local` fallback 标记
-- 如果在线候选版本检查失败：记录 warning，但仍继续基于当前已安装配置执行 bootstrap
-
-#### 2. MCP stdio 协议桥
-
-当前修复只影响 `better-code-review-graph`，不影响其他 MCP。
-
-原因是：
-
-- 第三方 `better-code-review-graph` 当前使用的是 line-delimited JSON stdio
-- 当前 Codex MCP client 使用的是带 `Content-Length` 头的 framed stdio
-
-所以 updater 现在会把 `better-code-review-graph` 的 MCP 入口写成 graph 专用 bridge 形式，而不是直接裸启动第三方包。
-
-这意味着：
-
-- `Setup Tool Mapping` 仍然保留给显式 setup、凭据切换和运行时诊断使用
-- 但“普通自然对话首轮无感可用”不再主要依赖 skill 在会话里现场调用 `setup(skip)`
-- 同时 `better-code-review-graph` 也不再直接暴露给 framed 客户端，而是先经过本地协议桥转换
 
 ### repo 更新
 
@@ -435,7 +372,7 @@ C:/Users/roggie/.codex/managed/module-registry.local.json
 
 ## 失败恢复与重试
 
-后台更新失败后，不会让更新能力永久失效。
+启动期重试失败后，不会让更新能力永久失效；下次重新启动 Codex 或手工触发时仍可再次检查。
 
 ```mermaid
 stateDiagram-v2
@@ -443,23 +380,22 @@ stateDiagram-v2
     idle --> checking
     checking --> pending: 发现新版本
     checking --> idle: 无变化
-    checking --> failed: 本次失败
-    failed --> checking: 到达重试时间
-    failed --> cooldown: 连续失败过多
-    cooldown --> checking: 冷却结束
+    checking --> failed: 本轮失败
+    failed --> checking: 启动期下一次重试
+    failed --> cooldown: 达到最大重试次数
     pending --> applying: 准备切换
     applying --> idle: 切换成功
     applying --> rolled_back: 切换失败并回滚
-    rolled_back --> checking: 下次继续尝试
+    rolled_back --> checking: 启动期下一次重试
     checking --> conflict: 本地与远端都变化
-    conflict --> checking: 人工处理后恢复
+    conflict --> idle: 等待人工处理或下次启动
 ```
 
 恢复原则：
 
-- 检查失败：下次到重试时间继续检查
-- 下载失败：保留当前 active，下次重试
-- 应用失败：回滚到上一个已验证版本
+- 检查失败：本次启动内按固定间隔继续重试，最多 3 次
+- 下载失败：保留当前 active，本次启动内继续重试
+- 应用失败：回滚到上一个已验证版本，并在本次启动内继续重试
 - 冲突：暂停该模块自动覆盖，其他模块继续
 
 ## 日志与结果查看
@@ -537,7 +473,7 @@ C:/Users/roggie/.codex/managed/status/summary.md
 
 - Codex 启动
 - updater 完成握手
-- 后台线程按 TTL 检查
+- 后台线程立刻检查，并对失败模块做最多 3 次重试
 - 状态写入 `updates.json` / `events.log` / `summary.md`
 
 ### 想看最近执行结果
@@ -573,71 +509,6 @@ C:/Users/roggie/.codex/managed/module-registry.json
 ```text
 C:/Users/roggie/.codex/managed/module-registry.local.json
 ```
-
-## 当前机器的 Codex 能力画像
-
-当前这台机器里，最值得关注的核心能力是：
-
-- `better-code-review-graph`
-- `cn-repo-guardrails`
-- `codex-module-updater`
-
-当前也已经纳管：
-
-- `pua`
-- `superpowers`
-
-## 什么时候值得主动提醒它用 graph
-
-### 直接自然说需求就够的场景
-
-- 熟悉仓库
-- 单文件或小范围修改
-- 目标文件已经明确
-
-### 最值得主动补一句 graph 提示的场景
-
-- 陌生仓库或陌生模块
-- 框架扩展点、插件系统、自动配置、SPI
-- 鉴权、权限、拦截器、middleware、AOP
-- 跨模块功能实现
-- 影响范围分析
-- 复杂 bug 调查
-
-例如：
-
-```text
-先用 better-code-review-graph 帮我定位扩展点和影响范围，再开始改。
-```
-
-### 当 graph 首次初始化还没完成时
-
-如果 Codex 没有正确走 `awaiting_setup` 流程，而是直接 fallback，可以补一句：
-
-```text
-先按 better-code-review-graph-routing 的 awaiting_setup 流程处理，不要直接 fallback。
-```
-
-### 当本机已经默认写入 local 后，想切到云凭据
-
-默认 `local` 不会把系统锁死在本地模式。
-
-当前优先级是：
-
-1. 环境变量中的云凭据
-2. 已保存到 `config.enc` 的云凭据
-3. `local` fallback 标记
-
-所以后续要切到云端有两种常用方式：
-
-- 临时使用：
-  - 先设置 `OPENAI_API_KEY` / `GEMINI_API_KEY` / `GOOGLE_API_KEY` 等环境变量
-  - 再启动新的 Codex 会话
-- 持久使用：
-  - 走 `better-code-review-graph-routing` 里的 `setup(start)`
-  - 保存凭据后执行 `setup(complete)`，或直接新开会话
-
-一般不需要先 `reset` 再切云；因为云凭据优先级本来就高于 `local`。
 
 ## 最终建议
 

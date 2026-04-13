@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 
-BACKOFF_MINUTES = [5, 30, 120, 360, 1440]
+BACKOFF_MINUTES = [5, 15, 60, 120]
 
 
 def utc_now() -> datetime:
