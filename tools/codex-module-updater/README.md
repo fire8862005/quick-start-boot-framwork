@@ -66,7 +66,7 @@ C:/Users/roggie/.codex/managed/status/summary.md
 在仓库根目录执行：
 
 ```powershell
-py -3.14 -m pytest tools\codex-module-updater\tests -q
+py -3.13 -m pytest tools\codex-module-updater\tests -q
 ```
 
 这一步验证的是：
@@ -223,14 +223,12 @@ Codex 启动
 
 当前推荐纳管并已验证可工作的示例包括：
 
-- `better-code-review-graph`
 - `superpowers`
 - `pua`
 - `cn-repo-guardrails`
 
 其中：
 
-- `better-code-review-graph` 走 `mcp`
 - `superpowers` 走 `repo`
 - `pua` 走 `repo + exports`
 - `cn-repo-guardrails` 走 `local skill`
@@ -246,7 +244,7 @@ Codex 启动
 - 同步 `skill / repo / agents-fragment / mcp`
 - 做最小验证、状态记录和失败回退
 
-这是一个通用框架能力，不只服务于 `better-code-review-graph`。
+这是一个通用框架能力，不依赖某一个具体模块。
 
 ## 注册表配置
 
@@ -279,8 +277,6 @@ tools/codex-module-updater/module-registry.example.json
 
 ### 当前推荐来源策略
 
-- `better-code-review-graph`
-  `pypi`
 - `superpowers`
   `archive`
 - `pua`
@@ -448,7 +444,7 @@ C:/Users/roggie/.codex/managed/status/summary.md
 例如当前会看到类似：
 
 ```text
-- better-code-review-graph: idle
+- superpowers: idle
   - last_run: success - module updated
   - time: 2026-04-12T15:17:59.784967+00:00
   - timeline:

@@ -1,24 +1,6 @@
 {
   "modules": [
     {
-      "id": "better-code-review-graph",
-      "kind": "mcp",
-      "enabled": true,
-      "source": {
-        "type": "pypi",
-        "package": "better-code-review-graph"
-      },
-      "install": {
-        "type": "mcp-package",
-        "package": "better-code-review-graph",
-        "python": "3.13"
-      },
-      "update": {
-        "mode": "check-and-apply",
-        "ttl_hours": 24
-      }
-    },
-    {
       "id": "superpowers",
       "kind": "repo",
       "enabled": true,

@@ -61,7 +61,7 @@ def _install_config(config_path: Path, server_script: Path) -> None:
     block = (
         f'\n[mcp_servers.{SERVER_NAME}]\n'
         'command = "py"\n'
-        f'args = [ "-3.14", "{_toml_string(str(server_script))}" ]\n'
+        f'args = [ "-3.13", "{_toml_string(str(server_script))}" ]\n'
     )
     updated = _remove_mcp_block(original, SERVER_NAME).rstrip() + "\n" + block
     config_path.write_text(updated, encoding="utf-8", newline="\n")

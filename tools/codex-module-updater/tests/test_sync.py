@@ -11,7 +11,7 @@ from codex_module_updater.sync import _apply_mcp, sync_module
 
 
 class SyncRollbackTests(unittest.TestCase):
-    def test_graph_mcp_candidate_upgrade_keeps_plain_mcp_entry(self):
+    def test_demo_mcp_candidate_upgrade_keeps_plain_mcp_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             codex_home = root / ".codex"
@@ -19,18 +19,18 @@ class SyncRollbackTests(unittest.TestCase):
             paths.ensure()
             status = StateStore(paths.status)
             paths.config_file.write_text(
-                '[mcp_servers.better-code-review-graph]\n'
+                '[mcp_servers.demo-mcp]\n'
                 'command = "uvx.exe"\n'
-                'args = [ "--python", "3.13", "better-code-review-graph==3.7.0" ]\n',
+                'args = [ "--python", "3.13", "demo-mcp==3.7.0" ]\n',
                 encoding="utf-8",
             )
 
             module = ModuleConfig(
-                id="better-code-review-graph",
+                id="demo-mcp",
                 kind="mcp",
                 enabled=True,
-                source={"type": "pypi", "package": "better-code-review-graph"},
-                install={"type": "mcp-package", "package": "better-code-review-graph", "python": "3.13"},
+                source={"type": "pypi", "package": "demo-mcp"},
+                install={"type": "mcp-package", "package": "demo-mcp", "python": "3.13"},
                 update={"mode": "check-and-apply", "ttl_hours": 0},
             )
 
@@ -38,14 +38,14 @@ class SyncRollbackTests(unittest.TestCase):
                 _apply_mcp(module, paths, status, candidate_version="3.8.0")
 
             config_text = paths.config_file.read_text(encoding="utf-8")
-            state = status.module_state("better-code-review-graph")
+            state = status.module_state("demo-mcp")
 
         self.assertIn('command = "uvx.exe"', config_text)
-        self.assertIn('better-code-review-graph==3.8.0', config_text)
+        self.assertIn('demo-mcp==3.8.0', config_text)
         self.assertNotIn("mcp_stdio_bridge.py", config_text)
         self.assertEqual(state["active_version"], "3.8.0")
 
-    def test_graph_mcp_without_candidate_does_not_rewrite_existing_entry(self):
+    def test_demo_mcp_without_candidate_does_not_rewrite_existing_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             codex_home = root / ".codex"
@@ -53,18 +53,18 @@ class SyncRollbackTests(unittest.TestCase):
             paths.ensure()
             status = StateStore(paths.status)
             original_config = (
-                '[mcp_servers.better-code-review-graph]\n'
+                '[mcp_servers.demo-mcp]\n'
                 'command = "uvx.exe"\n'
-                'args = [ "--python", "3.13", "better-code-review-graph==3.8.0" ]\n'
+                'args = [ "--python", "3.13", "demo-mcp==3.8.0" ]\n'
             )
             paths.config_file.write_text(original_config, encoding="utf-8")
 
             module = ModuleConfig(
-                id="better-code-review-graph",
+                id="demo-mcp",
                 kind="mcp",
                 enabled=True,
-                source={"type": "pypi", "package": "better-code-review-graph"},
-                install={"type": "mcp-package", "package": "better-code-review-graph", "python": "3.13"},
+                source={"type": "pypi", "package": "demo-mcp"},
+                install={"type": "mcp-package", "package": "demo-mcp", "python": "3.13"},
                 update={"mode": "check-and-apply", "ttl_hours": 0},
             )
 
@@ -72,7 +72,7 @@ class SyncRollbackTests(unittest.TestCase):
                 _apply_mcp(module, paths, status, candidate_version=None)
 
             config_text = paths.config_file.read_text(encoding="utf-8")
-            state = status.module_state("better-code-review-graph")
+            state = status.module_state("demo-mcp")
 
         self.assertEqual(config_text, original_config)
         self.assertEqual(state["active_version"], "3.8.0")
