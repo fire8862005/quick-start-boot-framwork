@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
+import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
@@ -63,6 +63,7 @@ import org.dw.reliablemessage.core.transport.TransportMessageBatch;
 import org.dw.reliablemessage.core.transport.TransportMessageRecord;
 import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
 import org.dw.reliablemessage.core.transport.TransportTopicPartition;
+import quick.start.boot.core.attribute.AttributeKey;
 
 /**
  * 消费运行时编排器。
@@ -1052,13 +1053,13 @@ public class ConsumerRuntimeOrchestrator {
             ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
         }
         return recordFactory.buildRawConsumerMessageRecord(
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.DIGEST.name()),
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_ID.name()),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.DIGEST),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_ID),
                 record.topic(),
                 record.partition(),
                 registeredListener.definition().getGroup(),
                 record.offset(),
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_KEY.name())
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_KEY)
         ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
     }
 
@@ -1108,11 +1109,11 @@ public class ConsumerRuntimeOrchestrator {
                 registeredListener.definition().getGroup(),
                 record.offset(),
                 registeredListener.definition().getId(),
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.DIGEST.name()),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.DIGEST),
                 "",
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_KEY.name()),
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.TYPE.name()),
-                readFrameworkAttribute(record, ReliableMessageAttributeKeys.SUBTYPE.name()),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_KEY),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.TYPE),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.SUBTYPE),
                 code,
                 result,
                 record.payload(),
@@ -1133,14 +1134,12 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     private String readTraceAttribute(TransportMessageRecord record, String key) {
-        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
-        String value = attributes.get(key);
+        String value = record.attributes().get(key);
         return value == null ? "" : value;
     }
 
-    private String readFrameworkAttribute(TransportMessageRecord record, String key) {
-        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
-        String value = attributes.get(key);
+    private String readFrameworkAttribute(TransportMessageRecord record, AttributeKey<String> key) {
+        String value = record.getAttribute(key);
         return value == null ? "" : value;
     }
 
@@ -1381,7 +1380,6 @@ public class ConsumerRuntimeOrchestrator {
 
         private Map<String, String> buildAckFields(TransportMessageRecord record, String groupId) {
             Map<String, String> fields = new LinkedHashMap<>();
-            Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
             fields.put(ReliableMessageTraceLogKeys.PROVIDER, ReliableMessageProviderDetector.detect(record.topic(), registeredListener.definition().getSubscriptionType()));
             fields.put(ReliableMessageTraceLogKeys.TOPIC, record.topic());
             fields.put(ReliableMessageTraceLogKeys.GROUP, groupId);
@@ -1392,10 +1390,10 @@ public class ConsumerRuntimeOrchestrator {
             if (record.cursor() != null) {
                 fields.put(ReliableMessageTraceLogKeys.CURSOR, record.cursor());
             }
-            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.DIGEST.name(), ReliableMessageTraceLogKeys.DIGEST);
-            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), ReliableMessageTraceLogKeys.MESSAGE_KEY);
-            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.TYPE.name(), ReliableMessageTraceLogKeys.TYPE);
-            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.SUBTYPE.name(), ReliableMessageTraceLogKeys.SUBTYPE);
+            copyIfPresent(record, fields, ReliableMessageAttributeKeys.DIGEST, ReliableMessageTraceLogKeys.DIGEST);
+            copyIfPresent(record, fields, ReliableMessageAttributeKeys.MESSAGE_KEY, ReliableMessageTraceLogKeys.MESSAGE_KEY);
+            copyIfPresent(record, fields, ReliableMessageAttributeKeys.TYPE, ReliableMessageTraceLogKeys.TYPE);
+            copyIfPresent(record, fields, ReliableMessageAttributeKeys.SUBTYPE, ReliableMessageTraceLogKeys.SUBTYPE);
             fields.put(ReliableMessageTraceLogKeys.CODE, "0");
             fields.put(ReliableMessageTraceLogKeys.RESULT, "ack");
             return fields;
@@ -1544,11 +1542,10 @@ public class ConsumerRuntimeOrchestrator {
         if (record.cursor() != null) {
             fields.put(ReliableMessageTraceLogKeys.CURSOR, record.cursor());
         }
-        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
-        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.DIGEST.name(), ReliableMessageTraceLogKeys.DIGEST);
-        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), ReliableMessageTraceLogKeys.MESSAGE_KEY);
-        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.TYPE.name(), ReliableMessageTraceLogKeys.TYPE);
-        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.SUBTYPE.name(), ReliableMessageTraceLogKeys.SUBTYPE);
+        copyIfPresent(record, fields, ReliableMessageAttributeKeys.DIGEST, ReliableMessageTraceLogKeys.DIGEST);
+        copyIfPresent(record, fields, ReliableMessageAttributeKeys.MESSAGE_KEY, ReliableMessageTraceLogKeys.MESSAGE_KEY);
+        copyIfPresent(record, fields, ReliableMessageAttributeKeys.TYPE, ReliableMessageTraceLogKeys.TYPE);
+        copyIfPresent(record, fields, ReliableMessageAttributeKeys.SUBTYPE, ReliableMessageTraceLogKeys.SUBTYPE);
         fields.put(ReliableMessageTraceLogKeys.CODE, code);
         fields.put(ReliableMessageTraceLogKeys.RESULT, result);
         return fields;
@@ -1612,8 +1609,11 @@ public class ConsumerRuntimeOrchestrator {
         return buildReceiveFields(registeredListener, record, code, result);
     }
 
-    private static void copyIfPresent(Map<String, String> source, Map<String, String> target, String sourceKey, String targetKey) {
-        String value = source.get(sourceKey);
+    private static void copyIfPresent(TransportMessageRecord record,
+                                      Map<String, String> target,
+                                      AttributeKey<String> sourceKey,
+                                      String targetKey) {
+        String value = record.getAttribute(sourceKey);
         if (value != null && !value.isBlank()) {
             target.put(targetKey, value);
         }
@@ -1979,8 +1979,7 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     private String extractDigest(TransportMessageRecord record) {
-        Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
-        String digest = attributes.get(ReliableMessageAttributeKeys.DIGEST.name());
+        String digest = record.getAttribute(ReliableMessageAttributeKeys.DIGEST);
         return digest == null ? "" : digest;
     }
 

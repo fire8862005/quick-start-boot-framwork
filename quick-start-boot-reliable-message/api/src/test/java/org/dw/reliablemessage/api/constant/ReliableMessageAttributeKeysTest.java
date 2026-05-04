@@ -1,4 +1,4 @@
-package org.dw.reliablemessage.api.attribute;
+package org.dw.reliablemessage.api.constant;
 
 import org.junit.jupiter.api.Test;
 import quick.start.boot.core.attribute.AttributeKey;
