@@ -23,6 +23,13 @@ public interface MessageTransportConsumerHandle {
     boolean isRunning();
 
     /**
+     * 当前 provider handle 是否支持运行时 pause/resume。
+     */
+    default boolean supportsPauseResume() {
+        return false;
+    }
+
+    /**
      * 暂停当前消费容器。
      * <p>
      * 1 期只要求“当前实例级止血”，不承诺集群范围联动。

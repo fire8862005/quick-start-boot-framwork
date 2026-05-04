@@ -628,7 +628,22 @@ quick:
           max-backoff: 30s
 ```
 
-首版只支持订阅级 `retry` 配置，不支持在 listener 注解上覆盖。首次业务失败进入 retry handoff 时，框架会同时保存 retry task、把 claim 切到 `RETRY_WAITING`，并写入 `reliable_message_consumer_block_log` 作为同分区持久化阻断账本；当前失败投递可以完成 ack/offset 提交，但同批次同分区后续记录不会进入 listener，也不会越过该 handoff barrier。后台应用侧 retry 成功或最终停车后，框架只解除自己的持久化 block；是否能立即让 broker 侧提交/投递表现发生变化，取决于具体 provider 的 ack/redelivery 能力，框架不再提供跨 MQ 的通用主动恢复命令。
+首版只支持订阅级 `retry` 配置，不支持在 listener 注解上覆盖。首次业务失败进入 retry handoff 时，Mongo store 默认采用可恢复状态机而不是 multi-document transaction：先用单文档 CAS 把 claim 切到 `RETRY_HANDOFF_PENDING` 并内嵌 retry/block 快照，该状态本身就会阻断同分区后续 listener 与 ack；随后幂等补齐 retry task 和 `reliable_message_consumer_block_log`，再把 claim 切到 `RETRY_WAITING`。如果进程在补齐过程中崩溃，后续 retry 扫描会继续恢复 pending handoff，因此默认不要求 Mongo 运行在 replica set。Mongo transaction 策略只作为 store 内部扩展点保留，适合后续在明确具备事务能力的部署中切换。后台应用侧 retry 成功或最终停车后，框架只解除自己的持久化 block；是否能立即让 broker 侧提交/投递表现发生变化，取决于具体 provider 的 ack/redelivery 能力，框架不再提供跨 MQ 的通用主动恢复命令。
+
+Mongo retry handoff 策略可以在启动配置中显式选择，框架启动时会打印当前策略，方便确认运行语义：
+
+```yaml
+quick:
+  reliable-message:
+    store:
+      mongodb:
+        # 默认值。使用可恢复状态机，不要求 Mongo transaction 或 replica set 能力。
+        retry-handoff-strategy: RECOVERABLE
+        # 如果确认 Mongo 运行在支持事务的 replica set / sharded cluster，也可以显式切换为：
+        # retry-handoff-strategy: TRANSACTIONAL
+```
+
+`RECOVERABLE` 是推荐默认方案，吞吐与部署门槛更友好；`TRANSACTIONAL` 会在一个 Mongo multi-document transaction 内完成 claim、retry task 和 block ledger 的交接，语义更直观，但依赖 Mongo 事务能力，且会增加事务会话与提交成本。两套策略都收敛在 Mongo store 内部扩展点上，core 消费运行时不感知具体实现。
 
 #### `subscription-type`
 
@@ -1357,7 +1372,7 @@ public class ReliableMessageStartGate {
   - 如果 `quick.reliable-message.ops.enabled=false`，框架启动时会输出告警和 Actuator 回放路径，避免停车消息长期无人处理
 - `RETRY_THEN_BLOCK`
   - 业务处理失败后，先按订阅级 `retry` 配置保存持久化 retry task
-  - retry 等待期间，消费 claim 会切到 `RETRY_WAITING`，同时写入持久化 block ledger，避免 MQ redelivery 在后台 retry 到期前重复执行业务，也避免同分区后续消息进入 listener 或越过失败点提交
+  - retry 等待期间，消费 claim 会先进入 `RETRY_HANDOFF_PENDING` 并内嵌 retry/block 快照，再恢复性补齐 retry task、持久化 block ledger 并切到 `RETRY_WAITING`；pending 与 waiting 都会阻断 MQ redelivery 在后台 retry 到期前重复执行业务，也避免同分区后续消息进入 listener 或越过失败点提交
   - retry 成功后，claim 切到 `CONSUMED`，框架删除 block；后续 broker 投递若再次到达，会命中重复消费路径并推进可提交区间
   - retry 耗尽后，claim 切到 `RETRY_EXHAUSTED`，block 标记为 `RETRY_EXHAUSTED` 并继续保留，不再被普通 `FAILED` 抢占逻辑重新执行
 - `RETRY_THEN_PARK`
@@ -1371,8 +1386,8 @@ public class ReliableMessageStartGate {
 | --- | --- | --- | --- | --- |
 | `BLOCK` | 标记失败阻断 | 不做 | 等待 MQ 重投或人工介入 | 阻断同分区后续 listener 与 ack |
 | `PARK_AND_ADVANCE` | 写停车场 | 不做 | 已停车 | 放行后续 ack |
-| `RETRY_THEN_BLOCK` | 保存 retry task、切到 `RETRY_WAITING`、写 block ledger，当前投递完成 handoff | 按 `retry` 配置延迟执行并持有 retry lease | 切到 `RETRY_EXHAUSTED`，block 标记耗尽并保留 | retry 期间和耗尽后都阻断同分区后续 listener 与 ack |
-| `RETRY_THEN_PARK` | 保存 retry task、切到 `RETRY_WAITING`、写 block ledger，当前投递完成 handoff | 按 `retry` 配置延迟执行并持有 retry lease | 写停车场并切到 `PARKED`，删除 block | retry 期间阻断，停车后框架放行 |
+| `RETRY_THEN_BLOCK` | claim 进入 `RETRY_HANDOFF_PENDING`，内嵌 retry/block 快照并可恢复补齐账本，当前投递完成 handoff | 按 `retry` 配置延迟执行并持有 retry lease | 切到 `RETRY_EXHAUSTED`，block 标记耗尽并保留 | retry 期间和耗尽后都阻断同分区后续 listener 与 ack |
+| `RETRY_THEN_PARK` | claim 进入 `RETRY_HANDOFF_PENDING`，内嵌 retry/block 快照并可恢复补齐账本，当前投递完成 handoff | 按 `retry` 配置延迟执行并持有 retry lease | 写停车场并切到 `PARKED`，删除 block | retry 期间阻断，停车后框架放行 |
 
 应用侧 retry 的推荐配置如下：
 

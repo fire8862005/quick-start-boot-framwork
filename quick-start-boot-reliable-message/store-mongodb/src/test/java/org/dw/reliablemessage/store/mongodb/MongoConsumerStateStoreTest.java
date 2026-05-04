@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
@@ -24,10 +25,14 @@ import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitState;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
+import org.dw.reliablemessage.store.mongodb.ConsumerRetryHandoffStrategy;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -36,6 +41,7 @@ import org.springframework.data.mongodb.core.query.Update;
 
 import org.dw.reliablemessage.store.mongodb.document.ConsumerMessageDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerBlockDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerCommitDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerParkedDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerRetryDocument;
 
@@ -115,6 +121,23 @@ class MongoConsumerStateStoreTest {
                 .thenThrow(new DuplicateKeyException("dup"));
         when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
                 .thenReturn(ConsumerMessageDocument.fromRecord(claim.withState(ConsumerMessageState.RETRY_EXHAUSTED)));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
+
+        assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
+                eq(ConsumerMessageDocument.class));
+    }
+
+    @Test
+    void shouldReturnInProgressWhenExistingClaimIsRetryHandoffPending() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerMessageRecord claim = buildClaim("claim-retry-handoff-pending", Instant.now());
+        when(mongoTemplate.insert(any(ConsumerMessageDocument.class)))
+                .thenThrow(new DuplicateKeyException("dup"));
+        when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
+                .thenReturn(ConsumerMessageDocument.fromRecord(claim.withState(ConsumerMessageState.RETRY_HANDOFF_PENDING)));
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
 
         ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
@@ -490,6 +513,121 @@ class MongoConsumerStateStoreTest {
     }
 
     @Test
+    void shouldHandoffConsumerMessageToRetryWithoutMongoTransaction() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult pendingResult = mock(UpdateResult.class);
+        UpdateResult waitingResult = mock(UpdateResult.class);
+        when(pendingResult.getModifiedCount()).thenReturn(1L);
+        when(waitingResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(pendingResult, waitingResult);
+        ConsumerRetryRecord retryRecord = buildRetryRecord("retry-handoff", Instant.now());
+        ConsumerBlockRecord blockRecord = buildBlockRecord("block-handoff", ConsumerBlockState.ACTIVE);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean handedOff = consumerStateStore.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(
+                retryRecord.claimId(),
+                "owner-handoff",
+                retryRecord,
+                blockRecord,
+                Instant.now()
+        ));
+
+        assertThat(handedOff).isTrue();
+        verify(mongoTemplate, never()).getMongoDatabaseFactory();
+        verify(mongoTemplate).save(ConsumerRetryDocument.fromRecord(retryRecord));
+        verify(mongoTemplate).save(ConsumerBlockDocument.fromRecord(blockRecord));
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains(retryRecord.claimId())
+                        && query.toString().contains("PROCESSING")
+                        && query.toString().contains("owner-handoff")),
+                argThat(update -> update.toString().contains("RETRY_HANDOFF_PENDING")
+                        && update.toString().contains("pendingRetryRecord")
+                        && update.toString().contains("pendingBlockRecord")),
+                eq(ConsumerMessageDocument.class));
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains(retryRecord.claimId())
+                        && query.toString().contains("RETRY_HANDOFF_PENDING")),
+                argThat(update -> update.toString().contains("RETRY_WAITING")
+                        && update.toString().contains("pendingRetryRecord")
+                        && update.toString().contains("pendingBlockRecord")),
+                eq(ConsumerMessageDocument.class));
+    }
+
+    @Test
+    void shouldDelegateHandoffToConfiguredStrategy() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerRetryHandoffStrategy retryHandoffStrategy = mock(ConsumerRetryHandoffStrategy.class);
+        ConsumerRetryRecord retryRecord = buildRetryRecord("retry-custom-strategy", Instant.now());
+        ConsumerBlockRecord blockRecord = buildBlockRecord("block-custom-strategy", ConsumerBlockState.ACTIVE);
+        ConsumerRetryHandoffCommand command = new ConsumerRetryHandoffCommand(
+                retryRecord.claimId(),
+                "owner-custom-strategy",
+                retryRecord,
+                blockRecord,
+                Instant.now()
+        );
+        when(retryHandoffStrategy.handoff(command)).thenReturn(true);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate, retryHandoffStrategy);
+
+        boolean handedOff = consumerStateStore.handoffConsumerMessageToRetry(command);
+
+        assertThat(handedOff).isTrue();
+        verify(retryHandoffStrategy).handoff(command);
+        verifyNoInteractions(mongoTemplate);
+    }
+
+    @Test
+    void shouldKeepRetryHandoffBlockedWhenClaimMovesToPendingButFinalizationFails() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult pendingResult = mock(UpdateResult.class);
+        when(pendingResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(pendingResult)
+                .thenThrow(new IllegalStateException("finalize down"));
+        ConsumerRetryRecord retryRecord = buildRetryRecord("retry-handoff-fail", Instant.now());
+        ConsumerBlockRecord blockRecord = buildBlockRecord("block-handoff-fail", ConsumerBlockState.ACTIVE);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean handedOff = consumerStateStore.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(
+                retryRecord.claimId(),
+                "owner-handoff",
+                retryRecord,
+                blockRecord,
+                Instant.now()
+        ));
+
+        assertThat(handedOff).isTrue();
+        verify(mongoTemplate).save(ConsumerRetryDocument.fromRecord(retryRecord));
+        verify(mongoTemplate).save(ConsumerBlockDocument.fromRecord(blockRecord));
+    }
+
+    @Test
+    void shouldRecoverPendingRetryHandoffBeforeScanningDueRetries() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerRetryRecord retryRecord = buildRetryRecord("retry-pending-scan", Instant.now().minusSeconds(1));
+        ConsumerBlockRecord blockRecord = buildBlockRecord("block-pending-scan", ConsumerBlockState.ACTIVE);
+        ConsumerMessageDocument pendingClaim = ConsumerMessageDocument.fromRecord(
+                buildClaim(retryRecord.claimId(), Instant.now()).withState(ConsumerMessageState.RETRY_HANDOFF_PENDING),
+                retryRecord,
+                blockRecord
+        );
+        UpdateResult waitingResult = mock(UpdateResult.class);
+        when(waitingResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.find(any(Query.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(List.of(pendingClaim));
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(waitingResult);
+        when(mongoTemplate.find(any(Query.class), eq(ConsumerRetryDocument.class)))
+                .thenReturn(List.of(ConsumerRetryDocument.fromRecord(retryRecord)));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        List<ConsumerRetryRecord> dueRecords = consumerStateStore.findDueConsumerRetryRecords(Instant.now(), 10);
+
+        assertThat(dueRecords).containsExactly(retryRecord);
+        verify(mongoTemplate).save(ConsumerRetryDocument.fromRecord(retryRecord));
+        verify(mongoTemplate).save(ConsumerBlockDocument.fromRecord(blockRecord));
+    }
+
+    @Test
     void shouldFindDueWaitingConsumerRetryRecords() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         ConsumerRetryRecord dueRecord = buildRetryRecord("retry-due", Instant.now().minusSeconds(1));
@@ -515,6 +653,21 @@ class MongoConsumerStateStoreTest {
 
         assertThat(waiting).isTrue();
         verify(mongoTemplate).exists(argThat(query -> query.toString().contains("claim-waiting")
+                        && query.toString().contains("RETRY_WAITING")),
+                eq(ConsumerMessageDocument.class));
+    }
+
+    @Test
+    void shouldTreatPendingRetryHandoffAsRetryWaitingForRetryWorker() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(true);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean waiting = consumerStateStore.isConsumerMessageRetryWaiting("claim-pending-retry");
+
+        assertThat(waiting).isTrue();
+        verify(mongoTemplate).exists(argThat(query -> query.toString().contains("claim-pending-retry")
+                        && query.toString().contains("RETRY_HANDOFF_PENDING")
                         && query.toString().contains("RETRY_WAITING")),
                 eq(ConsumerMessageDocument.class));
     }
@@ -624,6 +777,27 @@ class MongoConsumerStateStoreTest {
     }
 
     @Test
+    void shouldMarkConsumerRetryOrphanedAndClearOwner() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerRetryDocument.class)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean orphaned = consumerStateStore.markConsumerRetryOrphaned("retry-orphaned", "listener-not-found", Instant.now());
+
+        assertThat(orphaned).isTrue();
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("retry-orphaned")
+                        && query.toString().contains("WAITING")
+                        && query.toString().contains("PROCESSING")),
+                argThat(update -> update.toString().contains("ORPHANED")
+                        && update.toString().contains("reliable-message.retry.orphaned")
+                        && update.toString().contains("claimOwner")),
+                eq(ConsumerRetryDocument.class));
+    }
+
+    @Test
     void shouldSaveConsumerBlockRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
@@ -715,6 +889,72 @@ class MongoConsumerStateStoreTest {
                 eq(ConsumerMessageDocument.class));
     }
 
+    @Test
+    void shouldSaveConsumerCommitRecord() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+        ConsumerCommitRecord commitRecord = buildCommitRecord("commit-save", ConsumerCommitState.PENDING, 7L);
+
+        consumerStateStore.saveConsumerCommitRecord(commitRecord);
+
+        verify(mongoTemplate).save(ConsumerCommitDocument.fromRecord(commitRecord));
+    }
+
+    @Test
+    void shouldMarkConsumerCommitAckedOnlyFromPending() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerCommitDocument.class)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean acked = consumerStateStore.markConsumerCommitAcked("commit-acked", Instant.now());
+
+        assertThat(acked).isTrue();
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("commit-acked")
+                        && query.toString().contains("PENDING")),
+                argThat(update -> update.toString().contains("ACKED")
+                        && update.toString().contains("ackedAt")),
+                eq(ConsumerCommitDocument.class));
+    }
+
+    @Test
+    void shouldMarkConsumerCommitOffsetSavedOnlyFromAcked() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult updateResult = mock(UpdateResult.class);
+        when(updateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerCommitDocument.class)))
+                .thenReturn(updateResult);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        boolean saved = consumerStateStore.markConsumerCommitOffsetSaved("commit-offset-saved", Instant.now());
+
+        assertThat(saved).isTrue();
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("commit-offset-saved")
+                        && query.toString().contains("ACKED")),
+                argThat(update -> update.toString().contains("OFFSET_SAVED")
+                        && update.toString().contains("offsetSavedAt")),
+                eq(ConsumerCommitDocument.class));
+    }
+
+    @Test
+    void shouldFindLatestAckedConsumerCommit() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerCommitRecord commitRecord = buildCommitRecord("commit-latest", ConsumerCommitState.ACKED, 9L);
+        when(mongoTemplate.findOne(any(Query.class), eq(ConsumerCommitDocument.class)))
+                .thenReturn(ConsumerCommitDocument.fromRecord(commitRecord));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        Optional<ConsumerCommitRecord> found = consumerStateStore.findLatestAckedConsumerCommit("topic-commit", 0, "group-commit");
+
+        assertThat(found).contains(commitRecord);
+        verify(mongoTemplate).findOne(argThat(query -> query.toString().contains("topic-commit")
+                        && query.toString().contains("group-commit")
+                        && query.toString().contains("ACKED")),
+                eq(ConsumerCommitDocument.class));
+    }
+
     private ConsumerMessageRecord buildClaim(String id, Instant now) {
         return new ConsumerMessageRecord(
                 id,
@@ -756,6 +996,23 @@ class MongoConsumerStateStoreTest {
                 null,
                 now,
                 now
+        );
+    }
+
+    private ConsumerCommitRecord buildCommitRecord(String id, ConsumerCommitState state, Long offset) {
+        Instant now = Instant.now();
+        return new ConsumerCommitRecord(
+                id,
+                "topic-commit",
+                0,
+                "group-commit",
+                offset,
+                null,
+                state,
+                now,
+                now,
+                state == ConsumerCommitState.ACKED ? now : null,
+                null
         );
     }
 

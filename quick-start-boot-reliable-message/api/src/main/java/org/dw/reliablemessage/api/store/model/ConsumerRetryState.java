@@ -18,7 +18,12 @@ public enum ConsumerRetryState {
     /**
      * 重试任务已经完成，后续不再扫描。
      */
-    COMPLETED;
+    COMPLETED,
+
+    /**
+     * 找不到对应 listener，任务被隔离等待运维处理。
+     */
+    ORPHANED;
 
     public static ConsumerRetryState from(String value) {
         if (value == null || value.isBlank()) {

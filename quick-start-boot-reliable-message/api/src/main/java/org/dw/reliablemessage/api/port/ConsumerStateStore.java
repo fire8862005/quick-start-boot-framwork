@@ -8,7 +8,9 @@ import java.util.Optional;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 
@@ -21,81 +23,66 @@ public interface ConsumerStateStore {
 
     /**
      * 原子抢占消费 claim。
-     *
-     * <p>
-     * 默认实现兼容旧接口：写入成功视为抢占成功；写入失败一律按“已经消费完成”处理。
-     * 自定义实现若需要区分“处理中”和“已消费”，应覆盖该方法。
      */
-    default ConsumerMessageClaimResult tryClaimConsumerMessageRecord(ConsumerMessageRecord record, Duration processingTimeout) {
-        return trySaveConsumerMessageRecord(record)
-                ? ConsumerMessageClaimResult.ACQUIRED
-                : ConsumerMessageClaimResult.ALREADY_CONSUMED;
-    }
+    ConsumerMessageClaimResult tryClaimConsumerMessageRecord(ConsumerMessageRecord record, Duration processingTimeout);
 
     /**
-     * 兼容旧实现的占位写入接口。
+     * 已废弃的旧占位写入接口，可靠消费运行时不再依赖该兼容路径。
      */
     default boolean trySaveConsumerMessageRecord(ConsumerMessageRecord record) {
         throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 trySaveConsumerMessageRecord");
     }
 
-    default void saveConsumerMessageRecord(ConsumerMessageRecord record) {
-    }
+    void saveConsumerMessageRecord(ConsumerMessageRecord record);
 
     /**
      * 业务处理成功后把 claim 标记为已消费完成。
      * <p>
      * 默认实现兼容旧语义：保留原记录即可。
      */
-    default void markConsumerMessageConsumed(String id) {
-    }
+    void markConsumerMessageConsumed(String id);
 
     /**
      * 业务处理成功后按 claim owner 做条件完成，避免旧处理线程覆盖已被其他实例接管的 claim。
      *
      * @return true 表示当前 owner 仍持有 claim 并完成状态切换
      */
-    default boolean markConsumerMessageConsumed(String id, String claimOwner) {
-        markConsumerMessageConsumed(id);
-        return true;
-    }
+    boolean markConsumerMessageConsumed(String id, String claimOwner);
 
     /**
      * 业务处理失败后释放或降级本次消费 claim，允许后续重试再次进入处理链路。
      * <p>
      * 默认实现回退到旧的删除语义；自定义实现可改为 FAILED 状态。
      */
-    default void markConsumerMessageFailed(String id) {
-        deleteConsumerMessageRecord(id);
-    }
+    void markConsumerMessageFailed(String id);
 
     /**
      * 业务处理失败后按 claim owner 做条件失败标记，避免旧处理线程覆盖新 owner 的处理状态。
      *
      * @return true 表示当前 owner 仍持有 claim 并完成状态切换
      */
-    default boolean markConsumerMessageFailed(String id, String claimOwner) {
-        markConsumerMessageFailed(id);
-        return true;
-    }
+    boolean markConsumerMessageFailed(String id, String claimOwner);
 
     /**
      * 业务处理仍在运行时刷新 claim 租约，避免长耗时处理被其他实例误接管。
      *
      * @return true 表示当前 owner 仍持有 PROCESSING claim
      */
-    default boolean renewConsumerMessageClaim(String id, String claimOwner, Instant renewedAt) {
-        return true;
-    }
+    boolean renewConsumerMessageClaim(String id, String claimOwner, Instant renewedAt);
+
+    /**
+     * 首次业务失败后，把 retry task、持久化 block 和 claim 等待态切换作为一个可恢复的交接单元完成。
+     *
+     * @return true 表示三者已经全部成功；false 表示 claim owner 或状态不匹配，调用方不得提交当前 ack
+     */
+    boolean handoffConsumerMessageToRetry(ConsumerRetryHandoffCommand command);
 
     /**
      * 首次业务失败后把 claim 切到应用侧重试等待态，避免 MQ redelivery 在框架延迟重试前重复执行业务。
      *
      * @return true 表示当前 owner 仍持有 claim 并完成状态切换
      */
-    default boolean markConsumerMessageRetryWaiting(String id, String claimOwner, Instant waitingAt) {
-        return true;
-    }
+    boolean markConsumerMessageRetryWaiting(String id, String claimOwner, Instant waitingAt);
 
     /**
      * 判断原消费 claim 是否仍处于应用侧重试等待态。
@@ -103,39 +90,28 @@ public interface ConsumerStateStore {
      * 后台 retry 在真正执行业务前必须先确认该状态，避免 retry task 完成标记失败后，
      * 租约过期又被重新抢占，从而对已经完成或已经停车的消息重复执行业务。
      */
-    default boolean isConsumerMessageRetryWaiting(String id) {
-        return true;
-    }
+    boolean isConsumerMessageRetryWaiting(String id);
 
     /**
      * 应用侧重试成功后把等待态 claim 标记为已消费。
      *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 CONSUMED
      */
-    default boolean markConsumerMessageConsumedAfterRetry(String id, Instant completedAt) {
-        markConsumerMessageConsumed(id);
-        return true;
-    }
+    boolean markConsumerMessageConsumedAfterRetry(String id, Instant completedAt);
 
     /**
      * 应用侧重试耗尽后把等待态 claim 标记为失败，继续保持 ack 阻断。
      *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 FAILED
      */
-    default boolean markConsumerMessageFailedAfterRetry(String id, Instant failedAt) {
-        markConsumerMessageFailed(id);
-        return true;
-    }
+    boolean markConsumerMessageFailedAfterRetry(String id, Instant failedAt);
 
     /**
      * 应用侧重试耗尽后把等待态 claim 标记为停车场状态。
      *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 PARKED
      */
-    default boolean parkConsumerMessageRecordAfterRetry(String id, ConsumerMessageRecord record, Instant parkedAt) {
-        parkConsumerMessageRecord(record);
-        return true;
-    }
+    boolean parkConsumerMessageRecordAfterRetry(String id, ConsumerMessageRecord record, Instant parkedAt);
 
     /**
      * 把当前消息 claim 切到 PARKED，表示后续自动投递不再继续抢占处理。
@@ -151,16 +127,12 @@ public interface ConsumerStateStore {
      *
      * @return true 表示当前 owner 仍持有 claim 并完成 PARKED 状态切换
      */
-    default boolean parkConsumerMessageRecord(String id, String claimOwner, ConsumerMessageRecord record) {
-        parkConsumerMessageRecord(record);
-        return true;
-    }
+    boolean parkConsumerMessageRecord(String id, String claimOwner, ConsumerMessageRecord record);
 
     /**
      * 兼容旧实现的 claim 删除接口。
      */
-    default void deleteConsumerMessageRecord(String id) {
-    }
+    void deleteConsumerMessageRecord(String id);
 
     /**
      * 保存一条消费停车记录。
@@ -269,10 +241,7 @@ public interface ConsumerStateStore {
     /**
      * 当前 owner 执行失败但仍未耗尽时，按 CAS 把重试任务更新回 WAITING。
      */
-    default boolean rescheduleConsumerRetryRecord(ConsumerRetryRecord record, String owner) {
-        saveConsumerRetryRecord(record);
-        return true;
-    }
+    boolean rescheduleConsumerRetryRecord(ConsumerRetryRecord record, String owner);
 
     /**
      * 释放执行失败的重试任务，让它回到 WAITING 等待后续扫描。
@@ -286,6 +255,13 @@ public interface ConsumerStateStore {
      */
     default void deleteConsumerRetryRecord(String retryId) {
         throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 deleteConsumerRetryRecord");
+    }
+
+    /**
+     * 找不到 listener 时隔离 retry task，避免 WAITING 任务无限被扫描。
+     */
+    default boolean markConsumerRetryOrphaned(String retryId, String reason, Instant orphanedAt) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 markConsumerRetryOrphaned");
     }
 
     /**
@@ -322,4 +298,32 @@ public interface ConsumerStateStore {
     Optional<ConsumerOffsetRecord> findOffset(String topic, int partition, String group);
 
     void saveOffset(ConsumerOffsetRecord record);
+
+    /**
+     * 保存消费提交账本，记录本次准备提交到哪个 offset/cursor。
+     */
+    default void saveConsumerCommitRecord(ConsumerCommitRecord record) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 saveConsumerCommitRecord");
+    }
+
+    /**
+     * provider ack 成功后把提交账本推进到 ACKED。
+     */
+    default boolean markConsumerCommitAcked(String commitId, Instant ackedAt) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 markConsumerCommitAcked");
+    }
+
+    /**
+     * 框架 offset 落库成功后把提交账本推进到 OFFSET_SAVED。
+     */
+    default boolean markConsumerCommitOffsetSaved(String commitId, Instant offsetSavedAt) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 markConsumerCommitOffsetSaved");
+    }
+
+    /**
+     * 查询 provider ack 已成功但 offset 尚未完成的提交，用于恢复时选择更靠后的安全位置。
+     */
+    default Optional<ConsumerCommitRecord> findLatestAckedConsumerCommit(String topic, int partition, String group) {
+        return Optional.empty();
+    }
 }

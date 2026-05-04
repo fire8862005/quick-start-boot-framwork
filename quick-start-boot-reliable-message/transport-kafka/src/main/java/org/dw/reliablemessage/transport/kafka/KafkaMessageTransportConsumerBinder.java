@@ -192,6 +192,11 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         }
 
         @Override
+        public boolean supportsPauseResume() {
+            return true;
+        }
+
+        @Override
         public void pause() {
             container.pause();
             paused = true;

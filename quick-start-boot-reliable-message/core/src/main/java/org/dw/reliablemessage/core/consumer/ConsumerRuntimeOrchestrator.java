@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.TreeMap;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -20,6 +21,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -41,9 +43,12 @@ import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitState;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
@@ -83,6 +88,7 @@ public class ConsumerRuntimeOrchestrator {
     private final ReliableMessageTraceContextBridge traceContextBridge;
     private final ConsumerFailureDecisionEngine failureDecisionEngine = new ConsumerFailureDecisionEngine();
     private final PartitionCommitGate partitionCommitGate = new PartitionCommitGate();
+    private final PartitionExecutionGate partitionExecutionGate = new PartitionExecutionGate();
     private final List<MessageTransportConsumerHandle> containers = new ArrayList<>();
     private final Set<CompletableFuture<?>> inFlightTasks = ConcurrentHashMap.newKeySet();
     private final Map<String, MessageTransportConsumerHandle> handlesByListenerId = new ConcurrentHashMap<>();
@@ -182,24 +188,30 @@ public class ConsumerRuntimeOrchestrator {
         return inFlightTasks.size();
     }
 
-    public synchronized boolean pauseListener(String listenerId) {
+    public synchronized ConsumerControlResult pauseListener(String listenerId) {
         MessageTransportConsumerHandle handle = handlesByListenerId.get(listenerId);
         if (handle == null) {
-            return false;
+            return ConsumerControlResult.notFound("listener-not-found");
+        }
+        if (!handle.supportsPauseResume()) {
+            return ConsumerControlResult.unsupported("listener-pause-resume-unsupported");
         }
         handle.pause();
         runtimeState(listenerId).markPaused(true);
-        return true;
+        return ConsumerControlResult.ok("listener-paused");
     }
 
-    public synchronized boolean resumeListener(String listenerId) {
+    public synchronized ConsumerControlResult resumeListener(String listenerId) {
         MessageTransportConsumerHandle handle = handlesByListenerId.get(listenerId);
         if (handle == null) {
-            return false;
+            return ConsumerControlResult.notFound("listener-not-found");
+        }
+        if (!handle.supportsPauseResume()) {
+            return ConsumerControlResult.unsupported("listener-pause-resume-unsupported");
         }
         handle.resume();
         runtimeState(listenerId).markPaused(false);
-        return true;
+        return ConsumerControlResult.ok("listener-resumed");
     }
 
     public List<ListenerRuntimeSnapshot> listenerSnapshots() {
@@ -269,6 +281,7 @@ public class ConsumerRuntimeOrchestrator {
     private void dispatchRecord(RegisteredListener registeredListener,
                                 TransportMessageRecord record,
                                 RecordCommitToken commitToken,
+                                PartitionExecutionLease executionLease,
                                 int index,
                                 LinkedBlockingQueue<RecordCompletion> completions) {
         ListenerRuntimeState runtimeState = runtimeState(registeredListener.definition().getId());
@@ -281,6 +294,7 @@ public class ConsumerRuntimeOrchestrator {
             );
         } catch (RejectedExecutionException rejectedExecutionException) {
             runtimeState.decrementInflight();
+            executionLease.close();
             handleDispatchRejected(registeredListener, record, rejectedExecutionException);
             completions.offer(new RecordCompletion(index, commitToken, RecordProcessResult.CONSUME_FAIL));
             return;
@@ -289,6 +303,7 @@ public class ConsumerRuntimeOrchestrator {
         future.whenComplete((processResult, throwable) -> {
             inFlightTasks.remove(future);
             runtimeState.decrementInflight();
+            executionLease.close();
             completions.offer(new RecordCompletion(
                     index,
                     commitToken,
@@ -607,6 +622,17 @@ public class ConsumerRuntimeOrchestrator {
     private void processConsumerRetry(ConsumerRetryRecord retryRecord) {
         RegisteredListener registeredListener = listenersById.get(retryRecord.listenerId());
         if (registeredListener == null) {
+            Instant orphanedAt = Instant.now();
+            consumerStateStore.markConsumerRetryOrphaned(retryRecord.id(), "listener-not-found", orphanedAt);
+            ReliableMessageTraceEventLogger.warn("rm.consume.retry_orphaned",
+                    Map.of(
+                            ReliableMessageTraceLogKeys.LISTENER_ID, safeString(retryRecord.listenerId()),
+                            ReliableMessageTraceLogKeys.TOPIC, safeString(retryRecord.topic()),
+                            ReliableMessageTraceLogKeys.GROUP, safeString(retryRecord.groupId()),
+                            ReliableMessageTraceLogKeys.CODE, "reliable-message.retry.orphaned",
+                            ReliableMessageTraceLogKeys.RESULT, "listener-not-found"
+                    ),
+                    "应用侧重试任务找不到 listener，已隔离为 ORPHANED");
             return;
         }
         String retryOwner = buildConsumerRetryOwner(retryRecord);
@@ -899,18 +925,15 @@ public class ConsumerRuntimeOrchestrator {
                 now,
                 now
         );
-        // 只有 retry task、durable block 和 claim 等待态都成功后，才允许当前投递完成 handoff 并提交当前 offset。
-        consumerStateStore.saveConsumerRetryRecord(retryRecord);
-        try {
-            consumerStateStore.saveConsumerBlockRecord(blockRecord);
-        } catch (Exception exception) {
-            consumerStateStore.deleteConsumerRetryRecord(retryRecord.id());
-            markConsumerMessageFailed(claimedRecord);
-            throw exception;
-        }
-        if (!consumerStateStore.markConsumerMessageRetryWaiting(claimedRecord.id(), claimOwner, now)) {
-            consumerStateStore.deleteConsumerRetryRecord(retryRecord.id());
-            consumerStateStore.deleteConsumerBlockRecord(blockRecord.id());
+        // retry task、durable block 和 claim 等待态必须由 store 作为一个交接单元完成，
+        // 避免进程在三步之间崩溃后留下“有 retry/block 但 claim 未等待”的不可恢复半状态。
+        if (!consumerStateStore.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(
+                claimedRecord.id(),
+                claimOwner,
+                retryRecord,
+                blockRecord,
+                now
+        ))) {
             return RecordProcessResult.HANDLE_FAIL;
         }
         ReliableMessageTraceEventLogger.warn("rm.consume.retry_scheduled",
@@ -1163,6 +1186,45 @@ public class ConsumerRuntimeOrchestrator {
         ));
     }
 
+    private void saveOffsetsAndMarkCommits(String group,
+                                           Map<TransportTopicPartition, TransportConsumerPosition> offsets,
+                                           Map<TransportTopicPartition, ConsumerCommitRecord> commitRecords) {
+        offsets.forEach((topicPartition, position) -> {
+            consumerStateStore.saveOffset(recordFactory.buildConsumerOffsetRecord(
+                    topicPartition.topic(),
+                    topicPartition.partition(),
+                    group,
+                    position == null ? null : position.offset(),
+                    position == null ? null : position.cursor()
+            ));
+            ConsumerCommitRecord commitRecord = commitRecords.get(topicPartition);
+            if (commitRecord != null) {
+                consumerStateStore.markConsumerCommitOffsetSaved(commitRecord.id(), Instant.now());
+            }
+        });
+    }
+
+    private ConsumerCommitRecord buildConsumerCommitRecord(String group,
+                                                           TransportTopicPartition topicPartition,
+                                                           TransportConsumerPosition position) {
+        Instant now = Instant.now();
+        Long offset = position == null ? null : position.offset();
+        String cursor = position == null ? null : position.cursor();
+        return new ConsumerCommitRecord(
+                topicPartition.topic() + "-" + topicPartition.partition() + "-" + group + "-" + (offset == null ? "cursor" : offset),
+                topicPartition.topic(),
+                topicPartition.partition(),
+                group,
+                offset,
+                cursor,
+                ConsumerCommitState.PENDING,
+                now,
+                now,
+                null,
+                null
+        );
+    }
+
     private void assertConsumerInfrastructureAvailable(ListenerRegistry registry) {
         if (consumerBinder == null) {
             throw new ReliableMessageConfigurationException("检测到 " + registry.size()
@@ -1217,10 +1279,32 @@ public class ConsumerRuntimeOrchestrator {
                                          Collection<TransportTopicPartition> partitions,
                                          String groupId) {
             for (TransportTopicPartition partition : partitions) {
-                consumerStateStore.findOffset(partition.topic(), partition.partition(), groupId)
-                        .ifPresent(offsetRecord -> consumer.seek(partition,
-                                new TransportConsumerPosition(offsetRecord.offset(), offsetRecord.cursor())));
+                Optional<ConsumerOffsetRecord> storedOffset = consumerStateStore.findOffset(partition.topic(), partition.partition(), groupId);
+                Optional<ConsumerCommitRecord> latestAckedCommit = consumerStateStore.findLatestAckedConsumerCommit(
+                        partition.topic(), partition.partition(), groupId);
+                resolveRecoveryPosition(storedOffset, latestAckedCommit)
+                        .ifPresent(position -> consumer.seek(partition, position));
             }
+        }
+
+        private Optional<TransportConsumerPosition> resolveRecoveryPosition(Optional<ConsumerOffsetRecord> storedOffset,
+                                                                            Optional<ConsumerCommitRecord> latestAckedCommit) {
+            TransportConsumerPosition offsetPosition = storedOffset
+                    .map(offsetRecord -> new TransportConsumerPosition(offsetRecord.offset(), offsetRecord.cursor()))
+                    .orElse(null);
+            TransportConsumerPosition ledgerPosition = latestAckedCommit
+                    .map(commitRecord -> new TransportConsumerPosition(commitRecord.offset(), commitRecord.cursor()))
+                    .orElse(null);
+            if (offsetPosition == null) {
+                return Optional.ofNullable(ledgerPosition);
+            }
+            if (ledgerPosition == null) {
+                return Optional.of(offsetPosition);
+            }
+            if (ledgerPosition.offset() != null && (offsetPosition.offset() == null || ledgerPosition.offset() > offsetPosition.offset())) {
+                return Optional.of(ledgerPosition);
+            }
+            return Optional.of(offsetPosition);
         }
 
         @Override
@@ -1309,18 +1393,23 @@ public class ConsumerRuntimeOrchestrator {
 
         private void commitRange(int fromIndex, int toIndex) {
             Map<TransportTopicPartition, TransportConsumerPosition> offsets = new LinkedHashMap<>();
+            Map<TransportTopicPartition, ConsumerCommitRecord> commitRecords = new LinkedHashMap<>();
             List<TransportMessageRecord> committedRecords = new ArrayList<>();
             boolean barrierIncluded = false;
             for (int index = fromIndex; index <= toIndex; index++) {
                 TransportMessageRecord record = records.get(index);
                 RecordCommitDecision decision = decisions[index];
                 barrierIncluded = barrierIncluded || decision != null && decision.result().barrierAfterCommit();
-                offsets.put(
-                        new TransportTopicPartition(record.topic(), record.partition()),
-                        new TransportConsumerPosition(record.offset() == null ? null : record.offset() + 1, record.cursor())
-                );
+                TransportTopicPartition topicPartition = new TransportTopicPartition(record.topic(), record.partition());
+                TransportConsumerPosition position = new TransportConsumerPosition(record.offset() == null ? null : record.offset() + 1, record.cursor());
+                offsets.put(topicPartition, position);
                 committedRecords.add(record);
             }
+            offsets.forEach((topicPartition, position) -> {
+                ConsumerCommitRecord commitRecord = buildConsumerCommitRecord(groupId, topicPartition, position);
+                consumerStateStore.saveConsumerCommitRecord(commitRecord);
+                commitRecords.put(topicPartition, commitRecord);
+            });
             if (toIndex >= records.size() - 1) {
                 acknowledgment.acknowledgeAll();
             } else if (acknowledgment.supportsPrefixAcknowledge()) {
@@ -1328,7 +1417,8 @@ public class ConsumerRuntimeOrchestrator {
             } else {
                 throw new IllegalStateException("当前 provider 不支持批内前缀 ack，但框架需要提交批次前缀");
             }
-            saveOffsets(groupId, offsets);
+            commitRecords.values().forEach(commitRecord -> consumerStateStore.markConsumerCommitAcked(commitRecord.id(), Instant.now()));
+            saveOffsetsAndMarkCommits(groupId, offsets, commitRecords);
             committedRecords.forEach(record -> partitionCommitGate.markCommitted(groupId, record));
             // 只有当 transport ack 和框架 offset 持久化都成功后，才输出 committed 事件，
             // 避免观测平台出现“日志说已提交，但实际提交失败”的假阳性。
@@ -1468,14 +1558,18 @@ public class ConsumerRuntimeOrchestrator {
             }
             int index = queue.poll();
             TransportMessageRecord record = records.get(index);
+            PartitionCommitKey partitionKey = partitionKey(record);
+            PartitionExecutionLease executionLease = partitionExecutionGate.acquire(partitionKey);
             if (isDurableBlockActive(registeredListener, record)
                     || partitionCommitGate.shouldBlockDispatch(registeredListener.definition().getGroup(), record)) {
+                executionLease.close();
                 completions.offer(new RecordCompletion(index, null, RecordProcessResult.PREVIOUS_FAILURE_BLOCKED));
                 return;
             }
             dispatchRecord(registeredListener,
                     record,
                     partitionCommitGate.register(registeredListener.definition().getGroup(), record),
+                    executionLease,
                     index,
                     completions);
         }
@@ -1617,6 +1711,10 @@ public class ConsumerRuntimeOrchestrator {
         if (value != null && !value.isBlank()) {
             target.put(targetKey, value);
         }
+    }
+
+    private static String safeString(String value) {
+        return value == null ? "" : value;
     }
 
     private record RecordCompletion(int index, RecordCommitToken token, RecordProcessResult result) {
@@ -1822,6 +1920,51 @@ public class ConsumerRuntimeOrchestrator {
                 }
             });
             return blockedPartitions;
+        }
+    }
+
+    /**
+     * 运行时级分区执行门闩。
+     *
+     * <p>批内前缀派发只能约束同一次 {@code handleBatch}，不同 provider 可能并发回调多个 batch。
+     * 这里在业务 listener 入口前再做一次同 group/topic/partition 串行化，确保 BLOCK/RETRY_THEN_BLOCK
+     * 的“后序业务不提前执行”语义不会被并发回调绕开。</p>
+     */
+    private static final class PartitionExecutionGate {
+
+        private final Map<PartitionCommitKey, Semaphore> semaphores = new ConcurrentHashMap<>();
+
+        private PartitionExecutionLease acquire(PartitionCommitKey partitionKey) {
+            Semaphore semaphore = semaphores.computeIfAbsent(partitionKey, unused -> new Semaphore(1));
+            semaphore.acquireUninterruptibly();
+            return new PartitionExecutionLease(partitionKey, semaphore, semaphores);
+        }
+    }
+
+    private static final class PartitionExecutionLease implements AutoCloseable {
+
+        private final PartitionCommitKey partitionKey;
+        private final Semaphore semaphore;
+        private final Map<PartitionCommitKey, Semaphore> semaphores;
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        private PartitionExecutionLease(PartitionCommitKey partitionKey,
+                                        Semaphore semaphore,
+                                        Map<PartitionCommitKey, Semaphore> semaphores) {
+            this.partitionKey = partitionKey;
+            this.semaphore = semaphore;
+            this.semaphores = semaphores;
+        }
+
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            semaphore.release();
+            if (semaphore.availablePermits() == 1 && !semaphore.hasQueuedThreads()) {
+                semaphores.remove(partitionKey, semaphore);
+            }
         }
     }
 

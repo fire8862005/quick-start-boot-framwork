@@ -14,6 +14,9 @@ import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerCommitState;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
@@ -22,6 +25,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerMessageDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerBlockDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerCommitDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerOffsetDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerParkedDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerRetryDocument;
@@ -39,9 +43,17 @@ import org.springframework.data.mongodb.core.query.Update;
 public class MongoConsumerStateStore implements ConsumerStateStore {
 
     private final MongoTemplate mongoTemplate;
+    private final ConsumerRetryHandoffStrategy retryHandoffStrategy;
 
     public MongoConsumerStateStore(MongoTemplate mongoTemplate) {
+        this(mongoTemplate, null);
+    }
+
+    public MongoConsumerStateStore(MongoTemplate mongoTemplate, ConsumerRetryHandoffStrategy retryHandoffStrategy) {
         this.mongoTemplate = mongoTemplate;
+        this.retryHandoffStrategy = retryHandoffStrategy == null
+                ? new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)
+                : retryHandoffStrategy;
     }
 
     @Override
@@ -131,6 +143,14 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     }
 
     @Override
+    public boolean handoffConsumerMessageToRetry(ConsumerRetryHandoffCommand command) {
+        if (command == null || command.retryRecord() == null || command.blockRecord() == null) {
+            throw new IllegalArgumentException("retry handoff 命令不能为空");
+        }
+        return retryHandoffStrategy.handoff(command);
+    }
+
+    @Override
     public boolean markConsumerMessageRetryWaiting(String id, String claimOwner, Instant waitingAt) {
         Instant now = waitingAt == null ? Instant.now() : waitingAt;
         UpdateResult updateResult = mongoTemplate.updateFirst(
@@ -145,14 +165,14 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
 
     @Override
     public boolean isConsumerMessageRetryWaiting(String id) {
-        return mongoTemplate.exists(stateQuery(id, ConsumerMessageState.RETRY_WAITING), ConsumerMessageDocument.class);
+        return mongoTemplate.exists(retryWaitingQuery(id), ConsumerMessageDocument.class);
     }
 
     @Override
     public boolean markConsumerMessageConsumedAfterRetry(String id, Instant completedAt) {
         Instant now = completedAt == null ? Instant.now() : completedAt;
         UpdateResult updateResult = mongoTemplate.updateFirst(
-                stateQuery(id, ConsumerMessageState.RETRY_WAITING),
+                retryWaitingQuery(id),
                 new Update()
                         .set("state", ConsumerMessageState.CONSUMED.name())
                         .set("updatedAt", now)
@@ -166,7 +186,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     public boolean markConsumerMessageFailedAfterRetry(String id, Instant failedAt) {
         Instant now = failedAt == null ? Instant.now() : failedAt;
         UpdateResult updateResult = mongoTemplate.updateFirst(
-                stateQuery(id, ConsumerMessageState.RETRY_WAITING),
+                retryWaitingQuery(id),
                 new Update()
                         .set("state", ConsumerMessageState.RETRY_EXHAUSTED.name())
                         .set("updatedAt", now)
@@ -182,7 +202,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 .set("updatedAt", parkedAt == null ? Instant.now() : parkedAt)
                 .unset("claimOwner");
         UpdateResult updateResult = mongoTemplate.updateFirst(
-                stateQuery(id, ConsumerMessageState.RETRY_WAITING),
+                retryWaitingQuery(id),
                 update,
                 ConsumerMessageDocument.class
         );
@@ -334,6 +354,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
 
     @Override
     public List<ConsumerRetryRecord> findDueConsumerRetryRecords(Instant now, int limit) {
+        retryHandoffStrategy.recoverPendingHandoffs(Math.max(1, limit));
         Query query = Query.query(Criteria.where("state").is(ConsumerRetryState.WAITING.name())
                         .and("nextRetryAt").lte(now == null ? Instant.now() : now))
                 .with(Sort.by(Sort.Direction.ASC, "nextRetryAt"))
@@ -425,6 +446,24 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     }
 
     @Override
+    public boolean markConsumerRetryOrphaned(String retryId, String reason, Instant orphanedAt) {
+        Instant now = orphanedAt == null ? Instant.now() : orphanedAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(retryId)
+                        .and("state").in(ConsumerRetryState.WAITING.name(), ConsumerRetryState.PROCESSING.name())),
+                new Update()
+                        .set("state", ConsumerRetryState.ORPHANED.name())
+                        .set("lastFailureCode", "reliable-message.retry.orphaned")
+                        .set("lastFailureReason", reason == null || reason.isBlank() ? "listener-not-found" : reason)
+                        .unset("claimOwner")
+                        .unset("claimOwnerUpdatedAt")
+                        .set("updatedAt", now),
+                ConsumerRetryDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
     public void saveConsumerBlockRecord(ConsumerBlockRecord record) {
         mongoTemplate.save(ConsumerBlockDocument.fromRecord(record));
     }
@@ -434,6 +473,11 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                                                                          String groupId,
                                                                          String topic,
                                                                          Integer partition) {
+        Optional<ConsumerBlockRecord> pendingBlock = retryHandoffStrategy.findPendingBlockingRecord(
+                listenerId, groupId, topic, partition);
+        if (pendingBlock.isPresent()) {
+            return pendingBlock;
+        }
         Query query = Query.query(Criteria.where("listenerId").is(listenerId)
                         .and("groupId").is(groupId)
                         .and("topic").is(topic)
@@ -475,6 +519,53 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         mongoTemplate.save(ConsumerOffsetDocument.fromRecord(record));
     }
 
+    @Override
+    public void saveConsumerCommitRecord(ConsumerCommitRecord record) {
+        mongoTemplate.save(ConsumerCommitDocument.fromRecord(record));
+    }
+
+    @Override
+    public boolean markConsumerCommitAcked(String commitId, Instant ackedAt) {
+        Instant now = ackedAt == null ? Instant.now() : ackedAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(commitId)
+                        .and("state").is(ConsumerCommitState.PENDING.name())),
+                new Update()
+                        .set("state", ConsumerCommitState.ACKED.name())
+                        .set("ackedAt", now)
+                        .set("updatedAt", now),
+                ConsumerCommitDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean markConsumerCommitOffsetSaved(String commitId, Instant offsetSavedAt) {
+        Instant now = offsetSavedAt == null ? Instant.now() : offsetSavedAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(commitId)
+                        .and("state").is(ConsumerCommitState.ACKED.name())),
+                new Update()
+                        .set("state", ConsumerCommitState.OFFSET_SAVED.name())
+                        .set("offsetSavedAt", now)
+                        .set("updatedAt", now),
+                ConsumerCommitDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public Optional<ConsumerCommitRecord> findLatestAckedConsumerCommit(String topic, int partition, String group) {
+        Query query = Query.query(Criteria.where("topic").is(topic)
+                        .and("partition").is(partition)
+                        .and("groupId").is(group)
+                        .and("state").is(ConsumerCommitState.ACKED.name()))
+                .with(Sort.by(Sort.Direction.DESC, "offset", "updatedAt"))
+                .limit(1);
+        return Optional.ofNullable(mongoTemplate.findOne(query, ConsumerCommitDocument.class))
+                .map(ConsumerCommitDocument::toRecord);
+    }
+
     private boolean tryInsertClaim(ConsumerMessageRecord record) {
         try {
             mongoTemplate.insert(ConsumerMessageDocument.fromRecord(record));
@@ -508,7 +599,9 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
             if (state == ConsumerMessageState.FAILED && tryTakeOverClaim(record, existingRecord, ConsumerMessageState.FAILED)) {
                 return ConsumerMessageClaimResult.ACQUIRED;
             }
-            if (state == ConsumerMessageState.RETRY_WAITING || state == ConsumerMessageState.RETRY_EXHAUSTED) {
+            if (state == ConsumerMessageState.RETRY_HANDOFF_PENDING
+                    || state == ConsumerMessageState.RETRY_WAITING
+                    || state == ConsumerMessageState.RETRY_EXHAUSTED) {
                 return ConsumerMessageClaimResult.IN_PROGRESS;
             }
             if (state == ConsumerMessageState.PROCESSING
@@ -576,6 +669,12 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     private Query stateQuery(String id, ConsumerMessageState expectedState) {
         return Query.query(Criteria.where("_id").is(id)
                 .and("state").is(expectedState.name()));
+    }
+
+    private Query retryWaitingQuery(String id) {
+        return Query.query(Criteria.where("_id").is(id)
+                .and("state").in(ConsumerMessageState.RETRY_HANDOFF_PENDING.name(),
+                        ConsumerMessageState.RETRY_WAITING.name()));
     }
 
     private Query retryOwnerQuery(String retryId, String owner, ConsumerRetryState expectedState) {

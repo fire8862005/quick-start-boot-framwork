@@ -144,6 +144,11 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         }
 
         @Override
+        public boolean supportsPauseResume() {
+            return true;
+        }
+
+        @Override
         public synchronized void pause() {
             if (!running.get() || paused.get()) {
                 return;

@@ -24,6 +24,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageBusinessExecutor;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageProperties;
+import org.dw.reliablemessage.core.consumer.ConsumerControlResult;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -102,10 +103,7 @@ public class ReliableMessageOpsService {
         if (orchestrator == null) {
             return actionResult("unavailable", "consumer-orchestrator-unavailable");
         }
-        boolean changed = orchestrator.pauseListener(listenerId);
-        return changed
-                ? actionResult("ok", "listener-paused")
-                : actionResult("not_found", "listener-not-found");
+        return controlResult(orchestrator.pauseListener(listenerId));
     }
 
     public Map<String, Object> resumeListener(String listenerId) {
@@ -113,10 +111,7 @@ public class ReliableMessageOpsService {
         if (orchestrator == null) {
             return actionResult("unavailable", "consumer-orchestrator-unavailable");
         }
-        boolean changed = orchestrator.resumeListener(listenerId);
-        return changed
-                ? actionResult("ok", "listener-resumed")
-                : actionResult("not_found", "listener-not-found");
+        return controlResult(orchestrator.resumeListener(listenerId));
     }
 
     public Map<String, Object> triggerCompensationNow() {
@@ -199,7 +194,7 @@ public class ReliableMessageOpsService {
             try (ReliableMessageTraceContextBridge.TraceScope ignored = traceContextBridge.openScope(buildReplayTraceContext(parkedRecord))) {
                 leaseGuard.assertActive(parkedId);
                 listener.invoker().invoke(message);
-                leaseGuard.assertActive(parkedId);
+                leaseGuard.renewAndAssertActive();
                 consumerStateStore.markConsumerMessageConsumed(claimId);
                 replayed = consumerStateStore.markParkedRecordReplayed(parkedId, instanceReplayOwner, Instant.now());
                 if (!replayed) {
@@ -365,6 +360,15 @@ public class ReliableMessageOpsService {
         return Map.of("status", status, "message", message);
     }
 
+    private Map<String, Object> controlResult(ConsumerControlResult result) {
+        String status = switch (result.status()) {
+            case OK -> "ok";
+            case NOT_FOUND -> "not_found";
+            case UNSUPPORTED -> "unsupported";
+        };
+        return actionResult(status, result.message());
+    }
+
     /**
      * 长时间人工回放期间持续刷新租约，避免其他实例把仍在执行的 replay 误判成超时并再次接管。
      */
@@ -373,13 +377,25 @@ public class ReliableMessageOpsService {
         private final ScheduledExecutorService scheduler;
         private final ScheduledFuture<?> renewFuture;
         private final AtomicBoolean lost;
+        private final ConsumerStateStore consumerStateStore;
+        private final String parkedId;
+        private final String replayOwner;
+        private final boolean renewalEnabled;
 
         private ParkedReplayLeaseGuard(ScheduledExecutorService scheduler,
                                        ScheduledFuture<?> renewFuture,
-                                       AtomicBoolean lost) {
+                                       AtomicBoolean lost,
+                                       ConsumerStateStore consumerStateStore,
+                                       String parkedId,
+                                       String replayOwner,
+                                       boolean renewalEnabled) {
             this.scheduler = scheduler;
             this.renewFuture = renewFuture;
             this.lost = lost;
+            this.consumerStateStore = consumerStateStore;
+            this.parkedId = parkedId;
+            this.replayOwner = replayOwner;
+            this.renewalEnabled = renewalEnabled;
         }
 
         private static ParkedReplayLeaseGuard start(ConsumerStateStore consumerStateStore,
@@ -387,7 +403,8 @@ public class ReliableMessageOpsService {
                                                     String replayOwner,
                                                     Duration replayLockTimeout) {
             if (replayLockTimeout == null || replayLockTimeout.isZero() || replayLockTimeout.isNegative()) {
-                return new ParkedReplayLeaseGuard(null, null, new AtomicBoolean(false));
+                return new ParkedReplayLeaseGuard(null, null, new AtomicBoolean(false),
+                        consumerStateStore, parkedId, replayOwner, false);
             }
             long renewIntervalMillis = Math.max(10L, Math.min(replayLockTimeout.toMillis() / 3L, 30_000L));
             ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -412,13 +429,35 @@ public class ReliableMessageOpsService {
                             "停车消息回放租约续租失败，当前实例将保守终止本次回放确认");
                 }
             }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
-            return new ParkedReplayLeaseGuard(scheduler, renewFuture, lost);
+            return new ParkedReplayLeaseGuard(scheduler, renewFuture, lost,
+                    consumerStateStore, parkedId, replayOwner, true);
         }
 
         private void assertActive(String parkedId) {
             if (lost.get()) {
                 throw new IllegalStateException("停车消息人工回放租约已失效，当前实例不再确认本次回放结果: " + parkedId);
             }
+        }
+
+        /**
+         * 最终落 replay 结果前同步续租一次，避免后台续租线程与业务线程之间的可见性竞态。
+         */
+        private void renewAndAssertActive() {
+            assertActive(parkedId);
+            if (!renewalEnabled) {
+                return;
+            }
+            try {
+                boolean renewed = consumerStateStore.renewParkedReplay(parkedId, replayOwner, Instant.now());
+                if (!renewed) {
+                    lost.set(true);
+                }
+            } catch (Exception exception) {
+                lost.set(true);
+                throw new IllegalStateException("停车消息人工回放租约续租失败，当前实例不再确认本次回放结果: " + parkedId,
+                        exception);
+            }
+            assertActive(parkedId);
         }
 
         @Override

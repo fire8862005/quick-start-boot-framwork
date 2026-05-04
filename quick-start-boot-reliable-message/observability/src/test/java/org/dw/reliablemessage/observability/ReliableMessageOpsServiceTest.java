@@ -31,6 +31,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageBusinessExecutor;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageProperties;
+import org.dw.reliablemessage.core.consumer.ConsumerControlResult;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.listener.ListenerInvoker;
@@ -49,8 +50,8 @@ class ReliableMessageOpsServiceTest {
     @Test
     void shouldPauseAndResumeCurrentInstanceListener() {
         ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
-        when(orchestrator.pauseListener("listener-a")).thenReturn(true);
-        when(orchestrator.resumeListener("listener-a")).thenReturn(true);
+        when(orchestrator.pauseListener("listener-a")).thenReturn(ConsumerControlResult.ok("listener-paused"));
+        when(orchestrator.resumeListener("listener-a")).thenReturn(ConsumerControlResult.ok("listener-resumed"));
         ReliableMessageOpsService service = newService(
                 provider(orchestrator),
                 provider(mock(ReliableMessageListenerRegistrar.class)),
@@ -70,6 +71,30 @@ class ReliableMessageOpsServiceTest {
     }
 
     @Test
+    void shouldExposeUnsupportedPauseResumeResult() {
+        ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
+        when(orchestrator.pauseListener("listener-a"))
+                .thenReturn(ConsumerControlResult.unsupported("listener-pause-resume-unsupported"));
+        ReliableMessageOpsService service = newService(
+                provider(orchestrator),
+                provider(mock(ReliableMessageListenerRegistrar.class)),
+                emptyProvider(),
+                emptyProvider(),
+                emptyProvider(),
+                emptyProvider(),
+                mock(ReliableMessageDigestGenerator.class),
+                mock(ReliableMessageRecordFactory.class),
+                ReliableMessageTraceContextBridge.NO_OP,
+                provider(ReliableMessageObservationCollector.NO_OP),
+                properties()
+        );
+
+        assertThat(service.pauseListener("listener-a"))
+                .containsEntry("status", "unsupported")
+                .containsEntry("message", "listener-pause-resume-unsupported");
+    }
+
+    @Test
     void shouldReplayParkedMessageAndMarkReplayed() throws Exception {
         ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
@@ -82,6 +107,7 @@ class ReliableMessageOpsServiceTest {
         when(registrar.getListenerRegistry()).thenReturn(new ListenerRegistry(List.of(listener)));
         when(consumerStateStore.findParkedRecord("parked-1")).thenReturn(Optional.of(parkedRecord));
         when(consumerStateStore.tryAcquireParkedReplay(eq("parked-1"), any(), any(), any())).thenReturn(true);
+        when(consumerStateStore.renewParkedReplay(eq("parked-1"), any(), any())).thenReturn(true);
         when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
         when(consumerStateStore.markParkedRecordReplayed(eq("parked-1"), any(), any())).thenReturn(true);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(replayMessage);

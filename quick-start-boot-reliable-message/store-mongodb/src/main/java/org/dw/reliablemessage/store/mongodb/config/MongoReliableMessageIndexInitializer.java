@@ -3,6 +3,10 @@ package org.dw.reliablemessage.store.mongodb.config;
 import java.util.List;
 
 import org.dw.reliablemessage.store.mongodb.document.ConsumerParkedDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerMessageDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerRetryDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerBlockDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerCommitDocument;
 import org.dw.reliablemessage.store.mongodb.document.ProcessingMessageDocument;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -29,7 +33,12 @@ public class MongoReliableMessageIndexInitializer implements InitializingBean {
         this(mongoTemplate,
                 mongoConverter.getMappingContext(),
                 new MongoPersistentEntityIndexResolver(mongoConverter.getMappingContext()),
-                List.of(ProcessingMessageDocument.class, ConsumerParkedDocument.class));
+                List.of(ProcessingMessageDocument.class,
+                        ConsumerMessageDocument.class,
+                        ConsumerParkedDocument.class,
+                        ConsumerRetryDocument.class,
+                        ConsumerBlockDocument.class,
+                        ConsumerCommitDocument.class));
     }
 
     MongoReliableMessageIndexInitializer(

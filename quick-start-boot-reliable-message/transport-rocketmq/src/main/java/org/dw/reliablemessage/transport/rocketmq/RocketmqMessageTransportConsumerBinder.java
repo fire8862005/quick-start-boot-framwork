@@ -113,6 +113,11 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
         }
 
         @Override
+        public boolean supportsPauseResume() {
+            return true;
+        }
+
+        @Override
         public synchronized void pause() {
             if (consumer == null || paused.get()) {
                 return;

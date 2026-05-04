@@ -11,6 +11,11 @@ public enum ConsumerMessageState {
     PROCESSING,
 
     /**
+     * 当前消息已经完成失败交接的第一阶段，claim 内保存了 retry/block 快照，等待补齐独立账本。
+     */
+    RETRY_HANDOFF_PENDING,
+
+    /**
      * 当前消息已经转入应用侧延迟重试队列，等待框架重试线程接管。
      */
     RETRY_WAITING,
