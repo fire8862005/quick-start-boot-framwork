@@ -80,6 +80,9 @@ public class MongoProducerLogStore implements ProducerLogStore {
                 .set("messageJson", next.messageJson())
                 .set("traceParent", next.traceParent())
                 .set("traceState", next.traceState())
+                .set("readyResendDelay", next.readyResendDelay())
+                .set("deadAfter", next.deadAfter())
+                .set("maxRetryTimes", next.maxRetryTimes())
                 .set("updatedAt", next.updatedAt())
                 .set("createdAt", next.createdAt());
         return mongoTemplate.updateFirst(query, update, ProcessingMessageDocument.class)

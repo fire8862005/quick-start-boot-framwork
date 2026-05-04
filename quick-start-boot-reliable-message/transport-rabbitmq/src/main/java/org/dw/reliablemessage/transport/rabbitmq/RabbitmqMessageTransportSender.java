@@ -40,6 +40,11 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
     }
 
     @Override
+    public String provider() {
+        return "rabbitmq";
+    }
+
+    @Override
     public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
         String payload = digestGenerator.serialize(message);
         RabbitmqDestination destination = RabbitmqDestination.parse(message.getTopic()).requireProducerDestination();

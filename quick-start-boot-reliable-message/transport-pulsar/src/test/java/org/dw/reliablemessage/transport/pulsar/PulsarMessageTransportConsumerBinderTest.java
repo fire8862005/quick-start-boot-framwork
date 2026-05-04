@@ -209,7 +209,7 @@ class PulsarMessageTransportConsumerBinderTest {
         assertThat(handle.isRunning()).isTrue();
         assertThat(handle.isPaused()).isTrue();
         verify(consumer, never()).close();
-        batchRef.get().acknowledgment().acknowledge();
+        batchRef.get().acknowledgment().acknowledgeAll();
         verify(consumer).acknowledge(message);
 
         handle.resume();

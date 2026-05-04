@@ -13,6 +13,8 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.time.Duration;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
@@ -25,7 +27,14 @@ import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
+import org.dw.reliablemessage.core.gateway.ReliableMessageSendMetadataHolder;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
+import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle;
+import org.dw.reliablemessage.core.transport.MessageTransportSender;
+import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
+import org.dw.reliablemessage.core.transport.TransportSendResult;
 import org.dw.reliablemessage.kafka.api.KafkaReliableMessageOperations;
 import org.dw.reliablemessage.kafka.api.nativeaccess.KafkaNativeAccess;
 import org.dw.reliablemessage.pulsar.api.PulsarReliableMessageOperations;
@@ -247,6 +256,57 @@ class ReliableMessageAutoConfigurationTest {
                     assertThat(definition.getConcurrency()).isEqualTo(3);
                     assertThat(definition.getTimeout()).isEqualTo(Duration.ofSeconds(35));
                     assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.BLOCK);
+                    assertThat(definition.getRetryOptions().maxAttempts()).isEqualTo(3);
+                    assertThat(definition.getRetryOptions().initialBackoff()).isEqualTo(Duration.ofSeconds(1));
+                    assertThat(definition.getRetryOptions().multiplier()).isEqualTo(2.0d);
+                    assertThat(definition.getRetryOptions().maxBackoff()).isEqualTo(Duration.ofSeconds(30));
+                    assertThat(definition.isRetryConfigured()).isFalse();
+                });
+    }
+
+    @Test
+    void shouldResolveAnnotatedRetryPolicyAndOptionsFromLogicalSubscription() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.kafka.subscriptions.payment.group=payment-group",
+                        "quick.reliable-message.subscriptions.payment.failure-policy=RETRY_THEN_PARK",
+                        "quick.reliable-message.subscriptions.payment.retry.max-attempts=5",
+                        "quick.reliable-message.subscriptions.payment.retry.initial-backoff=2s",
+                        "quick.reliable-message.subscriptions.payment.retry.multiplier=1.5",
+                        "quick.reliable-message.subscriptions.payment.retry.max-backoff=20s"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNull();
+                    ListenerDefinition definition = context.getBean(ReliableMessageListenerRegistrar.class)
+                            .getListenerRegistry()
+                            .getBySubscription("payment-topic", "payment-group")
+                            .definition();
+                    assertThat(definition.getFailurePolicy()).isEqualTo(ConsumerFailurePolicy.RETRY_THEN_PARK);
+                    assertThat(definition.getRetryOptions().maxAttempts()).isEqualTo(5);
+                    assertThat(definition.getRetryOptions().initialBackoff()).isEqualTo(Duration.ofSeconds(2));
+                    assertThat(definition.getRetryOptions().multiplier()).isEqualTo(1.5d);
+                    assertThat(definition.getRetryOptions().maxBackoff()).isEqualTo(Duration.ofSeconds(20));
+                    assertThat(definition.isRetryConfigured()).isTrue();
+                });
+    }
+
+    @Test
+    void shouldRejectInvalidSubscriptionRetryOptions() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class, AnnotatedSubscriptionConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.payment.topic=payment-topic",
+                        "quick.reliable-message.kafka.subscriptions.payment.binding=payment",
+                        "quick.reliable-message.kafka.subscriptions.payment.group=payment-group",
+                        "quick.reliable-message.subscriptions.payment.failure-policy=RETRY_THEN_BLOCK",
+                        "quick.reliable-message.subscriptions.payment.retry.max-attempts=0"
+                )
+                .run(context -> {
+                    assertThat(context.getStartupFailure()).isNotNull();
+                    assertThat(NestedExceptionUtils.getMostSpecificCause(context.getStartupFailure()).getMessage())
+                            .contains("quick.reliable-message.subscriptions.<name>.retry.max-attempts")
+                            .contains("必须大于 0");
                 });
     }
 
@@ -816,6 +876,9 @@ class ReliableMessageAutoConfigurationTest {
         properties.getProducer().setDefaultSyncTimeout(Duration.ofSeconds(9));
         ReliableMessageProperties.Publisher publisher = new ReliableMessageProperties.Publisher();
         publisher.setType("ORDER_PAID");
+        publisher.setReadyResendDelay(Duration.ofSeconds(30));
+        publisher.setDeadAfter(Duration.ofMinutes(2));
+        publisher.setMaxRetryTimes(7);
         properties.getPublishers().put("orderPaid", publisher);
         ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = new ReliableMessageProperties.Kafka.KafkaBinding();
         kafkaBinding.setTopic("publisher-order-topic");
@@ -845,6 +908,14 @@ class ReliableMessageAutoConfigurationTest {
         assertThat(messageCaptor.getValue().getHeader().sourceSystem()).isEqualTo("publisher-default-source");
         assertThat(messageCaptor.getValue().getBusinessDigest()).isNotBlank();
         assertThat(timeoutCaptor.getValue()).isEqualTo(Duration.ofSeconds(9));
+        assertThat(ReliableMessageSendMetadataHolder.get()).isNull();
+        ResolvedPublisherDefinition resolvedPublisher = new KafkaConfiguredPublisherResolver(
+                properties,
+                new org.springframework.core.env.StandardEnvironment()
+        ).resolveRequired("orderPaid");
+        assertThat(resolvedPublisher.readyResendDelay()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(resolvedPublisher.deadAfter()).isEqualTo(Duration.ofMinutes(2));
+        assertThat(resolvedPublisher.maxRetryTimes()).isEqualTo(7);
     }
 
     @Test
@@ -1018,8 +1089,24 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
-    void shouldFailWhenMultipleProvidersDetectedInSameApplication() {
-        contextRunner.withUserConfiguration(DualProviderInfrastructureConfiguration.class)
+    void shouldAllowMultipleMqInfrastructureWhenOnlyOneReliableMessageTransportActive() {
+        contextRunner.withUserConfiguration(DualProviderInfrastructureConfiguration.class, MixedModeConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.kafka.bindings.orderPaid.topic=demo-annotated-topic",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.kafka.subscriptions.orderPaid.group=demo-annotated-group"
+                )
+                .run(context -> assertThat(context.getStartupFailure()).isNull());
+    }
+
+    @Test
+    void shouldFailWhenMultipleReliableMessageTransportProvidersDetectedInSameApplication() {
+        new ApplicationContextRunner()
+                .withConfiguration(AutoConfigurations.of(
+                        JacksonAutoConfiguration.class,
+                        JsonAutoConfiguration.class,
+                        ReliableMessageCommonAutoConfiguration.class))
+                .withUserConfiguration(DualReliableMessageTransportConfiguration.class)
                 .run(context -> {
                     assertThat(context.getStartupFailure()).isNotNull();
                     assertThat(context.getStartupFailure()).hasMessageContaining("同一应用至多接入一个 provider");
@@ -1252,6 +1339,65 @@ class ReliableMessageAutoConfigurationTest {
         @Bean
         PulsarClient pulsarClient() {
             return mock(PulsarClient.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class DualReliableMessageTransportConfiguration {
+
+        @Bean
+        MessageTransportSender kafkaTransportSender() {
+            return new TestMessageTransportSender("kafka");
+        }
+
+        @Bean
+        MessageTransportSender pulsarTransportSender() {
+            return new TestMessageTransportSender("pulsar");
+        }
+
+        @Bean
+        MessageTransportConsumerBinder kafkaTransportConsumerBinder() {
+            return new TestMessageTransportConsumerBinder("kafka");
+        }
+    }
+
+    static class TestMessageTransportSender implements MessageTransportSender {
+
+        private final String provider;
+
+        TestMessageTransportSender(String provider) {
+            this.provider = provider;
+        }
+
+        @Override
+        public String provider() {
+            return provider;
+        }
+
+        @Override
+        public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
+            return CompletableFuture.completedFuture(new TransportSendResult(message.getTopic(), null, null));
+        }
+    }
+
+    static class TestMessageTransportConsumerBinder implements MessageTransportConsumerBinder {
+
+        private final String provider;
+
+        TestMessageTransportConsumerBinder(String provider) {
+            this.provider = provider;
+        }
+
+        @Override
+        public String provider() {
+            return provider;
+        }
+
+        @Override
+        public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
+                                                         MessageTransportBatchListener batchListener,
+                                                         TransportConsumerRebalanceListener rebalanceListener) {
+            return List.of();
         }
     }
 

@@ -85,6 +85,8 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                         .concurrency(resolveConcurrency(subscription))
                         .timeout(resolveTimeout(subscription))
                         .failurePolicy(resolveFailurePolicy(subscription))
+                        .retryOptions(resolveRetryOptions(subscription))
+                        .retryConfigured(resolveRetryConfigured(subscription))
                         .build();
                 listeners.add(new RegisteredListener(definition,
                         new AnnotatedMethodListenerInvoker(applicationContext, beanName, method)));
@@ -129,6 +131,8 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                 .concurrency(concurrency)
                 .timeout(timeout)
                 .failurePolicy(definition.getFailurePolicy() != null ? definition.getFailurePolicy() : resolveFailurePolicy(subscription))
+                .retryOptions(definition.isRetryConfigured() ? definition.getRetryOptions() : resolveRetryOptions(subscription))
+                .retryConfigured(definition.isRetryConfigured() || resolveRetryConfigured(subscription))
                 .build();
     }
 
@@ -261,6 +265,17 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
             return subscription.failurePolicy();
         }
         return ConsumerFailurePolicy.BLOCK;
+    }
+
+    private org.dw.reliablemessage.api.listener.ConsumerRetryOptions resolveRetryOptions(ResolvedSubscriptionDefinition subscription) {
+        if (subscription != null && subscription.retryOptions() != null) {
+            return subscription.retryOptions();
+        }
+        return org.dw.reliablemessage.api.listener.ConsumerRetryOptions.defaults();
+    }
+
+    private boolean resolveRetryConfigured(ResolvedSubscriptionDefinition subscription) {
+        return subscription != null && subscription.retryConfigured();
     }
 
     private String resolveClientIdPrefix(ListenerDefinition definition, ResolvedSubscriptionDefinition subscription) {

@@ -4,6 +4,7 @@ import java.net.ServerSocket;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,9 +32,11 @@ import org.dw.reliablemessage.api.model.ReliableMessageBody;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerLifecycle;
+import org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar;
 import org.dw.reliablemessage.benchmark.app.BenchmarkMessagePayload;
 import org.dw.reliablemessage.benchmark.app.BenchmarkMessageTracker;
 import org.dw.reliablemessage.benchmark.app.ReliableMessageBenchmarkApplication;
+import org.dw.reliablemessage.core.transport.MessageTransportConsumerBinder;
 import org.dw.reliablemessage.rabbitmq.api.spec.RabbitmqDestination;
 import org.dw.reliablemessage.rocketmq.api.spec.RocketmqDestination;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -62,10 +65,9 @@ public class ReliableMessageBenchmarkScenarioRunner {
             try (ReliableMessageResourceSampler sampler = new ReliableMessageResourceSampler()) {
                 sampler.start();
                 PhaseResult phaseResult = executePhase(runtime.gateway(), scenario, true, runId);
-                if (!runtime.messageTracker().awaitHandled(phaseResult.sentMessages(), Duration.ofSeconds(scenario.awaitSeconds()))
-                        && phaseResult.sentMessages() > 0) {
-                    System.err.println(runtime.buildDiagnostics(phaseResult.sentMessages()));
-                }
+                boolean completed = runtime.messageTracker().awaitHandled(
+                        phaseResult.sentMessages(),
+                        Duration.ofSeconds(scenario.awaitSeconds()));
                 ReliableMessageResourceMetrics resourceMetrics = sampler.stopAndSnapshot();
                 ReliableMessageBenchmarkResult result = new ReliableMessageBenchmarkResult(
                         scenario,
@@ -77,6 +79,9 @@ public class ReliableMessageBenchmarkScenarioRunner {
                         resourceMetrics.averageThreadCount(),
                         ReliableMessageLatencyMetrics.fromNanos(runtime.messageTracker().latenciesNanos())
                 );
+                if (!completed && phaseResult.sentMessages() > 0 && !result.stable()) {
+                    System.err.println(runtime.buildDiagnostics(phaseResult.sentMessages()));
+                }
                 ReliableMessageBenchmarkReportFiles reportFiles =
                         new ReliableMessageBenchmarkReportWriter().write(result, outputDirectory, runtime.objectMapper());
                 runtime.messageTracker().clear();
@@ -254,9 +259,24 @@ public class ReliableMessageBenchmarkScenarioRunner {
         @Override
         public String buildDiagnostics(long expectedMessages) {
             MongoTemplate mongoTemplate = context.getBean(MongoTemplate.class);
+            ReliableMessageListenerRegistrar listenerRegistrar = context.getBean(ReliableMessageListenerRegistrar.class);
+            ReliableMessageConsumerLifecycle lifecycle = context.getBean(ReliableMessageConsumerLifecycle.class);
+            String binderProvider = context.getBeanProvider(MessageTransportConsumerBinder.class)
+                    .getIfAvailable(() -> null) == null
+                    ? "none"
+                    : context.getBean(MessageTransportConsumerBinder.class).provider();
             return "provider=" + scenario.provider().id()
                     + ", expectedMessages=" + expectedMessages
                     + ", handledMessages=" + messageTracker().handledMessages()
+                    + ", lifecycleRunning=" + lifecycle.isRunning()
+                    + ", listenerCount=" + listenerRegistrar.getListenerRegistry().listeners().size()
+                    + ", listenerDefinitions=" + listenerRegistrar.getListenerRegistry().listeners().stream()
+                    .map(listener -> listener.definition().getId()
+                            + "[topic=" + listener.definition().getTopic()
+                            + ", group=" + listener.definition().getGroup()
+                            + ", concurrency=" + listener.definition().getConcurrency() + "]")
+                    .toList()
+                    + ", binderProvider=" + binderProvider
                     + ", consumerWorkLogCount=" + countCollection(mongoTemplate, org.dw.reliablemessage.core.support.ReliableMessageCollections.CONSUMER_WORK_LOG)
                     + ", providerDiagnostics=" + providerDiagnostics();
         }
@@ -428,7 +448,32 @@ public class ReliableMessageBenchmarkScenarioRunner {
             properties.put("rocketmq.name-server", "127.0.0.1:" + namesrvPort);
             properties.put("rocketmq.producer.group", "reliable-message-benchmark-producer-group");
         }
-        @Override protected String providerDiagnostics() { return "rocketmqTopic=" + DestinationResolver.ROCKET_TOPIC; }
+        @Override protected String providerDiagnostics() {
+            return "rocketmqTopic=" + DestinationResolver.ROCKET_TOPIC
+                    + ", topicStatus=" + execRocketmqAdmin("topicStatus", "-t", DestinationResolver.ROCKET_TOPIC)
+                    + ", consumerProgress=" + execRocketmqAdmin("consumerProgress", "-g", DestinationResolver.groupFor(scenario.provider()));
+        }
+
+        private String execRocketmqAdmin(String command, String... args) {
+            if (broker == null || !broker.isRunning()) {
+                return command + "=broker-not-running";
+            }
+            List<String> commandLine = new ArrayList<>();
+            commandLine.add("sh");
+            commandLine.add("mqadmin");
+            commandLine.add(command);
+            commandLine.add("-n");
+            commandLine.add("rmqnamesrv:9876");
+            commandLine.addAll(List.of(args));
+            try {
+                Container.ExecResult result = broker.execInContainer(commandLine.toArray(String[]::new));
+                return command + "(exit=" + result.getExitCode()
+                        + ", stdout=" + compact(result.getStdout())
+                        + ", stderr=" + compact(result.getStderr()) + ")";
+            } catch (Exception exception) {
+                return command + "=unavailable(" + exception.getClass().getSimpleName() + ":" + exception.getMessage() + ")";
+            }
+        }
     }
 
     private static final class DestinationResolver {
@@ -481,6 +526,14 @@ public class ReliableMessageBenchmarkScenarioRunner {
         } catch (Exception exception) {
             throw new IllegalStateException("无法分配可用端口", exception);
         }
+    }
+
+    private static String compact(String text) {
+        if (text == null || text.isBlank()) {
+            return "";
+        }
+        String compacted = text.replace('\r', ' ').replace('\n', ' ').replace('\t', ' ').replaceAll("\\s+", " ").trim();
+        return compacted.length() > 1_000 ? compacted.substring(0, 1_000) + "..." : compacted;
     }
 
     private static void sleepSilently(long millis) {

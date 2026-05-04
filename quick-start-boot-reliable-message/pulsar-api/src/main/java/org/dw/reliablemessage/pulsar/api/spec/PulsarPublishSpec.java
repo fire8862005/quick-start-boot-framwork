@@ -24,6 +24,7 @@ public final class PulsarPublishSpec<T> {
     private final String messageKey;
     private final T payload;
     private final String sourceSystem;
+    private final String businessDigest;
     private final Duration timeout;
     private final Map<String, String> properties;
 
@@ -36,6 +37,7 @@ public final class PulsarPublishSpec<T> {
         this.messageKey = requireText(builder.messageKey, "messageKey must not be blank");
         this.payload = builder.payload;
         this.sourceSystem = trimToEmpty(builder.sourceSystem);
+        this.businessDigest = trimToEmpty(builder.businessDigest);
         this.timeout = builder.timeout;
         this.properties = Map.copyOf(builder.properties);
     }
@@ -76,6 +78,10 @@ public final class PulsarPublishSpec<T> {
         return sourceSystem;
     }
 
+    public String getBusinessDigest() {
+        return businessDigest;
+    }
+
     public Duration getTimeout() {
         return timeout;
     }
@@ -91,6 +97,9 @@ public final class PulsarPublishSpec<T> {
      */
     public ReliableMessage<T> toReliableMessage() {
         ReliableMessage<T> message = ReliableMessage.of(destinationTopic(), type, subtype, messageKey, payload);
+        if (!businessDigest.isBlank()) {
+            message.setBusinessDigest(businessDigest);
+        }
         if (!sourceSystem.isBlank()) {
             message.setHeader(new ReliableMessageHeader(null, null, sourceSystem, null, Instant.now()));
         }
@@ -126,6 +135,7 @@ public final class PulsarPublishSpec<T> {
         private String messageKey;
         private T payload;
         private String sourceSystem;
+        private String businessDigest;
         private Duration timeout;
         private final Map<String, String> properties = new LinkedHashMap<>();
 
@@ -166,6 +176,17 @@ public final class PulsarPublishSpec<T> {
 
         public Builder<T> sourceSystem(String sourceSystem) {
             this.sourceSystem = sourceSystem;
+            return this;
+        }
+
+        /**
+         * 声明稳定业务语义指纹，避免 expert API 重试时退回到 messageId / createdAt 兜底指纹。
+         *
+         * @param businessDigest 业务语义指纹
+         * @return builder
+         */
+        public Builder<T> businessDigest(String businessDigest) {
+            this.businessDigest = businessDigest;
             return this;
         }
 

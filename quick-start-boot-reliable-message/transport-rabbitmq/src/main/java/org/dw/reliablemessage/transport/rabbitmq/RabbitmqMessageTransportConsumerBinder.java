@@ -41,6 +41,11 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
     }
 
     @Override
+    public String provider() {
+        return "rabbitmq";
+    }
+
+    @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
                                                      MessageTransportBatchListener batchListener,
                                                      TransportConsumerRebalanceListener rebalanceListener) {
@@ -168,12 +173,7 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         }
 
         @Override
-        public void acknowledge() {
-            doAcknowledge();
-        }
-
-        @Override
-        public void acknowledge(int index) {
+        public void acknowledgeAll() {
             doAcknowledge();
         }
 

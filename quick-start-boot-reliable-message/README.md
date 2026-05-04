@@ -325,11 +325,18 @@ quick:
         # 逻辑订阅只放共通运行特征。
         concurrency: 1
         timeout: 15s
-        # 可选值：BLOCK / PARK_AND_ADVANCE。
+        # 可选值：BLOCK / PARK_AND_ADVANCE / RETRY_THEN_BLOCK / RETRY_THEN_PARK。
         # 推荐直接写枚举常量名；写成其他值会在启动阶段绑定或校验失败。
-        # 默认 BLOCK 表示前一条失败仍会阻断同分区后续连续区间 ack。
-        # 只有明确接受失败消息旁路的订阅，才建议改成 PARK_AND_ADVANCE。
+        # 默认 BLOCK 表示业务失败不做应用侧重试，等待 MQ 后续重投并阻断同分区连续区间 ack。
+        # 只有明确希望框架接管应用侧延迟重试时，才配置 RETRY_THEN_BLOCK 或 RETRY_THEN_PARK。
         failure-policy: BLOCK
+        retry:
+          # 仅在 RETRY_THEN_BLOCK / RETRY_THEN_PARK 下生效；非 retry 策略下配置会输出 warning。
+          # max-attempts 包含首次业务处理，3 表示“首次处理 + 最多 2 次后台应用侧重试”。
+          max-attempts: 3
+          initial-backoff: 1s
+          multiplier: 2.0
+          max-backoff: 30s
 
     producer:
       # 同步发送默认超时；业务未显式覆盖时生效。
@@ -349,6 +356,7 @@ quick:
 
     ops:
       # 1 期运维止血入口默认关闭；显式开启后才会注册 Actuator Endpoint。
+      # 如果订阅使用 PARK_AND_ADVANCE，启动时会在该入口未开启时输出告警，提醒人工回放路径。
       enabled: false
 
     kafka:
@@ -593,12 +601,16 @@ quick:
 
 合法值：
 
-- `BLOCK`
-  - 默认值
-  - 表示前面存在未解决失败记录时，继续阻断同分区后续连续区间 ack
-- `PARK_AND_ADVANCE`
-  - 表示在符合条件的失败场景下，先写停车记录，再放行后续 ack
-  - 只适合明确接受失败消息旁路的订阅
+| 值 | 是否应用侧重试 | 重试耗尽后的行为 | 是否推进后续 ack | 适用场景 |
+| --- | --- | --- | --- | --- |
+| `BLOCK` | 否 | 保持失败阻断，等待 MQ 重投或人工介入 | 否 | 默认同分区执行与提交阻断语义，不希望框架在业务侧循环重试 |
+| `PARK_AND_ADVANCE` | 否 | 直接写入停车场 | 是 | 明确接受失败消息旁路，后续由人工回放 |
+| `RETRY_THEN_BLOCK` | 是 | 切到重试耗尽阻断态，等待 MQ 重投或人工介入 | 否 | 希望框架先做订阅级延迟重试，同时保持同分区执行与提交阻断 |
+| `RETRY_THEN_PARK` | 是 | 写入停车场 | 是 | 希望先自动延迟重试，仍失败后隔离问题消息 |
+
+`retry` 配置只对 `RETRY_THEN_BLOCK` 和 `RETRY_THEN_PARK` 生效。若订阅仍使用 `BLOCK` 或 `PARK_AND_ADVANCE`，但配置了 `retry` 字段，框架启动时会输出 warning，提醒该配置不会生效。
+
+`retry.max-attempts` 表示总尝试次数，包含首次业务处理。例如 `max-attempts: 3` 表示首次消费线程处理失败后，后台最多再执行 2 次应用侧延迟重试。
 
 推荐写法：
 
@@ -608,8 +620,15 @@ quick:
     subscriptions:
       orderPaid:
         # 推荐直接写枚举常量名，不要写 block、park-and-advance 这类自由变体。
-        failure-policy: BLOCK
+        failure-policy: RETRY_THEN_BLOCK
+        retry:
+          max-attempts: 3
+          initial-backoff: 1s
+          multiplier: 2.0
+          max-backoff: 30s
 ```
+
+首版只支持订阅级 `retry` 配置，不支持在 listener 注解上覆盖。首次业务失败进入 retry handoff 时，框架会同时保存 retry task、把 claim 切到 `RETRY_WAITING`，并写入 `reliable_message_consumer_block_log` 作为同分区持久化阻断账本；当前失败投递可以完成 ack/offset 提交，但同批次同分区后续记录不会进入 listener，也不会越过该 handoff barrier。后台应用侧 retry 成功或最终停车后，框架只解除自己的持久化 block；是否能立即让 broker 侧提交/投递表现发生变化，取决于具体 provider 的 ack/redelivery 能力，框架不再提供跨 MQ 的通用主动恢复命令。
 
 #### `subscription-type`
 
@@ -729,6 +748,12 @@ quick:
   - 但会输出 warning，提醒尽快补齐
 - 如果你希望在接入阶段就强制收口
   - 可以把 `strict-business-digest` 打开
+
+直接 API / expert API 路径同样遵循这个原则：如果调用方没有手工设置 `businessDigest`，框架会基于
+`topic + type + subtype + messageKey + 规范化 payload` 生成兜底 digest，并输出一次 warning。
+兜底 digest 不再包含 `messageId`、`createdAt` 这类每次发送都可能变化的字段，因此同一业务内容重试时可以保持稳定；
+但如果业务上存在“相同 `messageKey` + 相同 payload 仍是两条不同合法消息”的场景，仍应显式设置 `businessDigest`，
+或优先改用命名发布器的 `business-digest-template`。
 
 ### 5.2 顶层配置模型
 
@@ -1316,11 +1341,12 @@ public class ReliableMessageStartGate {
 
 ### 6.4 当前消费去重与 ack 语义
 
-当前消费运行时已经收敛成“双策略、默认阻断”：
+当前消费运行时已经收敛成“四策略、默认阻断”：
 
 - `BLOCK`
   - 默认策略
-  - 任何未解决失败都会继续阻断同分区后续连续区间 ack
+  - 不做应用侧重试
+  - 任何未解决失败都会阻断同分区后续 listener 派发和连续区间 ack，等待 MQ 后续重投或人工介入
 - `PARK_AND_ADVANCE`
   - 仅对显式配置的订阅生效
   - 当前只会把 `DECODE_FAIL`、`HANDLE_FAIL` 写入停车场后再放行后续 ack
@@ -1328,16 +1354,54 @@ public class ReliableMessageStartGate {
   - `IN_PROGRESS`、`CONSUME_FAIL` 仍然保持阻断
   - 失败消息需要后续人工回放，不提供自动重放
   - 1 期人工回放只支持单条、按 `parkedId` 执行，并且要求集群级防重放
+  - 如果 `quick.reliable-message.ops.enabled=false`，框架启动时会输出告警和 Actuator 回放路径，避免停车消息长期无人处理
+- `RETRY_THEN_BLOCK`
+  - 业务处理失败后，先按订阅级 `retry` 配置保存持久化 retry task
+  - retry 等待期间，消费 claim 会切到 `RETRY_WAITING`，同时写入持久化 block ledger，避免 MQ redelivery 在后台 retry 到期前重复执行业务，也避免同分区后续消息进入 listener 或越过失败点提交
+  - retry 成功后，claim 切到 `CONSUMED`，框架删除 block；后续 broker 投递若再次到达，会命中重复消费路径并推进可提交区间
+  - retry 耗尽后，claim 切到 `RETRY_EXHAUSTED`，block 标记为 `RETRY_EXHAUSTED` 并继续保留，不再被普通 `FAILED` 抢占逻辑重新执行
+- `RETRY_THEN_PARK`
+  - 业务处理失败后，同样先做持久化应用侧 retry
+  - retry 耗尽后写入停车场，并把 claim 切到 `PARKED`
+  - 停车完成后删除 block；框架语义上允许后续同分区消息继续派发，实际 broker 侧何时再次投递或提交由 provider 自身机制决定
 
-默认 `BLOCK` 下，消费运行时按“按处理结果决定是否进入连续区间 ack”收敛，语义如下：
+四种策略的差异可以按下面这张表理解：
 
-| 处理结果 | 是否记为已完成 | 是否允许进入连续区间 ack | 说明 |
-| --- | --- | --- | --- |
-| `SUCCESS` | 是 | 是 | 消息成功处理并可推进提交 |
-| `DUPLICATE` | 是 | 是 | 已经被成功处理过，本次直接放行提交 |
-| `DECODE_FAIL` | 否 | 否 | 解码失败会阻断连续提交 |
-| `HANDLE_FAIL` | 否 | 否 | 业务处理失败会阻断连续提交 |
-| `CONSUME_FAIL` | 否 | 否 | 消费基础设施失败会阻断连续提交 |
+| 策略 | 首次业务失败后 | 后台应用侧 retry | 最终失败后 | 执行与 ack 语义 |
+| --- | --- | --- | --- | --- |
+| `BLOCK` | 标记失败阻断 | 不做 | 等待 MQ 重投或人工介入 | 阻断同分区后续 listener 与 ack |
+| `PARK_AND_ADVANCE` | 写停车场 | 不做 | 已停车 | 放行后续 ack |
+| `RETRY_THEN_BLOCK` | 保存 retry task、切到 `RETRY_WAITING`、写 block ledger，当前投递完成 handoff | 按 `retry` 配置延迟执行并持有 retry lease | 切到 `RETRY_EXHAUSTED`，block 标记耗尽并保留 | retry 期间和耗尽后都阻断同分区后续 listener 与 ack |
+| `RETRY_THEN_PARK` | 保存 retry task、切到 `RETRY_WAITING`、写 block ledger，当前投递完成 handoff | 按 `retry` 配置延迟执行并持有 retry lease | 写停车场并切到 `PARKED`，删除 block | retry 期间阻断，停车后框架放行 |
+
+应用侧 retry 的推荐配置如下：
+
+```yaml
+quick:
+  reliable-message:
+    subscriptions:
+      orderPaid:
+        failure-policy: RETRY_THEN_BLOCK
+        retry:
+          max-attempts: 3
+          initial-backoff: 1s
+          multiplier: 2.0
+          max-backoff: 30s
+```
+
+如果 `failure-policy` 不是 `RETRY_THEN_BLOCK` 或 `RETRY_THEN_PARK`，但显式配置了 `retry`，框架启动时会输出 warning。这样做是为了避免用户误以为 `BLOCK` 会自动做应用侧重试；`BLOCK` 的语义仍然是“不做应用侧 retry，只阻断等待 MQ 重投”。
+
+默认 `BLOCK` 下，消费运行时按“同分区前缀派发 + 连续区间 ack”收敛，语义如下：
+
+| 处理结果 | 是否记为已完成 | 是否允许派发同分区后续 listener | 是否允许进入连续区间 ack | 说明 |
+| --- | --- | --- | --- | --- |
+| `SUCCESS` | 是 | 是 | 是 | 消息成功处理并可推进提交 |
+| `DUPLICATE` | 是 | 是 | 是 | 已经被成功处理过，本次直接放行提交 |
+| `PARKED` / `PARKED_DUPLICATE` | 是 | 是 | 是 | 显式停车策略下允许失败消息旁路 |
+| `RETRY_HANDOFF` | 是 | 否 | 只提交到当前失败投递 | 当前消息已交给后台 retry，后续同分区先阻断 |
+| `DECODE_FAIL` | 否 | 否 | 否 | 解码失败会阻断业务派发和连续提交 |
+| `HANDLE_FAIL` | 否 | 否 | 否 | 业务处理失败会阻断业务派发和连续提交 |
+| `CONSUME_FAIL` | 否 | 否 | 否 | 消费基础设施失败会阻断业务派发和连续提交 |
 
 还有三条当前实现已经固定的重要事实：
 
@@ -1345,18 +1409,35 @@ public class ReliableMessageStartGate {
    - 避免并发重复消费同一条消息
 2. 业务处理失败时会回滚 claim
    - 避免失败消息被错误标记为“已经消费完成”
-3. 当失败记录阻断连续提交时，会记录 `rm.consume.blocked`
-   - 便于日志平台和 Grafana 时间线直接看出“为什么后面的消息还没 ack”
+3. 当失败记录阻断同分区后续派发或连续提交时，会记录 `rm.consume.blocked`
+   - 便于日志平台和 Grafana 时间线直接看出“为什么后面的消息还没进入 listener 或还没 ack”
 4. 当订阅显式改成 `PARK_AND_ADVANCE` 时，会额外记录 `rm.consume.parked`
    - 表示该条消息已经进入停车场，当前分区后续 ack 不再继续被它连坐
 5. 停车后的人工回放入口走 Actuator
    - `pause/resume/triggerCompensationNow` 只作用于当前实例
    - Kafka 的 `pause/resume` 走原生 container pause/resume；Pulsar 走“保留 consumer、暂停继续 receive”的软暂停，避免 pause 期间把在途 ack 一并打断
    - `replayParked` 按 `parkedId` 单条回放，并通过停车记录租约 + 续租心跳做集群级防重放
+   - Endpoint id 是 `reliableMessageOps`；查询停车记录使用 `GET /actuator/reliableMessageOps/parked`，单条回放使用 `POST /actuator/reliableMessageOps/replayParked?parkedId=<parkedId>`
+   - 该入口默认不启用；使用 `PARK_AND_ADVANCE` 时建议同时配置 `quick.reliable-message.ops.enabled=true`，并按团队安全策略暴露对应 Actuator endpoint
 6. 停车流程会先写停车记录，再切 claim 到 `PARKED`
    - 如果第二步失败，框架会回滚刚写入的停车记录，避免留下“记录看起来可回放，但 claim 实际还没 parked”的脏数据
+7. 后台应用侧 retry 会对 retry task 做 owner 续租
+   - 如果续租失败，当前实例不会再写 claim、retry task 或 block 的终态，只释放当前 owner，等待后续扫描重新抢占
 
 ## 7. provider 能力分层与扩展边界
+
+### 7.0 provider 消费提交能力矩阵
+
+框架只承诺自己的 claim、retry task、block ledger、停车场和可观测性语义；provider 层只暴露真实具备的提交能力，不再伪造跨 MQ 一致的“主动恢复提交”。
+
+| Provider | 当前批次形态 | 批内前缀 ack | 主动恢复提交 |
+| --- | --- | --- | --- |
+| Kafka | 支持批量 | 支持，使用 Spring Kafka indexed acknowledge | 不提供通用命令，依赖 provider 后续投递和框架重复消费路径推进 |
+| RocketMQ | 支持批量 | 支持，使用 `ackIndex` | 不提供通用命令，依赖 provider 后续投递和框架重复消费路径推进 |
+| RabbitMQ | 当前按单条消息回调 | 不提供跨多条前缀 ack；`index=0` 等同确认当前消息 | 不提供通用命令，依赖 broker 后续投递和框架重复消费路径推进 |
+| Pulsar | 当前按单条消息回调 | 不提供跨多条前缀 ack；`index=0` 等同确认当前消息 | 不提供通用命令，依赖 broker 后续投递和框架重复消费路径推进 |
+
+这意味着：如果框架需要提交“批次前缀但不是整批”，只有声明支持前缀 ack 的 provider 才能承载；不支持前缀 ack 的 provider 必须保持单消息批次，避免把部分提交误扩大成整批确认。
 
 ### 7.1 provider expert API 该做什么
 

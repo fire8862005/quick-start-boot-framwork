@@ -59,7 +59,9 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
                 "",
                 concurrency,
                 kafkaSubscription.getTimeout() != null ? kafkaSubscription.getTimeout() : logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy()
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(),
+                logicalSubscription.isRetryConfigured()
         );
     }
 

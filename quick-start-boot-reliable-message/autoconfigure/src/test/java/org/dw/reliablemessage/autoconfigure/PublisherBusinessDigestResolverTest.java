@@ -27,7 +27,10 @@ class PublisherBusinessDigestResolverTest {
                 "orderPaid",
                 "",
                 false,
-                java.time.Duration.ofSeconds(3)
+                java.time.Duration.ofSeconds(3),
+                java.time.Duration.ofMinutes(6),
+                java.time.Duration.ofMinutes(15),
+                5
         );
 
         String first = resolver.resolve(publisher, "ORD-1", new Payload("demo"));

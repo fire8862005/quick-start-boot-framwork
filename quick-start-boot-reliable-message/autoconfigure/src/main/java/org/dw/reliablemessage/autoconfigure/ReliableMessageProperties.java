@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
+import org.dw.reliablemessage.api.listener.ConsumerRetryOptions;
 import org.dw.reliablemessage.pulsar.api.spec.PulsarSubscriptionType;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -42,6 +43,13 @@ public class ReliableMessageProperties {
 
     private static Duration requirePositive(Duration value, String property) {
         if (value == null || value.isZero() || value.isNegative()) {
+            throw new IllegalArgumentException(property + " 必须大于 0，当前值=" + value);
+        }
+        return value;
+    }
+
+    private static double requirePositive(double value, String property) {
+        if (value <= 0.0d) {
             throw new IllegalArgumentException(property + " 必须大于 0，当前值=" + value);
         }
         return value;
@@ -180,6 +188,18 @@ public class ReliableMessageProperties {
          * `{payload.xxx}`。
          */
         private String businessDigestTemplate = "";
+        /**
+         * 当前逻辑发布器的 READY 补偿等待时间覆盖值；为空时使用全局补偿配置。
+         */
+        private Duration readyResendDelay;
+        /**
+         * 当前逻辑发布器的死信时长覆盖值；为空时使用全局补偿配置。
+         */
+        private Duration deadAfter;
+        /**
+         * 当前逻辑发布器的最大重试次数覆盖值；为空时使用全局补偿配置。
+         */
+        private Integer maxRetryTimes;
 
         public String getType() {
             return type;
@@ -220,6 +240,34 @@ public class ReliableMessageProperties {
         public void setBusinessDigestTemplate(String businessDigestTemplate) {
             this.businessDigestTemplate = businessDigestTemplate;
         }
+
+        public Duration getReadyResendDelay() {
+            return readyResendDelay;
+        }
+
+        public void setReadyResendDelay(Duration readyResendDelay) {
+            this.readyResendDelay = requirePositive(readyResendDelay, "quick.reliable-message.publishers.<name>.ready-resend-delay");
+        }
+
+        public Duration getDeadAfter() {
+            return deadAfter;
+        }
+
+        public void setDeadAfter(Duration deadAfter) {
+            this.deadAfter = requirePositive(deadAfter, "quick.reliable-message.publishers.<name>.dead-after");
+        }
+
+        public Integer getMaxRetryTimes() {
+            return maxRetryTimes;
+        }
+
+        public void setMaxRetryTimes(Integer maxRetryTimes) {
+            if (maxRetryTimes == null) {
+                this.maxRetryTimes = null;
+                return;
+            }
+            this.maxRetryTimes = requirePositiveOrZero(maxRetryTimes, "quick.reliable-message.publishers.<name>.max-retry-times");
+        }
     }
 
     /**
@@ -245,6 +293,10 @@ public class ReliableMessageProperties {
          * 切到 `PARK_AND_ADVANCE` 后，框架会先写停车记录，再放行后续 ack。
          */
         private ConsumerFailurePolicy failurePolicy = ConsumerFailurePolicy.BLOCK;
+        /**
+         * 应用侧重试配置；仅在 RETRY_THEN_BLOCK / RETRY_THEN_PARK 策略下生效。
+         */
+        private final Retry retry = new Retry();
 
         public Integer getConcurrency() {
             return concurrency;
@@ -268,6 +320,78 @@ public class ReliableMessageProperties {
 
         public void setFailurePolicy(ConsumerFailurePolicy failurePolicy) {
             this.failurePolicy = failurePolicy;
+        }
+
+        public Retry getRetry() {
+            return retry;
+        }
+
+        public ConsumerRetryOptions toRetryOptions() {
+            return new ConsumerRetryOptions(
+                    retry.getMaxAttempts(),
+                    retry.getInitialBackoff(),
+                    retry.getMultiplier(),
+                    retry.getMaxBackoff()
+            );
+        }
+
+        public boolean isRetryConfigured() {
+            return retry.isConfigured();
+        }
+
+        /**
+         * 订阅级应用侧重试参数。
+         */
+        public static class Retry {
+            private int maxAttempts = 3;
+            private Duration initialBackoff = Duration.ofSeconds(1);
+            private double multiplier = 2.0d;
+            private Duration maxBackoff = Duration.ofSeconds(30);
+            private boolean configured;
+
+            public int getMaxAttempts() {
+                return maxAttempts;
+            }
+
+            public void setMaxAttempts(int maxAttempts) {
+                this.maxAttempts = requirePositive(maxAttempts,
+                        "quick.reliable-message.subscriptions.<name>.retry.max-attempts");
+                this.configured = true;
+            }
+
+            public Duration getInitialBackoff() {
+                return initialBackoff;
+            }
+
+            public void setInitialBackoff(Duration initialBackoff) {
+                this.initialBackoff = requirePositive(initialBackoff,
+                        "quick.reliable-message.subscriptions.<name>.retry.initial-backoff");
+                this.configured = true;
+            }
+
+            public double getMultiplier() {
+                return multiplier;
+            }
+
+            public void setMultiplier(double multiplier) {
+                this.multiplier = requirePositive(multiplier,
+                        "quick.reliable-message.subscriptions.<name>.retry.multiplier");
+                this.configured = true;
+            }
+
+            public Duration getMaxBackoff() {
+                return maxBackoff;
+            }
+
+            public void setMaxBackoff(Duration maxBackoff) {
+                this.maxBackoff = requirePositive(maxBackoff,
+                        "quick.reliable-message.subscriptions.<name>.retry.max-backoff");
+                this.configured = true;
+            }
+
+            public boolean isConfigured() {
+                return configured;
+            }
         }
     }
 

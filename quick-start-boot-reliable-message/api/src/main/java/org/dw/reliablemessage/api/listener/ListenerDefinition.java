@@ -21,6 +21,8 @@ public final class ListenerDefinition implements Serializable {
     private final int concurrency;
     private final Duration timeout;
     private final ConsumerFailurePolicy failurePolicy;
+    private final ConsumerRetryOptions retryOptions;
+    private final boolean retryConfigured;
     private final Class<?> payloadType;
 
     private ListenerDefinition(Builder builder) {
@@ -36,6 +38,8 @@ public final class ListenerDefinition implements Serializable {
         this.concurrency = builder.concurrency;
         this.timeout = builder.timeout;
         this.failurePolicy = builder.failurePolicy;
+        this.retryOptions = builder.retryOptions == null ? ConsumerRetryOptions.defaults() : builder.retryOptions;
+        this.retryConfigured = builder.retryConfigured;
         this.payloadType = Objects.requireNonNull(builder.payloadType, "payloadType must not be null");
         if (this.subscription.isBlank() && this.topic.isBlank()) {
             throw new IllegalArgumentException("topic or subscription must not be blank");
@@ -102,6 +106,14 @@ public final class ListenerDefinition implements Serializable {
         return failurePolicy;
     }
 
+    public ConsumerRetryOptions getRetryOptions() {
+        return retryOptions;
+    }
+
+    public boolean isRetryConfigured() {
+        return retryConfigured;
+    }
+
     public Class<?> getPayloadType() {
         return payloadType;
     }
@@ -125,6 +137,8 @@ public final class ListenerDefinition implements Serializable {
                 ", concurrency=" + concurrency +
                 ", timeout=" + timeout +
                 ", failurePolicy=" + failurePolicy +
+                ", retryOptions=" + retryOptions +
+                ", retryConfigured=" + retryConfigured +
                 ", payloadType=" + payloadType +
                 '}';
     }
@@ -132,7 +146,7 @@ public final class ListenerDefinition implements Serializable {
     @Override
     public int hashCode() {
         return Objects.hash(id, mode, beanName, methodName, subscription, topic, group, clientIdPrefix,
-                subscriptionType, concurrency, timeout, failurePolicy, payloadType);
+                subscriptionType, concurrency, timeout, failurePolicy, retryOptions, retryConfigured, payloadType);
     }
 
     @Override
@@ -155,6 +169,8 @@ public final class ListenerDefinition implements Serializable {
                 && concurrency == other.concurrency
                 && Objects.equals(timeout, other.timeout)
                 && failurePolicy == other.failurePolicy
+                && Objects.equals(retryOptions, other.retryOptions)
+                && retryConfigured == other.retryConfigured
                 && Objects.equals(payloadType, other.payloadType);
     }
 
@@ -182,6 +198,8 @@ public final class ListenerDefinition implements Serializable {
         private int concurrency;
         private Duration timeout;
         private ConsumerFailurePolicy failurePolicy;
+        private ConsumerRetryOptions retryOptions;
+        private boolean retryConfigured;
         private final Class<?> payloadType;
 
         private Builder(ListenerMode mode, String beanName, Class<?> payloadType) {
@@ -237,6 +255,16 @@ public final class ListenerDefinition implements Serializable {
 
         public Builder failurePolicy(ConsumerFailurePolicy failurePolicy) {
             this.failurePolicy = failurePolicy;
+            return this;
+        }
+
+        public Builder retryOptions(ConsumerRetryOptions retryOptions) {
+            this.retryOptions = retryOptions;
+            return this;
+        }
+
+        public Builder retryConfigured(boolean retryConfigured) {
+            this.retryConfigured = retryConfigured;
             return this;
         }
 

@@ -53,6 +53,11 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
     }
 
     @Override
+    public String provider() {
+        return "kafka";
+    }
+
+    @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
                                                      MessageTransportBatchListener batchListener,
                                                      TransportConsumerRebalanceListener rebalanceListener) {
@@ -213,12 +218,17 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         }
 
         @Override
-        public void acknowledge() {
+        public void acknowledgeAll() {
             acknowledgment.acknowledge();
         }
 
         @Override
-        public void acknowledge(int index) {
+        public boolean supportsPrefixAcknowledge() {
+            return true;
+        }
+
+        @Override
+        public void acknowledgePrefix(int index) {
             acknowledgment.acknowledge(index);
         }
     }

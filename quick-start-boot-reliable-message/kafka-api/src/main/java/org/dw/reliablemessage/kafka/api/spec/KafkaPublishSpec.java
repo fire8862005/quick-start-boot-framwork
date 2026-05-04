@@ -22,6 +22,7 @@ public final class KafkaPublishSpec<T> {
     private final String messageKey;
     private final T payload;
     private final String sourceSystem;
+    private final String businessDigest;
     private final Integer partition;
     private final Duration timeout;
     private final Map<String, String> headers;
@@ -33,6 +34,7 @@ public final class KafkaPublishSpec<T> {
         this.messageKey = requireText(builder.messageKey, "messageKey must not be blank");
         this.payload = builder.payload;
         this.sourceSystem = builder.sourceSystem == null ? "" : builder.sourceSystem.trim();
+        this.businessDigest = builder.businessDigest == null ? "" : builder.businessDigest.trim();
         this.partition = requirePartition(builder.partition);
         this.timeout = builder.timeout;
         this.headers = Map.copyOf(builder.headers);
@@ -66,6 +68,10 @@ public final class KafkaPublishSpec<T> {
         return sourceSystem;
     }
 
+    public String getBusinessDigest() {
+        return businessDigest;
+    }
+
     public Integer getPartition() {
         return partition;
     }
@@ -85,6 +91,9 @@ public final class KafkaPublishSpec<T> {
      */
     public ReliableMessage<T> toReliableMessage() {
         ReliableMessage<T> message = ReliableMessage.of(topic, type, subtype, messageKey, payload);
+        if (!businessDigest.isBlank()) {
+            message.setBusinessDigest(businessDigest);
+        }
         if (!sourceSystem.isBlank()) {
             message.setHeader(new ReliableMessageHeader(null, null, sourceSystem, null, Instant.now()));
         }
@@ -112,6 +121,7 @@ public final class KafkaPublishSpec<T> {
         private String messageKey;
         private T payload;
         private String sourceSystem;
+        private String businessDigest;
         private Integer partition;
         private Duration timeout;
         private final Map<String, String> headers = new LinkedHashMap<>();
@@ -143,6 +153,17 @@ public final class KafkaPublishSpec<T> {
 
         public Builder<T> sourceSystem(String sourceSystem) {
             this.sourceSystem = sourceSystem;
+            return this;
+        }
+
+        /**
+         * 声明稳定业务语义指纹，避免 expert API 重试时退回到 messageId / createdAt 兜底指纹。
+         *
+         * @param businessDigest 业务语义指纹
+         * @return builder
+         */
+        public Builder<T> businessDigest(String businessDigest) {
+            this.businessDigest = businessDigest;
             return this;
         }
 

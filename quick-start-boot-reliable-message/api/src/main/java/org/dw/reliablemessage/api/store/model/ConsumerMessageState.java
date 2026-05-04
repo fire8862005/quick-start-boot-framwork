@@ -11,6 +11,16 @@ public enum ConsumerMessageState {
     PROCESSING,
 
     /**
+     * 当前消息已经转入应用侧延迟重试队列，等待框架重试线程接管。
+     */
+    RETRY_WAITING,
+
+    /**
+     * 应用侧重试次数已经耗尽，当前消息继续阻断 ack，等待 MQ 重投或人工介入。
+     */
+    RETRY_EXHAUSTED,
+
+    /**
      * 当前消息已经成功处理完成，可直接视为重复消费。
      */
     CONSUMED,

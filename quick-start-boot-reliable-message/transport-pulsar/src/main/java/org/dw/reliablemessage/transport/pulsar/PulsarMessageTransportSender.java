@@ -47,6 +47,11 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
     }
 
     @Override
+    public String provider() {
+        return "pulsar";
+    }
+
+    @Override
     public java.util.concurrent.CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
         String payload = digestGenerator.serialize(message);
         String key = message.getMessageKey() == null ? message.getHeader().messageId() : message.getMessageKey();

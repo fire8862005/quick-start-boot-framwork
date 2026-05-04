@@ -339,6 +339,43 @@ class ReliableMessageDispatcherTest {
         verify(transportSender, org.mockito.Mockito.times(2)).send(any(ReliableMessage.class));
     }
 
+    @Test
+    void shouldSnapshotPublisherCompensationProfileIntoProcessingRecord() {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = new ReliableMessageRecordFactory(digestGenerator);
+        ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "KEY", "payload");
+        message.setDigest("digest-a");
+        message.setHeader(new org.dw.reliablemessage.api.model.ReliableMessageHeader("message-a", "source-a", "source", "127.0.0.1", Instant.now()));
+        org.mockito.Mockito.doReturn(message).when(normalizer).normalize(any(ReliableMessage.class));
+        when(digestGenerator.serialize(message)).thenReturn("{\"payload\":\"payload\"}");
+        when(transportSender.send(any(ReliableMessage.class))).thenReturn(CompletableFuture.completedFuture(
+                new TransportSendResult("topic-a", 0, 1L)
+        ));
+        when(producerLogStore.findProcessingRecord("digest-a")).thenReturn(Optional.of(buildProcessingRecord()));
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, null);
+
+        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
+                "orderPaid",
+                "kafka",
+                Duration.ofSeconds(30),
+                Duration.ofMinutes(2),
+                7
+        ));
+        try {
+            dispatcher.sendSync(message, Duration.ofSeconds(3));
+        } finally {
+            ReliableMessageSendMetadataHolder.clear();
+        }
+
+        verify(producerLogStore).saveProcessingRecord(org.mockito.ArgumentMatchers.argThat(record ->
+                Duration.ofSeconds(30).equals(record.readyResendDelay())
+                        && Duration.ofMinutes(2).equals(record.deadAfter())
+                        && Integer.valueOf(7).equals(record.maxRetryTimes())));
+    }
+
     private ReliableMessageDispatcher newDispatcher(MessageTransportSender transportSender,
                                                     ProducerLogStore producerLogStore,
                                                     ReliableMessageNormalizer normalizer,

@@ -13,6 +13,7 @@ import org.apache.rocketmq.client.consumer.DefaultMQPushConsumer;
 import org.apache.rocketmq.client.consumer.listener.ConsumeConcurrentlyStatus;
 import org.apache.rocketmq.client.consumer.listener.MessageListenerConcurrently;
 import org.apache.rocketmq.client.consumer.listener.MessageListenerOrderly;
+import org.apache.rocketmq.common.consumer.ConsumeFromWhere;
 import org.apache.rocketmq.spring.autoconfigure.RocketMQProperties;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -54,6 +55,16 @@ class RocketmqMessageTransportConsumerBinderTest {
         assertThat(consumer.isVipChannelEnabled()).isFalse();
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(consumer, "rpcHook"))
                 .isInstanceOf(AclClientRPCHook.class);
+    }
+
+    @Test
+    void shouldConsumeFromFirstOffsetByDefaultForReliableDelivery() {
+        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(new RocketMQProperties(), List.of());
+
+        DefaultMQPushConsumer consumer = createConsumer(binder,
+                buildRegisteredListener("rocketmq://destination?topic=demo-topic&tag=order-paid", 1));
+
+        assertThat(consumer.getConsumeFromWhere()).isEqualTo(ConsumeFromWhere.CONSUME_FROM_FIRST_OFFSET);
     }
 
     @Test

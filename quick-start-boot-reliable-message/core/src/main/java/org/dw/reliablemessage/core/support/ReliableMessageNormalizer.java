@@ -1,7 +1,10 @@
 package org.dw.reliablemessage.core.support;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.apache.commons.logging.Log;
+import org.apache.commons.logging.LogFactory;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageBody;
@@ -14,6 +17,9 @@ import quick.start.boot.core.utils.UniqueIdGeneratorUtil;
  * 可靠消息标准化器。
  */
 public class ReliableMessageNormalizer {
+
+    private static final Log LOGGER = LogFactory.getLog(ReliableMessageNormalizer.class);
+    private static final AtomicBoolean FALLBACK_DIGEST_WARNED = new AtomicBoolean();
 
     private final ReliableMessageDigestGenerator digestGenerator;
     private final String sourceSystem;
@@ -61,7 +67,21 @@ public class ReliableMessageNormalizer {
         normalized.setBusinessDigest(source.getBusinessDigest());
         normalized.setHeader(normalizedHeader);
         normalized.setBody(new ReliableMessageBody<>(messageKey == null || messageKey.isBlank() ? messageId : messageKey, source.getPayload()));
-        normalized.setDigest(source.getDigest() == null || source.getDigest().isBlank() ? digestGenerator.generate(normalized) : source.getDigest());
+        boolean needsFallbackDigest = source.getDigest() == null || source.getDigest().isBlank();
+        if (needsFallbackDigest && (source.getBusinessDigest() == null || source.getBusinessDigest().isBlank())) {
+            warnFallbackDigestIfNecessary();
+        }
+        normalized.setDigest(needsFallbackDigest ? digestGenerator.generate(normalized) : source.getDigest());
         return normalized;
+    }
+
+    private void warnFallbackDigestIfNecessary() {
+        if (!FALLBACK_DIGEST_WARNED.compareAndSet(false, true)) {
+            return;
+        }
+        LOGGER.warn("可靠消息未显式设置 businessDigest，当前将使用框架兜底 digest 策略。"
+                + "兜底策略基于 topic/type/subtype/messageKey/payload 生成稳定摘要，不再包含 messageId/createdAt。"
+                + "如果相同 messageKey 和 payload 在业务上可能代表不同合法消息，请显式设置 businessDigest "
+                + "或在命名发布器中配置 businessDigestTemplate。");
     }
 }

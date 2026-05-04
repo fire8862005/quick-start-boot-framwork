@@ -36,6 +36,29 @@ class ReliableMessageDigestGeneratorTest {
         assertThat(digestGenerator.generate(first)).isEqualTo(digestGenerator.generate(second));
     }
 
+    @Test
+    void shouldIgnoreVolatileHeaderFieldsWhenUsingFallbackDigest() {
+        ReliableMessageDigestGenerator digestGenerator = new ReliableMessageDigestGenerator(newObjectMapper());
+        ReliableMessage<String> first = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1", "payload");
+        first.setHeader(new ReliableMessageHeader(
+                "message-1",
+                "message-1",
+                "source",
+                "127.0.0.1",
+                Instant.parse("2026-03-23T00:00:00Z")
+        ));
+        ReliableMessage<String> second = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1", "payload");
+        second.setHeader(new ReliableMessageHeader(
+                "message-2",
+                "message-2",
+                "source",
+                "127.0.0.1",
+                Instant.parse("2026-03-23T00:01:00Z")
+        ));
+
+        assertThat(digestGenerator.generate(first)).isEqualTo(digestGenerator.generate(second));
+    }
+
     private com.fasterxml.jackson.databind.ObjectMapper newObjectMapper() {
         return JsonObjectMapperFactory.createDefaultMapper();
     }

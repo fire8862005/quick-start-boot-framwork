@@ -12,13 +12,19 @@ import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageState;
+import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerMessageDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerBlockDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerOffsetDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerParkedDocument;
+import org.dw.reliablemessage.store.mongodb.document.ConsumerRetryDocument;
 import org.dw.reliablemessage.store.mongodb.document.ConsumerWorkDocument;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
@@ -80,6 +86,18 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     }
 
     @Override
+    public boolean markConsumerMessageConsumed(String id, String claimOwner) {
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                ownerQuery(id, claimOwner, ConsumerMessageState.PROCESSING),
+                new Update()
+                        .set("state", ConsumerMessageState.CONSUMED.name())
+                        .set("updatedAt", Instant.now()),
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
     public void markConsumerMessageFailed(String id) {
         mongoTemplate.updateFirst(
                 Query.query(Criteria.where("_id").is(id)),
@@ -88,6 +106,87 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                         .set("updatedAt", Instant.now()),
                 ConsumerMessageDocument.class
         );
+    }
+
+    @Override
+    public boolean markConsumerMessageFailed(String id, String claimOwner) {
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                ownerQuery(id, claimOwner, ConsumerMessageState.PROCESSING),
+                new Update()
+                        .set("state", ConsumerMessageState.FAILED.name())
+                        .set("updatedAt", Instant.now()),
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean renewConsumerMessageClaim(String id, String claimOwner, Instant renewedAt) {
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                ownerQuery(id, claimOwner, ConsumerMessageState.PROCESSING),
+                new Update().set("updatedAt", renewedAt == null ? Instant.now() : renewedAt),
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean markConsumerMessageRetryWaiting(String id, String claimOwner, Instant waitingAt) {
+        Instant now = waitingAt == null ? Instant.now() : waitingAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                ownerQuery(id, claimOwner, ConsumerMessageState.PROCESSING),
+                new Update()
+                        .set("state", ConsumerMessageState.RETRY_WAITING.name())
+                        .set("updatedAt", now),
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean isConsumerMessageRetryWaiting(String id) {
+        return mongoTemplate.exists(stateQuery(id, ConsumerMessageState.RETRY_WAITING), ConsumerMessageDocument.class);
+    }
+
+    @Override
+    public boolean markConsumerMessageConsumedAfterRetry(String id, Instant completedAt) {
+        Instant now = completedAt == null ? Instant.now() : completedAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                stateQuery(id, ConsumerMessageState.RETRY_WAITING),
+                new Update()
+                        .set("state", ConsumerMessageState.CONSUMED.name())
+                        .set("updatedAt", now)
+                        .unset("claimOwner"),
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean markConsumerMessageFailedAfterRetry(String id, Instant failedAt) {
+        Instant now = failedAt == null ? Instant.now() : failedAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                stateQuery(id, ConsumerMessageState.RETRY_WAITING),
+                new Update()
+                        .set("state", ConsumerMessageState.RETRY_EXHAUSTED.name())
+                        .set("updatedAt", now)
+                        .unset("claimOwner"),
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean parkConsumerMessageRecordAfterRetry(String id, ConsumerMessageRecord record, Instant parkedAt) {
+        Update update = buildParkedClaimUpdate(record)
+                .set("updatedAt", parkedAt == null ? Instant.now() : parkedAt)
+                .unset("claimOwner");
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                stateQuery(id, ConsumerMessageState.RETRY_WAITING),
+                update,
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
     }
 
     @Override
@@ -114,6 +213,17 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
         mongoTemplate.save(ConsumerMessageDocument.fromRecord(
                 mergeState(existingRecord, record, ConsumerMessageState.PARKED)
         ));
+    }
+
+    @Override
+    public boolean parkConsumerMessageRecord(String id, String claimOwner, ConsumerMessageRecord record) {
+        Update update = buildParkedClaimUpdate(record);
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                ownerQuery(id, claimOwner, ConsumerMessageState.PROCESSING),
+                update,
+                ConsumerMessageDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
     }
 
     @Override
@@ -218,6 +328,142 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     }
 
     @Override
+    public void saveConsumerRetryRecord(ConsumerRetryRecord record) {
+        mongoTemplate.save(ConsumerRetryDocument.fromRecord(record));
+    }
+
+    @Override
+    public List<ConsumerRetryRecord> findDueConsumerRetryRecords(Instant now, int limit) {
+        Query query = Query.query(Criteria.where("state").is(ConsumerRetryState.WAITING.name())
+                        .and("nextRetryAt").lte(now == null ? Instant.now() : now))
+                .with(Sort.by(Sort.Direction.ASC, "nextRetryAt"))
+                .limit(Math.max(1, limit));
+        return mongoTemplate.find(query, ConsumerRetryDocument.class).stream()
+                .map(ConsumerRetryDocument::toRecord)
+                .toList();
+    }
+
+    @Override
+    public boolean tryAcquireConsumerRetry(String retryId, String owner, Instant now, Duration leaseTimeout) {
+        Instant acquiredAt = now == null ? Instant.now() : now;
+        Instant leaseThreshold = acquiredAt.minus(leaseTimeout == null ? Duration.ofMinutes(5) : leaseTimeout);
+        Query query = Query.query(Criteria.where("_id").is(retryId))
+                .addCriteria(new Criteria().orOperator(
+                        Criteria.where("state").is(ConsumerRetryState.WAITING.name()),
+                        new Criteria().andOperator(
+                                Criteria.where("state").is(ConsumerRetryState.PROCESSING.name()),
+                                new Criteria().orOperator(
+                                        Criteria.where("claimOwnerUpdatedAt").exists(false),
+                                        Criteria.where("claimOwnerUpdatedAt").lt(leaseThreshold)
+                                )
+                        )
+                ));
+        Update update = new Update()
+                .set("state", ConsumerRetryState.PROCESSING.name())
+                .set("claimOwner", owner == null ? "" : owner)
+                .set("claimOwnerUpdatedAt", acquiredAt)
+                .set("updatedAt", acquiredAt);
+        return mongoTemplate.updateFirst(query, update, ConsumerRetryDocument.class)
+                .getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean renewConsumerRetry(String retryId, String owner, Instant now) {
+        Instant renewedAt = now == null ? Instant.now() : now;
+        Query query = retryOwnerQuery(retryId, owner, ConsumerRetryState.PROCESSING);
+        Update update = new Update()
+                .set("claimOwnerUpdatedAt", renewedAt)
+                .set("updatedAt", renewedAt);
+        return mongoTemplate.updateFirst(query, update, ConsumerRetryDocument.class)
+                .getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean markConsumerRetryCompleted(String retryId, String owner, Instant completedAt) {
+        Instant now = completedAt == null ? Instant.now() : completedAt;
+        Query query = retryOwnerQuery(retryId, owner, ConsumerRetryState.PROCESSING);
+        Update update = new Update()
+                .set("state", ConsumerRetryState.COMPLETED.name())
+                .unset("claimOwner")
+                .unset("claimOwnerUpdatedAt")
+                .set("updatedAt", now);
+        return mongoTemplate.updateFirst(query, update, ConsumerRetryDocument.class)
+                .getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean rescheduleConsumerRetryRecord(ConsumerRetryRecord record, String owner) {
+        Query query = retryOwnerQuery(record.id(), owner, ConsumerRetryState.PROCESSING);
+        Update update = new Update()
+                .set("attempt", record.attempt())
+                .set("maxAttempts", record.maxAttempts())
+                .set("nextRetryAt", record.nextRetryAt())
+                .set("lastFailureCode", record.lastFailureCode())
+                .set("lastFailureReason", record.lastFailureReason())
+                .set("state", ConsumerRetryState.WAITING.name())
+                .unset("claimOwner")
+                .unset("claimOwnerUpdatedAt")
+                .set("updatedAt", record.updatedAt() == null ? Instant.now() : record.updatedAt());
+        return mongoTemplate.updateFirst(query, update, ConsumerRetryDocument.class)
+                .getModifiedCount() > 0;
+    }
+
+    @Override
+    public void releaseConsumerRetry(String retryId, String owner) {
+        Query query = retryOwnerQuery(retryId, owner, ConsumerRetryState.PROCESSING);
+        Update update = new Update()
+                .set("state", ConsumerRetryState.WAITING.name())
+                .unset("claimOwner")
+                .unset("claimOwnerUpdatedAt")
+                .set("updatedAt", Instant.now());
+        mongoTemplate.updateFirst(query, update, ConsumerRetryDocument.class);
+    }
+
+    @Override
+    public void deleteConsumerRetryRecord(String retryId) {
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is(retryId)), ConsumerRetryDocument.class);
+    }
+
+    @Override
+    public void saveConsumerBlockRecord(ConsumerBlockRecord record) {
+        mongoTemplate.save(ConsumerBlockDocument.fromRecord(record));
+    }
+
+    @Override
+    public Optional<ConsumerBlockRecord> findBlockingConsumerBlockRecord(String listenerId,
+                                                                         String groupId,
+                                                                         String topic,
+                                                                         Integer partition) {
+        Query query = Query.query(Criteria.where("listenerId").is(listenerId)
+                        .and("groupId").is(groupId)
+                        .and("topic").is(topic)
+                        .and("partition").is(partition)
+                        .and("state").in(ConsumerBlockState.ACTIVE.name(), ConsumerBlockState.RETRY_EXHAUSTED.name()))
+                .with(Sort.by(Sort.Direction.ASC, "offset", "createdAt"));
+        return Optional.ofNullable(mongoTemplate.findOne(query, ConsumerBlockDocument.class))
+                .map(ConsumerBlockDocument::toRecord);
+    }
+
+    @Override
+    public void deleteConsumerBlockRecord(String blockId) {
+        mongoTemplate.remove(Query.query(Criteria.where("_id").is(blockId)), ConsumerBlockDocument.class);
+    }
+
+    @Override
+    public boolean markConsumerBlockRetryExhausted(String blockId, Instant exhaustedAt) {
+        Instant now = exhaustedAt == null ? Instant.now() : exhaustedAt;
+        UpdateResult updateResult = mongoTemplate.updateFirst(
+                Query.query(Criteria.where("_id").is(blockId)
+                        .and("state").is(ConsumerBlockState.ACTIVE.name())),
+                new Update()
+                        .set("state", ConsumerBlockState.RETRY_EXHAUSTED.name())
+                        .set("updatedAt", now),
+                ConsumerBlockDocument.class
+        );
+        return updateResult.getModifiedCount() > 0;
+    }
+
+    @Override
     public Optional<ConsumerOffsetRecord> findOffset(String topic, int partition, String group) {
         String id = topic + "-" + partition + "-" + group;
         return Optional.ofNullable(mongoTemplate.findById(id, ConsumerOffsetDocument.class))
@@ -261,6 +507,9 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
             }
             if (state == ConsumerMessageState.FAILED && tryTakeOverClaim(record, existingRecord, ConsumerMessageState.FAILED)) {
                 return ConsumerMessageClaimResult.ACQUIRED;
+            }
+            if (state == ConsumerMessageState.RETRY_WAITING || state == ConsumerMessageState.RETRY_EXHAUSTED) {
+                return ConsumerMessageClaimResult.IN_PROGRESS;
             }
             if (state == ConsumerMessageState.PROCESSING
                     && isClaimExpired(existingRecord, processingTimeout, record.updatedAt())
@@ -309,7 +558,30 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 .set("messageKey", record.messageKey())
                 .set("createdAt", record.createdAt())
                 .set("state", ConsumerMessageState.PROCESSING.name())
-                .set("updatedAt", record.updatedAt());
+                .set("updatedAt", record.updatedAt())
+                .set("claimOwner", record.claimOwner());
+    }
+
+    private Update buildParkedClaimUpdate(ConsumerMessageRecord record) {
+        return buildProcessingClaimUpdate(record.withState(ConsumerMessageState.PARKED))
+                .set("state", ConsumerMessageState.PARKED.name());
+    }
+
+    private Query ownerQuery(String id, String claimOwner, ConsumerMessageState expectedState) {
+        return Query.query(Criteria.where("_id").is(id)
+                .and("state").is(expectedState.name())
+                .and("claimOwner").is(claimOwner == null ? "" : claimOwner));
+    }
+
+    private Query stateQuery(String id, ConsumerMessageState expectedState) {
+        return Query.query(Criteria.where("_id").is(id)
+                .and("state").is(expectedState.name()));
+    }
+
+    private Query retryOwnerQuery(String retryId, String owner, ConsumerRetryState expectedState) {
+        return Query.query(Criteria.where("_id").is(retryId)
+                .and("state").is(expectedState.name())
+                .and("claimOwner").is(owner == null ? "" : owner));
     }
 
     private ConsumerMessageRecord toProcessingRecord(ConsumerMessageRecord record) {
@@ -326,7 +598,8 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 record.messageKey(),
                 createdAt,
                 ConsumerMessageState.PROCESSING.name(),
-                now
+                now,
+                record.claimOwner()
         );
     }
 
@@ -344,7 +617,8 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 latest.messageKey() == null || latest.messageKey().isBlank() ? existing.messageKey() : latest.messageKey(),
                 existing.createdAt() == null ? Instant.now() : existing.createdAt(),
                 targetState.name(),
-                Instant.now()
+                Instant.now(),
+                latest.claimOwner() == null || latest.claimOwner().isBlank() ? existing.claimOwner() : latest.claimOwner()
         );
     }
 }

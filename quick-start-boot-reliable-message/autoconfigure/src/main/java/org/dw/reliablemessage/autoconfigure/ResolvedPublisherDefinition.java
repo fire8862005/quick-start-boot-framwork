@@ -13,6 +13,9 @@ import java.time.Duration;
  * @param businessDigestTemplate 业务幂等模板
  * @param strictBusinessDigest 是否要求显式 businessDigest 模板
  * @param syncTimeout  有效同步超时
+ * @param readyResendDelay 发送时固定的 READY 补偿等待时间
+ * @param deadAfter 发送时固定的死信时长
+ * @param maxRetryTimes 发送时固定的最大重试次数
  */
 public record ResolvedPublisherDefinition(
         String topic,
@@ -22,6 +25,9 @@ public record ResolvedPublisherDefinition(
         String publisherName,
         String businessDigestTemplate,
         boolean strictBusinessDigest,
-        Duration syncTimeout
+        Duration syncTimeout,
+        Duration readyResendDelay,
+        Duration deadAfter,
+        Integer maxRetryTimes
 ) {
 }

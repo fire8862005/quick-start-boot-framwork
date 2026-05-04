@@ -37,6 +37,11 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
     }
 
     @Override
+    public String provider() {
+        return "kafka";
+    }
+
+    @Override
     public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
         String key = message.getMessageKey() == null ? message.getHeader().messageId() : message.getMessageKey();
         String payload = digestGenerator.serialize(message);

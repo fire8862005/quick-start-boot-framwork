@@ -47,8 +47,29 @@ public class RabbitmqConfiguredPublisherResolver implements ReliableMessagePubli
                 resolvedName,
                 resolveText(logicalPublisher.getBusinessDigestTemplate()),
                 properties.getProducer().isStrictBusinessDigest(),
-                syncTimeout
+                syncTimeout,
+                resolveReadyResendDelay(logicalPublisher),
+                resolveDeadAfter(logicalPublisher),
+                resolveMaxRetryTimes(logicalPublisher)
         );
+    }
+
+    private Duration resolveReadyResendDelay(ReliableMessageProperties.Publisher logicalPublisher) {
+        return logicalPublisher.getReadyResendDelay() == null
+                ? properties.getCompensation().getReadyResendDelay()
+                : logicalPublisher.getReadyResendDelay();
+    }
+
+    private Duration resolveDeadAfter(ReliableMessageProperties.Publisher logicalPublisher) {
+        return logicalPublisher.getDeadAfter() == null
+                ? properties.getCompensation().getDeadAfter()
+                : logicalPublisher.getDeadAfter();
+    }
+
+    private Integer resolveMaxRetryTimes(ReliableMessageProperties.Publisher logicalPublisher) {
+        return logicalPublisher.getMaxRetryTimes() == null
+                ? properties.getCompensation().getMaxRetryTimes()
+                : logicalPublisher.getMaxRetryTimes();
     }
 
     private RabbitmqDestination resolveDestination(String publisherName,

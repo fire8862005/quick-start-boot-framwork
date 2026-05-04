@@ -51,7 +51,10 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
         ReliableMessage<T> message = buildMessage(publisher, messageKey, payload);
         ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
                 publisherName,
-                ReliableMessageProviderDetector.detect(publisher.topic(), "")
+                ReliableMessageProviderDetector.detect(publisher.topic(), ""),
+                publisher.readyResendDelay(),
+                publisher.deadAfter(),
+                publisher.maxRetryTimes()
         ));
         try {
             if (publisher.syncTimeout() != null) {
@@ -69,7 +72,10 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
         ReliableMessage<T> message = buildMessage(publisher, messageKey, payload);
         ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
                 publisherName,
-                ReliableMessageProviderDetector.detect(publisher.topic(), "")
+                ReliableMessageProviderDetector.detect(publisher.topic(), ""),
+                publisher.readyResendDelay(),
+                publisher.deadAfter(),
+                publisher.maxRetryTimes()
         ));
         try {
             return delegate.sendAsync(message);

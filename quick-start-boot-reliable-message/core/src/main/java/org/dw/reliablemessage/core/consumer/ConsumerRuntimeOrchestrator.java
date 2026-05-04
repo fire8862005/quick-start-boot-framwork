@@ -2,8 +2,10 @@ package org.dw.reliablemessage.core.consumer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,13 +18,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
 import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
+import org.dw.reliablemessage.api.listener.ConsumerRetryOptions;
 import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
 import org.dw.reliablemessage.api.listener.ListenerMode;
 import org.dw.reliablemessage.api.observability.ReliableMessageConsumeObservationContext;
@@ -31,9 +38,13 @@ import org.dw.reliablemessage.api.observability.ReliableMessageObservationHandle
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
 import org.dw.reliablemessage.api.store.model.ConsumerMessageRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryRecord;
+import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -68,12 +79,19 @@ public class ConsumerRuntimeOrchestrator {
     private final long stopAwaitMillis;
     private final ReliableMessageObservationCollector observationCollector;
     private final ReliableMessageTraceContextBridge traceContextBridge;
+    private final ConsumerFailureDecisionEngine failureDecisionEngine = new ConsumerFailureDecisionEngine();
     private final PartitionCommitGate partitionCommitGate = new PartitionCommitGate();
     private final List<MessageTransportConsumerHandle> containers = new ArrayList<>();
     private final Set<CompletableFuture<?>> inFlightTasks = ConcurrentHashMap.newKeySet();
     private final Map<String, MessageTransportConsumerHandle> handlesByListenerId = new ConcurrentHashMap<>();
     private final Map<String, ListenerRuntimeState> runtimeStatesByListenerId = new ConcurrentHashMap<>();
     private final Map<String, RegisteredListener> listenersById = new ConcurrentHashMap<>();
+    private final ScheduledExecutorService retryScheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "reliable-message-consumer-retry");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private ScheduledFuture<?> retryFuture;
     private volatile boolean running;
 
     public ConsumerRuntimeOrchestrator(MessageTransportConsumerBinder consumerBinder,
@@ -131,12 +149,20 @@ public class ConsumerRuntimeOrchestrator {
             runtimeStatesByListenerId.put(listener.definition().getId(), new ListenerRuntimeState(listener.definition().getId()));
         }
         containers.forEach(MessageTransportConsumerHandle::start);
+        retryFuture = retryScheduler.scheduleWithFixedDelay(this::processDueConsumerRetries,
+                1L,
+                Math.max(1L, pollTimeoutMillis),
+                TimeUnit.MILLISECONDS);
         running = !containers.isEmpty();
     }
 
     public synchronized void stop() {
         if (!running) {
             return;
+        }
+        if (retryFuture != null) {
+            retryFuture.cancel(true);
+            retryFuture = null;
         }
         containers.forEach(MessageTransportConsumerHandle::stop);
         runtimeStatesByListenerId.values().forEach(ListenerRuntimeState::markStopped);
@@ -213,19 +239,29 @@ public class ConsumerRuntimeOrchestrator {
         BatchDispatchCoordinator dispatchCoordinator =
                 new BatchDispatchCoordinator(registeredListener, records, batch.acknowledgment());
         LinkedBlockingQueue<RecordCompletion> completions = new LinkedBlockingQueue<>();
-        for (int index = 0; index < records.size(); index++) {
-            TransportMessageRecord record = records.get(index);
-            if (partitionCommitGate.shouldBlockDispatch(registeredListener.definition().getGroup(), record)) {
-                completions.offer(new RecordCompletion(index, null, RecordProcessResult.PREVIOUS_FAILURE_BLOCKED));
-                continue;
-            }
-            dispatchRecord(registeredListener,
-                    record,
-                    partitionCommitGate.register(registeredListener.definition().getGroup(), record),
-                    index,
-                    completions);
+        // 同一 group/topic/partition 内只派发当前前缀记录，避免前序 BLOCK/RETRY_HANDOFF 后，
+        // 后续记录已经进入业务 listener 产生副作用；不同分区仍可并发推进。
+        BatchPartitionDispatcher partitionDispatcher =
+                new BatchPartitionDispatcher(registeredListener, records, completions);
+        partitionDispatcher.dispatchInitialRecords();
+        awaitBatchCompletion(records.size(), completions, dispatchCoordinator, partitionDispatcher);
+    }
+
+    private boolean isDurableBlockActive(RegisteredListener registeredListener, TransportMessageRecord record) {
+        try {
+            java.util.Optional<ConsumerBlockRecord> blockRecord = consumerStateStore.findBlockingConsumerBlockRecord(
+                            registeredListener.definition().getId(),
+                            registeredListener.definition().getGroup(),
+                            record.topic(),
+                            record.partition());
+            return blockRecord != null && blockRecord.isPresent();
+        } catch (Exception exception) {
+            ReliableMessageTraceEventLogger.error("rm.consume.block_lookup_fail",
+                    buildReceiveFields(registeredListener, record, "reliable-message.block.lookup", "block lookup failed"),
+                    "查询消费持久化阻断记录失败，当前投递保持阻断",
+                    exception);
+            return true;
         }
-        awaitBatchCompletion(records.size(), completions, dispatchCoordinator);
     }
 
     private void dispatchRecord(RegisteredListener registeredListener,
@@ -275,7 +311,8 @@ public class ConsumerRuntimeOrchestrator {
 
     private void awaitBatchCompletion(int expectedRecords,
                                       LinkedBlockingQueue<RecordCompletion> completions,
-                                      BatchDispatchCoordinator dispatchCoordinator) {
+                                      BatchDispatchCoordinator dispatchCoordinator,
+                                      BatchPartitionDispatcher partitionDispatcher) {
         int completedCount = 0;
         while (completedCount < expectedRecords) {
             try {
@@ -284,6 +321,7 @@ public class ConsumerRuntimeOrchestrator {
                     continue;
                 }
                 dispatchCoordinator.markCompleted(completion);
+                partitionDispatcher.markCompleted(completion);
                 completedCount++;
             } catch (InterruptedException interruptedException) {
                 Thread.currentThread().interrupt();
@@ -319,6 +357,8 @@ public class ConsumerRuntimeOrchestrator {
                 try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
                     candidateConsumerMessageRecord = recordFactory.buildConsumerMessageRecord(
                             decodedMessage, record.topic(), record.partition(), registeredListener.definition().getGroup(), record.offset());
+                    String claimOwner = buildClaimOwner(registeredListener, record);
+                    candidateConsumerMessageRecord = candidateConsumerMessageRecord.withClaimOwner(claimOwner);
                     ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(
                             candidateConsumerMessageRecord,
                             resolveClaimTimeout(registeredListener)
@@ -353,19 +393,50 @@ public class ConsumerRuntimeOrchestrator {
                                 "可靠消息命中处理中 claim，本次投递保持阻断");
                         return processResult;
                     }
-                    try {
+                    try (ClaimLeaseGuard leaseGuard = ClaimLeaseGuard.start(
+                            consumerStateStore,
+                            candidateConsumerMessageRecord.id(),
+                            claimOwner,
+                            resolveClaimTimeout(registeredListener))) {
                         invokeBusinessHandler(registeredListener, decodedMessage);
+                        leaseGuard.assertActive();
                         ReliableMessageTraceEventLogger.info("rm.consume.handle_success",
                                 buildMessageFields(registeredListener, record, decodedMessage, "0", "success"),
                                 "可靠消息消费处理成功");
                     } catch (Exception exception) {
-                        if (!shouldParkFailure(registeredListener, RecordProcessResult.HANDLE_FAIL)) {
-                            markConsumerMessageFailed(candidateConsumerMessageRecord);
+                        ConsumerFailureDecision failureDecision = failureDecisionEngine.decide(
+                                resolveFailurePolicy(registeredListener),
+                                registeredListener.definition().getRetryOptions(),
+                                1
+                        );
+                        RecordProcessResult failureProcessResult = handleBusinessFailureDecision(registeredListener,
+                                record,
+                                decodedMessage,
+                                candidateConsumerMessageRecord,
+                                claimOwner,
+                                failureDecision,
+                                RecordProcessResult.HANDLE_FAIL.code(),
+                                describeFailure(exception));
+                        if (failureProcessResult == RecordProcessResult.RETRY_HANDOFF) {
+                            code = failureProcessResult.code();
+                            result = "业务失败已转入应用侧 retry，当前投递完成 handoff";
+                            observationResult = failureProcessResult.observationResult();
+                            processResult = failureProcessResult;
+                            return processResult;
                         }
                         throw exception;
                     }
                     try {
-                        consumerStateStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id());
+                        if (!consumerStateStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id(), claimOwner)) {
+                            code = "reliable-message.claim-owner-lost";
+                            result = "消费处理成功，但 claim 已被其他 owner 接管";
+                            observationResult = RecordProcessResult.CLAIM_OWNER_LOST.observationResult();
+                            processResult = RecordProcessResult.CLAIM_OWNER_LOST;
+                            ReliableMessageTraceEventLogger.warn("rm.consume.claim_owner_lost",
+                                    buildMessageFields(registeredListener, record, decodedMessage, code, result),
+                                    "消费处理成功后确认失败，当前处理线程已失去 claim owner");
+                            return processResult;
+                        }
                         observationResult = RecordProcessResult.SUCCESS.observationResult();
                         processResult = RecordProcessResult.SUCCESS;
                     } catch (Exception exception) {
@@ -511,7 +582,353 @@ public class ConsumerRuntimeOrchestrator {
         if (consumerMessageRecord == null) {
             return;
         }
-        consumerStateStore.markConsumerMessageFailed(consumerMessageRecord.id());
+        String claimOwner = consumerMessageRecord.claimOwner();
+        if (claimOwner == null || claimOwner.isBlank()) {
+            consumerStateStore.markConsumerMessageFailed(consumerMessageRecord.id());
+            return;
+        }
+        consumerStateStore.markConsumerMessageFailed(consumerMessageRecord.id(), claimOwner);
+    }
+
+    private void processDueConsumerRetries() {
+        List<ConsumerRetryRecord> dueRecords;
+        try {
+            dueRecords = consumerStateStore.findDueConsumerRetryRecords(Instant.now(), batchCommitSize);
+        } catch (Exception exception) {
+            return;
+        }
+        for (ConsumerRetryRecord retryRecord : dueRecords) {
+            processConsumerRetry(retryRecord);
+        }
+    }
+
+    private void processConsumerRetry(ConsumerRetryRecord retryRecord) {
+        RegisteredListener registeredListener = listenersById.get(retryRecord.listenerId());
+        if (registeredListener == null) {
+            return;
+        }
+        String retryOwner = buildConsumerRetryOwner(retryRecord);
+        if (!consumerStateStore.tryAcquireConsumerRetry(retryRecord.id(), retryOwner, Instant.now(), resolveClaimTimeout(registeredListener))) {
+            return;
+        }
+        RetryLeaseGuard retryLeaseGuard = RetryLeaseGuard.start(
+                consumerStateStore,
+                retryRecord.id(),
+                retryOwner,
+                resolveClaimTimeout(registeredListener)
+        );
+        try (retryLeaseGuard) {
+            if (!consumerStateStore.isConsumerMessageRetryWaiting(retryRecord.claimId())) {
+                retryLeaseGuard.assertActive();
+                consumerStateStore.markConsumerRetryCompleted(retryRecord.id(), retryOwner, Instant.now());
+                releaseConsumerBlock(registeredListener, retryRecord, "claim-already-resolved");
+                return;
+            }
+            org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage = digestGenerator.deserialize(
+                    retryRecord.payload(),
+                    registeredListener.definition().getPayloadType()
+            );
+            invokeBusinessHandler(registeredListener, decodedMessage);
+            retryLeaseGuard.assertActive();
+            Instant completedAt = Instant.now();
+            if (consumerStateStore.markConsumerMessageConsumedAfterRetry(retryRecord.claimId(), completedAt)) {
+                retryLeaseGuard.assertActive();
+                consumerStateStore.markConsumerRetryCompleted(retryRecord.id(), retryOwner, completedAt);
+                releaseConsumerBlock(registeredListener, retryRecord, "retry-consumed");
+            } else {
+                consumerStateStore.releaseConsumerRetry(retryRecord.id(), retryOwner);
+            }
+        } catch (RetryLeaseLostException exception) {
+            releaseConsumerRetry(registeredListener, retryRecord, retryOwner, "retry-lease-lost");
+        } catch (Exception exception) {
+            if (!retryLeaseGuard.isActive()) {
+                releaseConsumerRetry(registeredListener, retryRecord, retryOwner, "retry-lease-lost");
+                return;
+            }
+            try {
+                handleConsumerRetryFailure(registeredListener, retryRecord, retryOwner, retryLeaseGuard, exception);
+            } catch (RetryLeaseLostException leaseLostException) {
+                releaseConsumerRetry(registeredListener, retryRecord, retryOwner, "retry-lease-lost");
+            }
+        }
+    }
+
+    private void handleConsumerRetryFailure(RegisteredListener registeredListener,
+                                            ConsumerRetryRecord retryRecord,
+                                            String retryOwner,
+                                            RetryLeaseGuard retryLeaseGuard,
+                                            Exception exception) {
+        ConsumerFailureDecision failureDecision = failureDecisionEngine.decide(
+                resolveFailurePolicy(registeredListener),
+                registeredListener.definition().getRetryOptions(),
+                retryRecord.attempt()
+        );
+        if (failureDecision.action() == ConsumerFailureDecision.Action.SCHEDULE_RETRY) {
+            Instant now = Instant.now();
+            retryLeaseGuard.assertActive();
+            consumerStateStore.rescheduleConsumerRetryRecord(new ConsumerRetryRecord(
+                    retryRecord.id(),
+                    retryRecord.claimId(),
+                    retryRecord.listenerId(),
+                    retryRecord.topic(),
+                    retryRecord.partition(),
+                    retryRecord.groupId(),
+                    retryRecord.offset(),
+                    retryRecord.messageKey(),
+                    retryRecord.digest(),
+                    retryRecord.messageId(),
+                    retryRecord.payload(),
+                    retryRecord.headers(),
+                    failureDecision.nextAttempt(),
+                    retryRecord.maxAttempts(),
+                    now.plus(failureDecision.nextBackoff()),
+                    RecordProcessResult.HANDLE_FAIL.code(),
+                    describeFailure(exception),
+                    ConsumerRetryState.WAITING,
+                    "",
+                    null,
+                    retryRecord.createdAt(),
+                    now
+            ), retryOwner);
+            return;
+        }
+        if (failureDecision.action() == ConsumerFailureDecision.Action.PARK_AND_ADVANCE) {
+            parkRetryExhaustedRecord(registeredListener, retryRecord, retryOwner, retryLeaseGuard, exception);
+            return;
+        }
+        Instant failedAt = Instant.now();
+        retryLeaseGuard.assertActive();
+        if (consumerStateStore.markConsumerMessageFailedAfterRetry(retryRecord.claimId(), failedAt)) {
+            retryLeaseGuard.assertActive();
+            consumerStateStore.markConsumerRetryCompleted(retryRecord.id(), retryOwner, failedAt);
+            retryLeaseGuard.assertActive();
+            consumerStateStore.markConsumerBlockRetryExhausted(buildConsumerBlockRecordId(retryRecord.claimId()), failedAt);
+        } else {
+            consumerStateStore.releaseConsumerRetry(retryRecord.id(), retryOwner);
+        }
+    }
+
+    private void parkRetryExhaustedRecord(RegisteredListener registeredListener,
+                                          ConsumerRetryRecord retryRecord,
+                                          String retryOwner,
+                                          RetryLeaseGuard retryLeaseGuard,
+                                          Exception exception) {
+        TransportMessageRecord record = toTransportMessageRecord(retryRecord);
+        ConsumerMessageRecord parkedClaimRecord = new ConsumerMessageRecord(
+                retryRecord.claimId(),
+                retryRecord.digest(),
+                retryRecord.messageId(),
+                retryRecord.topic(),
+                retryRecord.partition(),
+                retryRecord.groupId(),
+                retryRecord.offset(),
+                retryRecord.messageKey(),
+                retryRecord.createdAt(),
+                org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED.name(),
+                Instant.now()
+        );
+        ConsumerParkedRecord parkedRecord = buildParkedRecord(registeredListener,
+                record,
+                null,
+                parkedClaimRecord,
+                RecordProcessResult.HANDLE_FAIL.code(),
+                describeFailure(exception));
+        retryLeaseGuard.assertActive();
+        consumerStateStore.saveConsumerParkedRecord(parkedRecord);
+        Instant parkedAt = Instant.now();
+        try {
+            retryLeaseGuard.assertActive();
+            if (consumerStateStore.parkConsumerMessageRecordAfterRetry(retryRecord.claimId(), parkedClaimRecord, parkedAt)) {
+                retryLeaseGuard.assertActive();
+                consumerStateStore.markConsumerRetryCompleted(retryRecord.id(), retryOwner, parkedAt);
+                retryLeaseGuard.assertActive();
+                releaseConsumerBlock(registeredListener, retryRecord, "retry-parked");
+            } else {
+                rollbackParkedRecord(registeredListener, parkedRecord);
+                consumerStateStore.releaseConsumerRetry(retryRecord.id(), retryOwner);
+            }
+        } catch (RetryLeaseLostException exceptionWhileParking) {
+            rollbackParkedRecord(registeredListener, parkedRecord);
+            throw exceptionWhileParking;
+        }
+    }
+
+    private void releaseConsumerRetry(RegisteredListener registeredListener,
+                                      ConsumerRetryRecord retryRecord,
+                                      String retryOwner,
+                                      String reason) {
+        try {
+            consumerStateStore.releaseConsumerRetry(retryRecord.id(), retryOwner);
+        } catch (Exception exception) {
+            ReliableMessageTraceEventLogger.error("rm.consume.retry_release_fail",
+                    buildRetryFields(registeredListener, retryRecord, "reliable-message.retry-release", reason),
+                    "应用侧 retry owner 释放失败，需要等待租约过期后再次扫描",
+                    exception);
+        }
+    }
+
+    private void releaseConsumerBlock(RegisteredListener registeredListener,
+                                      ConsumerRetryRecord retryRecord,
+                                      String reason) {
+        try {
+            consumerStateStore.deleteConsumerBlockRecord(buildConsumerBlockRecordId(retryRecord.claimId()));
+        } catch (Exception exception) {
+            ReliableMessageTraceEventLogger.error("rm.consume.retry_block_release_fail",
+                    buildRetryFields(registeredListener, retryRecord, "reliable-message.retry-block-release", reason),
+                    "应用侧 retry 已进入终态，但持久化阻断记录删除失败，需要人工关注",
+                    exception);
+        }
+    }
+
+    private Map<String, String> buildRetryFields(RegisteredListener registeredListener,
+                                                 ConsumerRetryRecord retryRecord,
+                                                 String code,
+                                                 String result) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        fields.put(ReliableMessageTraceLogKeys.PROVIDER,
+                ReliableMessageProviderDetector.detect(retryRecord.topic(), registeredListener.definition().getSubscriptionType()));
+        fields.put(ReliableMessageTraceLogKeys.TOPIC, retryRecord.topic());
+        fields.put(ReliableMessageTraceLogKeys.SUBSCRIPTION, registeredListener.definition().getSubscription());
+        fields.put(ReliableMessageTraceLogKeys.LISTENER_ID, retryRecord.listenerId());
+        fields.put(ReliableMessageTraceLogKeys.GROUP, retryRecord.groupId());
+        if (retryRecord.partition() != null) {
+            fields.put(ReliableMessageTraceLogKeys.PARTITION, String.valueOf(retryRecord.partition()));
+        }
+        if (retryRecord.offset() != null) {
+            fields.put(ReliableMessageTraceLogKeys.OFFSET, String.valueOf(retryRecord.offset()));
+        }
+        fields.put(ReliableMessageTraceLogKeys.DIGEST, retryRecord.digest());
+        fields.put(ReliableMessageTraceLogKeys.MESSAGE_KEY, retryRecord.messageKey());
+        fields.put(ReliableMessageTraceLogKeys.CODE, code);
+        fields.put(ReliableMessageTraceLogKeys.RESULT, result);
+        return fields;
+    }
+
+    private TransportMessageRecord toTransportMessageRecord(ConsumerRetryRecord retryRecord) {
+        return new TransportMessageRecord(
+                retryRecord.topic(),
+                retryRecord.partition() == null ? 0 : retryRecord.partition(),
+                retryRecord.offset(),
+                null,
+                retryRecord.payload(),
+                retryRecord.headers()
+        );
+    }
+
+    private String buildConsumerRetryOwner(ConsumerRetryRecord retryRecord) {
+        return retryRecord.listenerId()
+                + "|retry|"
+                + retryRecord.id()
+                + "|"
+                + java.util.UUID.randomUUID();
+    }
+
+    private RecordProcessResult handleBusinessFailureDecision(RegisteredListener registeredListener,
+                                                              TransportMessageRecord record,
+                                                              org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                                              ConsumerMessageRecord claimedRecord,
+                                                              String claimOwner,
+                                                              ConsumerFailureDecision failureDecision,
+                                                              String code,
+                                                              String result) {
+        if (failureDecision.action() == ConsumerFailureDecision.Action.SCHEDULE_RETRY) {
+            return scheduleConsumerRetry(registeredListener, record, decodedMessage, claimedRecord,
+                    claimOwner, failureDecision, code, result);
+        }
+        if (failureDecision.action() == ConsumerFailureDecision.Action.PARK_AND_ADVANCE) {
+            return RecordProcessResult.HANDLE_FAIL;
+        }
+        markConsumerMessageFailed(claimedRecord);
+        return RecordProcessResult.HANDLE_FAIL;
+    }
+
+    private RecordProcessResult scheduleConsumerRetry(RegisteredListener registeredListener,
+                                                      TransportMessageRecord record,
+                                                      org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+                                                      ConsumerMessageRecord claimedRecord,
+                                                      String claimOwner,
+                                                      ConsumerFailureDecision failureDecision,
+                                                      String code,
+                                                      String result) {
+        if (claimedRecord == null) {
+            return RecordProcessResult.HANDLE_FAIL;
+        }
+        Instant now = Instant.now();
+        ConsumerRetryOptions retryOptions = registeredListener.definition().getRetryOptions();
+        ConsumerRetryRecord retryRecord = new ConsumerRetryRecord(
+                buildConsumerRetryRecordId(claimedRecord.id(), failureDecision.nextAttempt()),
+                claimedRecord.id(),
+                registeredListener.definition().getId(),
+                record.topic(),
+                record.partition(),
+                registeredListener.definition().getGroup(),
+                record.offset(),
+                claimedRecord.messageKey(),
+                claimedRecord.digest(),
+                claimedRecord.messageId(),
+                record.payload(),
+                record.attributes(),
+                failureDecision.nextAttempt(),
+                retryOptions.maxAttempts(),
+                now.plus(failureDecision.nextBackoff()),
+                code,
+                result,
+                ConsumerRetryState.WAITING,
+                "",
+                null,
+                now,
+                now
+        );
+        ConsumerBlockRecord blockRecord = new ConsumerBlockRecord(
+                buildConsumerBlockRecordId(claimedRecord.id()),
+                claimedRecord.id(),
+                retryRecord.id(),
+                registeredListener.definition().getId(),
+                record.topic(),
+                record.partition(),
+                registeredListener.definition().getGroup(),
+                record.offset(),
+                claimedRecord.messageKey(),
+                claimedRecord.digest(),
+                claimedRecord.messageId(),
+                code,
+                result,
+                ConsumerBlockState.ACTIVE,
+                now,
+                now
+        );
+        // 只有 retry task、durable block 和 claim 等待态都成功后，才允许当前投递完成 handoff 并提交当前 offset。
+        consumerStateStore.saveConsumerRetryRecord(retryRecord);
+        try {
+            consumerStateStore.saveConsumerBlockRecord(blockRecord);
+        } catch (Exception exception) {
+            consumerStateStore.deleteConsumerRetryRecord(retryRecord.id());
+            markConsumerMessageFailed(claimedRecord);
+            throw exception;
+        }
+        if (!consumerStateStore.markConsumerMessageRetryWaiting(claimedRecord.id(), claimOwner, now)) {
+            consumerStateStore.deleteConsumerRetryRecord(retryRecord.id());
+            consumerStateStore.deleteConsumerBlockRecord(blockRecord.id());
+            return RecordProcessResult.HANDLE_FAIL;
+        }
+        ReliableMessageTraceEventLogger.warn("rm.consume.retry_scheduled",
+                buildMessageFields(registeredListener, record, decodedMessage, code, result),
+                "可靠消息业务处理失败，已转入应用侧延迟重试");
+        return RecordProcessResult.RETRY_HANDOFF;
+    }
+
+    private String describeFailure(Exception exception) {
+        Throwable current = exception;
+        Throwable deepest = exception;
+        while (current != null) {
+            deepest = current;
+            current = current.getCause();
+        }
+        String message = deepest == null ? null : deepest.getMessage();
+        if (message == null || message.isBlank()) {
+            message = exception == null ? null : exception.getMessage();
+        }
+        return message == null || message.isBlank() ? "消费处理失败" : message;
     }
 
     private boolean tryParkFailedRecord(RegisteredListener registeredListener,
@@ -536,7 +953,7 @@ public class ConsumerRuntimeOrchestrator {
             parkedRecord = buildParkedRecord(registeredListener, record, decodedMessage, parkedClaimRecord, code, result);
             consumerStateStore.saveConsumerParkedRecord(parkedRecord);
             parkedRecordSaved = true;
-            consumerStateStore.parkConsumerMessageRecord(parkedClaimRecord);
+            parkConsumerClaim(parkedClaimRecord);
             ReliableMessageTraceEventLogger.warn("rm.consume.parked",
                     buildParkedFields(registeredListener, parkedRecord),
                     "可靠消息已写入停车场，并放行后续连续区间 ack");
@@ -556,6 +973,17 @@ public class ConsumerRuntimeOrchestrator {
                     "可靠消息停车落库失败，当前记录继续保持阻断",
                     exception);
             return false;
+        }
+    }
+
+    private void parkConsumerClaim(ConsumerMessageRecord parkedClaimRecord) {
+        String claimOwner = parkedClaimRecord.claimOwner();
+        if (claimOwner == null || claimOwner.isBlank()) {
+            consumerStateStore.parkConsumerMessageRecord(parkedClaimRecord);
+            return;
+        }
+        if (!consumerStateStore.parkConsumerMessageRecord(parkedClaimRecord.id(), claimOwner, parkedClaimRecord)) {
+            throw new IllegalStateException("消费 claim 已被其他 owner 接管，不能进入停车场: " + parkedClaimRecord.id());
         }
     }
 
@@ -586,6 +1014,14 @@ public class ConsumerRuntimeOrchestrator {
     private ConsumerFailurePolicy resolveFailurePolicy(RegisteredListener registeredListener) {
         ConsumerFailurePolicy configured = registeredListener.definition().getFailurePolicy();
         return configured == null ? ConsumerFailurePolicy.BLOCK : configured;
+    }
+
+    private String buildConsumerRetryRecordId(String claimId, int attempt) {
+        return claimId + "-retry-" + attempt;
+    }
+
+    private String buildConsumerBlockRecordId(String claimId) {
+        return claimId + "-block";
     }
 
     private ConsumerMessageRecord buildParkedClaimRecord(RegisteredListener registeredListener,
@@ -707,6 +1143,14 @@ public class ConsumerRuntimeOrchestrator {
         return value == null ? "" : value;
     }
 
+    private String buildClaimOwner(RegisteredListener registeredListener, TransportMessageRecord record) {
+        return registeredListener.definition().getId()
+                + "|" + record.topic()
+                + "|" + record.partition()
+                + "|" + (record.offset() == null ? "na" : record.offset())
+                + "|" + java.util.UUID.randomUUID();
+    }
+
     private void saveOffsets(String group, Map<TransportTopicPartition, TransportConsumerPosition> offsets) {
         offsets.forEach((topicPartition, position) -> consumerStateStore.saveOffset(
                 recordFactory.buildConsumerOffsetRecord(
@@ -805,6 +1249,7 @@ public class ConsumerRuntimeOrchestrator {
         private int nextReadyIndex;
         private int lastCommittedIndex = -1;
         private int blockedIndexLogged = -1;
+        private boolean stoppedByBarrier;
 
         private BatchDispatchCoordinator(RegisteredListener registeredListener,
                                          List<TransportMessageRecord> records,
@@ -823,18 +1268,27 @@ public class ConsumerRuntimeOrchestrator {
         }
 
         private void commitContiguousOffsets() {
+            if (stoppedByBarrier) {
+                return;
+            }
             while (nextReadyIndex < records.size()) {
                 RecordCommitDecision decision = decisions[nextReadyIndex];
                 if (decision == null || !decision.commitEligible()) {
                     break;
                 }
                 nextReadyIndex++;
+                if (decision.result().barrierAfterCommit()) {
+                    break;
+                }
             }
             int readyCount = nextReadyIndex - lastCommittedIndex - 1;
             while (readyCount >= batchCommitSize) {
                 int commitIndex = lastCommittedIndex + batchCommitSize;
                 commitRange(lastCommittedIndex + 1, commitIndex);
                 lastCommittedIndex = commitIndex;
+                if (stoppedByBarrier) {
+                    return;
+                }
                 readyCount = nextReadyIndex - lastCommittedIndex - 1;
             }
             if (isBlockedAtFrontier()) {
@@ -856,8 +1310,11 @@ public class ConsumerRuntimeOrchestrator {
         private void commitRange(int fromIndex, int toIndex) {
             Map<TransportTopicPartition, TransportConsumerPosition> offsets = new LinkedHashMap<>();
             List<TransportMessageRecord> committedRecords = new ArrayList<>();
+            boolean barrierIncluded = false;
             for (int index = fromIndex; index <= toIndex; index++) {
                 TransportMessageRecord record = records.get(index);
+                RecordCommitDecision decision = decisions[index];
+                barrierIncluded = barrierIncluded || decision != null && decision.result().barrierAfterCommit();
                 offsets.put(
                         new TransportTopicPartition(record.topic(), record.partition()),
                         new TransportConsumerPosition(record.offset() == null ? null : record.offset() + 1, record.cursor())
@@ -865,9 +1322,11 @@ public class ConsumerRuntimeOrchestrator {
                 committedRecords.add(record);
             }
             if (toIndex >= records.size() - 1) {
-                acknowledgment.acknowledge();
+                acknowledgment.acknowledgeAll();
+            } else if (acknowledgment.supportsPrefixAcknowledge()) {
+                acknowledgment.acknowledgePrefix(toIndex);
             } else {
-                acknowledgment.acknowledge(toIndex);
+                throw new IllegalStateException("当前 provider 不支持批内前缀 ack，但框架需要提交批次前缀");
             }
             saveOffsets(groupId, offsets);
             committedRecords.forEach(record -> partitionCommitGate.markCommitted(groupId, record));
@@ -878,6 +1337,12 @@ public class ConsumerRuntimeOrchestrator {
                     ReliableMessageTraceEventLogger.info("rm.consume.ack_committed",
                             buildAckFields(record, groupId),
                             "可靠消息消费 ack/offset 已提交");
+                }
+            }
+            if (barrierIncluded) {
+                stoppedByBarrier = true;
+                if (toIndex + 1 < records.size()) {
+                    logBlockedRecord(toIndex + 1);
                 }
             }
         }
@@ -942,6 +1407,122 @@ public class ConsumerRuntimeOrchestrator {
             fields.put(ReliableMessageTraceLogKeys.CODE, blockedResult.code());
             fields.put(ReliableMessageTraceLogKeys.RESULT, "blocked-by-" + blockedResult.observationResult());
             return fields;
+        }
+    }
+
+    /**
+     * 批内按分区前缀派发业务记录。
+     *
+     * <p>ack/offset 的连续提交仍由 {@link BatchDispatchCoordinator} 负责；这里仅控制业务 listener
+     * 是否可以进入，从框架层面兑现 BLOCK/RETRY_THEN_BLOCK 对同一分区后续消息的执行阻断语义。</p>
+     */
+    private final class BatchPartitionDispatcher {
+
+        private final RegisteredListener registeredListener;
+        private final List<TransportMessageRecord> records;
+        private final LinkedBlockingQueue<RecordCompletion> completions;
+        private final Map<PartitionCommitKey, PartitionDispatchQueue> queues = new LinkedHashMap<>();
+
+        private BatchPartitionDispatcher(RegisteredListener registeredListener,
+                                         List<TransportMessageRecord> records,
+                                         LinkedBlockingQueue<RecordCompletion> completions) {
+            this.registeredListener = registeredListener;
+            this.records = records;
+            this.completions = completions;
+            for (int index = 0; index < records.size(); index++) {
+                TransportMessageRecord record = records.get(index);
+                PartitionCommitKey partitionKey = partitionKey(record);
+                queues.computeIfAbsent(partitionKey, unused -> new PartitionDispatchQueue(partitionKey))
+                        .add(index);
+            }
+        }
+
+        private void dispatchInitialRecords() {
+            queues.values().forEach(this::dispatchNext);
+        }
+
+        private void markCompleted(RecordCompletion completion) {
+            PartitionDispatchQueue queue = queues.get(partitionKey(records.get(completion.index())));
+            if (queue == null || queue.stopped()) {
+                return;
+            }
+            if (completion.result().allowsFollowingDispatch()) {
+                dispatchNext(queue);
+                return;
+            }
+            // 当前分区已经出现不可越过的执行屏障，后续同分区记录只登记阻断结果，不再进入 listener。
+            queue.stop();
+            while (queue.hasNext()) {
+                int blockedIndex = queue.poll();
+                TransportMessageRecord blockedRecord = records.get(blockedIndex);
+                completions.offer(new RecordCompletion(
+                        blockedIndex,
+                        partitionCommitGate.register(registeredListener.definition().getGroup(), blockedRecord),
+                        RecordProcessResult.PREVIOUS_FAILURE_BLOCKED
+                ));
+            }
+        }
+
+        private void dispatchNext(PartitionDispatchQueue queue) {
+            if (queue.stopped() || !queue.hasNext()) {
+                return;
+            }
+            int index = queue.poll();
+            TransportMessageRecord record = records.get(index);
+            if (isDurableBlockActive(registeredListener, record)
+                    || partitionCommitGate.shouldBlockDispatch(registeredListener.definition().getGroup(), record)) {
+                completions.offer(new RecordCompletion(index, null, RecordProcessResult.PREVIOUS_FAILURE_BLOCKED));
+                return;
+            }
+            dispatchRecord(registeredListener,
+                    record,
+                    partitionCommitGate.register(registeredListener.definition().getGroup(), record),
+                    index,
+                    completions);
+        }
+
+        private PartitionCommitKey partitionKey(TransportMessageRecord record) {
+            return new PartitionCommitKey(
+                    registeredListener.definition().getGroup(),
+                    record.topic(),
+                    record.partition()
+            );
+        }
+    }
+
+    private static final class PartitionDispatchQueue {
+
+        private final PartitionCommitKey partitionKey;
+        private final Deque<Integer> indexes = new ArrayDeque<>();
+        private boolean stopped;
+
+        private PartitionDispatchQueue(PartitionCommitKey partitionKey) {
+            this.partitionKey = partitionKey;
+        }
+
+        private void add(int index) {
+            indexes.addLast(index);
+        }
+
+        private boolean hasNext() {
+            return !indexes.isEmpty();
+        }
+
+        private int poll() {
+            return indexes.removeFirst();
+        }
+
+        private boolean stopped() {
+            return stopped;
+        }
+
+        private void stop() {
+            this.stopped = true;
+        }
+
+        @SuppressWarnings("unused")
+        private PartitionCommitKey partitionKey() {
+            return partitionKey;
         }
     }
 
@@ -1060,6 +1641,141 @@ public class ConsumerRuntimeOrchestrator {
         }
     }
 
+    /**
+     * 消费业务处理期间持续刷新 claim 租约。
+     * 如果续租失败，说明 claim 已被其他实例接管，当前线程后续不能再提交成功或放行 ack。
+     */
+    private static final class ClaimLeaseGuard implements AutoCloseable {
+
+        private final ScheduledExecutorService scheduler;
+        private final ScheduledFuture<?> renewFuture;
+        private final AtomicBoolean active;
+
+        private ClaimLeaseGuard(ScheduledExecutorService scheduler,
+                                ScheduledFuture<?> renewFuture,
+                                AtomicBoolean active) {
+            this.scheduler = scheduler;
+            this.renewFuture = renewFuture;
+            this.active = active;
+        }
+
+        private static ClaimLeaseGuard start(ConsumerStateStore consumerStateStore,
+                                             String claimId,
+                                             String claimOwner,
+                                             Duration timeout) {
+            if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+                return new ClaimLeaseGuard(null, null, new AtomicBoolean(true));
+            }
+            long renewIntervalMillis = Math.max(100L, Math.min(timeout.toMillis() / 3L, 30_000L));
+            AtomicBoolean active = new AtomicBoolean(true);
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "reliable-message-consumer-claim-renew");
+                thread.setDaemon(true);
+                return thread;
+            });
+            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    boolean renewed = consumerStateStore.renewConsumerMessageClaim(claimId, claimOwner, Instant.now());
+                    if (!renewed) {
+                        active.set(false);
+                    }
+                } catch (Exception exception) {
+                    active.set(false);
+                }
+            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
+            return new ClaimLeaseGuard(scheduler, renewFuture, active);
+        }
+
+        private void assertActive() {
+            if (!active.get()) {
+                throw new IllegalStateException("消费 claim owner 已失效，当前处理线程停止提交结果");
+            }
+        }
+
+        @Override
+        public void close() {
+            if (renewFuture != null) {
+                renewFuture.cancel(true);
+            }
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+            }
+        }
+    }
+
+    /**
+     * 后台应用侧 retry 执行业务期间持续刷新 retry task 的 owner 租约。
+     * 租约一旦丢失，当前实例不能再写 claim/retry/block 的终态，避免多实例重复执行业务后产生交叉提交。
+     */
+    private static final class RetryLeaseGuard implements AutoCloseable {
+
+        private final ScheduledExecutorService scheduler;
+        private final ScheduledFuture<?> renewFuture;
+        private final AtomicBoolean active;
+
+        private RetryLeaseGuard(ScheduledExecutorService scheduler,
+                                ScheduledFuture<?> renewFuture,
+                                AtomicBoolean active) {
+            this.scheduler = scheduler;
+            this.renewFuture = renewFuture;
+            this.active = active;
+        }
+
+        private static RetryLeaseGuard start(ConsumerStateStore consumerStateStore,
+                                             String retryId,
+                                             String retryOwner,
+                                             Duration timeout) {
+            if (timeout == null || timeout.isZero() || timeout.isNegative()) {
+                return new RetryLeaseGuard(null, null, new AtomicBoolean(true));
+            }
+            long renewIntervalMillis = Math.max(100L, Math.min(timeout.toMillis() / 3L, 30_000L));
+            AtomicBoolean active = new AtomicBoolean(true);
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "reliable-message-consumer-retry-renew");
+                thread.setDaemon(true);
+                return thread;
+            });
+            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+                try {
+                    boolean renewed = consumerStateStore.renewConsumerRetry(retryId, retryOwner, Instant.now());
+                    if (!renewed) {
+                        active.set(false);
+                    }
+                } catch (Exception exception) {
+                    active.set(false);
+                }
+            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
+            return new RetryLeaseGuard(scheduler, renewFuture, active);
+        }
+
+        private boolean isActive() {
+            return active.get();
+        }
+
+        private void assertActive() {
+            if (!active.get()) {
+                throw new RetryLeaseLostException("应用侧 retry owner 已失效，当前处理线程停止提交结果");
+            }
+        }
+
+        @Override
+        public void close() {
+            if (renewFuture != null) {
+                renewFuture.cancel(true);
+            }
+            if (scheduler != null) {
+                scheduler.shutdownNow();
+            }
+        }
+    }
+
+    private static final class RetryLeaseLostException extends RuntimeException {
+
+        private RetryLeaseLostException(String message) {
+            super(message);
+        }
+    }
+
     private static final class PartitionCommitGate {
 
         private final Map<PartitionCommitKey, PartitionCommitState> states = new ConcurrentHashMap<>();
@@ -1150,9 +1866,17 @@ public class ConsumerRuntimeOrchestrator {
                     ? null
                     : unresolvedBySequence.firstEntry().getValue();
             boolean commitEligible = result.ackable()
-                    && (firstUnresolved == null || state.sequence() < firstUnresolved.sequence());
+                    && (firstUnresolved == null || state.sequence() < firstUnresolved.sequence())
+                    && !hasEarlierBarrier(state.sequence());
             RecordProcessResult blockerResult = firstUnresolved == null ? result : firstUnresolved.result();
             return new RecordCommitDecision(result, commitEligible, blockerResult);
+        }
+
+        private boolean hasEarlierBarrier(long sequence) {
+            return positions.values().stream()
+                    .anyMatch(positionState -> positionState.sequence() < sequence
+                            && positionState.lifecycle() == PositionLifecycle.ACKABLE_PENDING
+                            && positionState.result().barrierAfterCommit());
         }
 
         private synchronized boolean markCommitted(TransportRecordPosition position) {
@@ -1203,23 +1927,27 @@ public class ConsumerRuntimeOrchestrator {
     }
 
     private enum RecordProcessResult {
-        SUCCESS(true, "0", "success"),
-        CONFIRM_PENDING(true, "reliable-message.consume-confirm", "confirm_pending"),
-        DUPLICATE(true, "reliable-message.duplicate", "duplicate"),
-        PARKED(true, "reliable-message.parked", "parked"),
-        PARKED_DUPLICATE(true, "reliable-message.parked", "parked_duplicate"),
-        IN_PROGRESS(false, "reliable-message.in_progress", "in_progress"),
-        PREVIOUS_FAILURE_BLOCKED(false, "reliable-message.previous-failure-blocked", "previous_failure_blocked"),
-        DECODE_FAIL(false, "reliable-message.decode", "decode_fail"),
-        HANDLE_FAIL(false, "reliable-message.handle", "handle_fail"),
-        CONSUME_FAIL(false, "reliable-message.consume", "consume_fail");
+        SUCCESS(true, false, "0", "success"),
+        CONFIRM_PENDING(true, false, "reliable-message.consume-confirm", "confirm_pending"),
+        DUPLICATE(true, false, "reliable-message.duplicate", "duplicate"),
+        PARKED(true, false, "reliable-message.parked", "parked"),
+        PARKED_DUPLICATE(true, false, "reliable-message.parked", "parked_duplicate"),
+        RETRY_HANDOFF(true, true, "reliable-message.retry-handoff", "retry_handoff"),
+        IN_PROGRESS(false, false, "reliable-message.in_progress", "in_progress"),
+        PREVIOUS_FAILURE_BLOCKED(false, false, "reliable-message.previous-failure-blocked", "previous_failure_blocked"),
+        CLAIM_OWNER_LOST(false, false, "reliable-message.claim-owner-lost", "claim_owner_lost"),
+        DECODE_FAIL(false, false, "reliable-message.decode", "decode_fail"),
+        HANDLE_FAIL(false, false, "reliable-message.handle", "handle_fail"),
+        CONSUME_FAIL(false, false, "reliable-message.consume", "consume_fail");
 
         private final boolean ackable;
+        private final boolean barrierAfterCommit;
         private final String code;
         private final String observationResult;
 
-        RecordProcessResult(boolean ackable, String code, String observationResult) {
+        RecordProcessResult(boolean ackable, boolean barrierAfterCommit, String code, String observationResult) {
             this.ackable = ackable;
+            this.barrierAfterCommit = barrierAfterCommit;
             this.code = code;
             this.observationResult = observationResult;
         }
@@ -1228,12 +1956,24 @@ public class ConsumerRuntimeOrchestrator {
             return ackable;
         }
 
+        private boolean barrierAfterCommit() {
+            return barrierAfterCommit;
+        }
+
         private String code() {
             return code;
         }
 
         private String observationResult() {
             return observationResult;
+        }
+
+        private boolean allowsFollowingDispatch() {
+            return this == SUCCESS
+                    || this == CONFIRM_PENDING
+                    || this == DUPLICATE
+                    || this == PARKED
+                    || this == PARKED_DUPLICATE;
         }
     }
 

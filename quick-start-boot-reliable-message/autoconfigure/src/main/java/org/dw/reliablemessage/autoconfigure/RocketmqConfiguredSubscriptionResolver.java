@@ -56,7 +56,9 @@ public class RocketmqConfiguredSubscriptionResolver implements ReliableMessageSu
                 "",
                 concurrency,
                 logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy()
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(),
+                logicalSubscription.isRetryConfigured()
         );
     }
 

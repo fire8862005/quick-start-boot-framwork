@@ -165,6 +165,141 @@ class ReliableMessageCompensationServiceTest {
     }
 
     @Test
+    void shouldMoveToDeadWhenPublisherSnapshotRetryTimesReached() {
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        DeadMessageRecord deadRecord = new DeadMessageRecord(
+                "digest-snapshot-dead",
+                null,
+                "message-1",
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                true,
+                ReliableMessageStatus.DEAD,
+                "{\"topic\":\"topic-a\"}",
+                Instant.now(),
+                Instant.now().minusSeconds(10)
+        );
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord(
+                "digest-snapshot-dead",
+                "biz-digest-snapshot-dead",
+                "message-1",
+                0,
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                1,
+                false,
+                ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{\"topic\":\"topic-a\"}",
+                null,
+                null,
+                Duration.ofMinutes(1),
+                Duration.ofMinutes(10),
+                1,
+                Instant.now().minusSeconds(10),
+                Instant.now().minusSeconds(20)
+        );
+        when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(executionLock.renewLock(anyString(), anyLong())).thenReturn(true);
+        when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(producerLogStore.tryUpdateProcessingRecord(any(), any())).thenReturn(true);
+        when(recordFactory.buildDeadRecord(org.mockito.ArgumentMatchers.any())).thenReturn(deadRecord);
+
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(
+                producerLogStore,
+                executionLock,
+                dispatcher,
+                recordFactory,
+                "lock-a",
+                Duration.ofSeconds(5),
+                Duration.ofMinutes(1),
+                5,
+                20,
+                Duration.ofMillis(100),
+                Duration.ofSeconds(1),
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+
+        service.scanAndCompensate();
+
+        verify(producerLogStore).saveDeadRecord(deadRecord);
+        verify(producerLogStore).deleteProcessingRecord("digest-snapshot-dead");
+        verifyNoInteractions(dispatcher);
+    }
+
+    @Test
+    void shouldSkipReadyRecordUntilPublisherSnapshotReadyDelayExpires() {
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord(
+                "digest-ready-snapshot",
+                "biz-digest-ready-snapshot",
+                "message-1",
+                0,
+                "message-1",
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                0,
+                false,
+                ReliableMessageStatus.READY,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{\"topic\":\"topic-a\"}",
+                null,
+                null,
+                Duration.ofMinutes(30),
+                Duration.ofMinutes(60),
+                3,
+                Instant.now().minusSeconds(20),
+                Instant.now().minus(Duration.ofMinutes(10))
+        );
+        when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(executionLock.renewLock(anyString(), anyLong())).thenReturn(true);
+        when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(
+                producerLogStore,
+                executionLock,
+                dispatcher,
+                recordFactory,
+                "lock-a",
+                Duration.ofSeconds(5),
+                Duration.ofMinutes(60),
+                5,
+                20,
+                Duration.ofMillis(100),
+                Duration.ofSeconds(1),
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+
+        service.scanAndCompensate();
+
+        verify(producerLogStore, never()).tryUpdateProcessingRecord(any(), any());
+        verifyNoInteractions(dispatcher);
+    }
+
+    @Test
     void shouldPropagateRetryFailureStateWhenResendCompletesWithFailureResult() {
         ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
         DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);

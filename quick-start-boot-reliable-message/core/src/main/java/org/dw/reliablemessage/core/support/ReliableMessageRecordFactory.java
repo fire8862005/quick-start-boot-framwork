@@ -78,7 +78,7 @@ public class ReliableMessageRecordFactory {
     }
 
     public ProcessingMessageRecord buildProcessingRecord(ReliableMessage<?> message) {
-        return new ProcessingMessageRecord(
+        ProcessingMessageRecord record = new ProcessingMessageRecord(
                 message.getDigest(),
                 message.getBusinessDigest(),
                 message.getHeader().messageId(),
@@ -100,6 +100,12 @@ public class ReliableMessageRecordFactory {
                 Instant.now(),
                 message.getHeader().createdAt()
         );
+        org.dw.reliablemessage.core.gateway.ReliableMessageSendMetadataHolder.SendMetadata metadata =
+                org.dw.reliablemessage.core.gateway.ReliableMessageSendMetadataHolder.get();
+        if (metadata == null) {
+            return record;
+        }
+        return record.withCompensationProfile(metadata.readyResendDelay(), metadata.deadAfter(), metadata.maxRetryTimes());
     }
 
     public ArchivedMessageRecord buildArchivedRecord(ProcessingMessageRecord processingRecord) {

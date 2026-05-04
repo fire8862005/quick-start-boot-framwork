@@ -1,5 +1,6 @@
 package org.dw.reliablemessage.store.mongodb.document;
 
+import java.time.Duration;
 import java.time.Instant;
 
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
@@ -33,6 +34,9 @@ public record ProcessingMessageDocument(
         String messageJson,
         String traceParent,
         String traceState,
+        Duration readyResendDelay,
+        Duration deadAfter,
+        Integer maxRetryTimes,
         Instant updatedAt,
         Instant createdAt
 ) {
@@ -57,6 +61,9 @@ public record ProcessingMessageDocument(
                 record.messageJson(),
                 record.traceParent(),
                 record.traceState(),
+                record.readyResendDelay(),
+                record.deadAfter(),
+                record.maxRetryTimes(),
                 record.updatedAt(),
                 record.createdAt()
         );
@@ -82,6 +89,9 @@ public record ProcessingMessageDocument(
                 messageJson,
                 traceParent,
                 traceState,
+                readyResendDelay,
+                deadAfter,
+                maxRetryTimes,
                 updatedAt,
                 createdAt
         );

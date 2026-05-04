@@ -16,8 +16,24 @@ public record ConsumerMessageRecord(
         String messageKey,
         Instant createdAt,
         String state,
-        Instant updatedAt
+        Instant updatedAt,
+        String claimOwner
 ) {
+
+    public ConsumerMessageRecord(String id,
+                                 String digest,
+                                 String messageId,
+                                 String topic,
+                                 Integer partition,
+                                 String groupId,
+                                 Long offset,
+                                 String messageKey,
+                                 Instant createdAt,
+                                 String state,
+                                 Instant updatedAt) {
+        this(id, digest, messageId, topic, partition, groupId, offset, messageKey,
+                createdAt, state, updatedAt, "");
+    }
 
     public ConsumerMessageRecord(String id,
                                  String digest,
@@ -29,7 +45,7 @@ public record ConsumerMessageRecord(
                                  String messageKey,
                                  Instant createdAt) {
         this(id, digest, messageId, topic, partition, groupId, offset, messageKey,
-                createdAt, ConsumerMessageState.PROCESSING.name(), createdAt);
+                createdAt, ConsumerMessageState.PROCESSING.name(), createdAt, "");
     }
 
     public ConsumerMessageRecord withState(ConsumerMessageState newState) {
@@ -44,7 +60,25 @@ public record ConsumerMessageRecord(
                 messageKey,
                 createdAt,
                 newState.name(),
-                Instant.now()
+                Instant.now(),
+                claimOwner
+        );
+    }
+
+    public ConsumerMessageRecord withClaimOwner(String newClaimOwner) {
+        return new ConsumerMessageRecord(
+                id,
+                digest,
+                messageId,
+                topic,
+                partition,
+                groupId,
+                offset,
+                messageKey,
+                createdAt,
+                state,
+                updatedAt,
+                newClaimOwner == null ? "" : newClaimOwner
         );
     }
 }

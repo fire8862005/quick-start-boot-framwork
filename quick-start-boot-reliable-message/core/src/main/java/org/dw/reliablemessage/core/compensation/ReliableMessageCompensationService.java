@@ -165,7 +165,7 @@ public class ReliableMessageCompensationService {
         if (!record.isDispatching()) {
             return false;
         }
-        return Duration.between(record.updatedAt(), Instant.now()).compareTo(readyResendDelay) < 0;
+        return Duration.between(record.updatedAt(), Instant.now()).compareTo(resolveReadyResendDelay(record)) < 0;
     }
 
     private boolean shouldRetry(ProcessingMessageRecord record) {
@@ -173,7 +173,7 @@ public class ReliableMessageCompensationService {
             return true;
         }
         if (record.status() == ReliableMessageStatus.READY) {
-            return Duration.between(record.createdAt(), Instant.now()).compareTo(readyResendDelay) >= 0;
+            return Duration.between(record.createdAt(), Instant.now()).compareTo(resolveReadyResendDelay(record)) >= 0;
         }
         return false;
     }
@@ -181,13 +181,25 @@ public class ReliableMessageCompensationService {
     private boolean shouldMarkDead(ProcessingMessageRecord record) {
         Duration age = Duration.between(record.createdAt(), Instant.now());
         if (record.status() == ReliableMessageStatus.READY) {
-            return age.compareTo(deadAfter) >= 0;
+            return age.compareTo(resolveDeadAfter(record)) >= 0;
         }
         if (record.status() == ReliableMessageStatus.FAIL || record.status() == ReliableMessageStatus.COMPENSATE) {
             int retryTimes = record.retryTimes() == null ? 0 : record.retryTimes();
-            return retryTimes >= maxRetryTimes || age.compareTo(deadAfter) >= 0;
+            return retryTimes >= resolveMaxRetryTimes(record) || age.compareTo(resolveDeadAfter(record)) >= 0;
         }
         return record.status() == ReliableMessageStatus.DEAD;
+    }
+
+    private Duration resolveReadyResendDelay(ProcessingMessageRecord record) {
+        return record.readyResendDelay() == null ? readyResendDelay : record.readyResendDelay();
+    }
+
+    private Duration resolveDeadAfter(ProcessingMessageRecord record) {
+        return record.deadAfter() == null ? deadAfter : record.deadAfter();
+    }
+
+    private int resolveMaxRetryTimes(ProcessingMessageRecord record) {
+        return record.maxRetryTimes() == null ? maxRetryTimes : record.maxRetryTimes();
     }
 
     private void moveToDead(ProcessingMessageRecord record) {

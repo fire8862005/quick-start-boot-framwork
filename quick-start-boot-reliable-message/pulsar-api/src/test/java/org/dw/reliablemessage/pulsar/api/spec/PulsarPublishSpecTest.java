@@ -46,6 +46,22 @@ class PulsarPublishSpecTest {
     }
 
     @Test
+    void shouldCarryBusinessDigestToReliableMessage() {
+        PulsarPublishSpec<String> spec = PulsarPublishSpec.<String>builder()
+                .tenant("public")
+                .namespace("reliable-message")
+                .topic("order-paid")
+                .type("ORDER_PAID")
+                .messageKey("ORD-1")
+                .payload("payload")
+                .businessDigest("order-paid-ORD-1")
+                .build();
+
+        assertThat(spec.getBusinessDigest()).isEqualTo("order-paid-ORD-1");
+        assertThat(spec.toReliableMessage().getBusinessDigest()).isEqualTo("order-paid-ORD-1");
+    }
+
+    @Test
     void shouldRejectBlankTopic() {
         assertThatThrownBy(() -> PulsarPublishSpec.<String>builder()
                 .tenant("public")

@@ -49,6 +49,11 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
     }
 
     @Override
+    public String provider() {
+        return "rocketmq";
+    }
+
+    @Override
     public CompletableFuture<TransportSendResult> send(ReliableMessage<?> message) {
         RocketmqDestination destination = RocketmqDestination.parse(message.getTopic());
         Map<String, String> effectiveProperties = resolveEffectiveProperties();

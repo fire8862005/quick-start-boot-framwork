@@ -44,4 +44,5 @@ public interface MessageTransportConsumerHandle {
     default boolean isPaused() {
         return false;
     }
+
 }

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
+import org.dw.reliablemessage.api.listener.ConsumerFailurePolicy;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -22,10 +23,14 @@ import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.transport.kafka.KafkaReliableMessageProducerLifecycle;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * 生命周期组件测试。
  */
+@ExtendWith(OutputCaptureExtension.class)
 class ReliableMessageLifecycleTest {
 
     @Test
@@ -67,6 +72,85 @@ class ReliableMessageLifecycleTest {
         verify(orchestrator).stop();
         assertThat(lifecycle.isAutoStartup()).isFalse();
         assertThat(lifecycle.getPhase()).isEqualTo(2000);
+    }
+
+    @Test
+    void shouldWarnOpsDisabledWhenParkAndAdvanceListenerRegistered(CapturedOutput output) {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
+        ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
+        ListenerRegistry listenerRegistry = new ListenerRegistry(java.util.List.of(new RegisteredListener(
+                ListenerDefinition.forHandler("handler-park", String.class)
+                        .id("handler-park")
+                        .topic("topic-park")
+                        .group("group-park")
+                        .failurePolicy(ConsumerFailurePolicy.PARK_AND_ADVANCE)
+                        .build(),
+                message -> {
+                }
+        )));
+        when(registrar.getListenerRegistry()).thenReturn(listenerRegistry);
+        ReliableMessageConsumerLifecycle lifecycle = new ReliableMessageConsumerLifecycle(registrar, orchestrator, properties);
+
+        lifecycle.start();
+
+        assertThat(output.getOut())
+                .contains("PARK_AND_ADVANCE")
+                .contains("quick.reliable-message.ops.enabled=false")
+                .contains("/actuator/reliableMessageOps/parked")
+                .contains("/actuator/reliableMessageOps/replayParked?parkedId=");
+    }
+
+    @Test
+    void shouldNotWarnOpsDisabledWhenParkAndAdvanceOpsEnabled(CapturedOutput output) {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        properties.getOps().setEnabled(true);
+        ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
+        ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
+        ListenerRegistry listenerRegistry = new ListenerRegistry(java.util.List.of(new RegisteredListener(
+                ListenerDefinition.forHandler("handler-park-enabled", String.class)
+                        .id("handler-park-enabled")
+                        .topic("topic-park-enabled")
+                        .group("group-park-enabled")
+                        .failurePolicy(ConsumerFailurePolicy.PARK_AND_ADVANCE)
+                        .build(),
+                message -> {
+                }
+        )));
+        when(registrar.getListenerRegistry()).thenReturn(listenerRegistry);
+        ReliableMessageConsumerLifecycle lifecycle = new ReliableMessageConsumerLifecycle(registrar, orchestrator, properties);
+
+        lifecycle.start();
+
+        assertThat(output.getOut()).doesNotContain("quick.reliable-message.ops.enabled=false");
+    }
+
+    @Test
+    void shouldWarnWhenRetryOptionsConfiguredForNonRetryPolicy(CapturedOutput output) {
+        ReliableMessageProperties properties = new ReliableMessageProperties();
+        ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
+        ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
+        ListenerRegistry listenerRegistry = new ListenerRegistry(java.util.List.of(new RegisteredListener(
+                ListenerDefinition.forHandler("handler-retry-warning", String.class)
+                        .id("handler-retry-warning")
+                        .topic("topic-retry-warning")
+                        .group("group-retry-warning")
+                        .failurePolicy(ConsumerFailurePolicy.BLOCK)
+                        .retryConfigured(true)
+                        .build(),
+                message -> {
+                }
+        )));
+        when(registrar.getListenerRegistry()).thenReturn(listenerRegistry);
+        ReliableMessageConsumerLifecycle lifecycle = new ReliableMessageConsumerLifecycle(registrar, orchestrator, properties);
+
+        lifecycle.start();
+
+        assertThat(output.getOut())
+                .contains("retry")
+                .contains("failurePolicy=BLOCK")
+                .contains("handler-retry-warning")
+                .contains("不会生效");
     }
 
     @Test

@@ -63,7 +63,9 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
                 subscriptionType,
                 concurrency,
                 pulsarSubscription.getTimeout() != null ? pulsarSubscription.getTimeout() : logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy()
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(),
+                logicalSubscription.isRetryConfigured()
         );
     }
 

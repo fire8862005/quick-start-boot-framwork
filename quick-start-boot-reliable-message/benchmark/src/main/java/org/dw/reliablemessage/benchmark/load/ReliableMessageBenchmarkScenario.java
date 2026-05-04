@@ -33,7 +33,8 @@ public record ReliableMessageBenchmarkScenario(
     }
 
     public static ReliableMessageBenchmarkScenario smoke(ReliableMessageBenchmarkProvider provider) {
-        return new ReliableMessageBenchmarkScenario(provider, 2, 1, 1, 4, 1, 256, 1, 2, 10);
+        int awaitSeconds = provider == ReliableMessageBenchmarkProvider.ROCKETMQ ? 30 : 10;
+        return new ReliableMessageBenchmarkScenario(provider, 2, 1, 1, 4, 1, 256, 1, 2, awaitSeconds);
     }
 
     public static List<ReliableMessageBenchmarkScenario> defaultScenarios(ReliableMessageBenchmarkProvider provider, int cpuCores) {

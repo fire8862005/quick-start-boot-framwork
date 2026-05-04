@@ -12,6 +12,16 @@ import org.dw.reliablemessage.core.listener.ListenerRegistry;
 public interface MessageTransportConsumerBinder {
 
     /**
+     * 返回 reliable-message transport provider 身份。
+     * <p>
+     * 该身份用于框架级 provider 约束校验，不依赖底层 MQ 客户端 Bean，避免和业务自用 MQ
+     * 基础设施产生耦合。
+     *
+     * @return provider 标识，如 {@code kafka}、{@code pulsar}、{@code rabbitmq}、{@code rocketmq}
+     */
+    String provider();
+
+    /**
      * 为当前监听器注册表创建并绑定消费容器。
      *
      * @param registry          监听器注册表

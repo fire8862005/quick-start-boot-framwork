@@ -65,6 +65,20 @@ class KafkaPublishSpecTest {
     }
 
     @Test
+    void shouldCarryBusinessDigestToReliableMessage() {
+        KafkaPublishSpec<String> spec = KafkaPublishSpec.<String>builder()
+                .topic("topic-a")
+                .type("TYPE")
+                .messageKey("key-a")
+                .payload("payload")
+                .businessDigest("order-paid-ORD-1")
+                .build();
+
+        assertThat(spec.getBusinessDigest()).isEqualTo("order-paid-ORD-1");
+        assertThat(spec.toReliableMessage().getBusinessDigest()).isEqualTo("order-paid-ORD-1");
+    }
+
+    @Test
     void shouldRejectNegativePartition() {
         assertThatThrownBy(() -> KafkaPublishSpec.<String>builder()
                 .topic("topic-a")

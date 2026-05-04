@@ -30,8 +30,6 @@ public class ReliableMessageDigestGenerator {
             digestPayload.put("topic", message.getTopic());
             digestPayload.put("type", message.getType());
             digestPayload.put("subtype", message.getSubtype());
-            digestPayload.put("messageId", message.getHeader() == null ? null : message.getHeader().messageId());
-            digestPayload.put("createdAt", message.getHeader() == null ? null : message.getHeader().createdAt());
             digestPayload.put("messageKey", message.getMessageKey());
             digestPayload.put("payload", message.getPayload());
             byte[] jsonBytes = objectMapper.writeValueAsBytes(digestPayload);

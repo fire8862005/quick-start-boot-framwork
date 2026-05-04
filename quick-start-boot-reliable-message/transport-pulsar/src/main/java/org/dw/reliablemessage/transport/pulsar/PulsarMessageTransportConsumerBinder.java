@@ -61,6 +61,11 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
     }
 
     @Override
+    public String provider() {
+        return "pulsar";
+    }
+
+    @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
                                                      MessageTransportBatchListener batchListener,
                                                      TransportConsumerRebalanceListener rebalanceListener) {
@@ -376,12 +381,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         }
 
         @Override
-        public void acknowledge() {
-            doAcknowledge();
-        }
-
-        @Override
-        public void acknowledge(int index) {
+        public void acknowledgeAll() {
             doAcknowledge();
         }
 

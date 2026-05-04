@@ -22,7 +22,8 @@ public record ConsumerMessageDocument(
         String messageKey,
         Instant createdAt,
         String state,
-        Instant updatedAt
+        Instant updatedAt,
+        String claimOwner
 ) {
 
     public static ConsumerMessageDocument fromRecord(ConsumerMessageRecord record) {
@@ -37,7 +38,8 @@ public record ConsumerMessageDocument(
                 record.messageKey(),
                 record.createdAt(),
                 record.state(),
-                record.updatedAt()
+                record.updatedAt(),
+                record.claimOwner()
         );
     }
 
@@ -53,7 +55,8 @@ public record ConsumerMessageDocument(
                 messageKey,
                 createdAt,
                 state,
-                updatedAt
+                updatedAt,
+                claimOwner
         );
     }
 }
