@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -65,11 +66,11 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
         effectiveHeaders.putAll(traceContextBridge.captureCurrentContext());
         applySpecHeaders(record, effectiveHeaders);
         // 统一在最后补框架 header，避免 Hook 误删后导致排障信息缺失。
-        putHeader(record, "x-reliable-message-type", message.getType());
-        putHeader(record, "x-reliable-message-subtype", message.getSubtype());
-        putHeader(record, "x-reliable-message-digest", message.getDigest());
-        putHeader(record, "x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
-        putHeader(record, "x-reliable-message-message-key", key);
+        putHeader(record, ReliableMessageAttributeKeys.TYPE.name(), message.getType());
+        putHeader(record, ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
+        putHeader(record, ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
+        putHeader(record, ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        putHeader(record, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), key);
         return kafkaTemplate.send(record)
                 .thenApply(this::mapResult);
     }

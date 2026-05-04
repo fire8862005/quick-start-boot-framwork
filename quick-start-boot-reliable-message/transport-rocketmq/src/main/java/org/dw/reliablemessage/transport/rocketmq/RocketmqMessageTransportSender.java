@@ -12,6 +12,7 @@ import org.apache.rocketmq.client.producer.SendCallback;
 import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -143,12 +144,12 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
 
     private void applyFrameworkProperties(Message message,
                                           ReliableMessage<?> reliableMessage) {
-        putFrameworkProperty(message, "x-reliable-message-type", reliableMessage.getType());
-        putFrameworkProperty(message, "x-reliable-message-subtype", reliableMessage.getSubtype());
-        putFrameworkProperty(message, "x-reliable-message-digest", reliableMessage.getDigest());
-        putFrameworkProperty(message, "x-reliable-message-message-id",
+        putFrameworkProperty(message, ReliableMessageAttributeKeys.TYPE.name(), reliableMessage.getType());
+        putFrameworkProperty(message, ReliableMessageAttributeKeys.SUBTYPE.name(), reliableMessage.getSubtype());
+        putFrameworkProperty(message, ReliableMessageAttributeKeys.DIGEST.name(), reliableMessage.getDigest());
+        putFrameworkProperty(message, ReliableMessageAttributeKeys.MESSAGE_ID.name(),
                 reliableMessage.getHeader() == null ? "" : reliableMessage.getHeader().messageId());
-        putFrameworkProperty(message, "x-reliable-message-message-key", reliableMessage.getMessageKey());
+        putFrameworkProperty(message, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), reliableMessage.getMessageKey());
     }
 
     private void putFrameworkProperty(Message message,

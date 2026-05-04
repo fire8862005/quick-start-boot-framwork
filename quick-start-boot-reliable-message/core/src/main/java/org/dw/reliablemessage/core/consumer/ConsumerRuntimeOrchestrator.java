@@ -25,6 +25,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.exception.ReliableMessageDecodeException;
 import org.dw.reliablemessage.api.exception.ReliableMessageHandleException;
@@ -1051,13 +1052,13 @@ public class ConsumerRuntimeOrchestrator {
             ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
         }
         return recordFactory.buildRawConsumerMessageRecord(
-                readFrameworkAttribute(record, "x-reliable-message-digest"),
-                readFrameworkAttribute(record, "x-reliable-message-message-id"),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.DIGEST.name()),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_ID.name()),
                 record.topic(),
                 record.partition(),
                 registeredListener.definition().getGroup(),
                 record.offset(),
-                readFrameworkAttribute(record, "x-reliable-message-message-key")
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_KEY.name())
         ).withState(org.dw.reliablemessage.api.store.model.ConsumerMessageState.PARKED);
     }
 
@@ -1107,11 +1108,11 @@ public class ConsumerRuntimeOrchestrator {
                 registeredListener.definition().getGroup(),
                 record.offset(),
                 registeredListener.definition().getId(),
-                readFrameworkAttribute(record, "x-reliable-message-digest"),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.DIGEST.name()),
                 "",
-                readFrameworkAttribute(record, "x-reliable-message-message-key"),
-                readFrameworkAttribute(record, "x-reliable-message-type"),
-                readFrameworkAttribute(record, "x-reliable-message-subtype"),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.MESSAGE_KEY.name()),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.TYPE.name()),
+                readFrameworkAttribute(record, ReliableMessageAttributeKeys.SUBTYPE.name()),
                 code,
                 result,
                 record.payload(),
@@ -1391,10 +1392,10 @@ public class ConsumerRuntimeOrchestrator {
             if (record.cursor() != null) {
                 fields.put(ReliableMessageTraceLogKeys.CURSOR, record.cursor());
             }
-            copyIfPresent(attributes, fields, "x-reliable-message-digest", ReliableMessageTraceLogKeys.DIGEST);
-            copyIfPresent(attributes, fields, "x-reliable-message-message-key", ReliableMessageTraceLogKeys.MESSAGE_KEY);
-            copyIfPresent(attributes, fields, "x-reliable-message-type", ReliableMessageTraceLogKeys.TYPE);
-            copyIfPresent(attributes, fields, "x-reliable-message-subtype", ReliableMessageTraceLogKeys.SUBTYPE);
+            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.DIGEST.name(), ReliableMessageTraceLogKeys.DIGEST);
+            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), ReliableMessageTraceLogKeys.MESSAGE_KEY);
+            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.TYPE.name(), ReliableMessageTraceLogKeys.TYPE);
+            copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.SUBTYPE.name(), ReliableMessageTraceLogKeys.SUBTYPE);
             fields.put(ReliableMessageTraceLogKeys.CODE, "0");
             fields.put(ReliableMessageTraceLogKeys.RESULT, "ack");
             return fields;
@@ -1544,10 +1545,10 @@ public class ConsumerRuntimeOrchestrator {
             fields.put(ReliableMessageTraceLogKeys.CURSOR, record.cursor());
         }
         Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
-        copyIfPresent(attributes, fields, "x-reliable-message-digest", ReliableMessageTraceLogKeys.DIGEST);
-        copyIfPresent(attributes, fields, "x-reliable-message-message-key", ReliableMessageTraceLogKeys.MESSAGE_KEY);
-        copyIfPresent(attributes, fields, "x-reliable-message-type", ReliableMessageTraceLogKeys.TYPE);
-        copyIfPresent(attributes, fields, "x-reliable-message-subtype", ReliableMessageTraceLogKeys.SUBTYPE);
+        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.DIGEST.name(), ReliableMessageTraceLogKeys.DIGEST);
+        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), ReliableMessageTraceLogKeys.MESSAGE_KEY);
+        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.TYPE.name(), ReliableMessageTraceLogKeys.TYPE);
+        copyIfPresent(attributes, fields, ReliableMessageAttributeKeys.SUBTYPE.name(), ReliableMessageTraceLogKeys.SUBTYPE);
         fields.put(ReliableMessageTraceLogKeys.CODE, code);
         fields.put(ReliableMessageTraceLogKeys.RESULT, result);
         return fields;
@@ -1979,7 +1980,7 @@ public class ConsumerRuntimeOrchestrator {
 
     private String extractDigest(TransportMessageRecord record) {
         Map<String, String> attributes = record.attributes() == null ? Map.of() : record.attributes();
-        String digest = attributes.get("x-reliable-message-digest");
+        String digest = attributes.get(ReliableMessageAttributeKeys.DIGEST.name());
         return digest == null ? "" : digest;
     }
 

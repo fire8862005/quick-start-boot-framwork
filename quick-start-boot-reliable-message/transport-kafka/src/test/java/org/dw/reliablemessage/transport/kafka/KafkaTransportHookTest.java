@@ -16,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
@@ -99,7 +100,7 @@ class KafkaTransportHookTest {
         assertThat(recordCaptor.getValue().partition()).isEqualTo(3);
         assertThat(new String(recordCaptor.getValue().headers().lastHeader("x-spec").value(), StandardCharsets.UTF_8))
                 .isEqualTo("header");
-        assertThat(new String(recordCaptor.getValue().headers().lastHeader("x-reliable-message-digest").value(), StandardCharsets.UTF_8))
+        assertThat(new String(recordCaptor.getValue().headers().lastHeader(ReliableMessageAttributeKeys.DIGEST.name()).value(), StandardCharsets.UTF_8))
                 .isEqualTo("digest-a");
     }
 
@@ -212,7 +213,7 @@ class KafkaTransportHookTest {
         KafkaMessageTransportSender sender = new KafkaMessageTransportSender(
                 kafkaTemplate,
                 digestGenerator,
-                List.of((record, message) -> record.headers().add("x-reliable-message-digest", "tampered".getBytes(StandardCharsets.UTF_8))),
+                List.of((record, message) -> record.headers().add(ReliableMessageAttributeKeys.DIGEST.name(), "tampered".getBytes(StandardCharsets.UTF_8))),
                 ReliableMessageTraceContextBridge.NO_OP
         );
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "key-a", "payload");
@@ -223,7 +224,7 @@ class KafkaTransportHookTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<ProducerRecord<String, String>> recordCaptor = ArgumentCaptor.forClass(ProducerRecord.class);
         verify(kafkaTemplate).send(recordCaptor.capture());
-        assertThat(new String(recordCaptor.getValue().headers().lastHeader("x-reliable-message-digest").value(), StandardCharsets.UTF_8))
+        assertThat(new String(recordCaptor.getValue().headers().lastHeader(ReliableMessageAttributeKeys.DIGEST.name()).value(), StandardCharsets.UTF_8))
                 .isEqualTo("digest-a");
     }
 
@@ -419,7 +420,7 @@ class KafkaTransportHookTest {
         headers.add(ReliableMessageTraceLogKeys.TRACE_PARENT,
                 "00-11111111111111111111111111111111-2222222222222222-01".getBytes(StandardCharsets.UTF_8));
         headers.add(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=kafka".getBytes(StandardCharsets.UTF_8));
-        headers.add("x-reliable-message-digest", "digest-a".getBytes(StandardCharsets.UTF_8));
+        headers.add(ReliableMessageAttributeKeys.DIGEST.name(), "digest-a".getBytes(StandardCharsets.UTF_8));
         headers.forEach(header -> record.headers().add(header));
 
         List<TransportMessageRecord> records = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
@@ -433,7 +434,7 @@ class KafkaTransportHookTest {
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
                         "00-11111111111111111111111111111111-2222222222222222-01")
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=kafka")
-                .containsEntry("x-reliable-message-digest", "digest-a");
+                .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-a");
     }
 
     private void sendWithProducerHook(KafkaProducerRecordHook hook) {

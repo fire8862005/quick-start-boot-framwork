@@ -12,6 +12,7 @@ import java.util.stream.Collectors;
 import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.TypedMessageBuilder;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -65,11 +66,11 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         }
         effectiveProperties.putAll(traceContextBridge.captureCurrentContext());
         applyProperties(builder, effectiveProperties);
-        builder.property("x-reliable-message-type", message.getType());
-        builder.property("x-reliable-message-subtype", message.getSubtype());
-        builder.property("x-reliable-message-digest", message.getDigest());
-        builder.property("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
-        builder.property("x-reliable-message-message-key", key);
+        builder.property(ReliableMessageAttributeKeys.TYPE.name(), message.getType());
+        builder.property(ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
+        builder.property(ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
+        builder.property(ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        builder.property(ReliableMessageAttributeKeys.MESSAGE_KEY.name(), key);
         return builder.sendAsync()
                 .toCompletableFuture()
                 .thenApply(messageId -> new TransportSendResult(

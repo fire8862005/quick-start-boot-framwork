@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -102,20 +103,20 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
 
     private void applyFrameworkHeaders(MessageBuilder builder,
                                        ReliableMessage<?> message) {
-        builder.setHeader("x-reliable-message-type", message.getType());
-        builder.setHeader("x-reliable-message-subtype", message.getSubtype());
-        builder.setHeader("x-reliable-message-digest", message.getDigest());
-        builder.setHeader("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
-        builder.setHeader("x-reliable-message-message-key", message.getMessageKey());
+        builder.setHeader(ReliableMessageAttributeKeys.TYPE.name(), message.getType());
+        builder.setHeader(ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
+        builder.setHeader(ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
+        builder.setHeader(ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        builder.setHeader(ReliableMessageAttributeKeys.MESSAGE_KEY.name(), message.getMessageKey());
     }
 
     private void applyFrameworkHeaders(MessageProperties properties,
                                        ReliableMessage<?> message) {
-        properties.setHeader("x-reliable-message-type", message.getType());
-        properties.setHeader("x-reliable-message-subtype", message.getSubtype());
-        properties.setHeader("x-reliable-message-digest", message.getDigest());
-        properties.setHeader("x-reliable-message-message-id", message.getHeader() == null ? "" : message.getHeader().messageId());
-        properties.setHeader("x-reliable-message-message-key", message.getMessageKey());
+        properties.setHeader(ReliableMessageAttributeKeys.TYPE.name(), message.getType());
+        properties.setHeader(ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
+        properties.setHeader(ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
+        properties.setHeader(ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        properties.setHeader(ReliableMessageAttributeKeys.MESSAGE_KEY.name(), message.getMessageKey());
     }
 
     private void validateMessageInvariants(Message message, byte[] originalBody) {

@@ -22,6 +22,7 @@ import org.apache.rocketmq.client.consumer.rebalance.AllocateMessageQueueAverage
 import org.apache.rocketmq.common.consumer.ConsumeFromWhere;
 import org.apache.rocketmq.common.message.MessageExt;
 import org.apache.rocketmq.spring.autoconfigure.RocketMQProperties;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -249,7 +250,7 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
             if (message.getProperties() != null) {
                 attributes.putAll(message.getProperties());
             }
-            attributes.putIfAbsent("x-rocketmq-message-id", message.getMsgId());
+            attributes.putIfAbsent(ReliableMessageAttributeKeys.ROCKETMQ_MESSAGE_ID.name(), message.getMsgId());
             records.add(new TransportMessageRecord(
                     listener.definition().getTopic(),
                     message.getQueueId(),

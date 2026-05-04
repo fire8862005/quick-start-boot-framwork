@@ -19,6 +19,7 @@ import org.apache.rocketmq.client.producer.SendStatus;
 import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.common.message.MessageQueue;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
@@ -69,7 +70,7 @@ class RocketmqMessageTransportSenderTest {
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(producer).send(messageCaptor.capture(), any(SendCallback.class));
         assertThat(messageCaptor.getValue().getBody()).isEqualTo("{\"demo\":true}".getBytes(StandardCharsets.UTF_8));
-        assertThat(messageCaptor.getValue().getUserProperty("x-reliable-message-digest")).isEqualTo("digest-a");
+        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageAttributeKeys.DIGEST.name())).isEqualTo("digest-a");
     }
 
     @Test
@@ -172,7 +173,7 @@ class RocketmqMessageTransportSenderTest {
                 template,
                 digestGenerator,
                 List.of((mqMessage, source) -> {
-                    mqMessage.putUserProperty("x-reliable-message-digest", "tampered");
+                    mqMessage.putUserProperty(ReliableMessageAttributeKeys.DIGEST.name(), "tampered");
                     mqMessage.putUserProperty(ReliableMessageTraceLogKeys.TRACE_PARENT, "tampered-trace");
                 }),
                 traceContextBridge
@@ -185,7 +186,7 @@ class RocketmqMessageTransportSenderTest {
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(producer).send(messageCaptor.capture(), any(SendCallback.class));
-        assertThat(messageCaptor.getValue().getUserProperty("x-reliable-message-digest")).isEqualTo("digest-a");
+        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageAttributeKeys.DIGEST.name())).isEqualTo("digest-a");
         assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageTraceLogKeys.TRACE_PARENT))
                 .isEqualTo("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
         assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageTraceLogKeys.TRACE_STATE))

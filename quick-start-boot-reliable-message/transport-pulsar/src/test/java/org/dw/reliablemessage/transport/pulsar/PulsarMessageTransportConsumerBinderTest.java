@@ -25,6 +25,7 @@ import org.apache.pulsar.client.api.Message;
 import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionType;
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.listener.ListenerMode;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
@@ -131,7 +132,7 @@ class PulsarMessageTransportConsumerBinderTest {
         when(message.getProperties()).thenReturn(Map.of(
                 ReliableMessageTraceLogKeys.TRACE_PARENT, "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01",
                 ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar",
-                "x-reliable-message-digest", "digest-p"
+                ReliableMessageAttributeKeys.DIGEST.name(), "digest-p"
         ));
         when(consumer.receive(anyInt(), any(TimeUnit.class))).thenReturn(message).thenAnswer(invocation -> {
             Thread.sleep(50L);
@@ -163,7 +164,7 @@ class PulsarMessageTransportConsumerBinderTest {
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
                         "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01")
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar")
-                .containsEntry("x-reliable-message-digest", "digest-p");
+                .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-p");
     }
 
     @Test

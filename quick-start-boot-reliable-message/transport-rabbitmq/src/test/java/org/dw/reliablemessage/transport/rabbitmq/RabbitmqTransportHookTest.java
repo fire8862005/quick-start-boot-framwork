@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
+import org.dw.reliablemessage.api.attribute.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
@@ -104,7 +105,7 @@ class RabbitmqTransportHookTest {
                 rabbitTemplate,
                 digestGenerator,
                 List.of((amqpMessage, source) -> {
-                    amqpMessage.getMessageProperties().setHeader("x-reliable-message-digest", "tampered");
+                    amqpMessage.getMessageProperties().setHeader(ReliableMessageAttributeKeys.DIGEST.name(), "tampered");
                     amqpMessage.getMessageProperties().setHeader(ReliableMessageTraceLogKeys.TRACE_PARENT, "tampered-trace");
                 }),
                 traceContextBridge
@@ -118,7 +119,7 @@ class RabbitmqTransportHookTest {
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture());
         assertThat(messageCaptor.getValue().getMessageProperties().getHeaders())
-                .containsEntry("x-reliable-message-digest", "digest-a")
+                .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-a")
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
                         "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
                 .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rabbit");
