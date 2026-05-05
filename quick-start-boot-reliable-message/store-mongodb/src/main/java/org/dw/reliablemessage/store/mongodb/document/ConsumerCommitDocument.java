@@ -16,6 +16,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 @Document(ReliableMessageCollections.CONSUMER_COMMIT_LOG)
 @CompoundIndexes({
         @CompoundIndex(name = "idx_rm_consumer_commit_tpg_state_offset", def = "{'topic': 1, 'partition': 1, 'groupId': 1, 'state': 1, 'offset': -1}"),
+        @CompoundIndex(name = "idx_rm_consumer_commit_tpg_state_ackedAt", def = "{'topic': 1, 'partition': 1, 'groupId': 1, 'state': 1, 'ackedAt': -1, 'updatedAt': -1}"),
         @CompoundIndex(name = "idx_rm_consumer_commit_state_updatedAt", def = "{'state': 1, 'updatedAt': 1}")
 })
 public record ConsumerCommitDocument(

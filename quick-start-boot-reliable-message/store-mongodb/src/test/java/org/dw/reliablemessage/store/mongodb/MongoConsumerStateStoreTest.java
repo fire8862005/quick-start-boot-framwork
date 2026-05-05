@@ -1069,7 +1069,7 @@ class MongoConsumerStateStoreTest {
 
         consumerStateStore.saveConsumerCommitRecord(commitRecord);
 
-        verify(mongoTemplate).save(ConsumerCommitDocument.fromRecord(commitRecord));
+        verify(mongoTemplate).insert(ConsumerCommitDocument.fromRecord(commitRecord));
     }
 
     @Test

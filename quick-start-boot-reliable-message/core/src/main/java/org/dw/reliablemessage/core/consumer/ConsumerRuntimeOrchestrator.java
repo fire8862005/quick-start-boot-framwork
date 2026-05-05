@@ -1,5 +1,8 @@
 package org.dw.reliablemessage.core.consumer;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -7,14 +10,15 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Base64;
-import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -1217,8 +1221,10 @@ public class ConsumerRuntimeOrchestrator {
         Instant now = Instant.now();
         Long offset = position == null ? null : position.offset();
         String cursor = position == null ? null : position.cursor();
+        String attemptId = UUID.randomUUID().toString();
         return new ConsumerCommitRecord(
-                topicPartition.topic() + "-" + topicPartition.partition() + "-" + group + "-" + commitPositionIdPart(offset, cursor),
+                topicPartition.topic() + "-" + topicPartition.partition() + "-" + group + "-"
+                        + commitPositionIdPart(offset, cursor) + "-attempt-" + attemptId,
                 topicPartition.topic(),
                 topicPartition.partition(),
                 group,
@@ -1239,9 +1245,16 @@ public class ConsumerRuntimeOrchestrator {
         if (cursor == null || cursor.isBlank()) {
             return "cursor-empty";
         }
-        return "cursor-" + Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(cursor.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return "cursor-" + sha256Hex(cursor);
+    }
+
+    private String sha256Hex(String value) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("当前 JDK 不支持 SHA-256 摘要算法", ex);
+        }
     }
 
     private void assertConsumerInfrastructureAvailable(ListenerRegistry registry) {

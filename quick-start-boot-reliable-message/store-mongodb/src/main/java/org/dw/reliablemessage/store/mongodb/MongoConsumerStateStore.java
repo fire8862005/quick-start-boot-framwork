@@ -547,7 +547,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
 
     @Override
     public void saveConsumerCommitRecord(ConsumerCommitRecord record) {
-        mongoTemplate.save(ConsumerCommitDocument.fromRecord(record));
+        mongoTemplate.insert(ConsumerCommitDocument.fromRecord(record));
     }
 
     @Override
@@ -582,6 +582,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
 
     @Override
     public Optional<ConsumerCommitRecord> findLatestAckedConsumerCommit(String topic, int partition, String group) {
+        // offset provider 优先取最高 offset；cursor-only provider 的 offset 为空，按 ackedAt/updatedAt 取最新 ACKED 证据。
         Query query = Query.query(Criteria.where("topic").is(topic)
                         .and("partition").is(partition)
                         .and("groupId").is(group)

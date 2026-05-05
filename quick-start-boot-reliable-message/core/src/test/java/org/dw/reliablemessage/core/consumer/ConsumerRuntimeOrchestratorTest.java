@@ -2281,12 +2281,61 @@ class ConsumerRuntimeOrchestratorTest {
                     "group-cursor-ledger",
                     topicPartition,
                     new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-b"));
+            ConsumerCommitRecord retrySameCursor = (ConsumerCommitRecord) buildCommitRecord.invoke(orchestrator,
+                    "group-cursor-ledger",
+                    topicPartition,
+                    new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-a"));
 
             assertThat(first.id()).isNotEqualTo(second.id());
+            assertThat(first.id()).isNotEqualTo(retrySameCursor.id());
             assertThat(first.id()).contains("cursor-");
             assertThat(second.id()).contains("cursor-");
         } finally {
             ((ExecutorService) ReflectionTestUtils.getField(orchestrator, "businessExecutor")).shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldUseProcessIndependentCommitLedgerIdForSameCursorAfterRestart() throws Exception {
+        ConsumerRuntimeOrchestrator firstOrchestrator = newOrchestrator(
+                mock(ConsumerStateStore.class),
+                newBusinessExecutor(),
+                1,
+                mock(ReliableMessageDigestGenerator.class),
+                mock(ReliableMessageRecordFactory.class)
+        );
+        ConsumerRuntimeOrchestrator restartedOrchestrator = newOrchestrator(
+                mock(ConsumerStateStore.class),
+                newBusinessExecutor(),
+                1,
+                mock(ReliableMessageDigestGenerator.class),
+                mock(ReliableMessageRecordFactory.class)
+        );
+        try {
+            Method buildCommitRecord = ConsumerRuntimeOrchestrator.class.getDeclaredMethod(
+                    "buildConsumerCommitRecord",
+                    String.class,
+                    TransportTopicPartition.class,
+                    org.dw.reliablemessage.core.transport.TransportConsumerPosition.class
+            );
+            buildCommitRecord.setAccessible(true);
+            TransportTopicPartition topicPartition = new TransportTopicPartition("topic-cursor-ledger", 0);
+            org.dw.reliablemessage.core.transport.TransportConsumerPosition position =
+                    new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-a");
+
+            ConsumerCommitRecord first = (ConsumerCommitRecord) buildCommitRecord.invoke(firstOrchestrator,
+                    "group-cursor-ledger",
+                    topicPartition,
+                    position);
+            ConsumerCommitRecord afterRestart = (ConsumerCommitRecord) buildCommitRecord.invoke(restartedOrchestrator,
+                    "group-cursor-ledger",
+                    topicPartition,
+                    position);
+
+            assertThat(first.id()).isNotEqualTo(afterRestart.id());
+        } finally {
+            ((ExecutorService) ReflectionTestUtils.getField(firstOrchestrator, "businessExecutor")).shutdownNow();
+            ((ExecutorService) ReflectionTestUtils.getField(restartedOrchestrator, "businessExecutor")).shutdownNow();
         }
     }
 
