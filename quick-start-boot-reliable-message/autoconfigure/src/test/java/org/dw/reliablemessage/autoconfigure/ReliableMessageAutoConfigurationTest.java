@@ -25,6 +25,8 @@ import org.dw.reliablemessage.api.listener.ReliableMessageHandler;
 import org.dw.reliablemessage.api.listener.ReliableMessageListener;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
+import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.gateway.ReliableMessageSendMetadataHolder;
@@ -45,6 +47,9 @@ import org.dw.reliablemessage.rabbitmq.api.nativeaccess.RabbitmqNativeAccess;
 import org.dw.reliablemessage.rocketmq.api.RocketmqReliableMessageOperations;
 import org.dw.reliablemessage.rocketmq.api.nativeaccess.RocketmqNativeAccess;
 import org.dw.reliablemessage.lock.redisson.config.RedissonReliableMessageLockAutoConfiguration;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerStateStore;
+import org.dw.reliablemessage.store.mongodb.RecoverableConsumerParkedReplayCompletionStrategy;
+import org.dw.reliablemessage.store.mongodb.TransactionalConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.config.MongoReliableMessageStoreAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageConsumerTransportAutoConfiguration;
 import org.dw.reliablemessage.transport.kafka.config.KafkaReliableMessageNativeAccessAutoConfiguration;
@@ -177,6 +182,54 @@ class ReliableMessageAutoConfigurationTest {
     }
 
     @Test
+    void shouldCreateMongoStoreBeansForRabbitmqStarter() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar",
+                        "org.dw.reliablemessage.starter.rocketmq"))
+                .withUserConfiguration(RabbitmqInfrastructureConfiguration.class, RabbitmqListenerConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.exchange=order.exchange",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.routing-key=order.paid",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.queue=order.paid.queue",
+                        "quick.reliable-message.rabbitmq.bindings.orderPaid.binding-key=order.*",
+                        "quick.reliable-message.rabbitmq.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.publishers.orderPaid.type=ORDER_PAID",
+                        "quick.reliable-message.rabbitmq.publishers.orderPaid.binding=orderPaid"
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ProducerLogStore.class);
+                    assertThat(context).hasSingleBean(ConsumerStateStore.class);
+                });
+    }
+
+    @Test
+    void shouldUseRecoverableParkedReplayCompletionStrategyByDefault() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class)
+                .run(context -> {
+                    ConsumerStateStore consumerStateStore = context.getBean(ConsumerStateStore.class);
+
+                    assertThat(consumerStateStore).isInstanceOf(MongoConsumerStateStore.class);
+                    Object strategy = ReflectionTestUtils.getField(consumerStateStore, "parkedReplayCompletionStrategy");
+                    assertThat(strategy).isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
+                });
+    }
+
+    @Test
+    void shouldUseTransactionalParkedReplayCompletionStrategyWhenConfigured() {
+        contextRunner.withUserConfiguration(RequiredBeansConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.store.mongodb.parked-replay-completion-strategy=transactional")
+                .run(context -> {
+                    ConsumerStateStore consumerStateStore = context.getBean(ConsumerStateStore.class);
+
+                    assertThat(consumerStateStore).isInstanceOf(MongoConsumerStateStore.class);
+                    Object strategy = ReflectionTestUtils.getField(consumerStateStore, "parkedReplayCompletionStrategy");
+                    assertThat(strategy).isInstanceOf(TransactionalConsumerParkedReplayCompletionStrategy.class);
+                });
+    }
+
+    @Test
     void shouldLoadRocketmqStarterBeansAndRegisterListeners() {
         contextRunner.withClassLoader(new FilteredClassLoader(
                         "org.dw.reliablemessage.starter.kafka",
@@ -205,6 +258,27 @@ class ReliableMessageAutoConfigurationTest {
                     assertThat(definition.getTopic()).startsWith("rocketmq://");
                     assertThat(definition.getGroup()).isEqualTo("order-paid-group");
                     assertThat(definition.getConcurrency()).isEqualTo(2);
+                });
+    }
+
+    @Test
+    void shouldCreateMongoStoreBeansForRocketmqStarter() {
+        contextRunner.withClassLoader(new FilteredClassLoader(
+                        "org.dw.reliablemessage.starter.kafka",
+                        "org.dw.reliablemessage.starter.pulsar",
+                        "org.dw.reliablemessage.starter.rabbitmq"))
+                .withUserConfiguration(RocketmqInfrastructureConfiguration.class, RocketmqListenerConfiguration.class)
+                .withPropertyValues(
+                        "quick.reliable-message.rocketmq.bindings.orderPaid.topic=demo-topic",
+                        "quick.reliable-message.rocketmq.bindings.orderPaid.tag=order-paid",
+                        "quick.reliable-message.rocketmq.subscriptions.orderPaid.binding=orderPaid",
+                        "quick.reliable-message.rocketmq.subscriptions.orderPaid.consumer-group=order-paid-group",
+                        "quick.reliable-message.publishers.orderPaid.type=ORDER_PAID",
+                        "quick.reliable-message.rocketmq.publishers.orderPaid.binding=orderPaid"
+                )
+                .run(context -> {
+                    assertThat(context).hasSingleBean(ProducerLogStore.class);
+                    assertThat(context).hasSingleBean(ConsumerStateStore.class);
                 });
     }
 

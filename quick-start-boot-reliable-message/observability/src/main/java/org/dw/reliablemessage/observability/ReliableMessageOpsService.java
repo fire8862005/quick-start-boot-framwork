@@ -195,10 +195,9 @@ public class ReliableMessageOpsService {
                 leaseGuard.assertActive(parkedId);
                 listener.invoker().invoke(message);
                 leaseGuard.renewAndAssertActive();
-                consumerStateStore.markConsumerMessageConsumed(claimId);
-                replayed = consumerStateStore.markParkedRecordReplayed(parkedId, instanceReplayOwner, Instant.now());
+                replayed = consumerStateStore.completeParkedReplay(parkedId, claimId, instanceReplayOwner, Instant.now());
                 if (!replayed) {
-                    throw new IllegalStateException("停车记录回放成功后标记 REPLAYED 失败: " + parkedId);
+                    throw new IllegalStateException("停车记录回放成功后原 claim 或停车记录状态已变化: " + parkedId);
                 }
                 saveReplayWorkRecord(listener, parkedRecord, message, begin, "parked-replay-success");
                 ReliableMessageTraceEventLogger.info("rm.consume.parked_replay",

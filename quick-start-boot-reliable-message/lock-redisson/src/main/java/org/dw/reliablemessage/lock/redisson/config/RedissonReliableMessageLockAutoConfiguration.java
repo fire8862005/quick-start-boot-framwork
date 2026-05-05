@@ -40,5 +40,13 @@ public class RedissonReliableMessageLockAutoConfiguration {
         @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.producer.ReliableMessagePulsarProducerStarterMarker")
         static class PulsarProducerStarter {
         }
+
+        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.producer.ReliableMessageRabbitmqProducerStarterMarker")
+        static class RabbitmqProducerStarter {
+        }
+
+        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.producer.ReliableMessageRocketmqProducerStarterMarker")
+        static class RocketmqProducerStarter {
+        }
     }
 }

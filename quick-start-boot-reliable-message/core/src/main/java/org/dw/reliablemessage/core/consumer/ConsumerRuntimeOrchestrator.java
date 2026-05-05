@@ -10,10 +10,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -649,7 +650,13 @@ public class ConsumerRuntimeOrchestrator {
             if (!consumerStateStore.isConsumerMessageRetryWaiting(retryRecord.claimId())) {
                 retryLeaseGuard.assertActive();
                 consumerStateStore.markConsumerRetryCompleted(retryRecord.id(), retryOwner, Instant.now());
-                releaseConsumerBlock(registeredListener, retryRecord, "claim-already-resolved");
+                if (consumerStateStore.isConsumerMessageRetryExhausted(retryRecord.claimId())) {
+                    consumerStateStore.markConsumerBlockRetryExhausted(
+                            buildConsumerBlockRecordId(retryRecord.claimId()),
+                            Instant.now());
+                } else {
+                    releaseConsumerBlock(registeredListener, retryRecord, "claim-already-resolved");
+                }
                 return;
             }
             org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage = digestGenerator.deserialize(
@@ -1211,7 +1218,7 @@ public class ConsumerRuntimeOrchestrator {
         Long offset = position == null ? null : position.offset();
         String cursor = position == null ? null : position.cursor();
         return new ConsumerCommitRecord(
-                topicPartition.topic() + "-" + topicPartition.partition() + "-" + group + "-" + (offset == null ? "cursor" : offset),
+                topicPartition.topic() + "-" + topicPartition.partition() + "-" + group + "-" + commitPositionIdPart(offset, cursor),
                 topicPartition.topic(),
                 topicPartition.partition(),
                 group,
@@ -1223,6 +1230,18 @@ public class ConsumerRuntimeOrchestrator {
                 null,
                 null
         );
+    }
+
+    private String commitPositionIdPart(Long offset, String cursor) {
+        if (offset != null) {
+            return String.valueOf(offset);
+        }
+        if (cursor == null || cursor.isBlank()) {
+            return "cursor-empty";
+        }
+        return "cursor-" + Base64.getUrlEncoder()
+                .withoutPadding()
+                .encodeToString(cursor.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private void assertConsumerInfrastructureAvailable(ListenerRegistry registry) {
@@ -1962,9 +1981,6 @@ public class ConsumerRuntimeOrchestrator {
                 return;
             }
             semaphore.release();
-            if (semaphore.availablePermits() == 1 && !semaphore.hasQueuedThreads()) {
-                semaphores.remove(partitionKey, semaphore);
-            }
         }
     }
 

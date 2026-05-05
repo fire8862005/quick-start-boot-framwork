@@ -17,6 +17,8 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import com.mongodb.ClientSessionOptions;
+import com.mongodb.client.ClientSession;
 import com.mongodb.client.result.UpdateResult;
 
 import org.dw.reliablemessage.api.port.ConsumerParkedRecordQuery;
@@ -27,6 +29,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
 import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerCommitState;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedReplayCompletionCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
@@ -35,6 +38,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
 import org.dw.reliablemessage.store.mongodb.ConsumerRetryHandoffStrategy;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
@@ -292,6 +296,174 @@ class MongoConsumerStateStoreTest {
         assertThatThrownBy(() -> consumerStateStore.markConsumerMessageConsumed("missing-claim"))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("missing-claim");
+    }
+
+    @Test
+    void shouldCompleteParkedReplayOnlyWhenClaimIsStillParked() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult parkedUpdateResult = mock(UpdateResult.class);
+        UpdateResult replayUpdateResult = mock(UpdateResult.class);
+        when(parkedUpdateResult.getModifiedCount()).thenReturn(1L);
+        when(replayUpdateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(parkedUpdateResult);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
+                .thenReturn(replayUpdateResult);
+        when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(true);
+        RecoverableConsumerParkedReplayCompletionStrategy completionStrategy =
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate);
+
+        boolean completed = completionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                "parked-1", "claim-1", "ops-node", Instant.now()));
+
+        assertThat(completed).isTrue();
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("claim-1")
+                        && query.toString().contains(ConsumerMessageState.PARKED.name())),
+                argThat(update -> update.toString().contains(ConsumerMessageState.CONSUMED.name())),
+                eq(ConsumerMessageDocument.class));
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("parked-1")
+                        && query.toString().contains("ops-node")
+                        && query.toString().contains(ConsumerParkedStatus.PARKED.name())),
+                argThat(update -> update.toString().contains(ConsumerParkedStatus.REPLAYED.name())),
+                eq(ConsumerParkedDocument.class));
+    }
+
+    @Test
+    void shouldNotMarkParkedRecordReplayedWhenParkedClaimChangedState() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(false);
+        RecoverableConsumerParkedReplayCompletionStrategy completionStrategy =
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate);
+
+        boolean completed = completionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                "parked-1", "claim-1", "ops-node", Instant.now()));
+
+        assertThat(completed).isFalse();
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class));
+    }
+
+    @Test
+    void shouldNotMarkParkedClaimConsumedWhenReplayOwnerChanged() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult replayUpdateResult = mock(UpdateResult.class);
+        when(replayUpdateResult.getModifiedCount()).thenReturn(0L);
+        when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(true);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
+                .thenReturn(replayUpdateResult);
+        RecoverableConsumerParkedReplayCompletionStrategy completionStrategy =
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate);
+
+        boolean completed = completionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                "parked-owner-changed", "claim-owner-changed", "stale-ops-node", Instant.now()));
+
+        assertThat(completed).isFalse();
+        verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("parked-owner-changed")
+                        && query.toString().contains("stale-ops-node")
+                        && query.toString().contains(ConsumerParkedStatus.PARKED.name())),
+                argThat(update -> update.toString().contains(ConsumerParkedStatus.REPLAYED.name())),
+                eq(ConsumerParkedDocument.class));
+        verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class));
+    }
+
+    @Test
+    void shouldThrowWhenRecoverableParkedReplayClaimChangesAfterParkedRecordCompleted() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        UpdateResult replayUpdateResult = mock(UpdateResult.class);
+        UpdateResult claimUpdateResult = mock(UpdateResult.class);
+        when(replayUpdateResult.getModifiedCount()).thenReturn(1L);
+        when(claimUpdateResult.getModifiedCount()).thenReturn(0L);
+        when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(true);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
+                .thenReturn(replayUpdateResult);
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(claimUpdateResult);
+        RecoverableConsumerParkedReplayCompletionStrategy completionStrategy =
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate);
+
+        assertThatThrownBy(() -> completionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                "parked-half-state", "claim-half-state", "ops-node", Instant.now())))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("parked-half-state")
+                .hasMessageContaining("claim-half-state");
+    }
+
+    @Test
+    void shouldDelegateParkedReplayCompletionToConfiguredStrategy() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerParkedReplayCompletionStrategy completionStrategy = mock(ConsumerParkedReplayCompletionStrategy.class);
+        when(completionStrategy.complete(any(ConsumerParkedReplayCompletionCommand.class))).thenReturn(true);
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(
+                mongoTemplate,
+                mock(ConsumerRetryHandoffStrategy.class),
+                completionStrategy);
+        Instant replayedAt = Instant.now();
+
+        boolean completed = consumerStateStore.completeParkedReplay("parked-delegate", "claim-delegate",
+                "ops-node", replayedAt);
+
+        assertThat(completed).isTrue();
+        verify(completionStrategy).complete(argThat(command -> "parked-delegate".equals(command.parkedId())
+                && "claim-delegate".equals(command.claimId())
+                && "ops-node".equals(command.replayOwner())
+                && replayedAt.equals(command.completedAt())));
+        verifyNoInteractions(mongoTemplate);
+    }
+
+    @Test
+    void shouldCommitTransactionWhenTransactionalParkedReplayCompletionSucceeds() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoDatabaseFactory databaseFactory = mock(MongoDatabaseFactory.class);
+        ClientSession clientSession = mock(ClientSession.class);
+        MongoTemplate sessionTemplate = mock(MongoTemplate.class);
+        UpdateResult parkedUpdateResult = mock(UpdateResult.class);
+        UpdateResult claimUpdateResult = mock(UpdateResult.class);
+        when(parkedUpdateResult.getModifiedCount()).thenReturn(1L);
+        when(claimUpdateResult.getModifiedCount()).thenReturn(1L);
+        when(mongoTemplate.getMongoDatabaseFactory()).thenReturn(databaseFactory);
+        when(databaseFactory.getSession(any(ClientSessionOptions.class))).thenReturn(clientSession);
+        when(mongoTemplate.withSession(clientSession)).thenReturn(sessionTemplate);
+        when(sessionTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
+                .thenReturn(parkedUpdateResult);
+        when(sessionTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
+                .thenReturn(claimUpdateResult);
+        TransactionalConsumerParkedReplayCompletionStrategy completionStrategy =
+                new TransactionalConsumerParkedReplayCompletionStrategy(mongoTemplate);
+
+        boolean completed = completionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                "parked-transactional", "claim-transactional", "ops-node", Instant.now()));
+
+        assertThat(completed).isTrue();
+        verify(clientSession).startTransaction();
+        verify(clientSession).commitTransaction();
+        verify(clientSession, never()).abortTransaction();
+        verify(clientSession).close();
+    }
+
+    @Test
+    void shouldAbortTransactionWhenTransactionalParkedReplayRecordStateDoesNotMatch() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoDatabaseFactory databaseFactory = mock(MongoDatabaseFactory.class);
+        ClientSession clientSession = mock(ClientSession.class);
+        MongoTemplate sessionTemplate = mock(MongoTemplate.class);
+        UpdateResult parkedUpdateResult = mock(UpdateResult.class);
+        when(parkedUpdateResult.getModifiedCount()).thenReturn(0L);
+        when(mongoTemplate.getMongoDatabaseFactory()).thenReturn(databaseFactory);
+        when(databaseFactory.getSession(any(ClientSessionOptions.class))).thenReturn(clientSession);
+        when(mongoTemplate.withSession(clientSession)).thenReturn(sessionTemplate);
+        when(sessionTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
+                .thenReturn(parkedUpdateResult);
+        TransactionalConsumerParkedReplayCompletionStrategy completionStrategy =
+                new TransactionalConsumerParkedReplayCompletionStrategy(mongoTemplate);
+
+        boolean completed = completionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                "parked-transactional-miss", "claim-transactional-miss", "ops-node", Instant.now()));
+
+        assertThat(completed).isFalse();
+        verify(clientSession).startTransaction();
+        verify(clientSession).abortTransaction();
+        verify(clientSession, never()).commitTransaction();
+        verify(sessionTemplate, never()).updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class));
+        verify(clientSession).close();
     }
 
     @Test
@@ -952,6 +1124,23 @@ class MongoConsumerStateStoreTest {
         verify(mongoTemplate).findOne(argThat(query -> query.toString().contains("topic-commit")
                         && query.toString().contains("group-commit")
                         && query.toString().contains("ACKED")),
+                eq(ConsumerCommitDocument.class));
+    }
+
+    @Test
+    void shouldFindLatestAckedCursorCommitByAckedAtWhenOffsetIsMissing() {
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        ConsumerCommitRecord commitRecord = new ConsumerCommitRecord("commit-cursor", "topic-commit", 0,
+                "group-commit", null, "cursor-9", ConsumerCommitState.ACKED, Instant.now(), Instant.now(), Instant.now(), null);
+        when(mongoTemplate.findOne(any(Query.class), eq(ConsumerCommitDocument.class)))
+                .thenReturn(ConsumerCommitDocument.fromRecord(commitRecord));
+        MongoConsumerStateStore consumerStateStore = new MongoConsumerStateStore(mongoTemplate);
+
+        Optional<ConsumerCommitRecord> found = consumerStateStore.findLatestAckedConsumerCommit("topic-commit", 0, "group-commit");
+
+        assertThat(found).contains(commitRecord);
+        verify(mongoTemplate).findOne(argThat(query -> query.toString().contains("ackedAt")
+                        && query.toString().contains("updatedAt")),
                 eq(ConsumerCommitDocument.class));
     }
 

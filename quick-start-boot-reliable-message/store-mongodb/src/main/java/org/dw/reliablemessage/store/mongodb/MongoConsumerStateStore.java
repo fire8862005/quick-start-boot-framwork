@@ -16,6 +16,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
 import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerCommitState;
+import org.dw.reliablemessage.api.store.model.ConsumerParkedReplayCompletionCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
 import org.dw.reliablemessage.api.store.model.ConsumerOffsetRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
@@ -44,16 +45,26 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
 
     private final MongoTemplate mongoTemplate;
     private final ConsumerRetryHandoffStrategy retryHandoffStrategy;
+    private final ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy;
 
     public MongoConsumerStateStore(MongoTemplate mongoTemplate) {
-        this(mongoTemplate, null);
+        this(mongoTemplate, null, null);
     }
 
     public MongoConsumerStateStore(MongoTemplate mongoTemplate, ConsumerRetryHandoffStrategy retryHandoffStrategy) {
+        this(mongoTemplate, retryHandoffStrategy, null);
+    }
+
+    public MongoConsumerStateStore(MongoTemplate mongoTemplate,
+                                   ConsumerRetryHandoffStrategy retryHandoffStrategy,
+                                   ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy) {
         this.mongoTemplate = mongoTemplate;
         this.retryHandoffStrategy = retryHandoffStrategy == null
                 ? new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)
                 : retryHandoffStrategy;
+        this.parkedReplayCompletionStrategy = parkedReplayCompletionStrategy == null
+                ? new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate)
+                : parkedReplayCompletionStrategy;
     }
 
     @Override
@@ -166,6 +177,11 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
     @Override
     public boolean isConsumerMessageRetryWaiting(String id) {
         return mongoTemplate.exists(retryWaitingQuery(id), ConsumerMessageDocument.class);
+    }
+
+    @Override
+    public boolean isConsumerMessageRetryExhausted(String id) {
+        return mongoTemplate.exists(stateQuery(id, ConsumerMessageState.RETRY_EXHAUSTED), ConsumerMessageDocument.class);
     }
 
     @Override
@@ -345,6 +361,16 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                 .unset("replayStartedAt");
         return mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class)
                 .getModifiedCount() > 0;
+    }
+
+    @Override
+    public boolean completeParkedReplay(String parkedId, String claimId, String replayOwner, Instant replayedAt) {
+        return parkedReplayCompletionStrategy.complete(new ConsumerParkedReplayCompletionCommand(
+                parkedId,
+                claimId,
+                replayOwner,
+                replayedAt
+        ));
     }
 
     @Override
@@ -560,7 +586,7 @@ public class MongoConsumerStateStore implements ConsumerStateStore {
                         .and("partition").is(partition)
                         .and("groupId").is(group)
                         .and("state").is(ConsumerCommitState.ACKED.name()))
-                .with(Sort.by(Sort.Direction.DESC, "offset", "updatedAt"))
+                .with(Sort.by(Sort.Direction.DESC, "offset", "ackedAt", "updatedAt"))
                 .limit(1);
         return Optional.ofNullable(mongoTemplate.findOne(query, ConsumerCommitDocument.class))
                 .map(ConsumerCommitDocument::toRecord);

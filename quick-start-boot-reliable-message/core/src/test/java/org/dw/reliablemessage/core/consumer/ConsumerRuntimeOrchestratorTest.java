@@ -786,6 +786,54 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     @Test
+    void shouldKeepDurableBlockWhenResolvedClaimWasRetryExhausted() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+            RegisteredListener listener = buildListener(
+                    "listener-retry-exhausted-resolved",
+                    "topic-retry-exhausted-resolved",
+                    "group-retry-exhausted-resolved",
+                    ConsumerFailurePolicy.RETRY_THEN_BLOCK,
+                    message -> { }
+            );
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils.getField(
+                    orchestrator,
+                    "listenersById"
+            );
+            listenersById.put(listener.definition().getId(), listener);
+            ConsumerRetryRecord retryRecord = buildRetryRecord(
+                    "retry-exhausted-resolved",
+                    "msg-exhausted-resolved",
+                    listener.definition().getId(),
+                    "topic-retry-exhausted-resolved",
+                    "group-retry-exhausted-resolved",
+                    "record-retry-exhausted-resolved",
+                    2,
+                    2
+            );
+            when(consumerStateStore.findDueConsumerRetryRecords(any(), anyInt())).thenReturn(List.of(retryRecord));
+            when(consumerStateStore.tryAcquireConsumerRetry(eq("retry-exhausted-resolved"), anyString(), any(), any()))
+                    .thenReturn(true);
+            when(consumerStateStore.isConsumerMessageRetryWaiting("msg-exhausted-resolved")).thenReturn(false);
+            when(consumerStateStore.isConsumerMessageRetryExhausted("msg-exhausted-resolved")).thenReturn(true);
+            when(consumerStateStore.markConsumerRetryCompleted(eq("retry-exhausted-resolved"), anyString(), any())).thenReturn(true);
+
+            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+
+            verify(digestGenerator, never()).deserialize(anyString(), any());
+            verify(consumerStateStore).markConsumerRetryCompleted(eq("retry-exhausted-resolved"), anyString(), any());
+            verify(consumerStateStore).markConsumerBlockRetryExhausted(eq("msg-exhausted-resolved-block"), any());
+            verify(consumerStateStore, never()).deleteConsumerBlockRecord(anyString());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldMarkRetryOrphanedWhenListenerWasRemoved() {
         ExecutorService executor = newBusinessExecutor();
         try {
@@ -2204,6 +2252,42 @@ class ConsumerRuntimeOrchestratorTest {
 
         assertThat(consumer.seekPartition).isEqualTo(topicPartition);
         assertThat(consumer.seekPosition.offset()).isEqualTo(7L);
+    }
+
+    @Test
+    void shouldUseCursorInCommitLedgerIdWhenOffsetIsMissing() throws Exception {
+        ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(
+                mock(ConsumerStateStore.class),
+                newBusinessExecutor(),
+                1,
+                mock(ReliableMessageDigestGenerator.class),
+                mock(ReliableMessageRecordFactory.class)
+        );
+        try {
+            Method buildCommitRecord = ConsumerRuntimeOrchestrator.class.getDeclaredMethod(
+                    "buildConsumerCommitRecord",
+                    String.class,
+                    TransportTopicPartition.class,
+                    org.dw.reliablemessage.core.transport.TransportConsumerPosition.class
+            );
+            buildCommitRecord.setAccessible(true);
+            TransportTopicPartition topicPartition = new TransportTopicPartition("topic-cursor-ledger", 0);
+
+            ConsumerCommitRecord first = (ConsumerCommitRecord) buildCommitRecord.invoke(orchestrator,
+                    "group-cursor-ledger",
+                    topicPartition,
+                    new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-a"));
+            ConsumerCommitRecord second = (ConsumerCommitRecord) buildCommitRecord.invoke(orchestrator,
+                    "group-cursor-ledger",
+                    topicPartition,
+                    new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-b"));
+
+            assertThat(first.id()).isNotEqualTo(second.id());
+            assertThat(first.id()).contains("cursor-");
+            assertThat(second.id()).contains("cursor-");
+        } finally {
+            ((ExecutorService) ReflectionTestUtils.getField(orchestrator, "businessExecutor")).shutdownNow();
+        }
     }
 
     @Test

@@ -630,7 +630,7 @@ quick:
 
 首版只支持订阅级 `retry` 配置，不支持在 listener 注解上覆盖。首次业务失败进入 retry handoff 时，Mongo store 默认采用可恢复状态机而不是 multi-document transaction：先用单文档 CAS 把 claim 切到 `RETRY_HANDOFF_PENDING` 并内嵌 retry/block 快照，该状态本身就会阻断同分区后续 listener 与 ack；随后幂等补齐 retry task 和 `reliable_message_consumer_block_log`，再把 claim 切到 `RETRY_WAITING`。如果进程在补齐过程中崩溃，后续 retry 扫描会继续恢复 pending handoff，因此默认不要求 Mongo 运行在 replica set。Mongo transaction 策略只作为 store 内部扩展点保留，适合后续在明确具备事务能力的部署中切换。后台应用侧 retry 成功或最终停车后，框架只解除自己的持久化 block；是否能立即让 broker 侧提交/投递表现发生变化，取决于具体 provider 的 ack/redelivery 能力，框架不再提供跨 MQ 的通用主动恢复命令。
 
-Mongo retry handoff 策略可以在启动配置中显式选择，框架启动时会打印当前策略，方便确认运行语义：
+Mongo 状态迁移策略可以在启动配置中显式选择，框架启动时会分别打印当前 retry handoff 与停车场回放完成策略，方便确认运行语义：
 
 ```yaml
 quick:
@@ -641,9 +641,16 @@ quick:
         retry-handoff-strategy: RECOVERABLE
         # 如果确认 Mongo 运行在支持事务的 replica set / sharded cluster，也可以显式切换为：
         # retry-handoff-strategy: TRANSACTIONAL
+
+        # 默认值。人工回放成功后，用可恢复 CAS 完成 parked record 与原 claim 的状态迁移。
+        parked-replay-completion-strategy: RECOVERABLE
+        # 如果确认 Mongo 运行在支持事务的 replica set / sharded cluster，也可以显式切换为：
+        # parked-replay-completion-strategy: TRANSACTIONAL
 ```
 
-`RECOVERABLE` 是推荐默认方案，吞吐与部署门槛更友好；`TRANSACTIONAL` 会在一个 Mongo multi-document transaction 内完成 claim、retry task 和 block ledger 的交接，语义更直观，但依赖 Mongo 事务能力，且会增加事务会话与提交成本。两套策略都收敛在 Mongo store 内部扩展点上，core 消费运行时不感知具体实现。
+`RECOVERABLE` 是推荐默认方案，吞吐与部署门槛更友好；`TRANSACTIONAL` 会在一个 Mongo multi-document transaction 内完成对应状态迁移，语义更直观，但依赖 Mongo 事务能力，且会增加事务会话与提交成本。两类策略都收敛在 Mongo store 内部扩展点上，core 消费运行时和 Actuator 回放入口不感知具体实现。
+
+停车场人工回放完成策略只影响回放成功后的状态收口：`RECOVERABLE` 会先确认原 claim 仍为 `PARKED`，再按 `parkedId + replayOwner` 把停车记录切到 `REPLAYED`，最后把原 claim 切到 `CONSUMED`；如果最后一步发现 claim 已变化，会抛出包含 `parkedId` 与 `claimId` 的异常，避免静默覆盖 retry/block/processing 语义。`TRANSACTIONAL` 则在一个 Mongo transaction 内完成停车记录和 claim 的双状态 CAS，任一步不匹配都会 abort 并返回失败。
 
 #### `subscription-type`
 

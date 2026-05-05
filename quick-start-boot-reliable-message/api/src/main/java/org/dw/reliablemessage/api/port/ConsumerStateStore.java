@@ -93,6 +93,11 @@ public interface ConsumerStateStore {
     boolean isConsumerMessageRetryWaiting(String id);
 
     /**
+     * 判断原消费 claim 是否已经进入 RETRY_THEN_BLOCK 耗尽后的持久阻断终态。
+     */
+    boolean isConsumerMessageRetryExhausted(String id);
+
+    /**
      * 应用侧重试成功后把等待态 claim 标记为已消费。
      *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 CONSUMED
@@ -201,6 +206,18 @@ public interface ConsumerStateStore {
      */
     default boolean markParkedRecordReplayed(String parkedId, String replayOwner, Instant replayedAt) {
         throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 markParkedRecordReplayed");
+    }
+
+    /**
+     * 人工回放成功后，按停车记录和 claim 双状态 CAS 完成回放。
+     * <p>
+     * 该方法必须只允许当前 replay owner 持有的 PARKED 记录，以及仍处于 PARKED 的原 claim 一起进入终态，
+     * 避免人工回放覆盖已经重新进入 retry/block/processing 的 claim。
+     *
+     * @return true 表示 claim 和停车记录都已经完成终态切换
+     */
+    default boolean completeParkedReplay(String parkedId, String claimId, String replayOwner, Instant replayedAt) {
+        throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 completeParkedReplay");
     }
 
     /**
