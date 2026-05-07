@@ -13,9 +13,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 /**
  * 可靠消息模块统一配置。
  * <p>
- * 这一版配置固定拆成两层：
+ * 当前配置固定拆成两层：
  * 1. 顶层 `publishers / subscriptions` 只承载逻辑名和跨 MQ 公共字段；
- * 2. `kafka / pulsar` 命名空间承载 provider-specific 术语。
+ * 2. `kafka / pulsar / rabbitmq / rocketmq` 命名空间承载 provider-specific 术语。
+ * <p>
+ * 当前内置 provider 配置仍集中在该主类中维护；后续如果要把 provider-specific
+ * properties 下沉到各 provider 模块，需要再做独立的配置解析 SPI 重构。
  */
 @ConfigurationProperties(prefix = "quick.reliable-message")
 public class ReliableMessageProperties {
@@ -286,11 +289,10 @@ public class ReliableMessageProperties {
          * 消费失败时对连续区间 ack 的处理策略。
          * <p>
          * 可选值：
-         * 1. {@code BLOCK}
-         * 2. {@code PARK_AND_ADVANCE}
-         * <p>
-         * 默认 `BLOCK` 表示保留当前严格阻断语义；
-         * 切到 `PARK_AND_ADVANCE` 后，框架会先写停车记录，再放行后续 ack。
+         * 1. {@code BLOCK}：不做应用侧重试，失败后保持同分区业务派发与连续区间 ack 阻断；
+         * 2. {@code PARK_AND_ADVANCE}：失败后写停车场，并允许后续消息继续派发与提交；
+         * 3. {@code RETRY_THEN_BLOCK}：先做应用侧延迟重试，耗尽后继续保持阻断；
+         * 4. {@code RETRY_THEN_PARK}：先做应用侧延迟重试，耗尽后写停车场并放行后续消息。
          */
         private ConsumerFailurePolicy failurePolicy = ConsumerFailurePolicy.BLOCK;
         /**

@@ -330,13 +330,6 @@ quick:
         # 默认 BLOCK 表示业务失败不做应用侧重试，等待 MQ 后续重投并阻断同分区连续区间 ack。
         # 只有明确希望框架接管应用侧延迟重试时，才配置 RETRY_THEN_BLOCK 或 RETRY_THEN_PARK。
         failure-policy: BLOCK
-        retry:
-          # 仅在 RETRY_THEN_BLOCK / RETRY_THEN_PARK 下生效；非 retry 策略下配置会输出 warning。
-          # max-attempts 包含首次业务处理，3 表示“首次处理 + 最多 2 次后台应用侧重试”。
-          max-attempts: 3
-          initial-backoff: 1s
-          multiplier: 2.0
-          max-backoff: 30s
 
     producer:
       # 同步发送默认超时；业务未显式覆盖时生效。
@@ -637,18 +630,19 @@ quick:
   reliable-message:
     store:
       mongodb:
-        # 默认值。使用可恢复状态机，不要求 Mongo transaction 或 replica set 能力。
-        retry-handoff-strategy: RECOVERABLE
-        # 如果确认 Mongo 运行在支持事务的 replica set / sharded cluster，也可以显式切换为：
-        # retry-handoff-strategy: TRANSACTIONAL
+        # 推荐优先使用上层一致性模式。默认值 RECOVERABLE 不要求 Mongo transaction 或 replica set 能力。
+        consistency-mode: RECOVERABLE
+        # 如果确认 Mongo 运行在支持事务的 replica set / sharded cluster，也可以统一切换为：
+        # consistency-mode: TRANSACTIONAL
 
-        # 默认值。人工回放成功后，用可恢复 CAS 完成 parked record 与原 claim 的状态迁移。
-        parked-replay-completion-strategy: RECOVERABLE
-        # 如果确认 Mongo 运行在支持事务的 replica set / sharded cluster，也可以显式切换为：
-        # parked-replay-completion-strategy: TRANSACTIONAL
+        # expert override：只有需要混搭策略时才配置下面两个细粒度开关。
+        # retry-handoff-strategy: RECOVERABLE
+
+        # expert override：人工回放成功后 parked record 与原 claim 的完成策略。
+        # parked-replay-completion-strategy: RECOVERABLE
 ```
 
-`RECOVERABLE` 是推荐默认方案，吞吐与部署门槛更友好；`TRANSACTIONAL` 会在一个 Mongo multi-document transaction 内完成对应状态迁移，语义更直观，但依赖 Mongo 事务能力，且会增加事务会话与提交成本。两类策略都收敛在 Mongo store 内部扩展点上，core 消费运行时和 Actuator 回放入口不感知具体实现。
+`consistency-mode=RECOVERABLE` 是推荐默认方案，吞吐与部署门槛更友好；`consistency-mode=TRANSACTIONAL` 会把默认状态迁移策略统一切到 Mongo multi-document transaction，语义更直观，但依赖 Mongo 事务能力，且会增加事务会话与提交成本。`retry-handoff-strategy` 和 `parked-replay-completion-strategy` 保留为 expert override：只有确认需要一个事务、一个可恢复状态机这类混搭语义时才建议单独配置。两类策略都收敛在 Mongo store 内部扩展点上，core 消费运行时和 Actuator 回放入口不感知具体实现。
 
 停车场人工回放完成策略只影响回放成功后的状态收口：`RECOVERABLE` 会先确认原 claim 仍为 `PARKED`，再按 `parkedId + replayOwner` 把停车记录切到 `REPLAYED`，最后把原 claim 切到 `CONSUMED`；如果最后一步发现 claim 已变化，会抛出包含 `parkedId` 与 `claimId` 的异常，避免静默覆盖 retry/block/processing 语义。`TRANSACTIONAL` 则在一个 Mongo transaction 内完成停车记录和 claim 的双状态 CAS，任一步不匹配都会 abort 并返回失败。
 

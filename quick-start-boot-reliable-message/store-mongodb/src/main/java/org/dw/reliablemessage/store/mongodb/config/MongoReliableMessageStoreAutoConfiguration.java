@@ -2,6 +2,8 @@ package org.dw.reliablemessage.store.mongodb.config;
 
 import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
+import org.dw.reliablemessage.core.autoconfigure.ReliableMessageConsumerRuntimeCondition;
+import org.dw.reliablemessage.core.autoconfigure.ReliableMessageProducerRuntimeCondition;
 import org.dw.reliablemessage.store.mongodb.ConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.ConsumerRetryHandoffStrategy;
 import org.dw.reliablemessage.store.mongodb.MongoConsumerStateStore;
@@ -14,13 +16,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigureAfter;
-import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.data.mongo.MongoDataAutoConfiguration;
 import org.springframework.boot.autoconfigure.mongo.MongoAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
@@ -51,11 +51,23 @@ public class MongoReliableMessageStoreAutoConfiguration {
     @ConditionalOnMissingBean
     @Conditional(ConsumerStarterCondition.class)
     public ConsumerStateStore consumerStateStore(MongoTemplate mongoTemplate,
-                                                 MongoReliableMessageStoreProperties properties) {
+                                                  MongoReliableMessageStoreProperties properties) {
+        logMongoConsistencyMode(properties);
         ConsumerRetryHandoffStrategy retryHandoffStrategy = retryHandoffStrategy(mongoTemplate, properties);
         ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy = parkedReplayCompletionStrategy(
                 mongoTemplate, properties);
         return new MongoConsumerStateStore(mongoTemplate, retryHandoffStrategy, parkedReplayCompletionStrategy);
+    }
+
+    private void logMongoConsistencyMode(MongoReliableMessageStoreProperties properties) {
+        MongoReliableMessageStoreProperties.ConsistencyMode consistencyMode = properties.getConsistencyMode();
+        if (consistencyMode == MongoReliableMessageStoreProperties.ConsistencyMode.TRANSACTIONAL) {
+            log.warn("Reliable message Mongo consistency mode: transactional; "
+                    + "default state transition strategies require Mongo replica set or sharded cluster transaction support.");
+            return;
+        }
+        log.info("Reliable message Mongo consistency mode: recoverable; "
+                + "default state transition strategies do not require Mongo transaction or replica set support.");
     }
 
     private ConsumerRetryHandoffStrategy retryHandoffStrategy(MongoTemplate mongoTemplate,
@@ -94,49 +106,9 @@ public class MongoReliableMessageStoreAutoConfiguration {
         return new MongoReliableMessageIndexInitializer(mongoTemplate, mongoConverter);
     }
 
-    static class ProducerStarterCondition extends AnyNestedCondition {
-
-        ProducerStarterCondition() {
-            super(ConfigurationPhase.PARSE_CONFIGURATION);
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker")
-        static class KafkaProducerStarter {
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.producer.ReliableMessagePulsarProducerStarterMarker")
-        static class PulsarProducerStarter {
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.producer.ReliableMessageRabbitmqProducerStarterMarker")
-        static class RabbitmqProducerStarter {
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.producer.ReliableMessageRocketmqProducerStarterMarker")
-        static class RocketmqProducerStarter {
-        }
+    static class ProducerStarterCondition extends ReliableMessageProducerRuntimeCondition {
     }
 
-    static class ConsumerStarterCondition extends AnyNestedCondition {
-
-        ConsumerStarterCondition() {
-            super(ConfigurationPhase.PARSE_CONFIGURATION);
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
-        static class KafkaConsumerStarter {
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker")
-        static class PulsarConsumerStarter {
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker")
-        static class RabbitmqConsumerStarter {
-        }
-
-        @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker")
-        static class RocketmqConsumerStarter {
-        }
+    static class ConsumerStarterCondition extends ReliableMessageConsumerRuntimeCondition {
     }
 }
