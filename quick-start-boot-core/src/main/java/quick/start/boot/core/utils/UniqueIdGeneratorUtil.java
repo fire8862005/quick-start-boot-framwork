@@ -1,6 +1,10 @@
 package quick.start.boot.core.utils;
 
 
+import org.apache.commons.lang3.StringUtils;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.lang.management.ManagementFactory;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
@@ -12,10 +16,6 @@ import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-
-import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
   * 高性能全局唯一ID生成工具类 - 修复版
@@ -110,8 +110,8 @@ public class UniqueIdGeneratorUtil {
         private long lastTimestamp= -1L;
 
         public SnowflakeInstance(long workerId, long datacenterId) {
-            this.workerId = workerId;
-            this.datacenterId = datacenterId;
+            SnowflakeInstance.workerId = workerId;
+            SnowflakeInstance.datacenterId = datacenterId;
         }
 
         /**
