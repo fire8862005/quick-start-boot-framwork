@@ -1,19 +1,15 @@
 package quick.start.boot.core.utils;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
+import quick.start.boot.core.context.TTLContext;
 
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BusinessOperationTest {
 
@@ -69,6 +65,39 @@ class BusinessOperationTest {
             assertThat(future.join()).isEqualTo("trace-123");
         } finally {
             MDC.clear();
+        }
+    }
+
+    @Test
+    void shouldPropagateAndCleanTtlContextWhenThreadPoolThreadIsReused() throws Exception {
+        ExecutorService executor = newSingleThreadExecutor("business-operation-ttl-");
+
+        try {
+            assertThat(BusinessOperation.using(executor).supply(() -> TTLContext.get("traceId"))
+                    .get(1, TimeUnit.SECONDS)).isNull();
+
+            TTLContext.put("traceId", "parent-trace");
+            CompletableFuture<String> firstFuture = BusinessOperation.using(executor)
+                    .supply(() -> {
+                        String traceId = TTLContext.get("traceId");
+                        TTLContext.put("traceId", "worker-trace");
+                        TTLContext.put("workerOnly", "worker-value");
+                        return traceId;
+                    });
+
+            assertThat(firstFuture.get(1, TimeUnit.SECONDS)).isEqualTo("parent-trace");
+            String parentTraceId = TTLContext.get("traceId");
+            assertThat(parentTraceId).isEqualTo("parent-trace");
+            assertThat(TTLContext.containsKey("workerOnly")).isFalse();
+
+            TTLContext.clear();
+            CompletableFuture<Boolean> secondFuture = BusinessOperation.using(executor)
+                    .supply(() -> TTLContext.containsKey("traceId") || TTLContext.containsKey("workerOnly"));
+
+            assertThat(secondFuture.get(1, TimeUnit.SECONDS)).isFalse();
+        } finally {
+            TTLContext.clear();
+            shutdown(executor);
         }
     }
 
