@@ -1,9 +1,9 @@
 package quick.start.boot.core.context;
 
+import com.alibaba.ttl.TransmittableThreadLocal;
+
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-
-import com.alibaba.ttl.TransmittableThreadLocal;
 
 public class TTLContext {
     private static final TransmittableThreadLocal<Map<String, Object>> contextHolder =
