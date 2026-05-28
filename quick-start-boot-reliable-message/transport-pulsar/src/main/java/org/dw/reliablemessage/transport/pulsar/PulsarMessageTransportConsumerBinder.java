@@ -22,6 +22,7 @@ import org.apache.pulsar.client.api.MessageId;
 import org.apache.pulsar.client.api.PulsarClientException;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.SubscriptionType;
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.listener.ListenerDefinition;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
@@ -62,7 +63,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
 
     @Override
     public String provider() {
-        return "pulsar";
+        return ReliableMessageProviders.PULSAR;
     }
 
     @Override

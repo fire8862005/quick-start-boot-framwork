@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import com.rabbitmq.client.Channel;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -22,15 +25,18 @@ import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
+import org.dw.reliablemessage.core.transport.TransportMessageBatch;
 import org.dw.reliablemessage.core.transport.TransportConsumerRebalanceListener;
 import org.dw.reliablemessage.rabbitmq.api.hook.RabbitmqConsumerContainerHook;
 import org.dw.reliablemessage.rabbitmq.api.hook.RabbitmqProducerMessageHook;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
+import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
 
 /**
  * RabbitMQ Hook 测试。
@@ -178,6 +184,43 @@ class RabbitmqTransportHookTest {
         assertThat(container).isInstanceOf(SimpleMessageListenerContainer.class);
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(container, "beanName"))
                 .isEqualTo("custom-listener-a");
+    }
+
+    @Test
+    void shouldAcknowledgeRabbitmqMessagesWithoutBrokerDeadLetterNackByDefault() throws Exception {
+        ConnectionFactory connectionFactory = mock(ConnectionFactory.class);
+        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory, List.of());
+        ListenerDefinition definition = ListenerDefinition.forHandler("handler", String.class)
+                .id("listener-a")
+                .topic("rabbitmq://destination?queue=order.queue")
+                .group("order.queue")
+                .concurrency(1)
+                .timeout(Duration.ofSeconds(5))
+                .build();
+        ListenerRegistry registry = new ListenerRegistry(List.of(new RegisteredListener(definition, msg -> {
+        })));
+        MessageTransportBatchListener batchListener = mock(MessageTransportBatchListener.class);
+        List<org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle> handles = binder.bind(
+                registry,
+                batchListener,
+                mock(TransportConsumerRebalanceListener.class)
+        );
+        SimpleMessageListenerContainer container = (SimpleMessageListenerContainer)
+                org.springframework.test.util.ReflectionTestUtils.getField(handles.get(0), "container");
+        ChannelAwareMessageListener listener = (ChannelAwareMessageListener) container.getMessageListener();
+        MessageProperties properties = new MessageProperties();
+        properties.setDeliveryTag(7L);
+        Message message = new Message("{\"demo\":true}".getBytes(StandardCharsets.UTF_8), properties);
+        Channel channel = mock(Channel.class);
+
+        listener.onMessage(message, channel);
+
+        ArgumentCaptor<TransportMessageBatch> batchCaptor = ArgumentCaptor.forClass(TransportMessageBatch.class);
+        verify(batchListener).onBatch(any(RegisteredListener.class), batchCaptor.capture());
+        batchCaptor.getValue().acknowledgment().acknowledgeAll();
+        verify(channel).basicAck(7L, false);
+        verify(channel, never()).basicNack(any(Long.class), any(Boolean.class), any(Boolean.class));
+        verify(channel, never()).basicReject(any(Long.class), any(Boolean.class));
     }
 
     @Test

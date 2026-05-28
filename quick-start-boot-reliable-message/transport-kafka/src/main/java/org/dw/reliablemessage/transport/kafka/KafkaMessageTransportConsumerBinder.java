@@ -11,6 +11,7 @@ import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
 import org.apache.kafka.common.TopicPartition;
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
@@ -54,7 +55,7 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
 
     @Override
     public String provider() {
-        return "kafka";
+        return ReliableMessageProviders.KAFKA;
     }
 
     @Override

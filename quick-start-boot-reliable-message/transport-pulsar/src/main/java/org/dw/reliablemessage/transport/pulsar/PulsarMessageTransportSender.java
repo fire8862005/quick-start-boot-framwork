@@ -13,6 +13,7 @@ import org.apache.pulsar.client.api.Producer;
 import org.apache.pulsar.client.api.Schema;
 import org.apache.pulsar.client.api.TypedMessageBuilder;
 import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -49,7 +50,7 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
 
     @Override
     public String provider() {
-        return "pulsar";
+        return ReliableMessageProviders.PULSAR;
     }
 
     @Override

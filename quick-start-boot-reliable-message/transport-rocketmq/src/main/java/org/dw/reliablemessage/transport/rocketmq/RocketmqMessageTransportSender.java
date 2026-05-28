@@ -13,6 +13,7 @@ import org.apache.rocketmq.client.producer.SendResult;
 import org.apache.rocketmq.common.message.Message;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -51,7 +52,7 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
 
     @Override
     public String provider() {
-        return "rocketmq";
+        return ReliableMessageProviders.ROCKETMQ;
     }
 
     @Override

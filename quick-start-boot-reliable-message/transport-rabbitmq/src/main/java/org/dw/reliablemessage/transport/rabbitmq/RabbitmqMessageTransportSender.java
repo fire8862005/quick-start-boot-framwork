@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -42,7 +43,7 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
 
     @Override
     public String provider() {
-        return "rabbitmq";
+        return ReliableMessageProviders.RABBITMQ;
     }
 
     @Override

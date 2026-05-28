@@ -10,6 +10,10 @@
 - 补偿、死信、生命周期编排
 - 可观测性接入与消息链路查询
 
+这个模块的核心定位是：`reliable-message` 是可靠消息运行时框架，不是 MQ 原生能力统一抽象层。
+公共层统一可靠消息语义，provider 层使用各自 MQ 机制实现，provider expert API 暴露高级能力且不绕过可靠链路。
+因此 Kafka / Pulsar / RabbitMQ / RocketMQ 的原生差异不会继续向公共 `ReliableMessageGateway` 堆叠；需要使用 provider 个性化能力时，应进入对应 provider 的配置、expert API、hook 或明确绕开可靠语义的 native access。
+
 当前版本已经落地：
 
 - Kafka family
@@ -63,7 +67,26 @@
 | framework controlled hook | 需要少量 provider 横切补充的框架扩展方 | `Kafka*Hook`、`Pulsar*Hook`、`Rabbitmq*Hook`、`Rocketmq*Hook` | 是 |
 | native escape hatch | 明确要直接访问原生 SDK / Factory 的少数场景 | `KafkaNativeAccess`、`PulsarNativeAccess`、`RabbitmqNativeAccess`、`RocketmqNativeAccess` | 否 |
 
-### 2.3 当前模块结构
+### 2.3 provider 能力边界
+
+公共层只定义可靠消息生命周期，不把某一个 MQ 的原生特性提升成所有 provider 都必须支持的公共字段。
+provider 层负责把这些公共语义落到各自 MQ 的自然机制上；如果业务明确需要某个 MQ 的高级能力，再进入对应 provider 的 expert API、hook 或 native access。
+
+| 能力 | 公共层语义 | Kafka provider | Pulsar provider | RabbitMQ provider | RocketMQ provider |
+| --- | --- | --- | --- | --- | --- |
+| 发送目标 | 逻辑发布器解析出统一 `topic` | 映射为 Kafka topic | 映射为 Pulsar topic，支持 `persistent://tenant/namespace/topic` | 映射为框架 synthetic topic，再落到 `exchange / routingKey` | 映射为框架 synthetic topic，再落到 `topic / tag` |
+| 消息键 | `messageKey` 作为业务分区键和排障键 | 作为 record key，可影响分区路由 | 作为 message key，可配合 key-shared 等能力 | 写入框架 header，路由仍由 `exchange / routingKey` 决定 | 作为 message key，顺序场景可结合 `messageGroup` |
+| 消费身份 | 逻辑订阅解析出消费组语义 | Kafka `group` | Pulsar `subscription-name` | RabbitMQ `queue` | RocketMQ `consumerGroup` |
+| 位置记录 | 框架统一记录 offset / cursor，用于观测和恢复语义 | `partition / offset` | `cursor / messageId` | `deliveryTag`，当前 partition 固定为 `0` | `queueId / queueOffset` |
+| ack / commit | 公共消费运行时决定何时提交连续成功区间 | manual ack / offset commit | acknowledge message，并保存 cursor | manual `basicAck` | provider 侧提交消费进度 |
+| 应用侧重试 | `ConsumerFailurePolicy` 与 `ConsumerRetryOptions` | 框架状态存储驱动 | 框架状态存储驱动 | 框架状态存储驱动 | 框架状态存储驱动 |
+| 框架死信 | 进入框架 dead log / 状态存储 | 不依赖 Kafka 原生死信能力 | 不依赖 Pulsar 原生死信能力 | 默认不使用 RabbitMQ DLQ，仍使用框架死信 | 不依赖 RocketMQ 原生死信能力 |
+| provider 高级能力 | 不进入公共 `ReliableMessageGateway` | `partition / headers / hook / native access` | `subscriptionType / properties / builder hook / native access` | `exchange / routingKey / headers / container hook / native access` | `tag / messageGroup / properties / hook / native access` |
+
+死信边界按框架语义收敛：默认只使用 reliable-message 自己的补偿、停车场和框架死信机制，不依赖具体 MQ 的 broker 级死信能力。
+因此 RabbitMQ 原生 DLX / DLQ 暂不作为默认能力接入；后续如果需要，也只能作为 RabbitMQ provider 的显式高级能力，而不能改变公共层的默认失败归宿。
+
+### 2.4 当前模块结构
 
 | 模块 | 对外 artifact | 作用 |
 | --- | --- | --- |
@@ -99,7 +122,7 @@
 
 RabbitMQ / RocketMQ 当前也已经补了 producer-only 与 consumer-only 示例工程。
 
-### 2.4 依赖怎么选
+### 2.5 依赖怎么选
 
 | 业务形态 | Kafka 依赖 | Pulsar 依赖 | RabbitMQ 依赖 | RocketMQ 依赖 |
 | --- | --- | --- | --- | --- |
@@ -107,6 +130,49 @@ RabbitMQ / RocketMQ 当前也已经补了 producer-only 与 consumer-only 示例
 | 只消费 | `quick-start-boot-reliable-message-kafka-consumer-starter` | `quick-start-boot-reliable-message-pulsar-consumer-starter` | `quick-start-boot-reliable-message-rabbitmq-consumer-starter` | `quick-start-boot-reliable-message-rocketmq-consumer-starter` |
 | 收发一体 | `quick-start-boot-reliable-message-kafka-starter` | `quick-start-boot-reliable-message-pulsar-starter` | `quick-start-boot-reliable-message-rabbitmq-starter` | `quick-start-boot-reliable-message-rocketmq-starter` |
 | 需要指标、日志、trace 观测 | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` | 再加 `quick-start-boot-reliable-message-observability-starter` |
+
+### 2.6 三种接入方式怎么选
+
+业务默认优先使用统一主路径。只要不需要显式控制 Kafka partition、Pulsar subscription type、RabbitMQ exchange/routingKey、RocketMQ tag/messageGroup 等 provider 术语，业务代码就只面向逻辑发布器和逻辑订阅。
+
+```java
+reliableMessageGateway.sendSync("orderPaid", orderNo, payload);
+```
+
+```java
+@ReliableMessageListener(subscription = "orderPaid")
+public void onOrderPaid(OrderPaidPayload payload) {
+    // 这里只处理业务；digest、幂等、ack、补偿、停车场、框架死信和观测都由框架处理。
+}
+```
+
+如果业务需要使用某个 MQ 的高级投递参数，但仍希望保留 reliable-message 的可靠链路，应使用 provider expert API。下面的 Kafka 示例会显式指定 partition，但仍然经过 `ReliableMessageGateway`、`ReliableMessageDispatcher`、日志、补偿和观测链路。
+
+```java
+kafkaReliableMessageOperations.sendSync(
+        KafkaPublishSpec.builder()
+                .topic("order-paid-topic")
+                .partition(3)
+                .type("ORDER_PAID")
+                .messageKey(orderNo)
+                .payload(payload)
+                .build()
+);
+```
+
+如果业务明确要直接使用原生 SDK / Factory，则进入 native access。这条链路适合完全原生能力验证、迁移过渡或少数框架无法覆盖的场景，但不会自动获得 reliable-message 的日志、补偿、停车场、框架死信和统一观测语义。
+
+```java
+kafkaNativeAccess.kafkaTemplate().send("order-paid-topic", orderNo, rawPayload);
+```
+
+这三种入口的边界固定为：
+
+| 入口 | 适合场景 | 是否仍走可靠链路 | 是否推荐作为业务默认入口 |
+| --- | --- | --- | --- |
+| `ReliableMessageGateway` / `@ReliableMessageListener` | 绝大多数业务收发 | 是 | 是 |
+| provider expert API | 需要 provider 术语，但仍要可靠语义 | 是 | 按需使用 |
+| native access | 明确绕开框架，直接使用 MQ SDK | 否 | 否 |
 
 ## 3. 架构图与时序图
 

@@ -1,5 +1,7 @@
 package org.dw.reliablemessage.core.support;
 
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
+
 /**
  * 可靠消息 provider 识别工具。
  */
@@ -19,15 +21,15 @@ public final class ReliableMessageProviderDetector {
         String normalizedTopic = topic == null ? "" : topic.trim();
         String normalizedSubscriptionType = subscriptionType == null ? "" : subscriptionType.trim();
         if (normalizedTopic.startsWith("rabbitmq://")) {
-            return "rabbitmq";
+            return ReliableMessageProviders.RABBITMQ;
         }
         if (normalizedTopic.startsWith("rocketmq://")) {
-            return "rocketmq";
+            return ReliableMessageProviders.ROCKETMQ;
         }
         if (normalizedTopic.startsWith("persistent://") || normalizedTopic.startsWith("non-persistent://")
                 || !normalizedSubscriptionType.isBlank()) {
-            return "pulsar";
+            return ReliableMessageProviders.PULSAR;
         }
-        return "kafka";
+        return ReliableMessageProviders.KAFKA;
     }
 }

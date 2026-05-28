@@ -8,6 +8,7 @@ import java.util.concurrent.CompletableFuture;
 
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
@@ -39,7 +40,7 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
 
     @Override
     public String provider() {
-        return "kafka";
+        return ReliableMessageProviders.KAFKA;
     }
 
     @Override

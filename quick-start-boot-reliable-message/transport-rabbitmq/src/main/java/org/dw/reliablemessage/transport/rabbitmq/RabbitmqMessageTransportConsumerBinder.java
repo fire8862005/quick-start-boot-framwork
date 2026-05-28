@@ -9,6 +9,7 @@ import java.util.Map;
 
 import com.rabbitmq.client.Channel;
 
+import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
 import org.dw.reliablemessage.core.transport.MessageTransportBatchListener;
@@ -42,7 +43,7 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
 
     @Override
     public String provider() {
-        return "rabbitmq";
+        return ReliableMessageProviders.RABBITMQ;
     }
 
     @Override
