@@ -15,6 +15,9 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
@@ -27,6 +30,8 @@ import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.core.gateway.ReliableMessageDispatcher;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
+import quick.start.boot.core.context.TTLContext;
 
 /**
  * 补偿服务测试。
@@ -558,5 +563,80 @@ class ReliableMessageCompensationServiceTest {
                 .hasMessageContaining("锁租约已失效");
         verify(dispatcher, org.mockito.Mockito.times(1)).resend(any());
         verify(producerLogStore, never()).tryUpdateProcessingRecord(eq(second), any());
+    }
+
+    @Test
+    void shouldPropagateTtlAndMdcToCompensationLeaseRenewTask() throws Exception {
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        DistributedExecutionLock executionLock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord(
+                "digest-renew-context",
+                "biz-digest-renew-context",
+                "message-renew-context",
+                0,
+                "message-renew-context",
+                "topic-a",
+                null,
+                null,
+                "TYPE",
+                "SUBTYPE",
+                "KEY",
+                0,
+                false,
+                ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION,
+                "{\"topic\":\"topic-a\"}",
+                null,
+                null,
+                Instant.now().minusSeconds(10),
+                Instant.now().minusSeconds(20)
+        );
+        CountDownLatch renewObserved = new CountDownLatch(1);
+        AtomicReference<String> ttlTraceId = new AtomicReference<>();
+        AtomicReference<String> mdcTraceId = new AtomicReference<>();
+
+        when(executionLock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(executionLock.renewLock(anyString(), anyLong())).thenAnswer(invocation -> {
+            ttlTraceId.set(TTLContext.get("rm-compensation-trace-id"));
+            mdcTraceId.set(MDC.get("rm-compensation-trace-id"));
+            renewObserved.countDown();
+            return true;
+        });
+        when(producerLogStore.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(producerLogStore.tryUpdateProcessingRecord(eq(candidate), any())).thenAnswer(invocation -> {
+            org.assertj.core.api.Assertions.assertThat(renewObserved.await(2, TimeUnit.SECONDS)).isTrue();
+            return true;
+        });
+        when(dispatcher.resend(any())).thenReturn(CompletableFuture.completedFuture(
+                ReliableMessageSendResult.success("digest-renew-context", 0, 1L)));
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(
+                producerLogStore,
+                executionLock,
+                dispatcher,
+                recordFactory,
+                "lock-a",
+                Duration.ofSeconds(5),
+                Duration.ofMinutes(1),
+                3,
+                20,
+                Duration.ofMillis(100),
+                Duration.ofMillis(60),
+                ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP
+        );
+
+        TTLContext.put("rm-compensation-trace-id", "ttl-compensation-1");
+        MDC.put("rm-compensation-trace-id", "mdc-compensation-1");
+        try {
+            service.scanAndCompensate();
+
+            org.assertj.core.api.Assertions.assertThat(ttlTraceId.get()).isEqualTo("ttl-compensation-1");
+            org.assertj.core.api.Assertions.assertThat(mdcTraceId.get()).isEqualTo("mdc-compensation-1");
+        } finally {
+            TTLContext.clear();
+            MDC.clear();
+        }
     }
 }

@@ -16,6 +16,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
@@ -33,6 +36,8 @@ import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.dw.reliablemessage.core.transport.MessageTransportSender;
 import org.dw.reliablemessage.core.transport.TransportSendResult;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
+import quick.start.boot.core.context.TTLContext;
 
 /**
  * 可靠消息发送分发器测试。
@@ -248,6 +253,51 @@ class ReliableMessageDispatcherTest {
         sendFuture.complete(new TransportSendResult("persistent://public/default/demo-order-paid", 0, 4L));
 
         assertThat(resultFuture.join().success()).isTrue();
+    }
+
+    @Test
+    void shouldPropagateTtlAndMdcToDispatchHeartbeatTask() throws InterruptedException {
+        MessageTransportSender transportSender = mock(MessageTransportSender.class);
+        ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
+        ReliableMessageNormalizer normalizer = mock(ReliableMessageNormalizer.class);
+        ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+        ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+        ReliableMessageDispatcher dispatcher = newDispatcher(transportSender, producerLogStore, normalizer, digestGenerator, recordFactory, Duration.ofMillis(30));
+        ReliableMessage<String> message = buildMessage();
+        ProcessingMessageRecord processingRecord = buildProcessingRecord();
+        ProducerRequestLogRecord requestLogRecord = buildRequestLog();
+        CompletableFuture<TransportSendResult> sendFuture = new CompletableFuture<>();
+        CountDownLatch heartbeatObserved = new CountDownLatch(1);
+        AtomicReference<String> ttlTraceId = new AtomicReference<>();
+        AtomicReference<String> mdcTraceId = new AtomicReference<>();
+
+        when(normalizer.normalize(any())).thenAnswer(invocation -> message);
+        when(recordFactory.buildProcessingRecord(message)).thenReturn(processingRecord);
+        when(recordFactory.buildAcceptedRequestLog(eq(message), eq("sendAsync"), any(Instant.class), anyInt(), anyString()))
+                .thenReturn(requestLogRecord);
+        when(transportSender.send(message)).thenReturn(sendFuture);
+        when(producerLogStore.touchDispatchingRecord("digest-pulsar")).thenAnswer(invocation -> {
+            ttlTraceId.set(TTLContext.get("rm-dispatch-trace-id"));
+            mdcTraceId.set(MDC.get("rm-dispatch-trace-id"));
+            heartbeatObserved.countDown();
+            return true;
+        });
+
+        TTLContext.put("rm-dispatch-trace-id", "ttl-dispatch-1");
+        MDC.put("rm-dispatch-trace-id", "mdc-dispatch-1");
+        try {
+            CompletableFuture<ReliableMessageSendResult> resultFuture = dispatcher.sendAsync(message);
+
+            assertThat(heartbeatObserved.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(ttlTraceId.get()).isEqualTo("ttl-dispatch-1");
+            assertThat(mdcTraceId.get()).isEqualTo("mdc-dispatch-1");
+
+            sendFuture.complete(new TransportSendResult("persistent://public/default/demo-order-paid", 0, 5L));
+            assertThat(resultFuture.join().success()).isTrue();
+        } finally {
+            TTLContext.clear();
+            MDC.clear();
+        }
     }
 
     @Test

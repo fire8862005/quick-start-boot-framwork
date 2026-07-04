@@ -18,6 +18,7 @@ import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridg
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
+import org.dw.reliablemessage.core.support.ReliableMessageAsyncOperations;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageNormalizer;
 import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
@@ -333,7 +334,7 @@ public class ReliableMessageDispatcher {
                 || dispatchHeartbeatInterval.isNegative()) {
             return;
         }
-        CompletableFuture.runAsync(() -> {
+        ReliableMessageAsyncOperations.runDelayed(dispatchHeartbeatInterval.toMillis(), TimeUnit.MILLISECONDS, () -> {
             if (sendFuture.isDone()) {
                 return;
             }
@@ -345,7 +346,7 @@ public class ReliableMessageDispatcher {
             if (!sendFuture.isDone()) {
                 scheduleProcessingHeartbeat(digest, sendFuture);
             }
-        }, CompletableFuture.delayedExecutor(dispatchHeartbeatInterval.toMillis(), TimeUnit.MILLISECONDS));
+        });
     }
 
     private static Duration resolveDispatchHeartbeatInterval(Duration defaultTimeout) {

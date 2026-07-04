@@ -31,6 +31,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
@@ -59,6 +60,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerRetryState;
 import org.dw.reliablemessage.api.store.model.ConsumerWorkRecord;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
+import org.dw.reliablemessage.core.support.ReliableMessageAsyncOperations;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
@@ -293,10 +295,8 @@ public class ConsumerRuntimeOrchestrator {
         runtimeState.incrementInflight();
         CompletableFuture<RecordProcessResult> future;
         try {
-            future = CompletableFuture.supplyAsync(
-                    () -> processRecord(registeredListener, record),
-                    businessExecutor
-            );
+            future = ReliableMessageAsyncOperations.supply(businessExecutor,
+                    () -> processRecord(registeredListener, record));
         } catch (RejectedExecutionException rejectedExecutionException) {
             runtimeState.decrementInflight();
             executionLease.close();
@@ -1779,15 +1779,18 @@ public class ConsumerRuntimeOrchestrator {
     private static final class ClaimLeaseGuard implements AutoCloseable {
 
         private final ScheduledExecutorService scheduler;
-        private final ScheduledFuture<?> renewFuture;
+        private final AtomicReference<CompletableFuture<?>> renewFutureRef;
         private final AtomicBoolean active;
+        private final AtomicBoolean closed;
 
         private ClaimLeaseGuard(ScheduledExecutorService scheduler,
-                                ScheduledFuture<?> renewFuture,
-                                AtomicBoolean active) {
+                                AtomicReference<CompletableFuture<?>> renewFutureRef,
+                                AtomicBoolean active,
+                                AtomicBoolean closed) {
             this.scheduler = scheduler;
-            this.renewFuture = renewFuture;
+            this.renewFutureRef = renewFutureRef;
             this.active = active;
+            this.closed = closed;
         }
 
         private static ClaimLeaseGuard start(ConsumerStateStore consumerStateStore,
@@ -1795,7 +1798,7 @@ public class ConsumerRuntimeOrchestrator {
                                              String claimOwner,
                                              Duration timeout) {
             if (timeout == null || timeout.isZero() || timeout.isNegative()) {
-                return new ClaimLeaseGuard(null, null, new AtomicBoolean(true));
+                return new ClaimLeaseGuard(null, new AtomicReference<>(), new AtomicBoolean(true), new AtomicBoolean(false));
             }
             long renewIntervalMillis = Math.max(100L, Math.min(timeout.toMillis() / 3L, 30_000L));
             AtomicBoolean active = new AtomicBoolean(true);
@@ -1804,7 +1807,8 @@ public class ConsumerRuntimeOrchestrator {
                 thread.setDaemon(true);
                 return thread;
             });
-            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+            ClaimLeaseGuard leaseGuard = new ClaimLeaseGuard(scheduler, new AtomicReference<>(), active, new AtomicBoolean(false));
+            leaseGuard.scheduleRenew(() -> {
                 try {
                     boolean renewed = consumerStateStore.renewConsumerMessageClaim(claimId, claimOwner, Instant.now());
                     if (!renewed) {
@@ -1813,8 +1817,26 @@ public class ConsumerRuntimeOrchestrator {
                 } catch (Exception exception) {
                     active.set(false);
                 }
-            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
-            return new ClaimLeaseGuard(scheduler, renewFuture, active);
+            }, renewIntervalMillis);
+            return leaseGuard;
+        }
+
+        private void scheduleRenew(Runnable renewAction, long renewIntervalMillis) {
+            if (!active.get() || closed.get() || scheduler == null || scheduler.isShutdown()) {
+                return;
+            }
+            // 每次续租都从当前已恢复的上下文重新提交，确保后续递归任务继续继承同一份 TTL/MDC 快照。
+            CompletableFuture<Void> renewFuture = ReliableMessageAsyncOperations.runDelayed(
+                    renewIntervalMillis, TimeUnit.MILLISECONDS, scheduler, () -> {
+                        if (!active.get() || closed.get()) {
+                            return;
+                        }
+                        renewAction.run();
+                        if (active.get() && !closed.get()) {
+                            scheduleRenew(renewAction, renewIntervalMillis);
+                        }
+                    });
+            renewFutureRef.set(renewFuture);
         }
 
         private void assertActive() {
@@ -1825,9 +1847,8 @@ public class ConsumerRuntimeOrchestrator {
 
         @Override
         public void close() {
-            if (renewFuture != null) {
-                renewFuture.cancel(true);
-            }
+            closed.set(true);
+            Optional.ofNullable(renewFutureRef.get()).ifPresent(future -> future.cancel(true));
             if (scheduler != null) {
                 scheduler.shutdownNow();
             }
@@ -1841,15 +1862,18 @@ public class ConsumerRuntimeOrchestrator {
     private static final class RetryLeaseGuard implements AutoCloseable {
 
         private final ScheduledExecutorService scheduler;
-        private final ScheduledFuture<?> renewFuture;
+        private final AtomicReference<CompletableFuture<?>> renewFutureRef;
         private final AtomicBoolean active;
+        private final AtomicBoolean closed;
 
         private RetryLeaseGuard(ScheduledExecutorService scheduler,
-                                ScheduledFuture<?> renewFuture,
-                                AtomicBoolean active) {
+                                AtomicReference<CompletableFuture<?>> renewFutureRef,
+                                AtomicBoolean active,
+                                AtomicBoolean closed) {
             this.scheduler = scheduler;
-            this.renewFuture = renewFuture;
+            this.renewFutureRef = renewFutureRef;
             this.active = active;
+            this.closed = closed;
         }
 
         private static RetryLeaseGuard start(ConsumerStateStore consumerStateStore,
@@ -1857,7 +1881,7 @@ public class ConsumerRuntimeOrchestrator {
                                              String retryOwner,
                                              Duration timeout) {
             if (timeout == null || timeout.isZero() || timeout.isNegative()) {
-                return new RetryLeaseGuard(null, null, new AtomicBoolean(true));
+                return new RetryLeaseGuard(null, new AtomicReference<>(), new AtomicBoolean(true), new AtomicBoolean(false));
             }
             long renewIntervalMillis = Math.max(100L, Math.min(timeout.toMillis() / 3L, 30_000L));
             AtomicBoolean active = new AtomicBoolean(true);
@@ -1866,7 +1890,8 @@ public class ConsumerRuntimeOrchestrator {
                 thread.setDaemon(true);
                 return thread;
             });
-            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+            RetryLeaseGuard leaseGuard = new RetryLeaseGuard(scheduler, new AtomicReference<>(), active, new AtomicBoolean(false));
+            leaseGuard.scheduleRenew(() -> {
                 try {
                     boolean renewed = consumerStateStore.renewConsumerRetry(retryId, retryOwner, Instant.now());
                     if (!renewed) {
@@ -1875,8 +1900,26 @@ public class ConsumerRuntimeOrchestrator {
                 } catch (Exception exception) {
                     active.set(false);
                 }
-            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
-            return new RetryLeaseGuard(scheduler, renewFuture, active);
+            }, renewIntervalMillis);
+            return leaseGuard;
+        }
+
+        private void scheduleRenew(Runnable renewAction, long renewIntervalMillis) {
+            if (!active.get() || closed.get() || scheduler == null || scheduler.isShutdown()) {
+                return;
+            }
+            // 每次续租都从当前已恢复的上下文重新提交，确保后续递归任务继续继承同一份 TTL/MDC 快照。
+            CompletableFuture<Void> renewFuture = ReliableMessageAsyncOperations.runDelayed(
+                    renewIntervalMillis, TimeUnit.MILLISECONDS, scheduler, () -> {
+                        if (!active.get() || closed.get()) {
+                            return;
+                        }
+                        renewAction.run();
+                        if (active.get() && !closed.get()) {
+                            scheduleRenew(renewAction, renewIntervalMillis);
+                        }
+                    });
+            renewFutureRef.set(renewFuture);
         }
 
         private boolean isActive() {
@@ -1891,9 +1934,8 @@ public class ConsumerRuntimeOrchestrator {
 
         @Override
         public void close() {
-            if (renewFuture != null) {
-                renewFuture.cancel(true);
-            }
+            closed.set(true);
+            Optional.ofNullable(renewFutureRef.get()).ifPresent(future -> future.cancel(true));
             if (scheduler != null) {
                 scheduler.shutdownNow();
             }

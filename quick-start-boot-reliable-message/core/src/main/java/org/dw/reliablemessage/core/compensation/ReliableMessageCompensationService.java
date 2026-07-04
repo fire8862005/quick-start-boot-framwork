@@ -5,11 +5,13 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
@@ -22,6 +24,7 @@ import org.dw.reliablemessage.api.port.DistributedExecutionLock;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ProcessingMessageRecord;
 import org.dw.reliablemessage.core.gateway.ReliableMessageDispatcher;
+import org.dw.reliablemessage.core.support.ReliableMessageAsyncOperations;
 import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
 import org.dw.reliablemessage.core.support.ReliableMessageTraceEventLogger;
@@ -275,22 +278,26 @@ public class ReliableMessageCompensationService {
     private static final class CompensationScanLeaseGuard implements AutoCloseable {
 
         private final ScheduledExecutorService scheduler;
-        private final ScheduledFuture<?> renewFuture;
+        private final AtomicReference<CompletableFuture<?>> renewFutureRef;
         private final AtomicBoolean lost;
+        private final AtomicBoolean closed;
 
         private CompensationScanLeaseGuard(ScheduledExecutorService scheduler,
-                                           ScheduledFuture<?> renewFuture,
-                                           AtomicBoolean lost) {
+                                           AtomicReference<CompletableFuture<?>> renewFutureRef,
+                                           AtomicBoolean lost,
+                                           AtomicBoolean closed) {
             this.scheduler = scheduler;
-            this.renewFuture = renewFuture;
+            this.renewFutureRef = renewFutureRef;
             this.lost = lost;
+            this.closed = closed;
         }
 
         private static CompensationScanLeaseGuard start(DistributedExecutionLock executionLock,
                                                         String lockName,
                                                         Duration leaseTimeout) {
             if (leaseTimeout == null || leaseTimeout.isZero() || leaseTimeout.isNegative()) {
-                return new CompensationScanLeaseGuard(null, null, new AtomicBoolean(false));
+                return new CompensationScanLeaseGuard(
+                        null, new AtomicReference<>(), new AtomicBoolean(false), new AtomicBoolean(false));
             }
             long renewIntervalMillis = Math.max(10L, Math.min(leaseTimeout.toMillis() / 3L, 30_000L));
             ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -299,7 +306,9 @@ public class ReliableMessageCompensationService {
                 return thread;
             });
             AtomicBoolean lost = new AtomicBoolean(false);
-            ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
+            CompensationScanLeaseGuard leaseGuard = new CompensationScanLeaseGuard(
+                    scheduler, new AtomicReference<>(), lost, new AtomicBoolean(false));
+            leaseGuard.scheduleRenew(() -> {
                 try {
                     boolean renewed = executionLock.renewLock(lockName, leaseTimeout.toMillis());
                     if (!renewed) {
@@ -315,8 +324,26 @@ public class ReliableMessageCompensationService {
                             "可靠消息补偿扫描续租失败，本轮扫描将保守中止",
                             exception);
                 }
-            }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
-            return new CompensationScanLeaseGuard(scheduler, renewFuture, lost);
+            }, renewIntervalMillis);
+            return leaseGuard;
+        }
+
+        private void scheduleRenew(Runnable renewAction, long renewIntervalMillis) {
+            if (lost.get() || closed.get() || scheduler == null || scheduler.isShutdown()) {
+                return;
+            }
+            // 补偿续租需要继承启动扫描时的业务上下文，后续递归调度也在恢复后的上下文内重新捕获。
+            CompletableFuture<Void> renewFuture = ReliableMessageAsyncOperations.runDelayed(
+                    renewIntervalMillis, TimeUnit.MILLISECONDS, scheduler, () -> {
+                        if (lost.get() || closed.get()) {
+                            return;
+                        }
+                        renewAction.run();
+                        if (!lost.get() && !closed.get()) {
+                            scheduleRenew(renewAction, renewIntervalMillis);
+                        }
+                    });
+            renewFutureRef.set(renewFuture);
         }
 
         private void assertActive() {
@@ -327,9 +354,8 @@ public class ReliableMessageCompensationService {
 
         @Override
         public void close() {
-            if (renewFuture != null) {
-                renewFuture.cancel(true);
-            }
+            closed.set(true);
+            Optional.ofNullable(renewFutureRef.get()).ifPresent(future -> future.cancel(true));
             if (scheduler != null) {
                 scheduler.shutdownNow();
             }

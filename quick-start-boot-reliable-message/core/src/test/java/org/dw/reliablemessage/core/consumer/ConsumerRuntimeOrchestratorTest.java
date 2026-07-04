@@ -62,8 +62,10 @@ import org.dw.reliablemessage.core.transport.TransportMessageRecord;
 import org.dw.reliablemessage.core.transport.TransportSeekableConsumer;
 import org.dw.reliablemessage.core.transport.TransportTopicPartition;
 import org.junit.jupiter.api.Test;
+import org.slf4j.MDC;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
+import quick.start.boot.core.context.TTLContext;
 
 /**
  * 消费运行时编排器测试。
@@ -1816,6 +1818,103 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     @Test
+    void shouldPropagateTtlAndMdcToBusinessHandler() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            when(digestGenerator.deserialize("record-context", TestPayload.class))
+                    .thenReturn(buildMessage("topic-context", "digest-context", new TestPayload("ORD-CTX", "context")));
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(new ConsumerMessageRecord("msg-context", "digest-context", "message-context",
+                            "topic-context", 0, "group-context", 0L, "ORD-CTX", java.time.Instant.now()));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("work-context", "digest-context", "message-context", "topic-context", 0, "group-context", 0L,
+                            "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenReturn(new ConsumerOffsetRecord("topic-context-0-group-context", "topic-context", 0, "group-context", 1L, null,
+                            java.time.Instant.now(), java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+            AtomicReference<String> ttlTraceId = new AtomicReference<>();
+            AtomicReference<String> mdcTraceId = new AtomicReference<>();
+
+            TTLContext.put("rm-trace-id", "ttl-consume-1");
+            MDC.put("rm-trace-id", "mdc-consume-1");
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-context", "topic-context", "group-context", message -> {
+                        ttlTraceId.set(TTLContext.get("rm-trace-id"));
+                        mdcTraceId.set(MDC.get("rm-trace-id"));
+                    }),
+                    new TransportMessageBatch(List.of(buildRecord("topic-context", 0L, "record-context")), new TestTransportAcknowledgment())
+            );
+
+            awaitAssertion(() -> {
+                assertThat(ttlTraceId.get()).isEqualTo("ttl-consume-1");
+                assertThat(mdcTraceId.get()).isEqualTo("mdc-consume-1");
+            });
+        } finally {
+            TTLContext.clear();
+            MDC.clear();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void shouldPropagateTtlAndMdcToClaimLeaseRenewTask() {
+        ExecutorService executor = newBusinessExecutor();
+        try {
+            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
+            ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
+            CountDownLatch renewObserved = new CountDownLatch(1);
+            AtomicReference<String> ttlTraceId = new AtomicReference<>();
+            AtomicReference<String> mdcTraceId = new AtomicReference<>();
+
+            when(digestGenerator.deserialize("record-lease-context", TestPayload.class))
+                    .thenReturn(buildMessage("topic-lease-context", "digest-lease-context", new TestPayload("ORD-LC", "lease")));
+            when(recordFactory.buildConsumerMessageRecord(any(), anyString(), anyInt(), anyString(), anyLong()))
+                    .thenReturn(new ConsumerMessageRecord("msg-lease-context", "digest-lease-context", "message-lease-context",
+                            "topic-lease-context", 0, "group-lease-context", 0L, "ORD-LC", java.time.Instant.now()));
+            when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
+                    .thenReturn(new ConsumerWorkRecord("work-lease-context", "digest-lease-context", "message-lease-context",
+                            "topic-lease-context", 0, "group-lease-context", 0L,
+                            "TYPE", "DEFAULT", "0", "OK", "{}", java.time.Instant.now(), 1, java.time.Instant.now()));
+            when(recordFactory.buildConsumerOffsetRecord(anyString(), anyInt(), anyString(), any(), any()))
+                    .thenReturn(new ConsumerOffsetRecord("topic-lease-context-0-group-lease-context", "topic-lease-context", 0,
+                            "group-lease-context", 1L, null, java.time.Instant.now(), java.time.Instant.now()));
+            stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
+            when(consumerStateStore.renewConsumerMessageClaim(anyString(), anyString(), any())).thenAnswer(invocation -> {
+                ttlTraceId.set(TTLContext.get("rm-lease-trace-id"));
+                mdcTraceId.set(MDC.get("rm-lease-trace-id"));
+                renewObserved.countDown();
+                return true;
+            });
+            ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator, recordFactory);
+
+            TTLContext.put("rm-lease-trace-id", "ttl-lease-1");
+            MDC.put("rm-lease-trace-id", "mdc-lease-1");
+            ReflectionTestUtils.invokeMethod(
+                    orchestrator,
+                    "handleBatch",
+                    buildListener("listener-lease-context", "topic-lease-context", "group-lease-context", message -> awaitLatch(renewObserved)),
+                    new TransportMessageBatch(List.of(buildRecord("topic-lease-context", 0L, "record-lease-context")),
+                            new TestTransportAcknowledgment())
+            );
+
+            assertThat(ttlTraceId.get()).isEqualTo("ttl-lease-1");
+            assertThat(mdcTraceId.get()).isEqualTo("mdc-lease-1");
+        } finally {
+            TTLContext.clear();
+            MDC.clear();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void shouldRestoreTraceScopeFromTransportAttributesBeforeHandling() {
         ExecutorService executor = newBusinessExecutor();
         try {
@@ -2576,6 +2675,7 @@ class ConsumerRuntimeOrchestratorTest {
                                                         ReliableMessageDigestGenerator digestGenerator,
                                                         ReliableMessageRecordFactory recordFactory) {
         MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
+        when(consumerStateStore.renewConsumerRetry(anyString(), anyString(), any())).thenReturn(true);
         return new ConsumerRuntimeOrchestrator(
                 consumerBinder,
                 consumerStateStore,
