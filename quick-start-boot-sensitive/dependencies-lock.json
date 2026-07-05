@@ -136,14 +136,6 @@
     "optional" : false,
     "integrity" : "sha512:nBMHmwYZ+3WtfS+gOXaTojDNj7FGM/IPxQc5nNfHI9j0MKcNvIdFG9HqarkhdsrcmyAxB+ktlafjGv/+Be+6PA=="
   }, {
-    "groupId" : "com.google.auto.service",
-    "artifactId" : "auto-service-annotations",
-    "version" : "1.1.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:nUnPlCadtiMA1f14JWEweH2f0ITxRZ1ju7Ns8al/DSvmElX/zE3JCEzDeY3W9XfQ/2tx/a6PyrolS/6YRe29fg=="
-  }, {
     "groupId" : "com.google.errorprone",
     "artifactId" : "error_prone_annotations",
     "version" : "2.36.0",
@@ -457,36 +449,12 @@
     "integrity" : "sha512:O2rY7hRkOHfUnhofxLW2Vy0BQM2fqdASUVnbeMQ3xObYkBn008oxnItttMnd5q4vzCQecvxtP5xlXn0drG0FGg=="
   }, {
     "groupId" : "org.dw",
-    "artifactId" : "quick-start-boot-annotation-processor",
-    "version" : "1.0.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:xWm07PXn3TnbIe7VMEzdFSkO7uEC6cw1WTV48qPI/rNOIpD5hHhURG1P+t4ERpZbSt7Ahmc5S3ws1FE1dFeAaA=="
-  }, {
-    "groupId" : "org.dw",
     "artifactId" : "quick-start-boot-core",
     "version" : "1.0.0",
     "scope" : "compile",
     "type" : "jar",
     "optional" : false,
-    "integrity" : "sha512:3lnRjioHtu3YtR+GEFMIquyQp9Pja/db64vgEZlPgEOMcK/UVbjf7QSFQrSnUZD3Y4Q1jvH9JxpgXhQvePmQng=="
-  }, {
-    "groupId" : "org.dw",
-    "artifactId" : "quick-start-boot-json",
-    "version" : "1.0.0",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:r3Pby5ecX0BDfR2P6gKGTQCUxhkqmY+vuIdi9CNeoelmbADoJ1wL22mblby8djYLhXv4z+M05TiR6ZKjxMA4EQ=="
-  }, {
-    "groupId" : "org.freemarker",
-    "artifactId" : "freemarker",
-    "version" : "2.3.34",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:WLxuFXRS9rOnCn0bz7iQE+cgTnFuJnOGAU9oNPtmpWMz/ktTjvJbZRkTq1hb+lyPoBAVnZarlS3kKoLtuVUvyg=="
+    "integrity" : "sha512:xO88zEO581Dhy1SU57M5+RxduXgTJgAzS7koruo16xdDujTsXnIELiB0n7Bx8LnkzkNmoPXxtlwX8EH949Mreg=="
   }, {
     "groupId" : "org.jodd",
     "artifactId" : "jodd-util",

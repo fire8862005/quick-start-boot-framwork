@@ -5,7 +5,8 @@
 这是一个基于 Maven 的多模块快速启动框架仓库，当前主要模块包括：
 
 - `quick-start-boot-core`
-- `quick-start-boot-annotation-processor`
+- `quick-start-boot-codegen-annotations`
+- `quick-start-boot-codegen-processor`
 - `quick-start-boot-sensitive`
 - `quick-start-boot-json`
 - `quick-start-boot-ai`
@@ -55,7 +56,20 @@
 
 不要把这类依赖也统一塞进 `quick-start-boot-core`，否则会把模块边界搞混。
 
-### 4. JSON 统一依赖路径
+### 4. 编译期代码生成按“注解 API + 处理器实现”分层
+
+仓库内编译期代码生成统一由 `quick-start-boot-codegen-*` 模块承载：
+
+- `quick-start-boot-codegen-annotations`
+  - 只放对业务源码可见的 SOURCE 注解
+  - 业务模块可以作为普通依赖声明
+- `quick-start-boot-codegen-processor`
+  - 只放 annotation processor 实现
+  - 只能由需要生成代码的模块在 `maven-compiler-plugin.annotationProcessorPaths` 中显式启用
+
+不要把 codegen processor 放进 `quick-start-boot-core`，也不要放进父 POM 的全局注解处理器链路。这样可以避免编译期工具污染普通依赖边界，也能让“谁需要生成代码谁声明”这件事足够清晰。
+
+### 5. JSON 统一依赖路径
 
 仓库内 JSON 能力统一由 `quick-start-boot-json` 模块族提供。
 
@@ -84,7 +98,7 @@
 
 不要在业务模块里直接 new `ObjectMapper`，也不要绕开统一入口自己拼一套 JSON 自动装配。
 
-### 5. AI 模块当前 JSON 依赖路径核对结论
+### 6. AI 模块当前 JSON 依赖路径核对结论
 
 这次已经专门核对过 `quick-start-boot-ai` 的 JSON 依赖路径，当前结论如下：
 
@@ -125,7 +139,7 @@
 - 面向接口契约：走 `quick-start-boot-json-api`
 - 只做测试或底层实现：按需走 `quick-start-boot-json-core`
 
-### 6. 当前仓库 JSON 依赖路径核对结论
+### 7. 当前仓库 JSON 依赖路径核对结论
 
 这次也顺手把整个仓库里引用 `quick-start-boot-json-*` 的模块扫了一遍，当前结论是统一的，主要分成三类：
 

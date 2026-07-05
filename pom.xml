@@ -19,7 +19,8 @@
 
     <modules>
         <module>quick-start-boot-core</module>
-        <module>quick-start-boot-annotation-processor</module>
+        <module>quick-start-boot-codegen-annotations</module>
+        <module>quick-start-boot-codegen-processor</module>
         <module>quick-start-boot-sensitive</module>
         <module>quick-start-boot-json</module>
         <module>quick-start-boot-ai</module>
@@ -69,6 +70,8 @@
         <quick-start-boot-observability-starter.version>${quick-start-boot-observability.version}</quick-start-boot-observability-starter.version>
 
         <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
+        <quick-start-boot-codegen-annotations.version>${revision}</quick-start-boot-codegen-annotations.version>
+        <quick-start-boot-codegen-processor.version>${revision}</quick-start-boot-codegen-processor.version>
         <quick-start-boot-cache.version>${revision}</quick-start-boot-cache.version>
         <quick-start-boot-cache-api.version>${quick-start-boot-cache.version}</quick-start-boot-cache-api.version>
         <quick-start-boot-cache-core.version>${quick-start-boot-cache.version}</quick-start-boot-cache-core.version>

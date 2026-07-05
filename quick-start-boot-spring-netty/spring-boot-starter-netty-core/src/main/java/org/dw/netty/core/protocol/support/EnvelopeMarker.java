@@ -1,8 +1,9 @@
 package org.dw.netty.core.protocol.support;
 
-import annotationProcessor.annotation.ProtobufEnvelope;
+import org.dw.netty.api.protocol.protobuf.MessageProto;
+import org.dw.quickstart.boot.codegen.annotation.GenerateProtobufPayloadExtractor;
 
-@ProtobufEnvelope("org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope")
-public class EnvelopeMarker {
-    // 仅用于标记，不继承（绕过 final 限制）
+@GenerateProtobufPayloadExtractor(MessageProto.MessageEnvelope.class)
+public final class EnvelopeMarker {
+    // 仅用于触发编译期生成 payload 提取器。
 }

@@ -59,13 +59,6 @@
             <artifactId>transmittable-thread-local</artifactId>
         </dependency>
 
-        <!-- annotationProcessor-->
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-annotation-processor</artifactId>
-            <scope>compile</scope>
-        </dependency>
-
         <dependency>
             <groupId>com.google.guava</groupId>
             <artifactId>guava</artifactId>
