@@ -68,22 +68,46 @@ class ReliableMessageSamplesEndToEndTest {
                     Map.of("orderNo", "ORD-S-4", "content", "expert-order-paid"));
             JsonNode expertTimeoutResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid-timeout",
                     Map.of("orderNo", "ORD-S-5", "content", "expert-timeout"));
+            JsonNode retryThenParkResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/retry-then-park",
+                    Map.of("orderNo", "ORD-S-6", "content", "force-listener-failure"));
 
             assertThat(syncResult.path("success").asBoolean()).isTrue();
             assertThat(asyncResult.path("success").asBoolean()).isTrue();
             assertThat(asyncSubscriptionResult.path("success").asBoolean()).isTrue();
             assertThat(expertResult.path("success").asBoolean()).isTrue();
             assertThat(expertTimeoutResult.path("success").asBoolean()).isTrue();
+            assertThat(retryThenParkResult.path("success").asBoolean()).isTrue();
 
-            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5, Duration.ofSeconds(20));
+            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 8, Duration.ofSeconds(30));
             assertThat(extractEvents(consumerHealth))
                     .contains(
                             "annotated:ORD-S-1:order-paid",
                             "handler:ORD-S-2:inventory-sync",
                             "handler-subscription:ORD-S-3:inventory-notify",
                             "annotated:ORD-S-4:expert-order-paid",
-                            "annotated:ORD-S-5:expert-timeout"
+                            "annotated:ORD-S-5:expert-timeout",
+                            "retry-then-park-attempt:ORD-S-6:1:force-listener-failure",
+                            "retry-then-park-attempt:ORD-S-6:2:force-listener-failure",
+                            "retry-then-park-attempt:ORD-S-6:3:force-listener-failure"
                     );
+            assertThat(getJson(httpClient, objectMapper, "http://127.0.0.1:" + consumerPort + "/actuator/health")
+                    .path("components")
+                    .has("reliableMessage"))
+                    .isTrue();
+            assertThat(getJson(httpClient, objectMapper, "http://127.0.0.1:" + consumerPort + "/actuator/reliableMessageOps")
+                    .path("status")
+                    .asText())
+                    .isEqualTo("ok");
+            JsonNode parkedRecords = awaitParkedRecords(httpClient, objectMapper,
+                    "http://127.0.0.1:" + consumerPort + "/actuator/reliableMessageOps/parked?status=PARKED&limit=10",
+                    "reliable-message-demo-retry-then-park-group",
+                    Duration.ofSeconds(20));
+            assertThat(parkedRecords.path("items"))
+                    .anySatisfy(item -> {
+                        assertThat(item.path("groupId").asText()).isEqualTo("reliable-message-demo-retry-then-park-group");
+                        assertThat(item.path("listenerId").asText()).contains("retryThenPark");
+                        assertThat(item.path("status").asText()).isEqualTo("PARKED");
+                    });
             assertThat(getText(httpClient, "http://127.0.0.1:" + producerPort + "/actuator/prometheus"))
                     .contains("quick_reliable_message");
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
@@ -141,12 +165,15 @@ class ReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.publishers.orderPaid.type", "ORDER_PAID");
         properties.put("quick.reliable-message.publishers.inventorySync.type", "INVENTORY_SYNC");
         properties.put("quick.reliable-message.publishers.inventoryNotify.type", "INVENTORY_NOTIFY");
+        properties.put("quick.reliable-message.publishers.retryThenPark.type", "RETRY_THEN_PARK_SAMPLE");
         properties.put("quick.reliable-message.kafka.bindings.orderPaid.topic", "reliable-message-demo-order-paid");
         properties.put("quick.reliable-message.kafka.bindings.inventorySync.topic", "reliable-message-demo-inventory-sync");
         properties.put("quick.reliable-message.kafka.bindings.inventoryNotify.topic", "reliable-message-demo-inventory-notify");
+        properties.put("quick.reliable-message.kafka.bindings.retryThenPark.topic", "reliable-message-demo-retry-then-park");
         properties.put("quick.reliable-message.kafka.publishers.orderPaid.binding", "orderPaid");
         properties.put("quick.reliable-message.kafka.publishers.inventorySync.binding", "inventorySync");
         properties.put("quick.reliable-message.kafka.publishers.inventoryNotify.binding", "inventoryNotify");
+        properties.put("quick.reliable-message.kafka.publishers.retryThenPark.binding", "retryThenPark");
         properties.put("quick.reliable-message.consumer.auto-startup", "true");
         properties.put("quick.reliable-message.subscriptions.orderPaid.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.orderPaid.timeout", "15s");
@@ -158,10 +185,22 @@ class ReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.binding", "inventoryNotify");
         properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.group", "reliable-message-demo-inventory-notify-group");
         properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.client-id-prefix", "inventory-notify-consumer");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.concurrency", "1");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.timeout", "5s");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.failure-policy", "RETRY_THEN_PARK");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.retry.max-attempts", "3");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.retry.initial-backoff", "100ms");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.retry.multiplier", "1.0");
+        properties.put("quick.reliable-message.subscriptions.retryThenPark.retry.max-backoff", "100ms");
+        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.binding", "retryThenPark");
+        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.group", "reliable-message-demo-retry-then-park-group");
+        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.client-id-prefix", "retry-then-park-consumer");
         properties.put("quick.reliable-message.consumer.default-timeout", "5s");
         properties.put("quick.reliable-message.consumer.poll-timeout", "100ms");
         properties.put("quick.reliable-message.consumer.batch-commit-size", "1");
         properties.put("quick.reliable-message.compensation.enabled", "false");
+        properties.put("quick.reliable-message.ops.enabled", "true");
+        properties.put("management.endpoints.web.exposure.include", "health,metrics,prometheus,reliableMessageOps");
         properties.put("management.tracing.enabled", "true");
         properties.put("management.tracing.sampling.probability", "1.0");
         properties.put("management.otlp.tracing.export.enabled", "true");
@@ -270,6 +309,27 @@ class ReliableMessageSamplesEndToEndTest {
             sleepSilently(100L);
         }
         assertThat(latest.path("events")).hasSize(expectedSize);
+        return latest;
+    }
+
+    private JsonNode awaitParkedRecords(HttpClient httpClient,
+                                        ObjectMapper objectMapper,
+                                        String url,
+                                        String expectedGroupId,
+                                        Duration timeout) throws Exception {
+        long deadline = System.currentTimeMillis() + timeout.toMillis();
+        JsonNode latest = objectMapper.createObjectNode();
+        while (System.currentTimeMillis() < deadline) {
+            latest = getJson(httpClient, objectMapper, url);
+            for (JsonNode item : latest.path("items")) {
+                if (expectedGroupId.equals(item.path("groupId").asText())) {
+                    return latest;
+                }
+            }
+            sleepSilently(100L);
+        }
+        assertThat(latest.path("items"))
+                .anySatisfy(item -> assertThat(item.path("groupId").asText()).isEqualTo(expectedGroupId));
         return latest;
     }
 

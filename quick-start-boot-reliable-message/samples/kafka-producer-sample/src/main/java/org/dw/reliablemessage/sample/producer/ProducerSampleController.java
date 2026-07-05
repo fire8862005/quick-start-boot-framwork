@@ -60,6 +60,11 @@ public class ProducerSampleController {
         return reliableMessageGateway.sendAsync("inventoryNotify", request.orderNo(), request);
     }
 
+    @PostMapping("/send/retry-then-park")
+    public ReliableMessageSendResult sendRetryThenPark(@RequestBody ProducerSampleRequest request) {
+        return reliableMessageGateway.sendSync("retryThenPark", request.orderNo(), request);
+    }
+
     @PostMapping("/send/expert/order-paid")
     public ReliableMessageSendResult sendExpertOrderPaid(@RequestBody ProducerSampleRequest request) {
         return kafkaReliableMessageOperations.sendSync(KafkaPublishSpec.<ProducerSampleRequest>builder()

@@ -187,6 +187,7 @@ mvn -pl quick-start-boot-reliable-message/samples/kafka-consumer-sample -am spri
 | 写法 | 在 sample 里的实现 | 说明 |
 | --- | --- | --- |
 | 注解模式 | `AnnotatedOrderPaidListener` | 只写 `subscription`，最低心智负担 |
+| 可重试失败处理 | `RetryThenParkOrderListener` | 故意失败，演示 `RETRY_THEN_PARK` 如何重试后进入停车场 |
 | 接口模式显式写全 | `ConsumerSampleConfiguration#inventorySyncListenerDefinition` | 通过 `KafkaSubscriptionSpec` 显式写 `topic / group / concurrency / timeout` |
 | 接口模式订阅糖衣 | `ConsumerSampleConfiguration#inventoryNotifyListenerDefinition` | 通过 `ListenerDefinition.subscription("inventoryNotify")` 复用逻辑订阅配置 |
 
@@ -194,10 +195,65 @@ mvn -pl quick-start-boot-reliable-message/samples/kafka-consumer-sample -am spri
 
 - `failure-policy`
   - 看 `kafka-consumer-sample/src/main/resources/application.yml`
-  - 逻辑订阅里已经显式写了 `BLOCK`
+  - 普通消费显式写了 `BLOCK`
+  - 可重试消费显式写了 `RETRY_THEN_PARK`
+- `retry`
+  - 看 `quick.reliable-message.subscriptions.retryThenPark.retry.*`
+  - `max-attempts` 包含首次消费，不是“额外重试次数”
 - `subscription-type`
   - Kafka sample 不涉及这个属性
   - 需要看 `pulsar-consumer-sample/src/main/resources/application.yml`
+
+业务侧接入时建议按这个顺序迁移：
+
+1. 先定义一个逻辑订阅名，例如 `retryThenPark`
+2. 在 `quick.reliable-message.kafka.bindings` 里放 Kafka `topic`
+3. 在 `quick.reliable-message.kafka.subscriptions` 里绑定 `binding / group / client-id-prefix`
+4. 在 `quick.reliable-message.subscriptions.<name>` 里放 `concurrency / timeout / failure-policy / retry`
+5. 业务代码只写 `@ReliableMessageListener(subscription = "retryThenPark")`
+
+最小配置形态如下：
+
+```yaml
+quick:
+  reliable-message:
+    subscriptions:
+      retryThenPark:
+        concurrency: 1
+        timeout: 5s
+        failure-policy: RETRY_THEN_PARK
+        retry:
+          max-attempts: 3
+          initial-backoff: 1s
+          multiplier: 1.0
+          max-backoff: 1s
+    kafka:
+      bindings:
+        retryThenPark:
+          topic: reliable-message-demo-retry-then-park
+      subscriptions:
+        retryThenPark:
+          binding: retryThenPark
+          group: reliable-message-demo-retry-then-park-group
+          client-id-prefix: retry-then-park-consumer
+    ops:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus,reliableMessageOps
+```
+
+对应 listener 可以像 sample 这样只关心业务载荷；异常直接抛出，框架会按订阅策略接管重试和停车：
+
+```java
+@ReliableMessageListener(id = "retryThenParkFailingListener", subscription = "retryThenPark")
+public void onRetryThenPark(RetryThenParkPayload payload) {
+    throw new IllegalStateException("触发 RETRY_THEN_PARK");
+}
+```
 
 #### 如何验证它真的消费到了
 
@@ -238,12 +294,41 @@ curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/inven
 curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/inventory-notify" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-2003\",\"content\":\"for-subscription-sugar\"}"
 ```
 
+再验证可重试后停车：
+
+```bash
+curl -X POST "http://localhost:18101/reliable-message/sample/producer/send/retry-then-park" -H "Content-Type: application/json" -d "{\"orderNo\":\"ORD-2004\",\"content\":\"force-listener-failure\"}"
+```
+
+这条消息会被 `RetryThenParkOrderListener` 故意处理失败。
+按 sample 配置，健康接口里能看到 3 次尝试记录：
+
+```bash
+curl "http://localhost:18102/reliable-message/sample/consumer/health"
+```
+
+然后通过 Actuator 查询停车场：
+
+```bash
+curl "http://localhost:18102/actuator/reliableMessageOps/parked?status=PARKED&limit=20"
+```
+
+同时建议看两个运行态入口：
+
+```bash
+curl "http://localhost:18102/actuator/health"
+curl "http://localhost:18102/actuator/reliableMessageOps"
+```
+
+如果业务需要严格保持同分区阻断，不希望耗尽后放行后续消息，把 `failure-policy` 改成 `RETRY_THEN_BLOCK`；如果失败消息可以旁路，使用 sample 里的 `RETRY_THEN_PARK` 更适合配合停车场和人工回放。
+
 #### 这个 sample 想表达的重点
 
 1. 注解模式是主推荐路径
 2. 接口模式不是历史兼容，而是当前仍然保留的显式控制能力
 3. `KafkaSubscriptionSpec` 适合需要明确说出 Kafka 术语的消费场景
 4. `subscription("inventoryNotify")` 适合已经把 destination identity 放进配置的人
+5. 可重试消费优先在逻辑订阅层配置策略，业务 listener 保持普通异常语义
 
 ### 4.3 Kafka aggregate
 

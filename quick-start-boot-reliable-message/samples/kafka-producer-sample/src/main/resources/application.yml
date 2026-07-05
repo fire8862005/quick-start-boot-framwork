@@ -21,6 +21,9 @@ quick:
         type: INVENTORY_SYNC
       inventoryNotify:
         type: INVENTORY_NOTIFY
+      retryThenPark:
+        # 可重试消费演示发布器：发送到故意失败的 consumer listener，用于观察 RETRY_THEN_PARK。
+        type: RETRY_THEN_PARK_SAMPLE
     producer:
       # 逻辑发布器主路径：公共来源系统和 subtype 可以统一放在默认层，避免每个发布器重复写。
       default-source-system: producer-sample
@@ -34,6 +37,8 @@ quick:
           topic: reliable-message-demo-inventory-sync
         inventoryNotify:
           topic: reliable-message-demo-inventory-notify
+        retryThenPark:
+          topic: reliable-message-demo-retry-then-park
       publishers:
         orderPaid:
           # Kafka destination 通过 binding 模板复用。
@@ -42,6 +47,8 @@ quick:
           binding: inventorySync
         inventoryNotify:
           binding: inventoryNotify
+        retryThenPark:
+          binding: retryThenPark
     compensation:
       # 示例默认只演示最小接入链路，补偿依赖 Redisson，按需开启。
       enabled: false

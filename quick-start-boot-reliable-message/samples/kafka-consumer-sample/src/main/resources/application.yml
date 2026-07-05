@@ -25,6 +25,20 @@ quick:
         timeout: 15s
         # 接口模式订阅糖衣也走同一套逻辑订阅配置，因此 failure-policy 同样写在这里。
         failure-policy: BLOCK
+      retryThenPark:
+        concurrency: 1
+        timeout: 5s
+        # 可重试消费演示：先做应用侧重试，达到 max-attempts 后写入停车场并放行后续消息。
+        failure-policy: RETRY_THEN_PARK
+        retry:
+          # 总尝试次数，包含首次消费；这里设为 3，便于本地快速观察 1 次消费 + 2 次 retry。
+          max-attempts: 3
+          # sample 场景压短退避时间，业务接入时建议按故障恢复窗口调大。
+          initial-backoff: 1s
+          # 固定间隔重试；如果希望指数退避，可改为 2.0 等大于 1 的值。
+          multiplier: 1.0
+          # 固定间隔时与 initial-backoff 保持一致，避免示例等待过久。
+          max-backoff: 1s
     compensation:
       # 示例默认只演示消费接入链路，补偿依赖 Redisson，按需开启。
       enabled: false
@@ -38,6 +52,8 @@ quick:
           topic: reliable-message-demo-order-paid
         inventoryNotify:
           topic: reliable-message-demo-inventory-notify
+        retryThenPark:
+          topic: reliable-message-demo-retry-then-park
       subscriptions:
         orderPaid:
           # 注解模式主路径：业务代码只写 subscription 名，Kafka 通过 binding 模板找到 topic。
@@ -49,13 +65,21 @@ quick:
           binding: inventoryNotify
           group: reliable-message-demo-inventory-notify-group
           client-id-prefix: inventory-notify-consumer
+        retryThenPark:
+          # 注解模式可重试消费示例：业务 listener 只引用 retryThenPark 逻辑订阅名。
+          binding: retryThenPark
+          group: reliable-message-demo-retry-then-park-group
+          client-id-prefix: retry-then-park-consumer
+    ops:
+      # 开启可靠消息 Actuator 运维入口，便于查询 RETRY_THEN_PARK 耗尽后的停车记录。
+      enabled: true
 
 management:
   endpoints:
     web:
-      # 示例开放 health / metrics / prometheus，便于直接观察消费侧运行状态和指标。
+      # 示例开放 health / metrics / prometheus / reliableMessageOps，便于观察消费侧运行状态、指标和停车记录。
       exposure:
-        include: health,metrics,prometheus
+        include: health,metrics,prometheus,reliableMessageOps
   endpoint:
     health:
       show-details: always
