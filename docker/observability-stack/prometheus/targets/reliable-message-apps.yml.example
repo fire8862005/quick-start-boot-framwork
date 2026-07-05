@@ -1,0 +1,14 @@
+# 统一部署时复制为 reliable-message-apps.yml，并按实际应用地址调整。
+# 如果应用和 Prometheus 在同一个 Docker network，可直接写 service-name:port。
+# 如果应用跑在宿主机，本地 Docker Desktop 可使用 host.docker.internal:port。
+- targets:
+    - your-service:8080
+  labels:
+    app: your-service
+    provider: kafka
+
+- targets:
+    - another-service:8080
+  labels:
+    app: another-service
+    provider: pulsar

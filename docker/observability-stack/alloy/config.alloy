@@ -6,7 +6,15 @@ logging {
 local.file_match "reliable_message_logs" {
   path_targets = [
     {
-      __path__ = "/var/lib/reliable-message/samples/*/logs/*.json.log",
+      __path__ = "/var/lib/reliable-message/logs/*.json.log",
+      job      = "reliable-message-samples",
+    },
+    {
+      __path__ = "/var/lib/reliable-message/logs/*/*.json.log",
+      job      = "reliable-message-samples",
+    },
+    {
+      __path__ = "/var/lib/reliable-message/logs/*/logs/*.json.log",
       job      = "reliable-message-samples",
     },
   ]

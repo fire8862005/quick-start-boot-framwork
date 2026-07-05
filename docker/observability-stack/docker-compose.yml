@@ -1,6 +1,6 @@
 services:
   prometheus:
-    # Prometheus 负责抓取各 sample 暴露的 /actuator/prometheus。
+    # Prometheus 负责抓取 reliable-message 应用暴露的 /actuator/prometheus。
     image: ${PROMETHEUS_IMAGE}
     container_name: ${PROMETHEUS_CONTAINER_NAME}
     restart: unless-stopped
@@ -12,6 +12,7 @@ services:
       - "${PROMETHEUS_PORT}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/targets:/etc/prometheus/targets:ro
       - ${PROMETHEUS_DATA_DIR}:/prometheus
     extra_hosts:
       # 让容器内可以通过 host.docker.internal 回到宿主机采集 sample 指标。
@@ -20,7 +21,7 @@ services:
       - observability
 
   loki:
-    # Loki 存储 Alloy 推送上来的 sample JSON 日志。
+    # Loki 存储 Alloy 推送上来的 reliable-message JSON 日志。
     image: ${LOKI_IMAGE}
     container_name: ${LOKI_CONTAINER_NAME}
     restart: unless-stopped
@@ -35,7 +36,7 @@ services:
       - observability
 
   alloy:
-    # Alloy 统一采集 reliable-message sample 日志，并转发到 Loki。
+    # Alloy 统一采集 reliable-message JSON 日志，并转发到 Loki。
     image: ${ALLOY_IMAGE}
     container_name: ${ALLOY_CONTAINER_NAME}
     restart: unless-stopped
@@ -45,8 +46,8 @@ services:
       - --storage.path=/var/lib/alloy/data
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
-      # sample 日志仍保留在各自工程的默认 ./logs 目录，Alloy 直接挂载 sample 聚合目录采集。
-      - ../../quick-start-boot-reliable-message/samples:/var/lib/reliable-message/samples:ro
+      # 默认挂载 sample 聚合目录；统一部署时通过 RELIABLE_MESSAGE_LOGS_DIR 指向业务 JSON 日志根目录。
+      - ${RELIABLE_MESSAGE_LOGS_DIR:-../../quick-start-boot-reliable-message/samples}:/var/lib/reliable-message/logs:ro
       - ${ALLOY_DATA_DIR}:/var/lib/alloy/data
     networks:
       - observability

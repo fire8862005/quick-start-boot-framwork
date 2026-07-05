@@ -4,52 +4,11 @@ global:
   evaluation_interval: 15s
 
 scrape_configs:
-  - job_name: reliable-message-kafka-producer
+  - job_name: reliable-message-apps
     # Boot 3 标准 Prometheus 端点；如业务改了 management server 或 context-path，需要同步调整。
     metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [ "host.docker.internal:18101" ]
-        labels:
-          # app/provider 标签用于 Grafana dashboard 按 provider 和应用维度聚合。
-          app: reliable-message-kafka-producer-sample
-          provider: kafka
-
-  - job_name: reliable-message-kafka-consumer
-    metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [ "host.docker.internal:18102" ]
-        labels:
-          app: reliable-message-kafka-consumer-sample
-          provider: kafka
-
-  - job_name: reliable-message-kafka-aggregate
-    metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [ "host.docker.internal:18103" ]
-        labels:
-          app: reliable-message-kafka-aggregate-sample
-          provider: kafka
-
-  - job_name: reliable-message-pulsar-producer
-    metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [ "host.docker.internal:18111" ]
-        labels:
-          app: reliable-message-pulsar-producer-sample
-          provider: pulsar
-
-  - job_name: reliable-message-pulsar-consumer
-    metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [ "host.docker.internal:18112" ]
-        labels:
-          app: reliable-message-pulsar-consumer-sample
-          provider: pulsar
-
-  - job_name: reliable-message-pulsar-aggregate
-    metrics_path: /actuator/prometheus
-    static_configs:
-      - targets: [ "host.docker.internal:18113" ]
-        labels:
-          app: reliable-message-pulsar-aggregate-sample
-          provider: pulsar
+    file_sd_configs:
+      # 本地 sample 与统一部署业务实例都放在 targets 目录，避免每次改采集目标都编辑主配置。
+      - files:
+          - /etc/prometheus/targets/*.yml
+        refresh_interval: 30s

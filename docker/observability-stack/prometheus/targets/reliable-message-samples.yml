@@ -1,0 +1,35 @@
+- targets:
+    - host.docker.internal:18101
+  labels:
+    app: reliable-message-kafka-producer-sample
+    provider: kafka
+
+- targets:
+    - host.docker.internal:18102
+  labels:
+    app: reliable-message-kafka-consumer-sample
+    provider: kafka
+
+- targets:
+    - host.docker.internal:18103
+  labels:
+    app: reliable-message-kafka-aggregate-sample
+    provider: kafka
+
+- targets:
+    - host.docker.internal:18111
+  labels:
+    app: reliable-message-pulsar-producer-sample
+    provider: pulsar
+
+- targets:
+    - host.docker.internal:18112
+  labels:
+    app: reliable-message-pulsar-consumer-sample
+    provider: pulsar
+
+- targets:
+    - host.docker.internal:18113
+  labels:
+    app: reliable-message-pulsar-aggregate-sample
+    provider: pulsar
