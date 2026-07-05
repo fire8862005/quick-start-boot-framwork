@@ -69,6 +69,31 @@
 
 不要把 codegen processor 放进 `quick-start-boot-core`，也不要放进父 POM 的全局注解处理器链路。这样可以避免编译期工具污染普通依赖边界，也能让“谁需要生成代码谁声明”这件事足够清晰。
 
+当前 codegen 注解均使用“标记类触发生成”的方式，业务模型无需直接依赖编译期处理器：
+
+```java
+import org.dw.quickstart.boot.codegen.annotation.AutoConvert;
+import org.dw.quickstart.boot.codegen.annotation.DeepCloneConvert;
+import org.dw.quickstart.boot.codegen.annotation.EntityRef;
+import org.dw.quickstart.boot.codegen.annotation.GenerateProtobufPayloadExtractor;
+
+@AutoConvert(source = UserDto.class, target = UserDo.class)
+@DeepCloneConvert(UserDto.class)
+@EntityRef(User.class)
+@GenerateProtobufPayloadExtractor(MessageProto.MessageEnvelope.class)
+final class CodegenMarker {
+}
+```
+
+生成规则统一如下：
+
+- `@AutoConvert` 生成 `<source package>.generated.<SourceSimpleName>Mapper`
+- `@DeepCloneConvert` 生成 `<source package>.generated.<SourceSimpleName>DeepCloneMapper`
+- `@EntityRef` 生成 `<entity package>.generated.<EntitySimpleName>Ref`
+- `@GenerateProtobufPayloadExtractor` 生成 `<envelope package>.generated.<EnvelopeSimpleName>PayloadExtractor`
+
+使用 `@AutoConvert` 或 `@DeepCloneConvert` 的模块，还需要把 `org.mapstruct:mapstruct` 作为普通编译依赖声明；codegen processor 仍然只放在 `annotationProcessorPaths` 中。
+
 ### 5. JSON 统一依赖路径
 
 仓库内 JSON 能力统一由 `quick-start-boot-json` 模块族提供。
