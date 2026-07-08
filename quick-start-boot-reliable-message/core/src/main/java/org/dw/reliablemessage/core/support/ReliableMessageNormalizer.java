@@ -10,6 +10,7 @@ import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageBody;
 import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.model.ReliableMessageStatus;
+import org.dw.reliablemessage.api.model.generated.ReliableMessageMapper;
 
 import quick.start.boot.core.utils.UniqueIdGeneratorUtil;
 
@@ -22,10 +23,13 @@ public class ReliableMessageNormalizer {
     private static final AtomicBoolean FALLBACK_DIGEST_WARNED = new AtomicBoolean();
 
     private final ReliableMessageDigestGenerator digestGenerator;
+    private final ReliableMessageMapper messageMapper;
     private final String sourceSystem;
 
-    public ReliableMessageNormalizer(ReliableMessageDigestGenerator digestGenerator, String sourceSystem) {
+    public ReliableMessageNormalizer(ReliableMessageDigestGenerator digestGenerator, ReliableMessageMapper messageMapper,
+                                     String sourceSystem) {
         this.digestGenerator = digestGenerator;
+        this.messageMapper = messageMapper;
         this.sourceSystem = sourceSystem;
     }
 
@@ -59,12 +63,9 @@ public class ReliableMessageNormalizer {
                         ? ReliableMessageHostResolver.localHostAddress() : header.sourceHost(),
                 createdAt
         );
-        ReliableMessage<Object> normalized = new ReliableMessage<>();
-        normalized.setTopic(source.getTopic());
-        normalized.setType(source.getType());
-        normalized.setSubtype(source.getSubtype());
+        ReliableMessage<Object> normalized = copyMessage(source);
+        // mapper 负责保留原消息字段，标准化流程只覆盖框架需要补齐或归一化的字段。
         normalized.setStatus(source.getStatus() == null ? ReliableMessageStatus.READY : source.getStatus());
-        normalized.setBusinessDigest(source.getBusinessDigest());
         normalized.setHeader(normalizedHeader);
         normalized.setBody(new ReliableMessageBody<>(messageKey == null || messageKey.isBlank() ? messageId : messageKey, source.getPayload()));
         boolean needsFallbackDigest = source.getDigest() == null || source.getDigest().isBlank();
@@ -83,5 +84,10 @@ public class ReliableMessageNormalizer {
                 + "兜底策略基于 topic/type/subtype/messageKey/payload 生成稳定摘要，不再包含 messageId/createdAt。"
                 + "如果相同 messageKey 和 payload 在业务上可能代表不同合法消息，请显式设置 businessDigest "
                 + "或在命名发布器中配置 businessDigestTemplate。");
+    }
+
+    @SuppressWarnings("unchecked")
+    private ReliableMessage<Object> copyMessage(ReliableMessage<?> source) {
+        return (ReliableMessage<Object>) messageMapper.convertToReliableMessage(source);
     }
 }

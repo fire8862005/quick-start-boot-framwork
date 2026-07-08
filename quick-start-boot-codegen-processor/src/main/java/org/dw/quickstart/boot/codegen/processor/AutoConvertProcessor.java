@@ -77,11 +77,12 @@ public class AutoConvertProcessor extends CodegenProcessorSupport {
 
         AnnotationSpec mapperAnnotation = AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapper"))
                 .addMember("componentModel", "$S", "spring")
+                .addMember("unmappedTargetPolicy", "$T.ERROR", ClassName.get("org.mapstruct", "ReportingPolicy"))
                 .build();
         MethodSpec convertMethod = MethodSpec.methodBuilder("convertTo" + targetElement.getSimpleName())
                 .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
-                .returns(TypeName.get(targetElement.asType()))
-                .addParameter(TypeName.get(sourceElement.asType()), "source")
+                .returns(mapperTypeName(targetElement))
+                .addParameter(mapperTypeName(sourceElement), "source")
                 .build();
         TypeSpec mapperType = TypeSpec.interfaceBuilder(mapperName)
                 .addModifiers(Modifier.PUBLIC)
@@ -92,5 +93,12 @@ public class AutoConvertProcessor extends CodegenProcessorSupport {
                 .skipJavaLangImports(true)
                 .build();
         writeJavaFile(markerElement, javaFile, "生成 MapStruct 转换器失败");
+    }
+
+    private TypeName mapperTypeName(TypeElement typeElement) {
+        if (typeElement.getTypeParameters().isEmpty()) {
+            return TypeName.get(typeElement.asType());
+        }
+        return ClassName.get(typeElement);
     }
 }

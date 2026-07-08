@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageBody;
+import org.dw.reliablemessage.api.model.generated.ReliableMessageMapper;
 
 /**
  * 消息摘要生成器。
@@ -16,9 +17,11 @@ import org.dw.reliablemessage.api.model.ReliableMessageBody;
 public class ReliableMessageDigestGenerator {
 
     private final ObjectMapper objectMapper;
+    private final ReliableMessageMapper messageMapper;
 
-    public ReliableMessageDigestGenerator(ObjectMapper objectMapper) {
+    public ReliableMessageDigestGenerator(ObjectMapper objectMapper, ReliableMessageMapper messageMapper) {
         this.objectMapper = objectMapper;
+        this.messageMapper = messageMapper;
     }
 
     public String generate(ReliableMessage<?> message) {
@@ -66,18 +69,17 @@ public class ReliableMessageDigestGenerator {
             ReliableMessage<?> rawMessage = deserialize(json);
             Object rawPayload = rawMessage.getPayload();
             T typedPayload = rawPayload == null ? null : objectMapper.convertValue(rawPayload, payloadType);
-            ReliableMessage<T> typedMessage = new ReliableMessage<>();
-            typedMessage.setTopic(rawMessage.getTopic());
-            typedMessage.setType(rawMessage.getType());
-            typedMessage.setSubtype(rawMessage.getSubtype());
-            typedMessage.setStatus(rawMessage.getStatus());
-            typedMessage.setDigest(rawMessage.getDigest());
-            typedMessage.setBusinessDigest(rawMessage.getBusinessDigest());
-            typedMessage.setHeader(rawMessage.getHeader());
+            ReliableMessage<T> typedMessage = copyMessage(rawMessage);
+            // payload 需要按调用方声明的目标类型重新转换，其他消息字段保持 mapper 生成的同类型拷贝语义。
             typedMessage.setBody(new ReliableMessageBody<>(rawMessage.getMessageKey(), typedPayload));
             return typedMessage;
         } catch (Exception exception) {
             throw new IllegalStateException("按目标类型反序列化可靠消息失败", exception);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private <T> ReliableMessage<T> copyMessage(ReliableMessage<?> source) {
+        return (ReliableMessage<T>) messageMapper.convertToReliableMessage(source);
     }
 }

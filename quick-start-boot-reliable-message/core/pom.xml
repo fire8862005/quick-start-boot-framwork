@@ -29,6 +29,11 @@
 
         <dependency>
             <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-codegen-annotations</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-json-api</artifactId>
         </dependency>
 
@@ -48,4 +53,40 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <dependencies>
+                    <!-- 只用于让 Maven -am 局部构建时把处理器模块纳入 reactor，实际启用仍由 annotationProcessorPaths 控制。 -->
+                    <dependency>
+                        <groupId>org.dw</groupId>
+                        <artifactId>quick-start-boot-codegen-processor</artifactId>
+                        <version>${quick-start-boot-codegen-processor.version}</version>
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>org.mapstruct</groupId>
+                            <artifactId>mapstruct-processor</artifactId>
+                            <version>${org.mapstruct.version}</version>
+                        </path>
+                        <path>
+                            <groupId>com.google.auto.service</groupId>
+                            <artifactId>auto-service</artifactId>
+                            <version>${auto-service.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.dw</groupId>
+                            <artifactId>quick-start-boot-codegen-processor</artifactId>
+                            <version>${quick-start-boot-codegen-processor.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

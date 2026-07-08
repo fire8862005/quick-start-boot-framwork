@@ -123,7 +123,10 @@ class ReliableMessageEndToEndIntegrationTest {
             );
             staleMessage.setHeader(new ReliableMessageHeader(null, null, "integration-test", null, Instant.now().minus(Duration.ofMinutes(2))));
 
-            ReliableMessage<?> normalized = normalizer.normalize(staleMessage).copyWithStatus(ReliableMessageStatus.FAIL);
+            ReliableMessage<?> normalized = ReliableMessage.statusChangedTo(
+                    normalizer.normalize(staleMessage),
+                    ReliableMessageStatus.FAIL
+            );
             ProcessingMessageRecord baseRecord = recordFactory.buildProcessingRecord(normalized);
             ProcessingMessageRecord processingRecord = new ProcessingMessageRecord(
                     baseRecord.id(),

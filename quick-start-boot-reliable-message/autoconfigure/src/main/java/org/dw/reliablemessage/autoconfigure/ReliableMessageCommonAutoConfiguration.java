@@ -2,10 +2,12 @@ package org.dw.reliablemessage.autoconfigure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import org.dw.reliablemessage.api.model.generated.ReliableMessageMapper;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageNormalizer;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
+import org.mapstruct.factory.Mappers;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.AnyNestedCondition;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -26,15 +28,23 @@ public class ReliableMessageCommonAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ReliableMessageDigestGenerator reliableMessageDigestGenerator(ObjectMapper objectMapper) {
-        return new ReliableMessageDigestGenerator(objectMapper);
+    public ReliableMessageMapper reliableMessageMapper() {
+        return Mappers.getMapper(ReliableMessageMapper.class);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ReliableMessageDigestGenerator reliableMessageDigestGenerator(ObjectMapper objectMapper,
+                                                                         ReliableMessageMapper messageMapper) {
+        return new ReliableMessageDigestGenerator(objectMapper, messageMapper);
     }
 
     @Bean
     @ConditionalOnMissingBean
     public ReliableMessageNormalizer reliableMessageNormalizer(ReliableMessageDigestGenerator digestGenerator,
+                                                               ReliableMessageMapper messageMapper,
                                                                ReliableMessageProperties properties) {
-        return new ReliableMessageNormalizer(digestGenerator, properties.getSourceSystem());
+        return new ReliableMessageNormalizer(digestGenerator, messageMapper, properties.getSourceSystem());
     }
 
     @Bean

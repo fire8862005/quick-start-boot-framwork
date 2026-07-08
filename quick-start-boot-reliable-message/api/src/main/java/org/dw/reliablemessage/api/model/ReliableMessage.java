@@ -121,20 +121,56 @@ public class ReliableMessage<T> implements Serializable {
         return body == null ? null : body.payload();
     }
 
-    public ReliableMessage<T> copyWithStatus(ReliableMessageStatus newStatus) {
-        return new ReliableMessage<>(topic, type, subtype, newStatus, digest, businessDigest, header, body);
+    public static <T> ReliableMessage<T> statusChangedTo(ReliableMessage<T> source, ReliableMessageStatus newStatus) {
+        return new ReliableMessage<>(
+                source.topic,
+                source.type,
+                source.subtype,
+                newStatus,
+                source.digest,
+                source.businessDigest,
+                source.header,
+                source.body
+        );
     }
 
-    public ReliableMessage<T> copyWithDigest(String newDigest) {
-        return new ReliableMessage<>(topic, type, subtype, status, newDigest, businessDigest, header, body);
+    public static <T> ReliableMessage<T> digestChangedTo(ReliableMessage<T> source, String newDigest) {
+        return new ReliableMessage<>(
+                source.topic,
+                source.type,
+                source.subtype,
+                source.status,
+                newDigest,
+                source.businessDigest,
+                source.header,
+                source.body
+        );
     }
 
-    public ReliableMessage<T> copyWithHeader(ReliableMessageHeader newHeader) {
-        return new ReliableMessage<>(topic, type, subtype, status, digest, businessDigest, newHeader, body);
+    public static <T> ReliableMessage<T> headerChangedTo(ReliableMessage<T> source, ReliableMessageHeader newHeader) {
+        return new ReliableMessage<>(
+                source.topic,
+                source.type,
+                source.subtype,
+                source.status,
+                source.digest,
+                source.businessDigest,
+                newHeader,
+                source.body
+        );
     }
 
-    public ReliableMessage<T> copyWithBody(ReliableMessageBody<T> newBody) {
-        return new ReliableMessage<>(topic, type, subtype, status, digest, businessDigest, header, newBody);
+    public static <T> ReliableMessage<T> bodyChangedTo(ReliableMessage<T> source, ReliableMessageBody<T> newBody) {
+        return new ReliableMessage<>(
+                source.topic,
+                source.type,
+                source.subtype,
+                source.status,
+                source.digest,
+                source.businessDigest,
+                source.header,
+                newBody
+        );
     }
 
     @Override

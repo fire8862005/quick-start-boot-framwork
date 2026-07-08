@@ -168,7 +168,10 @@ public class ReliableMessageDispatcher {
 
     public CompletableFuture<ReliableMessageSendResult> resend(ProcessingMessageRecord processingRecord) {
         ReliableMessage<?> message = digestGenerator.deserialize(processingRecord.messageJson());
-        ReliableMessage<?> normalized = normalizer.normalize(message).copyWithStatus(ReliableMessageStatus.COMPENSATE);
+        ReliableMessage<?> normalized = ReliableMessage.statusChangedTo(
+                normalizer.normalize(message),
+                ReliableMessageStatus.COMPENSATE
+        );
         Map<String, String> traceContext = buildTraceContext(processingRecord.traceParent(), processingRecord.traceState());
         try (ReliableMessageTraceContextBridge.TraceScope ignored = traceContextBridge.openScope(traceContext)) {
             ReliableMessageSendObservationContext sendContext = buildSendObservationContext("compensation", normalized);
