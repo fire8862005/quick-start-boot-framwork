@@ -9,11 +9,12 @@
 2. 再看 `message/`、`handler/`、`service/`，理解“消息进来后谁负责处理”
 3. 最后看 `custom/`，理解如果不用内置协议，业务侧该如何新增协议
 
-当前 Sample 提供两类可运行示例：
+当前 Sample 提供以下可运行示例：
 
 - **默认协议示例**：基于内置 `json` 协议的聊天示例
 - **自定义协议示例**：基于 `custom` profile 的 `sample-custom` 文本协议示例
 - **统一入站预处理示例**：基于 `InboundMessageInterceptor` 的统一审计示例
+- **Protobuf payload 提取器示例**：基于 `@GenerateProtobufPayloadExtractor` 的业务侧编译期生成示例
 
 ## 1. 运行矩阵
 
@@ -21,6 +22,7 @@
 | --- | --- | --- | --- |
 | 默认 JSON 示例 | `mvn spring-boot:run` | `9090` | 聊天示例 + HTTP 管理接口 |
 | 自定义协议示例 | `mvn spring-boot:run -Dspring-boot.run.profiles=custom` | `9191` | 演示如何通过公开 SPI 新增协议 |
+| Protobuf payload 提取器示例 | `mvn -pl quick-start-boot-spring-netty/sample -am test -Dtest=SampleProtobufPayloadExtractorTest` | 不启动服务 | 演示业务模块如何在编译期生成 envelope payload 提取器 |
 
 默认 Web 管理端口为 `8090`。
 
@@ -141,7 +143,90 @@ example|5|hello custom protocol
 2. `SampleCustomLineMessageMapper` 把文本映射成 `ExampleMessage`
 3. `SampleCustomMessageProcessor` 再接收这个统一消息并做示例处理
 
-## 4. 关键结构
+## 4. Protobuf payload 提取器示例
+
+### 4.1 目标
+
+这个示例演示业务工程如何使用 `@GenerateProtobufPayloadExtractor`，在自己的模块编译期生成
+`MessageEnvelopePayloadExtractor`，并通过测试确认生成源码和运行期提取行为都符合预期。
+
+Sample 为了保持最小可运行，直接复用 starter 暴露的 `MessageProto.MessageEnvelope`。业务方如果有自己的
+`.proto` envelope，只需要把 marker 中的 `MessageProto.MessageEnvelope.class` 换成自己的 envelope 类型。
+
+### 4.2 最小接入步骤
+
+第一步，在业务模块增加 marker 类：
+
+```java
+package org.dw.netty.sample.protobuf;
+
+import org.dw.netty.api.protocol.protobuf.MessageProto;
+import org.dw.quickstart.boot.codegen.annotation.GenerateProtobufPayloadExtractor;
+
+@GenerateProtobufPayloadExtractor(MessageProto.MessageEnvelope.class)
+final class SampleMessageEnvelopeMarker {
+
+    private SampleMessageEnvelopeMarker() {
+    }
+}
+```
+
+marker 类只负责触发编译期生成，不需要注册成 Spring Bean，也不会参与运行时业务逻辑。
+
+第二步，在业务模块 `pom.xml` 增加注解依赖和注解处理器：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-codegen-annotations</artifactId>
+</dependency>
+```
+
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-compiler-plugin</artifactId>
+    <configuration>
+        <annotationProcessorPaths>
+            <path>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-codegen-processor</artifactId>
+                <version>${quick-start-boot-codegen-processor.version}</version>
+            </path>
+        </annotationProcessorPaths>
+    </configuration>
+</plugin>
+```
+
+如果业务模块已经显式配置了 Lombok、MapStruct 或 Spring Boot configuration processor，保留已有
+`annotationProcessorPaths`，只把 `quick-start-boot-codegen-processor` 作为额外 path 加进去。
+
+### 4.3 生成结果验证
+
+Sample 使用 `SampleProtobufPayloadExtractorTest` 做两层验证：
+
+- 编译期验证：确认 marker 源码存在，并确认 `target/generated-sources/annotations/.../MessageEnvelopePayloadExtractor.java`
+  已生成
+- 运行期验证：构造带 `Heartbeat` payload 的 `MessageEnvelope`，调用生成的 `MessageEnvelopePayloadExtractor.extract(envelope)`
+  确认返回的就是原始 payload
+
+执行命令：
+
+```bash
+cd quick-start-boot-framwork
+mvn -pl quick-start-boot-spring-netty/sample -am test -Dtest=SampleProtobufPayloadExtractorTest
+```
+
+生成文件默认位于：
+
+```text
+sample/target/generated-sources/annotations/org/dw/netty/api/protocol/protobuf/generated/MessageEnvelopePayloadExtractor.java
+```
+
+业务方接入自己的 envelope 时，生成类会落在“业务 envelope 所在包 + `.generated`”下，类名为
+`<EnvelopeSimpleName>PayloadExtractor`。
+
+## 5. 关键结构
 
 ```text
 sample/
@@ -152,6 +237,7 @@ sample/
 │  ├─ service/                         # 示例应用服务与查询/命令编排
 │  ├─ message/                         # 示例消息模型
 │  ├─ mapper/                          # 协议消息映射示例
+│  ├─ protobuf/                        # Protobuf 编译期生成 marker 示例
 │  ├─ custom/                          # 自定义协议示例
 │  └─ client/                          # 示例客户端
 ├─ src/main/resources/application.yml  # 默认 JSON 示例配置
@@ -159,7 +245,7 @@ sample/
 └─ src/test/java/                      # 冒烟、边界与示例测试
 ```
 
-## 5. 与框架的边界
+## 6. 与框架的边界
 
 Sample 当前遵循以下边界：
 
@@ -171,7 +257,7 @@ Sample 当前遵循以下边界：
 这条边界非常重要，因为 Sample 的目标是“教会接入方式”，不是“偷偷依赖 core 内部类把事情做完”。
 如果你后续扩展自己的业务工程，优先也应沿着这条边界继续做。
 
-## 6. 关键配置说明
+## 7. 关键配置说明
 
 ### `application.yml`
 
@@ -219,7 +305,7 @@ Sample 当前遵循以下边界：
   行为：不依赖 Redis，也不强调跨节点目录
   关联项：和默认 JSON 示例的 `DISTRIBUTED` 是一组对照
 
-## 6. 测试
+## 8. 测试
 
 执行 Sample 全量测试：
 
@@ -233,4 +319,11 @@ mvn -pl sample -am test
 ```bash
 cd quick-start-boot-spring-netty
 mvn -pl sample -am test -Dtest=SamplePublicSpiDependencyTest,SampleCustomProtocolProfileTest
+```
+
+执行 Protobuf payload 提取器生成验证：
+
+```bash
+cd quick-start-boot-framwork
+mvn -pl quick-start-boot-spring-netty/sample -am test -Dtest=SampleProtobufPayloadExtractorTest
 ```
