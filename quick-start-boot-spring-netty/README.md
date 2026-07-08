@@ -170,6 +170,8 @@ netty:
 - `binary`：原始二进制帧
 - `http`：管理与探活
 
+当前 `protobuf` 默认信封的 payload 提取器由仓库统一的 `quick-start-boot-codegen-*` 模块在 `spring-boot-starter-netty-core` 编译期生成。扩展新的 Protobuf 信封时，业务模块只需要依赖 `quick-start-boot-codegen-annotations` 并在本模块的 `maven-compiler-plugin.annotationProcessorPaths` 中显式启用 `quick-start-boot-codegen-processor`，不要再接入旧的处理器模块。
+
 ### 6.2 覆盖默认协议
 
 当默认协议不满足业务需求时，必须继承对应专用覆盖基类：

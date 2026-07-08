@@ -92,6 +92,33 @@ final class CodegenMarker {
 - `@EntityRef` 生成 `<entity package>.generated.<EntitySimpleName>Ref`
 - `@GenerateProtobufPayloadExtractor` 生成 `<envelope package>.generated.<EnvelopeSimpleName>PayloadExtractor`
 
+业务模块接入时，只把注解 API 放进普通依赖；处理器只放进当前模块自己的 `maven-compiler-plugin.annotationProcessorPaths`：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-codegen-annotations</artifactId>
+</dependency>
+
+<build>
+    <plugins>
+        <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-compiler-plugin</artifactId>
+            <configuration>
+                <annotationProcessorPaths>
+                    <path>
+                        <groupId>org.dw</groupId>
+                        <artifactId>quick-start-boot-codegen-processor</artifactId>
+                        <version>${quick-start-boot-codegen-processor.version}</version>
+                    </path>
+                </annotationProcessorPaths>
+            </configuration>
+        </plugin>
+    </plugins>
+</build>
+```
+
 使用 `@AutoConvert` 或 `@DeepCloneConvert` 的模块，还需要把 `org.mapstruct:mapstruct` 作为普通编译依赖声明；codegen processor 仍然只放在 `annotationProcessorPaths` 中。
 
 ### 5. JSON 统一依赖路径
