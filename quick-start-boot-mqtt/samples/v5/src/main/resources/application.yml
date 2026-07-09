@@ -1,0 +1,21 @@
+spring:
+  mqtt:
+    v5:
+      connection:
+        # 必配。MQTT Broker 地址列表，示例默认连接本机 Mosquitto。
+        uris:
+          - tcp://localhost:1883
+      inbound:
+        # 必配。入站 clientId 不能与出站 clientId 相同。
+        client-id: sample-v5-inbound
+        auto-startup: false
+        subscriptions:
+          - topic: sample/v5/up
+            qos: 1
+        allowed-topic-patterns:
+          - sample/v5/#
+      outbound:
+        # 必配。出站 clientId 不能与入站 clientId 相同。
+        client-id: sample-v5-outbound
+        default-topic: sample/v5/down
+        default-qos: 1

@@ -12,17 +12,29 @@
     <packaging>pom</packaging>
     <artifactId>quick-start-boot-mqtt</artifactId>
     <name>quick-start-boot-mqtt</name>
-    <description>MQTT 模块</description>
+    <description>MQTT 双栈模块</description>
 
     <modules>
-        <module>quick-start-boot-mqtt-api</module>
-        <module>quick-start-boot-mqtt-core</module>
+        <module>quick-start-boot-mqtt-common</module>
+        <module>quick-start-boot-mqtt-v3</module>
+        <module>quick-start-boot-mqtt-v5</module>
         <module>samples</module>
         <module>quick-start-boot-mqtt-benchmark</module>
-        <module>quick-start-boot-mqtt-transport-paho-v3</module>
-        <module>quick-start-boot-mqtt-transport-paho-v5</module>
-        <module>quick-start-boot-mqtt-transport-spring-integration-v3</module>
-        <module>quick-start-boot-mqtt-transport-spring-integration-v5</module>
     </modules>
 
-</project> 
+    <properties>
+        <testcontainers.version>1.21.4</testcontainers.version>
+    </properties>
+
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers-bom</artifactId>
+                <version>${testcontainers.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+</project>

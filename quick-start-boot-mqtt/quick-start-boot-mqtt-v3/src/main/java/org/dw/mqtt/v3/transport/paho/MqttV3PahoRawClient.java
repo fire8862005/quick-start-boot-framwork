@@ -1,0 +1,274 @@
+package org.dw.mqtt.v3.transport.paho;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import org.dw.mqtt.common.exception.MqttConfigurationException;
+import org.dw.mqtt.common.support.MqttExceptionTranslator;
+import org.dw.mqtt.common.support.MqttOperation;
+import org.dw.mqtt.v3.api.MqttV3RawClient;
+import org.dw.mqtt.v3.config.MqttV3Properties;
+import org.dw.mqtt.v3.dispatch.MqttV3InboundDispatchService;
+import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
+import org.dw.mqtt.v3.model.MqttV3OutboundEnvelope;
+import org.dw.mqtt.v3.model.MqttV3PublishResult;
+import org.dw.mqtt.v3.model.MqttV3Subscription;
+import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
+import org.eclipse.paho.client.mqttv3.MqttMessage;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * 基于 Paho v3 的 MQTT v3 原始客户端。
+ */
+public class MqttV3PahoRawClient implements MqttV3RawClient {
+    private static final Logger log = LoggerFactory.getLogger(MqttV3PahoRawClient.class);
+    private final MqttV3Properties properties;
+    private final MqttV3InboundDispatchService inboundDispatchService;
+    private final MqttExceptionTranslator exceptionTranslator;
+    private final MqttAsyncClient inboundClient;
+    private final MqttAsyncClient outboundClient;
+    private final MqttConnectOptions inboundOptions;
+    private final MqttConnectOptions outboundOptions;
+    private final Object inboundLifecycleMonitor = new Object();
+    private final Object outboundLifecycleMonitor = new Object();
+    private volatile boolean inboundConnected;
+    private volatile boolean outboundConnected;
+
+    public MqttV3PahoRawClient(MqttV3Properties properties,
+                               MqttV3InboundDispatchService inboundDispatchService,
+                               MqttExceptionTranslator exceptionTranslator) throws Exception {
+        this(properties, inboundDispatchService, exceptionTranslator, createInboundClient(properties), createOutboundClient(properties), buildOptions(properties), buildOptions(properties));
+    }
+
+    MqttV3PahoRawClient(MqttV3Properties properties,
+                        MqttV3InboundDispatchService inboundDispatchService,
+                        MqttExceptionTranslator exceptionTranslator,
+                        MqttAsyncClient inboundClient,
+                        MqttAsyncClient outboundClient,
+                        MqttConnectOptions inboundOptions,
+                        MqttConnectOptions outboundOptions) {
+        this.properties = properties;
+        this.inboundDispatchService = inboundDispatchService;
+        this.exceptionTranslator = exceptionTranslator;
+        this.inboundClient = inboundClient;
+        this.outboundClient = outboundClient;
+        this.inboundOptions = inboundOptions;
+        this.outboundOptions = outboundOptions;
+        configureInboundCallback();
+        configureOutboundCallback();
+    }
+
+    @Override
+    public synchronized void connect() {
+        connectInboundIfNecessary();
+        connectOutboundIfNecessary();
+    }
+
+    @Override
+    public synchronized void disconnect() {
+        disconnectQuietly(inboundClient, true);
+        disconnectQuietly(outboundClient, false);
+    }
+
+    @Override
+    public MqttV3PublishResult publish(MqttV3OutboundEnvelope envelope) {
+        if (!properties.getOutbound().isEnabled()) {
+            throw new MqttConfigurationException("当前未启用 MQTT v3 出站能力");
+        }
+        connectOutboundIfNecessary();
+        try {
+            MqttMessage message = new MqttMessage(envelope.payload());
+            message.setQos(envelope.qos());
+            message.setRetained(envelope.retained());
+            var token = outboundClient.publish(envelope.topic(), message);
+            token.waitForCompletion();
+            return new MqttV3PublishResult(envelope.topic(), envelope.qos(), envelope.retained(), token.getMessageId());
+        } catch (Exception exception) {
+            throw exceptionTranslator.translate(exception, MqttOperation.PUBLISH, Map.of("topic", envelope.topic(), "clientId", properties.getOutbound().getClientId()));
+        }
+    }
+
+    @Override
+    public void subscribe(List<MqttV3Subscription> subscriptions) {
+        if (!properties.getInbound().isEnabled()) {
+            throw new MqttConfigurationException("当前未启用 MQTT v3 入站能力");
+        }
+        if (subscriptions == null || subscriptions.isEmpty()) {
+            return;
+        }
+        connectInboundIfNecessary();
+        try {
+            String[] topics = subscriptions.stream().map(MqttV3Subscription::topic).toArray(String[]::new);
+            int[] qosArray = subscriptions.stream().mapToInt(MqttV3Subscription::qos).toArray();
+            inboundClient.subscribe(topics, qosArray).waitForCompletion();
+        } catch (Exception exception) {
+            throw exceptionTranslator.translate(exception, MqttOperation.SUBSCRIBE, Map.of("clientId", properties.getInbound().getClientId()));
+        }
+    }
+
+    @Override
+    public void unsubscribe(String topic) {
+        if (!properties.getInbound().isEnabled()) {
+            throw new MqttConfigurationException("当前未启用 MQTT v3 入站能力");
+        }
+        connectInboundIfNecessary();
+        try {
+            inboundClient.unsubscribe(topic).waitForCompletion();
+        } catch (Exception exception) {
+            throw exceptionTranslator.translate(exception, MqttOperation.UNSUBSCRIBE, Map.of("clientId", properties.getInbound().getClientId(), "topic", topic));
+        }
+    }
+
+    @Override
+    public boolean isConnected() {
+        boolean inboundReady = !properties.getInbound().isEnabled() || (inboundClient != null && inboundConnected && inboundClient.isConnected());
+        boolean outboundReady = !properties.getOutbound().isEnabled() || (outboundClient != null && outboundConnected && outboundClient.isConnected());
+        return inboundReady && outboundReady;
+    }
+
+    private void connectInboundIfNecessary() {
+        synchronized (inboundLifecycleMonitor) {
+            if (!properties.getInbound().isEnabled() || inboundClient == null || inboundClient.isConnected()) {
+                return;
+            }
+            try {
+                inboundClient.connect(inboundOptions).waitForCompletion();
+                inboundConnected = true;
+            } catch (Exception exception) {
+                throw exceptionTranslator.translate(exception, MqttOperation.CONNECT, Map.of("clientId", properties.getInbound().getClientId(), "direction", "inbound"));
+            }
+        }
+    }
+
+    private void connectOutboundIfNecessary() {
+        synchronized (outboundLifecycleMonitor) {
+            if (!properties.getOutbound().isEnabled() || outboundClient == null || outboundClient.isConnected()) {
+                return;
+            }
+            try {
+                outboundClient.connect(outboundOptions).waitForCompletion();
+                outboundConnected = true;
+            } catch (Exception exception) {
+                throw exceptionTranslator.translate(exception, MqttOperation.CONNECT, Map.of("clientId", properties.getOutbound().getClientId(), "direction", "outbound"));
+            }
+        }
+    }
+
+    private void disconnectQuietly(MqttAsyncClient client, boolean inbound) {
+        Object monitor = inbound ? inboundLifecycleMonitor : outboundLifecycleMonitor;
+        synchronized (monitor) {
+            if (client == null || !client.isConnected()) {
+                if (inbound) {
+                    inboundConnected = false;
+                } else {
+                    outboundConnected = false;
+                }
+                return;
+            }
+            try {
+                client.disconnect().waitForCompletion();
+            } catch (Exception exception) {
+                throw exceptionTranslator.translate(exception, MqttOperation.DISCONNECT, Map.of("clientId", client.getClientId(), "direction", inbound ? "inbound" : "outbound"));
+            } finally {
+                if (inbound) {
+                    inboundConnected = false;
+                } else {
+                    outboundConnected = false;
+                }
+            }
+        }
+    }
+
+    private void configureInboundCallback() {
+        if (inboundClient == null) {
+            return;
+        }
+        inboundClient.setCallback(new MqttCallbackExtended() {
+            @Override
+            public void connectionLost(Throwable cause) {
+                inboundConnected = false;
+                log.warn("MQTT v3 入站连接断开: clientId={}", properties.getInbound().getClientId(), cause);
+            }
+
+            @Override
+            public void messageArrived(String topic, MqttMessage message) {
+                inboundDispatchService.dispatch(new MqttV3InboundEnvelope(properties.getInbound().getClientId(), topic, message.getPayload(), message.getQos(), message.isRetained(), message.getId(), Instant.now()));
+            }
+
+            @Override
+            public void deliveryComplete(IMqttDeliveryToken token) {
+            }
+
+            @Override
+            public void connectComplete(boolean reconnect, String serverURI) {
+                inboundConnected = true;
+            }
+        });
+    }
+
+    private void configureOutboundCallback() {
+        if (outboundClient == null) {
+            return;
+        }
+        outboundClient.setCallback(new MqttCallbackExtended() {
+            @Override
+            public void connectionLost(Throwable cause) {
+                outboundConnected = false;
+                log.warn("MQTT v3 出站连接断开: clientId={}", properties.getOutbound().getClientId(), cause);
+            }
+
+            @Override
+            public void messageArrived(String topic, MqttMessage message) {
+            }
+
+            @Override
+            public void deliveryComplete(IMqttDeliveryToken token) {
+            }
+
+            @Override
+            public void connectComplete(boolean reconnect, String serverURI) {
+                outboundConnected = true;
+            }
+        });
+    }
+
+    private static MqttAsyncClient createInboundClient(MqttV3Properties properties) throws Exception {
+        return properties.getInbound().isEnabled() ? new MqttAsyncClient(properties.getConnection().getUris()[0], properties.getInbound().getClientId()) : null;
+    }
+
+    private static MqttAsyncClient createOutboundClient(MqttV3Properties properties) throws Exception {
+        return properties.getOutbound().isEnabled() ? new MqttAsyncClient(properties.getConnection().getUris()[0], properties.getOutbound().getClientId()) : null;
+    }
+
+    private static MqttConnectOptions buildOptions(MqttV3Properties properties) {
+        MqttConnectOptions options = new MqttConnectOptions();
+        options.setServerURIs(properties.getConnection().getUris());
+        options.setCleanSession(properties.getConnection().isCleanSession());
+        options.setAutomaticReconnect(properties.getConnection().isAutomaticReconnect());
+        options.setConnectionTimeout(properties.getConnection().getConnectionTimeout());
+        options.setKeepAliveInterval(properties.getConnection().getKeepAliveInterval());
+        options.setMaxReconnectDelay(properties.getConnection().getMaxReconnectDelay());
+        if (properties.getConnection().getUsername() != null && !properties.getConnection().getUsername().isBlank()) {
+            options.setUserName(properties.getConnection().getUsername());
+        }
+        if (properties.getConnection().getPassword() != null) {
+            options.setPassword(properties.getConnection().getPassword().toCharArray());
+        }
+        if (properties.getConnection().isSsl()) {
+            Properties sslProperties = new Properties();
+            if (properties.getConnection().getSslCertPath() != null && !properties.getConnection().getSslCertPath().isBlank()) {
+                sslProperties.setProperty("com.ibm.ssl.trustStore", properties.getConnection().getSslCertPath());
+            }
+            if (properties.getConnection().getSslCertPassword() != null && !properties.getConnection().getSslCertPassword().isBlank()) {
+                sslProperties.setProperty("com.ibm.ssl.trustStorePassword", properties.getConnection().getSslCertPassword());
+            }
+            options.setSSLProperties(sslProperties);
+        }
+        return options;
+    }
+}
