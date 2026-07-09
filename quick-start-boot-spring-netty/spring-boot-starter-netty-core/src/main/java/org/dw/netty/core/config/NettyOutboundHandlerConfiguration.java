@@ -8,7 +8,7 @@ import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
 import org.dw.netty.core.handle.out.OutboundWriteMetricsHandler;
-import org.dw.netty.core.message.OutboundMessageInterceptor;
+import org.dw.netty.api.outbound.OutboundMessageInterceptor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

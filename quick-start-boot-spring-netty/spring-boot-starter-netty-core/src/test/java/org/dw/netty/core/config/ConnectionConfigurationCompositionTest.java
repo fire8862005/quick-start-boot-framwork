@@ -2,6 +2,7 @@ package org.dw.netty.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.common.support.NettyProperties.ConnectionProperties.ConnectionMode;
 import org.dw.netty.common.support.NettyProperties.ConnectionProperties.StorageType;
@@ -16,6 +17,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+import java.util.List;
+
+import static org.mockito.Mockito.mock;
 
 /**
  * 连接配置组合测试。
@@ -46,17 +52,23 @@ class ConnectionConfigurationCompositionTest {
     }
 
     @Test
-    void shouldStillUseComposedServiceWhenRedisModeLacksTemplate() {
+    void shouldFailFastWhenRedisModeLacksTemplate() {
         new ApplicationContextRunner()
                 .withUserConfiguration(RedisFallbackConfiguration.class, ConnectionConfiguration.class)
                 .run(context -> {
-                    assertThat(context).hasSingleBean(DefaultConnectionService.class);
-                    assertThat(context).hasSingleBean(ConnectionRegistrationService.class);
-                    assertThat(context).hasSingleBean(ConnectionMessagingService.class);
-                    assertThat(context).hasSingleBean(ConnectionDirectory.class);
-                    assertThat(context).hasSingleBean(ConnectionAliasRegistry.class);
-                    assertThat(context).doesNotHaveBean("distributedConnectionManager");
+                    assertThat(context.getStartupFailure())
+                            .hasRootCauseInstanceOf(IllegalStateException.class)
+                            .hasMessageContaining("DISTRIBUTED + REDIS requires StringRedisTemplate");
                 });
+    }
+
+    @Test
+    void shouldFailFastWhenDistributedModeLacksRealRouter() {
+        new ApplicationContextRunner()
+                .withUserConfiguration(RedisNoRouterConfiguration.class, ConnectionConfiguration.class)
+                .run(context -> assertThat(context.getStartupFailure())
+                        .hasRootCauseInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("DISTRIBUTED mode requires a real CrossNodeMessageRouter bean"));
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -77,6 +89,34 @@ class ConnectionConfigurationCompositionTest {
             nettyProperties.getConnection().setMode(ConnectionMode.DISTRIBUTED);
             nettyProperties.getConnection().setStorageType(StorageType.REDIS);
             return nettyProperties;
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class RedisNoRouterConfiguration extends RedisFallbackConfiguration {
+
+        @Bean
+        StringRedisTemplate stringRedisTemplate() {
+            return mock(StringRedisTemplate.class);
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    static class DistributedRealRouterConfiguration extends RedisNoRouterConfiguration {
+
+        @Bean
+        CrossNodeMessageRouter crossNodeMessageRouter() {
+            return new CrossNodeMessageRouter() {
+                @Override
+                public boolean sendToRemote(String connectionId, String targetNodeId, Message message) {
+                    return true;
+                }
+
+                @Override
+                public int broadcastToRemote(List<String> targetNodeIds, Message message) {
+                    return targetNodeIds == null ? 0 : targetNodeIds.size();
+                }
+            };
         }
     }
 }

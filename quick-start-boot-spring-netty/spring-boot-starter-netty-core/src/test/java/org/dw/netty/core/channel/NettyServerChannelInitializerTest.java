@@ -8,13 +8,13 @@ import static org.mockito.Mockito.when;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.handle.out.OutboundExceptionHandler;
 import org.dw.netty.common.handle.out.OutboundLoggingHandler;
 import org.dw.netty.common.support.NettyProperties;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.handle.in.GlobalExceptionHandler;
 import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
@@ -33,16 +33,10 @@ class NettyServerChannelInitializerTest {
     @Test
     void shouldFailFastWhenConfiguredProtocolIsReservedOnly() {
         NettyProperties properties = new NettyProperties();
-        properties.setProtocol(ProtocolNames.CUSTOM);
+        properties.getProtocol().setName(ProtocolNames.CUSTOM);
 
         ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
-        when(runtimeContext.businessGroup()).thenReturn(mock(EventExecutorGroup.class));
-        when(runtimeContext.messageDispatchPreparationHandler()).thenReturn(mock(MessageDispatchPreparationHandler.class));
-        when(runtimeContext.messageDispatcherHandler()).thenReturn(mock(MessageDispatcherHandler.class));
-        when(runtimeContext.globalExceptionHandler()).thenReturn(mock(GlobalExceptionHandler.class));
-        when(runtimeContext.outboundLoggingHandler()).thenReturn(mock(OutboundLoggingHandler.class));
-        when(runtimeContext.outboundExceptionHandler()).thenReturn(mock(OutboundExceptionHandler.class));
         TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
         SocketChannel channel = mockChannel();
 
@@ -62,16 +56,10 @@ class NettyServerChannelInitializerTest {
     @Test
     void shouldFailFastWhenStaticProtocolDefinitionIsMissing() {
         NettyProperties properties = new NettyProperties();
-        properties.setProtocol(ProtocolNames.JSON);
+        properties.getProtocol().setName(ProtocolNames.JSON);
 
         ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
-        when(runtimeContext.businessGroup()).thenReturn(mock(EventExecutorGroup.class));
-        when(runtimeContext.messageDispatchPreparationHandler()).thenReturn(mock(MessageDispatchPreparationHandler.class));
-        when(runtimeContext.messageDispatcherHandler()).thenReturn(mock(MessageDispatcherHandler.class));
-        when(runtimeContext.globalExceptionHandler()).thenReturn(mock(GlobalExceptionHandler.class));
-        when(runtimeContext.outboundLoggingHandler()).thenReturn(mock(OutboundLoggingHandler.class));
-        when(runtimeContext.outboundExceptionHandler()).thenReturn(mock(OutboundExceptionHandler.class));
         TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
         SocketChannel channel = mockChannel();
 
@@ -91,7 +79,7 @@ class NettyServerChannelInitializerTest {
     @Test
     void shouldConfigureStaticProtocolWhenDefinitionExists() throws Exception {
         NettyProperties properties = new NettyProperties();
-        properties.setProtocol(ProtocolNames.STRING);
+        properties.getProtocol().setName(ProtocolNames.STRING);
 
         AtomicBoolean configured = new AtomicBoolean(false);
         AbstractStringProtocolDefinition definition = new AbstractStringProtocolDefinition() {
@@ -108,12 +96,6 @@ class NettyServerChannelInitializerTest {
         registry.registerDefinition(definition);
 
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
-        when(runtimeContext.businessGroup()).thenReturn(mock(EventExecutorGroup.class));
-        when(runtimeContext.messageDispatchPreparationHandler()).thenReturn(mock(MessageDispatchPreparationHandler.class));
-        when(runtimeContext.messageDispatcherHandler()).thenReturn(mock(MessageDispatcherHandler.class));
-        when(runtimeContext.globalExceptionHandler()).thenReturn(mock(GlobalExceptionHandler.class));
-        when(runtimeContext.outboundLoggingHandler()).thenReturn(mock(OutboundLoggingHandler.class));
-        when(runtimeContext.outboundExceptionHandler()).thenReturn(mock(OutboundExceptionHandler.class));
         TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
         SocketChannel channel = mockChannel();
         when(channel.pipeline()).thenReturn(mock(ChannelPipeline.class));

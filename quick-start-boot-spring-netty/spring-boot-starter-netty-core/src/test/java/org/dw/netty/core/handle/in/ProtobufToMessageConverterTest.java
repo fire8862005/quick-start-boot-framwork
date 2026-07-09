@@ -3,7 +3,7 @@ package org.dw.netty.core.handle.in;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.dw.netty.api.protocol.protobuf.MessageProto;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.embedded.EmbeddedChannel;

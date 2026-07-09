@@ -31,23 +31,19 @@ import org.dw.netty.core.message.MessageProcessorRegistrar;
 import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
-import org.dw.netty.api.message.DefaultNettyMessageService;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.message.DefaultNettyMessageService;
 import org.dw.netty.api.message.NettyMessageService;
-import org.dw.netty.core.server.NettyServer;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
-import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
@@ -63,7 +59,7 @@ import lombok.extern.slf4j.Slf4j;
  * - 导入 server / handler / codec / protocol / health 等子配置
  * - 挂载 TLS
  * - 组装协议、处理器和连接服务相关注册器
- * - 在 Spring 上下文刷新完成后启动 Netty 服务器
+ * - NettyServer 的启动交给 Spring SmartLifecycle 统一调度
  */
 @Slf4j
 @AutoConfiguration
@@ -80,35 +76,13 @@ import lombok.extern.slf4j.Slf4j;
         ProtocolDefinitionConfiguration.class,
         NettyHealthConfiguration.class
 })
-public class NettyAutoConfiguration implements ApplicationListener<ContextRefreshedEvent> {
+public class NettyAutoConfiguration {
 
     @Autowired
     private NettyProperties nettyProperties;
 
     @Autowired
     private ResourceLoader resourceLoader;
-
-    @Autowired
-    private ObjectProvider<NettyServer> nettyServerProvider;
-
-    @Override
-    public void onApplicationEvent(ContextRefreshedEvent event) {
-        try {
-            if (nettyProperties.isEnabled()) {
-                // 选择在 ContextRefreshedEvent 之后再启动，
-                // 目的是确保协议定义、消息处理器和连接服务都已经全部就绪。
-                log.info("Spring上下文刷新完成，启动Netty服务器");
-                NettyServer nettyServer = nettyServerProvider.getIfAvailable();
-                if (nettyServer != null) {
-                    nettyServer.start();
-                } else {
-                    log.warn("未找到NettyServer实例，服务器未启动");
-                }
-            }
-        } catch (Exception e) {
-            log.error("启动Netty服务器时发生错误", e);
-        }
-    }
 
     @Bean
     @ConditionalOnProperty(prefix = "netty", name = "use-tls", havingValue = "true")
@@ -154,7 +128,7 @@ public class NettyAutoConfiguration implements ApplicationListener<ContextRefres
             ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
         // 协议定义在拼 pipeline 时需要的一整套“运行时积木”统一收口到这里，
         // 避免每个协议定义都自己去 Spring 容器里零散找 Bean。
-        return new ProtocolRuntimeContext(
+        return new org.dw.netty.core.protocol.ProtocolRuntimeContext(
                 businessGroup,
                 messageDispatchPreparationHandler,
                 messageDispatcherHandler,

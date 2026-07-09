@@ -7,7 +7,6 @@ import org.springframework.context.SmartLifecycle;
 
 import io.netty.bootstrap.ServerBootstrap;
 import io.netty.channel.Channel;
-import io.netty.channel.EventLoopGroup;
 import io.netty.util.concurrent.Future;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +23,6 @@ public class NettyServer implements SmartLifecycle {
 
     private final NettyProperties nettyProperties;
     private final ServerBootstrap serverBootstrap;
-    private final EventLoopGroup bossGroup;
-    private final EventLoopGroup workerGroup;
 
     /**
      * 服务器绑定端口后的通道
@@ -35,7 +32,7 @@ public class NettyServer implements SmartLifecycle {
     /**
      * 服务器是否正在运行
      */
-    private boolean running = false;
+    private volatile boolean running = false;
     
     /**
      * 服务器启动时间（毫秒）
@@ -46,7 +43,7 @@ public class NettyServer implements SmartLifecycle {
      * 启动Netty服务器
      */
     @Override
-    public void start() {
+    public synchronized void start() {
         if (isRunning()) {
             log.info("Netty服务器已经在运行中");
             return;
@@ -73,6 +70,7 @@ public class NettyServer implements SmartLifecycle {
         } catch (Exception e) {
             running = false;
             log.error("Netty服务器启动失败: {}", e.getMessage(), e);
+            throw new IllegalStateException("Netty服务器启动失败", e);
         }
     }
 
@@ -80,7 +78,7 @@ public class NettyServer implements SmartLifecycle {
      * 停止Netty服务器
      */
     @Override
-    public void stop() {
+    public synchronized void stop() {
         if (!isRunning()) {
             return;
         }
@@ -88,19 +86,12 @@ public class NettyServer implements SmartLifecycle {
         log.info("正在关闭Netty服务器...");
         
         try {
-            // 先关监听通道，再优雅关闭事件循环组，避免新连接继续进入。
+            // NettyServer 只负责关闭监听通道；线程组由 Spring Bean 的 destroyMethod 统一释放。
             if (serverChannel != null) {
                 serverChannel.close().sync();
                 serverChannel = null;
             }
-            
-            // 优雅关闭事件循环组
-            Future<?> bossFuture = bossGroup.shutdownGracefully();
-            Future<?> workerFuture = workerGroup.shutdownGracefully();
-            
-            bossFuture.sync();
-            workerFuture.sync();
-            
+
             log.info("Netty服务器已关闭");
             
         } catch (Exception e) {
@@ -139,8 +130,11 @@ public class NettyServer implements SmartLifecycle {
      */
     @Override
     public void stop(Runnable callback) {
-        stop();
-        callback.run();
+        try {
+            stop();
+        } finally {
+            callback.run();
+        }
     }
     
     /**

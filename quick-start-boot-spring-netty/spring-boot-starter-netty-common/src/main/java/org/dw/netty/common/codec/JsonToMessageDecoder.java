@@ -5,10 +5,10 @@ import java.util.concurrent.TimeUnit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.metrics.NettyMetricsRecorder;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.common.json.NettyMessageJsonSubtypeConfiguration;
 import org.dw.netty.common.support.MdcUtils;
 

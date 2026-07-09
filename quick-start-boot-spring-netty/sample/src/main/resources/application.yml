@@ -11,7 +11,7 @@ spring:
     active: dev
   data:
     redis:
-      # 默认 JSON 示例用 DISTRIBUTED 模式演示连接目录，因此本地需要可访问 Redis。
+      # 仅供切换到 DISTRIBUTED + REDIS 时使用；默认 SIMPLE 模式不会初始化 Redis 连接目录。
       database: 0
       host: localhost
       port: 16379
@@ -20,7 +20,10 @@ spring:
 netty:
   # 基本配置
   # 选择默认 JSON 协议示例；切到 sample-custom 时会换成完全不同的一条协议链路。
-  protocol: json
+  protocol:
+    name: json
+    # JSON 协议单帧上限；超过后由长度帧解码器拒绝。
+    json-max-frame-length: 1MB
   server:
     # 示例默认只绑定本机，便于本地调试。
     host: localhost
@@ -47,9 +50,17 @@ netty:
     max-idle-count: 5
 
   connection:
-    # 默认示例用 DISTRIBUTED 模式演示连接目录、别名和远端节点语义。
-    # 只想跑单节点最小链路时可以改成 SIMPLE。
-    mode: DISTRIBUTED
+    # 默认示例聚焦单节点最小可运行链路；DISTRIBUTED 需要额外提供 Redis 和真实跨节点路由 Bean。
+    mode: SIMPLE
+    redis:
+      # 仅在 DISTRIBUTED + REDIS 下生效，用于隔离连接目录 key。
+      key-prefix: netty
+      # 连接目录条目 TTL。
+      connection-ttl: 1h
+      # 节点心跳 TTL。
+      node-ttl: 1h
+      # Redis SCAN 每批读取数量。
+      scan-count: 1000
 
   # 日志配置
   logging:

@@ -5,7 +5,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ChannelAttributes;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.Channel;

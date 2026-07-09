@@ -8,10 +8,11 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.constant.ProtocolNames;
-import org.dw.netty.common.message.AbstractMessage;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
+import org.dw.netty.api.message.AbstractMessage;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.junit.jupiter.api.Test;
 

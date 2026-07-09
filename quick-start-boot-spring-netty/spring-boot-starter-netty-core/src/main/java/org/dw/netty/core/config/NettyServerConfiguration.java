@@ -8,13 +8,14 @@ import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.channel.NettyServerChannelInitializer;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.server.NettyServer;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -43,6 +44,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @Configuration
+@ConditionalOnProperty(prefix = "netty", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class NettyServerConfiguration {
 
     /**
@@ -112,10 +114,8 @@ public class NettyServerConfiguration {
     @ConditionalOnMissingBean
     public NettyServer nettyServer(
             ServerBootstrap bootstrap,
-            NettyProperties nettyProperties,
-            @Qualifier("bossGroup") EventLoopGroup bossGroup,
-            @Qualifier("workerGroup") EventLoopGroup workerGroup) {
-        return new NettyServer(nettyProperties, bootstrap, bossGroup, workerGroup);
+            NettyProperties nettyProperties) {
+        return new NettyServer(nettyProperties, bootstrap);
     }
     
     /**

@@ -3,7 +3,11 @@ package org.dw.netty.core.protocol;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.AbstractProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolErrorContext;
+import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolMetadata;
 import org.dw.netty.core.protocol.defaults.AbstractJsonProtocolDefinition;
 import org.junit.jupiter.api.Test;
 
@@ -43,11 +47,15 @@ class ProtocolDefinitionRegistryTest {
 
         registry.registerDefinition(new AbstractJsonProtocolDefinition() {
             @Override
-            protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+            protected void addProtocolSpecificInboundHandlers(
+                    ChannelPipeline pipeline,
+                    org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
             }
 
             @Override
-            protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+            protected void addProtocolSpecificOutboundHandlers(
+                    ChannelPipeline pipeline,
+                    org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
             }
         });
 
@@ -61,11 +69,15 @@ class ProtocolDefinitionRegistryTest {
         }
 
         @Override
-        protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+        protected void addProtocolSpecificInboundHandlers(
+                ChannelPipeline pipeline,
+                org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
         }
 
         @Override
-        protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+        protected void addProtocolSpecificOutboundHandlers(
+                ChannelPipeline pipeline,
+                org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
         }
 
         @Override

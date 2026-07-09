@@ -4,9 +4,6 @@ import java.util.List;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.common.json.NettyMessageJsonSubtypeRegistrar;
-import org.dw.netty.common.support.NettyProperties;
-
 import quick.start.boot.json.api.support.JsonObjectMapperFactory;
 import quick.start.boot.json.api.support.JsonMapperSettings;
 
@@ -21,24 +18,12 @@ public final class NettyJsonObjectMapperFactory {
     }
 
     /**
-     * 使用默认 Netty 配置创建 mapper。
+     * 使用默认 JSON 运行时规则创建 mapper。
      *
      * @return 默认 mapper
      */
     public static ObjectMapper createDefaultMapper() {
-        return createDefaultMapper(new NettyProperties());
-    }
-
-    /**
-     * 使用指定 Netty 配置创建 mapper。
-     *
-     * @param nettyProperties Netty 配置
-     * @return 默认 mapper
-     */
-    public static ObjectMapper createDefaultMapper(NettyProperties nettyProperties) {
         JsonMapperSettings settings = new JsonMapperSettings();
-        return JsonObjectMapperFactory.createMapper(
-                settings,
-                List.of(new NettyMessageJsonSubtypeRegistrar(nettyProperties)));
+        return JsonObjectMapperFactory.createMapper(settings, List.of());
     }
 }

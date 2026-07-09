@@ -1,6 +1,7 @@
 package org.dw.netty.core.message;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
+import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.springframework.core.Ordered;
 
 import io.netty.channel.ChannelHandlerContext;

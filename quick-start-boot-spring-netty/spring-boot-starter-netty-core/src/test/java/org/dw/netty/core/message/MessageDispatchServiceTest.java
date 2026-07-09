@@ -8,8 +8,11 @@ import static org.mockito.Mockito.when;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.message.AbstractMessage;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
+import org.dw.netty.api.message.AbstractMessage;
+import org.dw.netty.api.processor.CommandProcessor;
+import org.dw.netty.api.processor.RequestProcessor;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.Channel;
@@ -91,18 +94,18 @@ class MessageDispatchServiceTest {
             }
 
             @Override
-            public Class<? extends org.dw.netty.common.message.Message> messageType() {
+            public Class<? extends org.dw.netty.api.message.Message> messageType() {
                 return CommandMessage.class;
             }
 
             @Override
-            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.common.message.Message message) {
+            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.api.message.Message message) {
                 return true;
             }
 
             @Override
-            public org.dw.netty.common.message.Message intercept(ChannelHandlerContext ctx,
-                                                                 org.dw.netty.common.message.Message message) {
+            public org.dw.netty.api.message.Message intercept(ChannelHandlerContext ctx,
+                                                                 org.dw.netty.api.message.Message message) {
                 return new ReplacementMessage();
             }
 
@@ -141,18 +144,18 @@ class MessageDispatchServiceTest {
             }
 
             @Override
-            public Class<? extends org.dw.netty.common.message.Message> messageType() {
+            public Class<? extends org.dw.netty.api.message.Message> messageType() {
                 return CommandMessage.class;
             }
 
             @Override
-            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.common.message.Message message) {
+            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.api.message.Message message) {
                 return true;
             }
 
             @Override
-            public org.dw.netty.common.message.Message intercept(ChannelHandlerContext ctx,
-                                                                 org.dw.netty.common.message.Message message) {
+            public org.dw.netty.api.message.Message intercept(ChannelHandlerContext ctx,
+                                                                 org.dw.netty.api.message.Message message) {
                 throw new IllegalStateException("interceptor failed");
             }
 

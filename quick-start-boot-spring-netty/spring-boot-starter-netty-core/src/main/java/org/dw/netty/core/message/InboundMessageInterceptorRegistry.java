@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 
 import lombok.extern.slf4j.Slf4j;
 

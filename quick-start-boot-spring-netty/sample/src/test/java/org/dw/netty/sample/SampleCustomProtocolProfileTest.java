@@ -26,7 +26,8 @@ import org.springframework.test.context.ActiveProfiles;
         "netty.server.port=9191",
         "netty.metrics.enabled=false",
         "netty.health-check-enabled=false",
-        "netty.connection.mode=SIMPLE"
+        "netty.connection.mode=SIMPLE",
+        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
 })
 @ActiveProfiles("custom")
 class SampleCustomProtocolProfileTest {

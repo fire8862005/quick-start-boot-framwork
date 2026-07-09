@@ -3,8 +3,6 @@ package org.dw.netty.api.message;
 import java.util.List;
 import java.util.Map;
 
-import org.dw.netty.common.message.Message;
-
 import io.netty.channel.Channel;
 
 /**

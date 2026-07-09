@@ -2,8 +2,8 @@ package org.dw.netty.core.handle.out;
 
 import java.util.concurrent.TimeUnit;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 
 import io.netty.channel.ChannelHandler.Sharable;

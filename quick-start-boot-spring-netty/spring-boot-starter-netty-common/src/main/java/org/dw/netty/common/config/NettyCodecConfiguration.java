@@ -7,7 +7,7 @@ import org.dw.netty.common.codec.MessageToJsonEncoder;
 import org.dw.netty.common.codec.MessageToStringEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.metrics.NettyMetricsRecorder;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;

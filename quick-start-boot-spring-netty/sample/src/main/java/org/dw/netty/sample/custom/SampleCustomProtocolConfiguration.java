@@ -63,7 +63,7 @@ public class SampleCustomProtocolConfiguration {
             }
 
             @Override
-            protected Object buildErrorResponse(ProtocolErrorContext context) {
+            public Object buildErrorResponse(ProtocolErrorContext context) {
                 // 自定义协议自己决定错误回包格式，这里用最容易看懂的 `error|code|message` 文本。
                 String response = "error|" + safe(context.errorCode()) + "|" + safe(context.errorMessage())
                         + System.lineSeparator();

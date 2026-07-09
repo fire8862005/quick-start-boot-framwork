@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.netty.benchmark.app.JsonBenchmarkCommandMessage;
 import org.dw.netty.api.json.NettyJsonObjectMapperFactory;
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -56,7 +56,7 @@ public class JsonDecodeDispatchBenchmark {
                 new ChannelInboundHandlerAdapter() {
                     @Override
                     public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                        dispatchService.dispatch(ctx, (org.dw.netty.common.message.Message) msg);
+                        dispatchService.dispatch(ctx, (org.dw.netty.api.message.Message) msg);
                     }
                 });
         String json = "{\"messageType\":\"jsonBenchmarkCommand\",\"payload\":\"benchmark\"}";

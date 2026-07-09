@@ -3,7 +3,7 @@ package org.dw.netty.core.management;
 import java.util.List;
 import java.util.Map;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 
 /**
  * 连接消息服务。

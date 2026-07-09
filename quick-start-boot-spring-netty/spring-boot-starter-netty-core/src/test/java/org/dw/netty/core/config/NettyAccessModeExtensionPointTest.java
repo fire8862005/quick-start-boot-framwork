@@ -5,28 +5,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.netty.common.config.NettyCodecConfiguration;
-import org.dw.netty.common.message.AbstractMessage;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.AbstractMessage;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.MessageDispatcherHandler;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistrar;
 import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
-import org.dw.netty.core.message.OutboundMessageInterceptor;
-import org.dw.netty.core.protocol.AbstractProtocolDefinition;
-import org.dw.netty.core.protocol.ProtocolDefinition;
+import org.dw.netty.api.outbound.OutboundMessageInterceptor;
+import org.dw.netty.api.protocol.AbstractProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolDefinition;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolErrorContext;
-import org.dw.netty.core.protocol.ProtocolMessageExchangePattern;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapper;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
+import org.dw.netty.api.protocol.ProtocolErrorContext;
+import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
+import org.dw.netty.api.protocol.ProtocolMessageMapper;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -55,7 +55,7 @@ class NettyAccessModeExtensionPointTest {
     void shouldLoadMinimalAccessModeWithSingleMessageProcessor() {
         contextRunner
                 .withUserConfiguration(MinimalModeConfiguration.class)
-                .withPropertyValues("netty.protocol=string")
+                .withPropertyValues("netty.protocol.name=string")
                 .run(context -> {
                     assertThat(context).hasSingleBean(MessageProcessorRegistry.class);
                     assertThat(context).hasSingleBean(MessageProcessorRegistrar.class);
@@ -78,7 +78,7 @@ class NettyAccessModeExtensionPointTest {
                 .withUserConfiguration(StandardModeConfiguration.class)
                 .withBean(TestOutboundInterceptor.class, TestOutboundInterceptor::new)
                 .withPropertyValues(
-                        "netty.protocol=string",
+                        "netty.protocol.name=string",
                         "netty.connection.mode=DISTRIBUTED",
                         "netty.outbound.interceptor.enabled=true")
                 .run(context -> {
@@ -95,7 +95,7 @@ class NettyAccessModeExtensionPointTest {
                 .withUserConfiguration(ExtendedCustomProtocolConfiguration.class)
                 .withBean(TestOutboundInterceptor.class, TestOutboundInterceptor::new)
                 .withPropertyValues(
-                        "netty.protocol=custom-test",
+                        "netty.protocol.name=custom-test",
                         "netty.outbound.interceptor.enabled=true")
                 .run(context -> {
                     assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
@@ -111,7 +111,7 @@ class NettyAccessModeExtensionPointTest {
     void shouldLoadProtocolMessageMapperExtension() {
         contextRunner
                 .withUserConfiguration(ExtendedProtobufConfiguration.class)
-                .withPropertyValues("netty.protocol=protobuf")
+                .withPropertyValues("netty.protocol.name=protobuf")
                 .run(context -> {
                     assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
                     assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size("protobuf")).isEqualTo(1);

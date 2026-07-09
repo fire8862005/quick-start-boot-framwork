@@ -1,6 +1,6 @@
 package org.dw.netty.core.handle.in;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 
 /**
  * 分发信封。

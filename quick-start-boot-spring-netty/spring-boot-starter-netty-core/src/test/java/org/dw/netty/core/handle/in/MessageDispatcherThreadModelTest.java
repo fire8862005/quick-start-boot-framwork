@@ -13,7 +13,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.dw.netty.common.message.StringMessage;
+import org.dw.netty.api.message.StringMessage;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
@@ -53,7 +53,7 @@ class MessageDispatcherThreadModelTest {
         });
 
         EmbeddedChannel channel = new EmbeddedChannel();
-        Attribute<String> connectionAttribute = channel.attr(org.dw.netty.common.constant.ChannelAttributes.CONNECTION_ID);
+        Attribute<String> connectionAttribute = channel.attr(org.dw.netty.api.constant.ChannelAttributes.CONNECTION_ID);
         connectionAttribute.set("conn-test-1");
         channel.pipeline().addLast("inboundMarker", new ChannelInboundHandlerAdapter() {
             @Override

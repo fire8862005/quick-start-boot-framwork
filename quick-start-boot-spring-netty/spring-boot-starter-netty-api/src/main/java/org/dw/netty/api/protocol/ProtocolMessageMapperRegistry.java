@@ -1,4 +1,4 @@
-package org.dw.netty.core.protocol.support;
+package org.dw.netty.api.protocol;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -11,30 +11,41 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 import org.springframework.core.Ordered;
 
 /**
- * 统一协议消息映射注册表。
+ * 协议消息映射注册表。
  * <p>
- * 按“协议名 + mapperKey”归档所有消息映射器，并在运行时选择唯一映射器执行转换。
+ * 按“协议名 + mapperKey”归档映射器，并在运行时选择唯一映射器执行转换。
  */
 public class ProtocolMessageMapperRegistry {
 
-    private final Map<String, Map<String, Collection<ProtocolMessageMapper<?, ?>>>> mappersByProtocol = new ConcurrentHashMap<>();
-    private final org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
+    /**
+     * 映射失败记录器。
+     * <p>
+     * API 层只暴露最小回调口径，具体指标系统由 core/autoconfigure 适配。
+     */
+    @FunctionalInterface
+    public interface FailureRecorder {
+        void record(String protocolName, String mapperKey, String reason);
+    }
+
+    private static final FailureRecorder NOOP_FAILURE_RECORDER = (protocolName, mapperKey, reason) -> {
+    };
+
+    private final Map<String, Map<String, Collection<ProtocolMessageMapper<?, ?>>>> mappersByProtocol =
+            new ConcurrentHashMap<>();
+    private final FailureRecorder failureRecorder;
 
     public ProtocolMessageMapperRegistry() {
-        this(null);
+        this(NOOP_FAILURE_RECORDER);
     }
 
-    public ProtocolMessageMapperRegistry(org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
-        this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
+    public ProtocolMessageMapperRegistry(FailureRecorder failureRecorder) {
+        this.failureRecorder = failureRecorder == null ? NOOP_FAILURE_RECORDER : failureRecorder;
     }
 
-    /**
-     * 注册单个协议消息映射器。
-     */
     public void register(ProtocolMessageMapper<?, ?> mapper) {
         Objects.requireNonNull(mapper, "mapper must not be null");
         String protocolName = mapper.protocolName();
@@ -51,9 +62,6 @@ public class ProtocolMessageMapperRegistry {
                 .add(mapper);
     }
 
-    /**
-     * 返回当前已注册映射器总数。
-     */
     public int size() {
         return mappersByProtocol.values().stream()
                 .flatMap(protocolMappers -> protocolMappers.values().stream())
@@ -61,9 +69,6 @@ public class ProtocolMessageMapperRegistry {
                 .sum();
     }
 
-    /**
-     * 返回指定协议下已注册映射器总数。
-     */
     public int size(String protocolName) {
         return Optional.ofNullable(mappersByProtocol.get(protocolName))
                 .stream()
@@ -72,9 +77,6 @@ public class ProtocolMessageMapperRegistry {
                 .sum();
     }
 
-    /**
-     * 输出按协议名、mapperKey 分组后的快照，便于日志和测试断言。
-     */
     public Map<String, Map<String, List<ProtocolMessageMapper<?, ?>>>> snapshot() {
         return mappersByProtocol.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -94,9 +96,6 @@ public class ProtocolMessageMapperRegistry {
                         LinkedHashMap::new));
     }
 
-    /**
-     * 基于协议名、mapperKey 和 supports 条件选择唯一映射器并执行转换。
-     */
     public <R, S extends Message> S performExactlyOnce(String protocolName, String mapperKey, R message) {
         List<ProtocolMessageMapper<R, S>> matchedMappers = Optional.ofNullable(mappersByProtocol.get(protocolName))
                 .map(protocolMappers -> protocolMappers.get(mapperKey))
@@ -108,16 +107,12 @@ public class ProtocolMessageMapperRegistry {
                         .thenComparing(mapper -> mapper.getClass().getName()))
                 .toList();
         if (matchedMappers.isEmpty()) {
-            if (nettyRuntimeMetricsRecorder != null) {
-                nettyRuntimeMetricsRecorder.recordMapperFailure(protocolName, mapperKey, "no_match");
-            }
+            failureRecorder.record(protocolName, mapperKey, "no_match");
             throw new IllegalStateException("No protocol message mapper matched, protocol: " + protocolName
                     + ", key: " + mapperKey + ", message: " + message.getClass().getSimpleName());
         }
         if (matchedMappers.size() > 1) {
-            if (nettyRuntimeMetricsRecorder != null) {
-                nettyRuntimeMetricsRecorder.recordMapperFailure(protocolName, mapperKey, "multiple_match");
-            }
+            failureRecorder.record(protocolName, mapperKey, "multiple_match");
             throw new IllegalStateException("Multiple protocol message mappers matched, protocol: " + protocolName
                     + ", key: " + mapperKey + ", message: " + message.getClass().getSimpleName()
                     + ", matched mappers: " + matchedMappers.size());

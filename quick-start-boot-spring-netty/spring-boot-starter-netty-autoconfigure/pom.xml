@@ -18,6 +18,11 @@
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
+            <artifactId>spring-boot-starter-netty-core</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
             <artifactId>spring-boot-starter-netty-actuator</artifactId>
         </dependency>
 

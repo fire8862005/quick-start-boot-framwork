@@ -2,7 +2,7 @@ package org.dw.netty.benchmark.micro;
 
 import java.util.concurrent.TimeUnit;
 
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -48,6 +48,6 @@ public class MessageDispatchServiceBenchmark {
         return messageDispatchService.dispatch(channelHandlerContext, benchmarkDispatchMessage);
     }
 
-    private static final class BenchmarkDispatchMessage extends org.dw.netty.common.message.AbstractMessage {
+    private static final class BenchmarkDispatchMessage extends org.dw.netty.api.message.AbstractMessage {
     }
 }

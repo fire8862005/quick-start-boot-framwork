@@ -2,6 +2,7 @@ package org.dw.netty.core.protocol;
 
 import java.util.Map;
 
+import org.dw.netty.api.protocol.ProtocolDefinition;
 import org.dw.netty.common.support.NettyProperties;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
@@ -12,7 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 协议定义注册器。
  * <p>
- * 仅注册当前 `netty.protocol` 对应的协议定义，避免未启用协议进入运行时主路径。
+ * 仅注册当前 `netty.protocol.name` 对应的协议定义，避免未启用协议进入运行时主路径。
  */
 @Slf4j
 public class ProtocolDefinitionRegistrar implements ApplicationContextAware, InitializingBean {
@@ -33,7 +34,7 @@ public class ProtocolDefinitionRegistrar implements ApplicationContextAware, Ini
 
     @Override
     public void afterPropertiesSet() {
-        String selectedProtocol = nettyProperties.getProtocol();
+        String selectedProtocol = nettyProperties.getProtocol().getName();
         // 当前 starter 采用静态单协议模式，因此只注册当前 protocol 对应的定义，其他定义不进入主路径。
         applicationContext.getBeansOfType(ProtocolDefinition.class).values().stream()
                 .filter(definition -> definition.metadata() != null)

@@ -6,7 +6,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.ProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolMetadata;
 import org.dw.netty.core.protocol.defaults.AbstractBinaryProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractHttpProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractJsonProtocolDefinition;

@@ -2,6 +2,8 @@ package org.dw.netty.core.protocol.support;
 
 import java.util.Map;
 
+import org.dw.netty.api.protocol.ProtocolMessageMapper;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.dw.netty.common.support.NettyProperties;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.ApplicationContext;
@@ -12,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 统一协议消息映射注册器。
  * <p>
- * 仅注册当前 `netty.protocol` 对应协议的映射器，避免无关协议映射器进入主路径。
+ * 仅注册当前 `netty.protocol.name` 对应协议的映射器，避免无关协议映射器进入主路径。
  */
 @Slf4j
 public class ProtocolMessageMapperRegistrar implements ApplicationContextAware, InitializingBean {
@@ -33,7 +35,7 @@ public class ProtocolMessageMapperRegistrar implements ApplicationContextAware, 
 
     @Override
     public void afterPropertiesSet() {
-        String selectedProtocol = nettyProperties.getProtocol();
+        String selectedProtocol = nettyProperties.getProtocol().getName();
         applicationContext.getBeansOfType(ProtocolMessageMapper.class).values().stream()
                 .filter(mapper -> selectedProtocol.equals(mapper.protocolName()))
                 .forEach(registry::register);

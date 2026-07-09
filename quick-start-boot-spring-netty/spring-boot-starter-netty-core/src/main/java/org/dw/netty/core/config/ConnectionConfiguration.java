@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.common.support.NettyProperties.ConnectionProperties.ConnectionMode;
 import org.dw.netty.common.support.NettyProperties.ConnectionProperties.StorageType;
+import org.dw.netty.common.support.NettyProperties.ConnectionProperties.RedisProperties;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionDirectory;
 import org.dw.netty.core.management.CrossNodeMessageRouter;
@@ -80,18 +81,22 @@ public class ConnectionConfiguration {
 
         ConnectionMode connectionMode = nettyProperties.getConnection().getMode();
         StorageType storageType = nettyProperties.getConnection().getStorageType();
-        if (connectionMode == ConnectionMode.DISTRIBUTED && storageType == StorageType.REDIS) {
-            StringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
-            if (redisTemplate != null) {
-                log.info("配置 Redis 连接目录");
-                return new RedisConnectionDirectory(redisTemplate);
-            }
-            // 允许分布式配置缺少 Redis 时回退，保证本地开发环境仍能启动。
-            log.warn("连接目录期望使用 Redis，但未找到 StringRedisTemplate，回退到本地目录实现");
+        if (connectionMode == ConnectionMode.SIMPLE) {
+            log.info("配置本地连接目录");
+            return new LocalConnectionDirectory(nodeId);
         }
 
-        log.info("配置本地连接目录");
-        return new LocalConnectionDirectory(nodeId);
+        if (connectionMode == ConnectionMode.DISTRIBUTED && storageType == StorageType.REDIS) {
+            StringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
+            if (redisTemplate == null) {
+                throw new IllegalStateException("DISTRIBUTED + REDIS requires StringRedisTemplate");
+            }
+            RedisProperties redis = nettyProperties.getConnection().getRedis();
+            log.info("配置 Redis 连接目录");
+            return new RedisConnectionDirectory(redisTemplate, nodeId, redis);
+        }
+
+        throw new IllegalStateException("DISTRIBUTED mode requires REDIS connection storage");
     }
 
     /**
@@ -100,12 +105,17 @@ public class ConnectionConfiguration {
     @Bean
     @ConditionalOnMissingBean(DefaultConnectionService.class)
     public DefaultConnectionService defaultConnectionService(
+            NettyProperties nettyProperties,
             @Qualifier("nettyResolvedNodeId") String nodeId,
             LocalChannelRegistry localChannelRegistry,
             ConnectionDirectory connectionDirectory,
             CrossNodeMessageRouter crossNodeMessageRouter,
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+        if (nettyProperties.getConnection().getMode() == ConnectionMode.DISTRIBUTED
+                && crossNodeMessageRouter instanceof NoopCrossNodeMessageRouter) {
+            throw new IllegalStateException("DISTRIBUTED mode requires a real CrossNodeMessageRouter bean");
+        }
         log.info("配置组合式连接服务");
         return new DefaultConnectionService(
                 nodeId,
@@ -126,17 +136,21 @@ public class ConnectionConfiguration {
 
         ConnectionMode connectionMode = nettyProperties.getConnection().getMode();
         StorageType storageType = nettyProperties.getConnection().getStorageType();
-        if (connectionMode == ConnectionMode.DISTRIBUTED && storageType == StorageType.REDIS) {
-            StringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
-            if (redisTemplate != null) {
-                log.info("配置 Redis 连接别名注册表");
-                return new RedisConnectionAliasRegistry(redisTemplate);
-            }
-            log.warn("连接别名注册表期望使用 Redis，但未找到 StringRedisTemplate，回退到内存实现");
+        if (connectionMode == ConnectionMode.SIMPLE) {
+            log.info("配置内存连接别名注册表");
+            return new InMemoryConnectionAliasRegistry();
         }
 
-        log.info("配置内存连接别名注册表");
-        return new InMemoryConnectionAliasRegistry();
+        if (connectionMode == ConnectionMode.DISTRIBUTED && storageType == StorageType.REDIS) {
+            StringRedisTemplate redisTemplate = redisTemplateProvider.getIfAvailable();
+            if (redisTemplate == null) {
+                throw new IllegalStateException("DISTRIBUTED + REDIS requires StringRedisTemplate");
+            }
+            log.info("配置 Redis 连接别名注册表");
+            return new RedisConnectionAliasRegistry(redisTemplate);
+        }
+
+        throw new IllegalStateException("DISTRIBUTED mode requires REDIS connection storage");
     }
 
     /**
@@ -144,8 +158,11 @@ public class ConnectionConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(CrossNodeMessageRouter.class)
-    public CrossNodeMessageRouter crossNodeMessageRouter() {
-        // 默认 no-op，意味着单节点场景不需要额外远程路由实现也能跑通。
+    public CrossNodeMessageRouter crossNodeMessageRouter(NettyProperties nettyProperties) {
+        if (nettyProperties.getConnection().getMode() == ConnectionMode.DISTRIBUTED) {
+            throw new IllegalStateException("DISTRIBUTED mode requires a real CrossNodeMessageRouter bean");
+        }
+        // SIMPLE 模式不需要远程投递能力，用 no-op 明确边界。
         log.info("配置默认跨节点消息路由器 (no-op)");
         return new NoopCrossNodeMessageRouter();
     }

@@ -2,6 +2,7 @@ package org.dw.netty.core.protocol;
 
 import java.nio.charset.StandardCharsets;
 
+import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 
 import io.netty.buffer.ByteBuf;

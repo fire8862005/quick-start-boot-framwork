@@ -1,9 +1,10 @@
-package org.dw.netty.api.message;
+package org.dw.netty.core.message;
 
 import java.util.List;
 import java.util.Map;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.NettyMessageService;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
@@ -13,12 +14,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Netty消息服务实现类。
+ * Netty 消息服务默认实现。
  * <p>
- * 负责消息发送、真实连接管理与业务别名解析。
- *
- * @author praying
- * @date 2024/06/26
+ * API 层只定义契约，真实连接注册、别名解析和消息投递在 core 层组合完成。
  */
 @Slf4j
 @RequiredArgsConstructor
@@ -35,7 +33,6 @@ public class DefaultNettyMessageService implements NettyMessageService {
 
     @Override
     public boolean unregisterConnection(String connectionId) {
-        // 先解绑别名，再注销真实连接，避免留下指向不存在连接的脏别名。
         connectionAliasRegistry.unbindAll(connectionId);
         return connectionRegistrationService.unregisterConnection(connectionId);
     }
@@ -67,7 +64,6 @@ public class DefaultNettyMessageService implements NettyMessageService {
                     aliasNamespace, alias, message.getId());
             return;
         }
-        // 业务侧看到的是别名发送，这里统一把别名翻译成真实 connectionId 后再走底层发送。
         try {
             connectionMessagingService.sendMessage(resolvedConnectionId, message);
         } catch (Exception e) {

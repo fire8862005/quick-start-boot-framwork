@@ -1,10 +1,10 @@
 package org.dw.netty.core.channel;
 
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.support.NettyProperties;
-import org.dw.netty.core.protocol.ProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
 import org.springframework.util.StringUtils;
 
@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty 服务端通道初始化器。
  * <p>
- * 当前仅支持静态单协议装配：根据 `netty.protocol` 选择唯一协议定义并装配 pipeline。
+ * 当前仅支持静态单协议装配：根据 `netty.protocol.name` 选择唯一协议定义并装配 pipeline。
  */
 @Slf4j
 public class NettyServerChannelInitializer extends ChannelInitializer<SocketChannel> {
@@ -62,8 +62,8 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
     }
 
     private String resolveProtocolName() {
-        if (StringUtils.hasText(nettyProperties.getProtocol())) {
-            return nettyProperties.getProtocol();
+        if (StringUtils.hasText(nettyProperties.getProtocol().getName())) {
+            return nettyProperties.getProtocol().getName();
         }
         return ProtocolNames.STRING;
     }

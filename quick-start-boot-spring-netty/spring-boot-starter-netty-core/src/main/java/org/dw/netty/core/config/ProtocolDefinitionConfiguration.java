@@ -8,17 +8,18 @@ import org.dw.netty.common.codec.RawBinaryDecoder;
 import org.dw.netty.common.codec.RawBinaryEncoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.handle.in.HttpServerHandler;
 import org.dw.netty.common.handle.in.HttpTraceIdExtractor;
 import org.dw.netty.common.handle.in.JsonTraceIdExtractor;
 import org.dw.netty.common.handle.in.StringTraceIdExtractor;
+import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
 import org.dw.netty.core.handle.in.RawBinaryToMessageConverter;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
-import org.dw.netty.core.protocol.ProtocolDefinition;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
+import org.dw.netty.api.protocol.ProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.defaults.AbstractBinaryProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractHttpProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractJsonProtocolDefinition;
@@ -28,6 +29,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.unit.DataSize;
 
 import io.netty.channel.ChannelPipeline;
 import io.netty.handler.codec.DelimiterBasedFrameDecoder;
@@ -52,16 +54,18 @@ public class ProtocolDefinitionConfiguration {
 
     @Bean(name = "httpProtocolDefinition")
     @ConditionalOnMissingBean(name = "httpProtocolDefinition")
-    @ConditionalOnProperty(prefix = "netty", name = "protocol", havingValue = ProtocolNames.HTTP)
+    @ConditionalOnProperty(prefix = "netty.protocol", name = "name", havingValue = ProtocolNames.HTTP)
     public ProtocolDefinition httpProtocolDefinition(
+            NettyProperties nettyProperties,
             HttpTraceIdExtractor httpTraceIdExtractor,
             HttpServerHandler httpServerHandler) {
+        int maxContentLength = toFrameLength(nettyProperties.getProtocol().getHttpMaxContentLength());
         return new AbstractHttpProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 // HTTP 走典型的 codec + aggregator + trace + handler 顺序。
                 addHandler(pipeline, "httpCodec", new HttpServerCodec());
-                addHandler(pipeline, "httpAggregator", new HttpObjectAggregator(1024 * 1024));
+                addHandler(pipeline, "httpAggregator", new HttpObjectAggregator(maxContentLength));
                 addHandler(pipeline, "httpTraceIdExtractor", httpTraceIdExtractor);
                 addHandler(pipeline, "httpServerHandler", httpServerHandler);
             }
@@ -74,18 +78,20 @@ public class ProtocolDefinitionConfiguration {
 
     @Bean(name = "stringProtocolDefinition")
     @ConditionalOnMissingBean(name = "stringProtocolDefinition")
-    @ConditionalOnProperty(prefix = "netty", name = "protocol", havingValue = ProtocolNames.STRING, matchIfMissing = true)
+    @ConditionalOnProperty(prefix = "netty.protocol", name = "name", havingValue = ProtocolNames.STRING, matchIfMissing = true)
     public ProtocolDefinition stringProtocolDefinition(
+            NettyProperties nettyProperties,
             StringDecoder stringDecoder,
             StringToMessageDecoder stringToMessageDecoder,
             StringTraceIdExtractor stringTraceIdExtractor,
             MessageToStringEncoder messageToStringEncoder,
             LineEncoder lineEncoder) {
+        int maxFrameLength = toFrameLength(nettyProperties.getProtocol().getStringMaxFrameLength());
         return new AbstractStringProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 // string 协议用换行做分帧，因此先 frameDecoder，再把文本映射成统一 Message。
-                addHandler(pipeline, "frameDecoder", new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
+                addHandler(pipeline, "frameDecoder", new DelimiterBasedFrameDecoder(maxFrameLength, Delimiters.lineDelimiter()));
                 addHandler(pipeline, "stringDecoder", stringDecoder);
                 addHandler(pipeline, "stringToMessageDecoder", stringToMessageDecoder);
                 addHandler(pipeline, "stringTraceIdExtractor", stringTraceIdExtractor);
@@ -101,19 +107,21 @@ public class ProtocolDefinitionConfiguration {
 
     @Bean(name = "jsonProtocolDefinition")
     @ConditionalOnMissingBean(name = "jsonProtocolDefinition")
-    @ConditionalOnProperty(prefix = "netty", name = "protocol", havingValue = ProtocolNames.JSON)
+    @ConditionalOnProperty(prefix = "netty.protocol", name = "name", havingValue = ProtocolNames.JSON)
     public ProtocolDefinition jsonProtocolDefinition(
+            NettyProperties nettyProperties,
             JsonToMessageDecoder jsonToMessageDecoder,
             StringDecoder stringDecoder,
             JsonTraceIdExtractor jsonTraceIdExtractor,
             MessageToJsonEncoder messageToJsonEncoder) {
+        int maxFrameLength = toFrameLength(nettyProperties.getProtocol().getJsonMaxFrameLength());
         return new AbstractJsonProtocolDefinition() {
             private final LengthFieldPrepender lengthFieldPrepender = new LengthFieldPrepender(4);
 
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 // JSON 协议用 4 字节长度头做分帧，避免文本协议在高并发下靠分隔符扫描。
-                addHandler(pipeline, "frameDecoder", new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4));
+                addHandler(pipeline, "frameDecoder", new LengthFieldBasedFrameDecoder(maxFrameLength, 0, 4, 0, 4));
                 addHandler(pipeline, "stringDecoder", stringDecoder);
                 addHandler(pipeline, "jsonToMessageDecoder", jsonToMessageDecoder);
                 addHandler(pipeline, "jsonTraceIdExtractor", jsonTraceIdExtractor);
@@ -129,7 +137,7 @@ public class ProtocolDefinitionConfiguration {
 
     @Bean(name = "protobufProtocolDefinition")
     @ConditionalOnMissingBean(name = "protobufProtocolDefinition")
-    @ConditionalOnProperty(prefix = "netty", name = "protocol", havingValue = ProtocolNames.PROTOBUF)
+    @ConditionalOnProperty(prefix = "netty.protocol", name = "name", havingValue = ProtocolNames.PROTOBUF)
     public ProtocolDefinition protobufProtocolDefinition(
             ProtobufTraceIdExtractor traceIdExtractor,
             ProtobufToMessageConverter converter) {
@@ -151,13 +159,16 @@ public class ProtocolDefinitionConfiguration {
 
     @Bean(name = "binaryProtocolDefinition")
     @ConditionalOnMissingBean(name = "binaryProtocolDefinition")
-    @ConditionalOnProperty(prefix = "netty", name = "protocol", havingValue = ProtocolNames.BINARY)
-    public ProtocolDefinition binaryProtocolDefinition(RawBinaryToMessageConverter rawBinaryToMessageConverter) {
+    @ConditionalOnProperty(prefix = "netty.protocol", name = "name", havingValue = ProtocolNames.BINARY)
+    public ProtocolDefinition binaryProtocolDefinition(
+            NettyProperties nettyProperties,
+            RawBinaryToMessageConverter rawBinaryToMessageConverter) {
+        int maxFrameLength = toFrameLength(nettyProperties.getProtocol().getBinaryMaxFrameLength());
         return new AbstractBinaryProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
                 // binary 协议把原始字节包先交给解码器，再由 mapper 决定消息类型。
-                addHandler(pipeline, "rawBinaryDecoder", new RawBinaryDecoder());
+                addHandler(pipeline, "rawBinaryDecoder", new RawBinaryDecoder(maxFrameLength));
                 addHandler(pipeline, "rawBinaryToMessageConverter", rawBinaryToMessageConverter);
             }
 
@@ -166,5 +177,9 @@ public class ProtocolDefinitionConfiguration {
                 addHandler(pipeline, "rawBinaryEncoder", new RawBinaryEncoder());
             }
         };
+    }
+
+    private int toFrameLength(DataSize dataSize) {
+        return Math.toIntExact(dataSize.toBytes());
     }
 }

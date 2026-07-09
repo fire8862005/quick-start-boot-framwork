@@ -15,7 +15,7 @@ import org.springframework.context.annotation.Conditional;
 public @interface ConditionalOnNettyProtocol {
 
     /**
-     * 允许命中的协议名集合，只要当前 `netty.protocol` 命中其中之一就装配。
+     * 允许命中的协议名集合，只要当前 `netty.protocol.name` 命中其中之一就装配。
      */
     String[] value();
 }

@@ -5,7 +5,10 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
+import org.dw.netty.api.processor.CommandProcessor;
+import org.dw.netty.api.processor.MessageProcessor;
+import org.dw.netty.api.processor.RequestProcessor;
 
 import lombok.extern.slf4j.Slf4j;
 

@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.charset.StandardCharsets;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolRuntimeContext;
 import org.dw.netty.core.protocol.defaults.AbstractBinaryProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractHttpProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractJsonProtocolDefinition;

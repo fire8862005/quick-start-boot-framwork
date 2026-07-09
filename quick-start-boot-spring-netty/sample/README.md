@@ -45,7 +45,7 @@ mvn spring-boot:run
 这条命令启动后会发生三件关键事情：
 
 - Spring Boot 先拉起 HTTP 管理端口 `8090`
-- Netty starter 按 `netty.protocol=json` 装配 JSON 协议链路
+- Netty starter 按 `netty.protocol.name=json` 装配 JSON 协议链路
 - Sample 自己注册的消息处理器、审计拦截器和业务服务会一起进入运行时主链路
 
 ### 2.3 客户端
@@ -120,7 +120,7 @@ mvn spring-boot:run -Dspring-boot.run.profiles=custom
 
 这里切 profile 的意义是：
 
-- `application-custom.yml` 会把 `netty.protocol` 切到 `sample-custom`
+- `application-custom.yml` 会把 `netty.protocol.name` 切到 `sample-custom`
 - `custom/` 目录下带 `@Profile("custom")` 的协议定义、mapper、processor 才会生效
 - 默认 JSON 聊天那条业务链路不会参与当前运行
 
@@ -261,19 +261,26 @@ Sample 当前遵循以下边界：
 
 ### `application.yml`
 
-- `netty.protocol=json`
+- `netty.protocol.name=json`
   用途：选择默认 JSON 协议链路
   是否常用：常用，是默认示例的核心开关
   推荐取值：默认保持 `json`
   行为：启动后会装配 JSON 帧解码、JSON -> Message 映射和聊天业务链路
   关联项：与 `sample/src/main/java/org/dw/netty/sample/message/*`、`handler/*` 直接对应
 
-- `netty.connection.mode=DISTRIBUTED`
-  用途：演示分布式连接管理模式
-  是否常用：示例里常用，用来验证 Redis 目录与别名能力
-  推荐取值：本地只想看最小链路时可改成 `SIMPLE`
-  行为：`DISTRIBUTED` 会尝试启用跨节点友好的连接目录与别名注册逻辑
-  关联项：如果配成 `DISTRIBUTED`，通常会同时关注 `spring.data.redis.*`
+- `netty.connection.mode=SIMPLE`
+  用途：让默认 JSON 示例保持单节点最小可运行
+  是否常用：本地演示最常用
+  推荐取值：默认保持 `SIMPLE`
+  行为：使用本地连接目录和 no-op 跨节点路由，不依赖 Redis
+  关联项：切到 `DISTRIBUTED + REDIS` 时必须额外提供 `StringRedisTemplate` 和真实 `CrossNodeMessageRouter`
+
+- `netty.connection.redis.*`
+  用途：为分布式 Redis 连接目录预留 key 前缀、连接 TTL、节点 TTL 和 SCAN 批量大小
+  是否常用：只有 `DISTRIBUTED + REDIS` 时常用
+  推荐取值：本地默认保留 `key-prefix=netty`、`connection-ttl=1h`、`node-ttl=1h`、`scan-count=1000`
+  行为：分布式模式会写入连接 key 与节点心跳 key，并使用 `SCAN` 读取目录
+  关联项：如果缺少真实跨节点路由 Bean，`DISTRIBUTED` 会启动失败
 
 - `sample.session-timeout`
   用途：控制 Sample 会话过期时间
@@ -291,7 +298,7 @@ Sample 当前遵循以下边界：
 
 ### `application-custom.yml`
 
-- `netty.protocol=sample-custom`
+- `netty.protocol.name=sample-custom`
   用途：切换到自定义协议示例
   是否常用：只在演示自定义协议时使用
   推荐取值：保持 `sample-custom`
@@ -303,7 +310,7 @@ Sample 当前遵循以下边界：
   是否常用：custom 示例中推荐
   推荐取值：`SIMPLE`
   行为：不依赖 Redis，也不强调跨节点目录
-  关联项：和默认 JSON 示例的 `DISTRIBUTED` 是一组对照
+  关联项：和默认 JSON 示例保持同一套单节点最小运行口径
 
 ## 8. 测试
 

@@ -1,12 +1,15 @@
 package org.dw.netty.core.management;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
+import org.dw.netty.common.support.NettyProperties.ConnectionProperties.RedisProperties;
+import org.springframework.data.redis.connection.RedisConnection;
+import org.springframework.data.redis.core.Cursor;
+import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 /**
@@ -14,41 +17,32 @@ import org.springframework.data.redis.core.StringRedisTemplate;
  */
 public class RedisConnectionDirectory implements ConnectionDirectory {
 
-    /**
-     * Redis 中连接映射键前缀。
-     */
-    private static final String CONNECTION_KEY_PREFIX = "netty:connection:";
-
-    /**
-     * Redis 中节点集合键。
-     */
-    private static final String NODES_KEY = "netty:nodes";
-
-    /**
-     * 目录条目默认过期时间。
-     */
-    private static final long CONNECTION_TTL_HOURS = 1;
-
     private final StringRedisTemplate redisTemplate;
+    private final String nodeId;
+    private final RedisProperties redisProperties;
 
-    public RedisConnectionDirectory(StringRedisTemplate redisTemplate) {
+    public RedisConnectionDirectory(StringRedisTemplate redisTemplate, String nodeId, RedisProperties redisProperties) {
         this.redisTemplate = redisTemplate;
+        this.nodeId = nodeId;
+        this.redisProperties = redisProperties;
     }
 
     @Override
     public boolean registerConnection(String connectionId, String nodeId, String remoteAddress) {
-        if (connectionId == null || nodeId == null || nodeId.isBlank()) {
+        if (connectionId == null) {
             return false;
         }
+        String resolvedNodeId = nodeId == null || nodeId.isBlank() ? this.nodeId : nodeId;
 
         String connectionKey = buildConnectionKey(connectionId);
         Map<String, String> connectionInfo = new HashMap<>();
-        connectionInfo.put("nodeId", nodeId);
+        connectionInfo.put("nodeId", resolvedNodeId);
         connectionInfo.put("remoteAddress", remoteAddress == null ? "unknown" : remoteAddress);
         connectionInfo.put("timestamp", String.valueOf(System.currentTimeMillis()));
 
         redisTemplate.opsForHash().putAll(connectionKey, connectionInfo);
-        redisTemplate.expire(connectionKey, CONNECTION_TTL_HOURS, TimeUnit.HOURS);
+        redisTemplate.expire(connectionKey, redisProperties.getConnectionTtl());
+        refreshNodeHeartbeat(resolvedNodeId);
         return true;
     }
 
@@ -80,25 +74,61 @@ public class RedisConnectionDirectory implements ConnectionDirectory {
 
     @Override
     public List<String> getAllConnectionIds() {
-        Set<String> keys = redisTemplate.keys(CONNECTION_KEY_PREFIX + "*");
-        if (keys == null || keys.isEmpty()) {
-            return new ArrayList<>();
-        }
-
-        List<String> connectionIds = new ArrayList<>();
-        for (String key : keys) {
-            connectionIds.add(key.substring(CONNECTION_KEY_PREFIX.length()));
-        }
-        return connectionIds;
+        String keyPrefix = connectionKeyPrefix();
+        return scanKeys(keyPrefix + "*").stream()
+                .map(key -> key.substring(keyPrefix.length()))
+                .toList();
     }
 
     @Override
     public List<String> getAllNodeIds() {
-        Set<String> nodeIds = redisTemplate.opsForSet().members(NODES_KEY);
-        return nodeIds != null ? new ArrayList<>(nodeIds) : new ArrayList<>();
+        String keyPrefix = nodeKeyPrefix();
+        return scanKeys(keyPrefix + "*").stream()
+                .map(key -> key.substring(keyPrefix.length()))
+                .toList();
     }
 
     private String buildConnectionKey(String connectionId) {
-        return CONNECTION_KEY_PREFIX + connectionId;
+        return connectionKeyPrefix() + connectionId;
+    }
+
+    private String buildNodeKey(String nodeId) {
+        return nodeKeyPrefix() + nodeId;
+    }
+
+    private String connectionKeyPrefix() {
+        return normalizedKeyPrefix() + ":connection:";
+    }
+
+    private String nodeKeyPrefix() {
+        return normalizedKeyPrefix() + ":node:";
+    }
+
+    private String normalizedKeyPrefix() {
+        String keyPrefix = redisProperties.getKeyPrefix();
+        return keyPrefix == null || keyPrefix.isBlank() ? "netty" : keyPrefix;
+    }
+
+    private void refreshNodeHeartbeat(String nodeId) {
+        String nodeKey = buildNodeKey(nodeId);
+        redisTemplate.opsForHash().put(nodeKey, "timestamp", String.valueOf(System.currentTimeMillis()));
+        redisTemplate.expire(nodeKey, redisProperties.getNodeTtl());
+    }
+
+    private List<String> scanKeys(String pattern) {
+        List<String> keys = redisTemplate.execute((RedisConnection connection) -> {
+            List<String> scannedKeys = new ArrayList<>();
+            ScanOptions options = ScanOptions.scanOptions()
+                    .match(pattern)
+                    .count(redisProperties.getScanCount())
+                    .build();
+            try (Cursor<byte[]> cursor = connection.scan(options)) {
+                while (cursor.hasNext()) {
+                    scannedKeys.add(new String(cursor.next(), StandardCharsets.UTF_8));
+                }
+            }
+            return scannedKeys;
+        });
+        return keys == null ? new ArrayList<>() : keys;
     }
 }

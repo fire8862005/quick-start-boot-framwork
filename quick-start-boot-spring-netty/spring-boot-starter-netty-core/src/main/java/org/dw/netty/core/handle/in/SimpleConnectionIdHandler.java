@@ -3,7 +3,7 @@ package org.dw.netty.core.handle.in;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionRegistrationService;

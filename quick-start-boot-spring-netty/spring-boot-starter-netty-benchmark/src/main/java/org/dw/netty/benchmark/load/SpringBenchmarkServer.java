@@ -34,7 +34,7 @@ public class SpringBenchmarkServer implements AutoCloseable {
         properties.put("spring.main.web-application-type", "none");
         properties.put("spring.autoconfigure.exclude", "org.redisson.spring.starter.RedissonAutoConfigurationV2");
         properties.put("netty.enabled", true);
-        properties.put("netty.protocol", scenario.protocol().propertyValue());
+        properties.put("netty.protocol.name", scenario.protocol().propertyValue());
         properties.put("netty.server.host", "127.0.0.1");
         properties.put("netty.server.port", 0);
         properties.put("netty.server.boss-threads", scenario.bossThreads());

@@ -1,13 +1,13 @@
 package org.dw.netty.api.context;
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ChannelAttributes;
 
 import io.netty.channel.ChannelHandlerContext;
 
 /**
  * 连接上下文公开助手。
  * <p>
- * 业务处理器若需要读取当前连接ID，推荐通过该助手访问，而不是直接依赖内部属性常量。
+ * 业务处理器若需要读取当前连接ID，推荐通过该助手访问，而不是直接依赖内部实现类。
  */
 public final class NettyConnectionContext {
 

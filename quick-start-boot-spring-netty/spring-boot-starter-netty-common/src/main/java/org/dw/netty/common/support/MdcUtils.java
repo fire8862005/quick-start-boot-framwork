@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ChannelAttributes;
 import org.slf4j.MDC;
 
 import io.netty.channel.ChannelHandlerContext;

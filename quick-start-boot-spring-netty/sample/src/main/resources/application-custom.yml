@@ -5,7 +5,8 @@ spring:
 
 netty:
   # 关键开关：切换到 sample 自己声明的自定义协议定义。
-  protocol: sample-custom
+  protocol:
+    name: sample-custom
   server:
     host: localhost
     # custom profile 使用独立端口，方便和默认 JSON 示例并行对照。

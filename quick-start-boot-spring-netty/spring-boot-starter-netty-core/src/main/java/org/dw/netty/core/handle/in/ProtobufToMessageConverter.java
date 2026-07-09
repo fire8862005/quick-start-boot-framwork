@@ -4,12 +4,12 @@ import com.google.protobuf.GeneratedMessageV3;
 import java.util.concurrent.TimeUnit;
 
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
-import org.dw.netty.common.constant.ProtocolNames;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.api.protocol.protobuf.generated.MessageEnvelopePayloadExtractor;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;

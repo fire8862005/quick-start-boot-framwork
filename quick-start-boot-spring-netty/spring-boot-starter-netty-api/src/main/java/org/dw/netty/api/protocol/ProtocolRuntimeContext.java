@@ -1,65 +1,36 @@
 package org.dw.netty.api.protocol;
 
-import org.dw.netty.core.handle.in.MessageDispatcherHandler;
-import org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
-
-import io.netty.util.concurrent.EventExecutorGroup;
+import io.netty.channel.ChannelPipeline;
 
 /**
- * 协议运行时上下文公开包装。
+ * 协议运行时上下文公开接口。
  * <p>
- * 自定义协议定义可通过该包装读取框架提供的运行时基础能力，
- * 同时避免直接暴露 core 层实现类给业务侧。
+ * 自定义协议只能通过这些受控方法接入框架公共链路，不能直接依赖 core handler 类型。
  */
-public final class ProtocolRuntimeContext {
-
-    private final org.dw.netty.core.protocol.ProtocolRuntimeContext delegate;
-
-    public ProtocolRuntimeContext(org.dw.netty.core.protocol.ProtocolRuntimeContext delegate) {
-        this.delegate = delegate;
-    }
-
-    public EventExecutorGroup businessGroup() {
-        return delegate.businessGroup();
-    }
-
-    public org.dw.netty.core.handle.in.MessageDispatchPreparationHandler messageDispatchPreparationHandler() {
-        return delegate.messageDispatchPreparationHandler();
-    }
-
-    public MessageDispatcherHandler messageDispatcherHandler() {
-        return delegate.messageDispatcherHandler();
-    }
-
-    public org.dw.netty.core.handle.in.GlobalExceptionHandler globalExceptionHandler() {
-        return delegate.globalExceptionHandler();
-    }
-
-    public org.dw.netty.common.handle.out.OutboundLoggingHandler outboundLoggingHandler() {
-        return delegate.outboundLoggingHandler();
-    }
-
-    public org.dw.netty.common.handle.out.OutboundExceptionHandler outboundExceptionHandler() {
-        return delegate.outboundExceptionHandler();
-    }
-
-    public org.dw.netty.core.handle.out.OutboundWriteMetricsHandler outboundWriteMetricsHandler() {
-        return delegate.outboundWriteMetricsHandler();
-    }
-
-    public OutboundMessageInterceptorHandler outboundMessageInterceptorHandler() {
-        return delegate.outboundMessageInterceptorHandler();
-    }
-
-    public ProtocolMessageMapperRegistry protocolMessageMapperRegistry() {
-        return delegate.protocolMessageMapperRegistry();
-    }
+public interface ProtocolRuntimeContext {
 
     /**
-     * 仅供 API 适配层内部把公开包装还原回 core 上下文时使用。
+     * 添加统一业务消息分发链路。
      */
-    org.dw.netty.core.protocol.ProtocolRuntimeContext unwrap() {
-        return delegate;
-    }
+    void addBusinessMessageDispatch(ChannelPipeline pipeline);
+
+    /**
+     * 添加全局异常处理器。
+     */
+    void addGlobalExceptionHandler(ChannelPipeline pipeline);
+
+    /**
+     * 添加出站异常处理器。
+     */
+    void addOutboundExceptionHandler(ChannelPipeline pipeline);
+
+    /**
+     * 添加协议出站后的公共出站链路。
+     */
+    void addOutboundInfrastructure(ChannelPipeline pipeline);
+
+    /**
+     * 返回公开协议消息映射注册表。
+     */
+    ProtocolMessageMapperRegistry protocolMessageMapperRegistry();
 }

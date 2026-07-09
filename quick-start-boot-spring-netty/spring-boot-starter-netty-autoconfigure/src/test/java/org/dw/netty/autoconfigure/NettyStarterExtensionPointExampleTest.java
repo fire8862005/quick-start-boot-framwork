@@ -2,21 +2,23 @@ package org.dw.netty.autoconfigure;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.api.inbound.InboundMessageInterceptor;
-import org.dw.netty.common.message.AbstractMessage;
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.AbstractMessage;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
+import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.dw.netty.core.message.InboundMessageInterceptorRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
-import org.dw.netty.core.message.OutboundMessageInterceptor;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapper;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
+import org.dw.netty.api.outbound.OutboundMessageInterceptor;
+import org.dw.netty.api.protocol.ProtocolMessageMapper;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.dw.netty.core.server.NettyServer;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -43,11 +45,11 @@ class NettyStarterExtensionPointExampleTest {
         contextRunner
                 .withUserConfiguration(MessageProcessorExtensionConfiguration.class)
                 .withPropertyValues(
-                        "netty.protocol=string",
+                        "netty.protocol.name=string",
                         "netty.metrics.enabled=false",
                         "netty.health-check-enabled=false")
                 .run(context -> {
-                    assertThat(context.getBean(org.dw.netty.core.message.MessageProcessorRegistry.class).size()).isEqualTo(1);
+                    assertThat(context.getBean(MessageProcessorRegistry.class).size()).isEqualTo(1);
                     verify(context.getBean(NettyServer.class)).start();
                 });
     }
@@ -57,7 +59,7 @@ class NettyStarterExtensionPointExampleTest {
         contextRunner
                 .withUserConfiguration(ProtobufMapperExtensionConfiguration.class)
                 .withPropertyValues(
-                        "netty.protocol=protobuf",
+                        "netty.protocol.name=protobuf",
                         "netty.metrics.enabled=false",
                         "netty.health-check-enabled=false")
                 .run(context -> {
@@ -74,7 +76,7 @@ class NettyStarterExtensionPointExampleTest {
         contextRunner
                 .withUserConfiguration(OutboundInterceptorExtensionConfiguration.class)
                 .withPropertyValues(
-                        "netty.protocol=string",
+                        "netty.protocol.name=string",
                         "netty.metrics.enabled=false",
                         "netty.health-check-enabled=false",
                         "netty.outbound.interceptor.enabled=true")
@@ -90,7 +92,7 @@ class NettyStarterExtensionPointExampleTest {
         contextRunner
                 .withUserConfiguration(InboundInterceptorExtensionConfiguration.class)
                 .withPropertyValues(
-                        "netty.protocol=string",
+                        "netty.protocol.name=string",
                         "netty.metrics.enabled=false",
                         "netty.health-check-enabled=false")
                 .run(context -> {
@@ -106,7 +108,7 @@ class NettyStarterExtensionPointExampleTest {
         contextRunner
                 .withUserConfiguration(OpsExtensionConfiguration.class)
                 .withPropertyValues(
-                        "netty.protocol=string",
+                        "netty.protocol.name=string",
                         "netty.metrics.enabled=true",
                         "netty.health-check-enabled=true")
                 .run(context -> {
@@ -126,7 +128,13 @@ class NettyStarterExtensionPointExampleTest {
     @Configuration(proxyBeanMethods = false)
     static class TestInfrastructureConfiguration {
         @Bean(name = "businessGroup") EventExecutorGroup businessGroup() { return Mockito.mock(EventExecutorGroup.class); }
-        @Bean NettyServer nettyServer() { return Mockito.mock(NettyServer.class); }
+        @Bean
+        NettyServer nettyServer() {
+            NettyServer nettyServer = Mockito.mock(NettyServer.class);
+            when(nettyServer.isAutoStartup()).thenReturn(true);
+            when(nettyServer.getPhase()).thenReturn(Integer.MAX_VALUE);
+            return nettyServer;
+        }
     }
 
     @Configuration(proxyBeanMethods = false)

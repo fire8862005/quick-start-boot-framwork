@@ -3,7 +3,7 @@ package org.dw.netty.benchmark.micro;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.TimeUnit;
 
-import org.dw.netty.core.message.AbstractCommandProcessor;
+import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageDispatchService;
 import org.dw.netty.core.message.MessageProcessorRegistry;
 import org.openjdk.jmh.annotations.Benchmark;
@@ -38,14 +38,14 @@ public class StringDecodeDispatchBenchmark {
     @Setup(Level.Trial)
     public void setup() {
         MessageProcessorRegistry registry = new MessageProcessorRegistry();
-        registry.register(new AbstractCommandProcessor<org.dw.netty.common.message.StringMessage>() {
+        registry.register(new AbstractCommandProcessor<org.dw.netty.api.message.StringMessage>() {
             @Override
-            protected void doHandle(ChannelHandlerContext ctx, org.dw.netty.common.message.StringMessage message) {
+            protected void doHandle(ChannelHandlerContext ctx, org.dw.netty.api.message.StringMessage message) {
             }
 
             @Override
-            public Class<org.dw.netty.common.message.StringMessage> getMessageType() {
-                return org.dw.netty.common.message.StringMessage.class;
+            public Class<org.dw.netty.api.message.StringMessage> getMessageType() {
+                return org.dw.netty.api.message.StringMessage.class;
             }
         });
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
@@ -56,7 +56,7 @@ public class StringDecodeDispatchBenchmark {
                 new ChannelInboundHandlerAdapter() {
                     @Override
                     public void channelRead(ChannelHandlerContext ctx, Object msg) {
-                        dispatchService.dispatch(ctx, (org.dw.netty.common.message.Message) msg);
+                        dispatchService.dispatch(ctx, (org.dw.netty.api.message.Message) msg);
                     }
                 });
         payload = ("benchmark-string-payload" + System.lineSeparator()).getBytes(StandardCharsets.UTF_8);

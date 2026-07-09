@@ -3,7 +3,8 @@ package org.dw.netty.core.message;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.dw.netty.common.message.AbstractMessage;
+import org.dw.netty.api.message.AbstractMessage;
+import org.dw.netty.api.processor.MessageProcessor;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.ChannelHandlerContext;

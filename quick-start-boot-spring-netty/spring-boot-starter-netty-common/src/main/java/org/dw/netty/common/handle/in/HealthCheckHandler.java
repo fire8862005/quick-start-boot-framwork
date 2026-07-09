@@ -1,7 +1,7 @@
 package org.dw.netty.common.handle.in;
 
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.common.support.NettyProperties;
 

@@ -3,7 +3,9 @@ package org.dw.netty.core.protocol.support;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.ProtocolMessageMapper;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.junit.jupiter.api.Test;
@@ -30,7 +32,7 @@ class ProtocolMessageMapperRegistryTest {
     void shouldFailWhenNoMapperMatches() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         ProtocolMessageMapperRegistry registry = new ProtocolMessageMapperRegistry(
-                new NettyRuntimeMetricsRecorder(meterRegistry));
+                new NettyRuntimeMetricsRecorder(meterRegistry)::recordMapperFailure);
         registry.register(new DisabledHeartbeatMapper());
 
         assertThatThrownBy(() -> registry.performExactlyOnce(
@@ -52,7 +54,7 @@ class ProtocolMessageMapperRegistryTest {
     void shouldFailWhenMultipleMappersMatch() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         ProtocolMessageMapperRegistry registry = new ProtocolMessageMapperRegistry(
-                new NettyRuntimeMetricsRecorder(meterRegistry));
+                new NettyRuntimeMetricsRecorder(meterRegistry)::recordMapperFailure);
         registry.register(new HeartbeatMapper());
         registry.register(new AnotherHeartbeatMapper());
 
@@ -71,7 +73,7 @@ class ProtocolMessageMapperRegistryTest {
                 .count()).isEqualTo(1.0);
     }
 
-    private static final class TestMessage extends org.dw.netty.common.message.AbstractMessage {
+    private static final class TestMessage extends org.dw.netty.api.message.AbstractMessage {
 
         private final String clientId;
 

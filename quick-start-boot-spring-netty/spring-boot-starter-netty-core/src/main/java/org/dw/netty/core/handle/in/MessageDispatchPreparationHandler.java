@@ -1,6 +1,6 @@
 package org.dw.netty.core.handle.in;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 
 import io.netty.channel.ChannelHandler.Sharable;
 import io.netty.channel.ChannelHandlerContext;

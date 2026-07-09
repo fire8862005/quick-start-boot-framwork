@@ -1,10 +1,10 @@
 package org.dw.netty.core.protocol.defaults;
 
-import org.dw.netty.common.constant.ProtocolNames;
-import org.dw.netty.core.protocol.AbstractProtocolDefinition;
-import org.dw.netty.core.protocol.ProtocolErrorContext;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.AbstractProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolErrorResponseSupport;
-import org.dw.netty.core.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
 
 /**
  * 默认 `binary` 协议覆盖基类。

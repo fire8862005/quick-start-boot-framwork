@@ -1,30 +1,49 @@
 package org.dw.netty.api.message;
 
+import java.util.UUID;
+
+import lombok.Getter;
+import lombok.Setter;
+
 /**
- * 统一业务消息公开基类。
+ * 公开消息抽象基类。
  * <p>
- * 业务消息默认推荐继承该基类，而不是直接依赖框架内部实现包。
+ * 提供 ID、时间戳和运行时消息类型的默认实现，业务消息可直接继承。
  */
-public abstract class AbstractMessage extends org.dw.netty.common.message.AbstractMessage implements Message {
+@Getter
+@Setter
+public abstract class AbstractMessage implements Message {
 
     /**
-     * 默认构造函数。
+     * 消息唯一标识。
      */
+    private String id;
+
+    /**
+     * 消息创建时间戳。
+     */
+    private long timestamp;
+
     protected AbstractMessage() {
-        super();
+        this(UUID.randomUUID().toString(), System.currentTimeMillis());
     }
 
-    /**
-     * 使用指定消息ID构造。
-     */
     protected AbstractMessage(String id) {
-        super(id);
+        this(id, System.currentTimeMillis());
     }
 
-    /**
-     * 使用指定消息ID和时间戳构造。
-     */
     protected AbstractMessage(String id, long timestamp) {
-        super(id, timestamp);
+        this.id = id;
+        this.timestamp = timestamp;
+    }
+
+    @Override
+    public Class<? extends Message> getMessageType() {
+        return getClass();
+    }
+
+    @Override
+    public String getTraceId() {
+        return null;
     }
 }

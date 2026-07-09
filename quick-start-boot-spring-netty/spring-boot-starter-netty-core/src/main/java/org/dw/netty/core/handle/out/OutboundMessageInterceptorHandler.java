@@ -6,9 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.message.Message;
-import org.dw.netty.core.message.OutboundMessageInterceptor;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.message.Message;
+import org.dw.netty.api.outbound.OutboundMessageInterceptor;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import io.netty.channel.ChannelHandler;

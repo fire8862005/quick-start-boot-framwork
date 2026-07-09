@@ -3,8 +3,8 @@ package org.dw.netty.autoconfigure;
 import java.util.Map;
 
 import org.dw.netty.api.inbound.InboundMessageInterceptor;
-import org.dw.netty.common.message.Message;
-import org.dw.netty.core.message.InboundInterceptorFailurePolicy;
+import org.dw.netty.api.message.Message;
+import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.core.message.InboundMessageInterceptorDelegate;
 import org.dw.netty.core.message.InboundMessageInterceptorRegistry;
 import org.springframework.beans.factory.InitializingBean;

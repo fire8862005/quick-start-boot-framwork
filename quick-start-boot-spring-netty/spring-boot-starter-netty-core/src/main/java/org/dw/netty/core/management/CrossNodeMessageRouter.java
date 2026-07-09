@@ -2,7 +2,7 @@ package org.dw.netty.core.management;
 
 import java.util.List;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 
 /**
  * 跨节点消息路由器。

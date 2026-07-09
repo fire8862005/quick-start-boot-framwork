@@ -2,7 +2,7 @@ package org.dw.netty.benchmark.app;
 
 import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.api.processor.AbstractRequestProcessor;
-import org.dw.netty.common.message.StringMessage;
+import org.dw.netty.api.message.StringMessage;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,13 +12,13 @@ import io.netty.channel.ChannelHandlerContext;
 /**
  * benchmark 消息处理器配置。
  * <p>
- * 通过 `benchmark.mode` 与 `netty.protocol` 决定启用哪组最小处理器。
+ * 通过 `benchmark.mode` 与 `netty.protocol.name` 决定启用哪组最小处理器。
  */
 @Configuration(proxyBeanMethods = false)
 public class BenchmarkProcessorConfiguration {
 
     @Bean
-    @ConditionalOnExpression("'${netty.protocol}' == 'json' && '${benchmark.mode}' == 'command'")
+    @ConditionalOnExpression("'${netty.protocol.name}' == 'json' && '${benchmark.mode}' == 'command'")
     AbstractCommandProcessor<JsonBenchmarkCommandMessage> jsonBenchmarkCommandProcessor() {
         return new AbstractCommandProcessor<>() {
             @Override
@@ -28,7 +28,7 @@ public class BenchmarkProcessorConfiguration {
     }
 
     @Bean
-    @ConditionalOnExpression("'${netty.protocol}' == 'json' && '${benchmark.mode}' == 'request'")
+    @ConditionalOnExpression("'${netty.protocol.name}' == 'json' && '${benchmark.mode}' == 'request'")
     AbstractRequestProcessor<JsonBenchmarkRequestMessage, BenchmarkAckMessage> jsonBenchmarkRequestProcessor() {
         return new AbstractRequestProcessor<>() {
             @Override
@@ -42,7 +42,7 @@ public class BenchmarkProcessorConfiguration {
     }
 
     @Bean
-    @ConditionalOnExpression("'${netty.protocol}' == 'string' && '${benchmark.mode}' == 'command'")
+    @ConditionalOnExpression("'${netty.protocol.name}' == 'string' && '${benchmark.mode}' == 'command'")
     AbstractCommandProcessor<StringMessage> stringBenchmarkCommandProcessor() {
         return new AbstractCommandProcessor<>() {
             @Override
@@ -57,7 +57,7 @@ public class BenchmarkProcessorConfiguration {
     }
 
     @Bean
-    @ConditionalOnExpression("'${netty.protocol}' == 'string' && '${benchmark.mode}' == 'request'")
+    @ConditionalOnExpression("'${netty.protocol.name}' == 'string' && '${benchmark.mode}' == 'request'")
     AbstractRequestProcessor<StringMessage, BenchmarkAckMessage> stringBenchmarkRequestProcessor() {
         return new AbstractRequestProcessor<>() {
             @Override

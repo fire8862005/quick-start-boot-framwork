@@ -19,6 +19,20 @@ public class RawBinaryDecoder extends ByteToMessageDecoder {
 
     private static final byte MAGIC_0 = (byte) 0xB1;
     private static final byte MAGIC_1 = (byte) 0xB2;
+    private static final int DEFAULT_MAX_FRAME_LENGTH = 1024 * 1024;
+
+    private final int maxFrameLength;
+
+    public RawBinaryDecoder() {
+        this(DEFAULT_MAX_FRAME_LENGTH);
+    }
+
+    public RawBinaryDecoder(int maxFrameLength) {
+        if (maxFrameLength <= 0) {
+            throw new IllegalArgumentException("maxFrameLength must be greater than 0");
+        }
+        this.maxFrameLength = maxFrameLength;
+    }
 
     @Override
     protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
@@ -33,7 +47,7 @@ public class RawBinaryDecoder extends ByteToMessageDecoder {
         }
 
         int length = in.getInt(readerIndex + 2);
-        if (length < 0 || length > 1024 * 1024) { // 安全校验
+        if (length < 0 || length > maxFrameLength) { // 安全校验
             ctx.close();
             return;
         }

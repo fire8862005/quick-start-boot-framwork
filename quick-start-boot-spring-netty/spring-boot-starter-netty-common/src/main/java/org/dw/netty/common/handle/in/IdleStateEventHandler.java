@@ -3,8 +3,8 @@ package org.dw.netty.common.handle.in;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.message.HeartbeatMessage;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.message.HeartbeatMessage;
 import org.dw.netty.common.support.HeartbeatUtils;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.common.support.NettyProperties;

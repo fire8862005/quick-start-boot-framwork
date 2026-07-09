@@ -5,7 +5,7 @@
 
 ## 1. 当前定位
 
-- **静态单协议优先**：启动时通过 `netty.protocol` 明确指定协议，不再在运行时自动猜测协议。
+- **静态单协议优先**：启动时通过 `netty.protocol.name` 明确指定协议，不再在运行时自动猜测协议。
 - **框架与业务解耦**：框架不再内置登录、聊天、用户、会话等业务语义。
 - **统一协议运行时出口**：默认内置常用协议，也支持通过公开 SPI 新增协议或覆盖默认协议。
 - **异常与观测内建**：统一异常上下文、协议错误响应、日志字段和指标出口。
@@ -95,7 +95,8 @@
 ```yaml
 netty:
   enabled: true
-  protocol: json
+  protocol:
+    name: json
   server:
     host: 0.0.0.0
     port: 9090
@@ -159,7 +160,8 @@ public class DemoApplication {
 
 ```yaml
 netty:
-  protocol: json
+  protocol:
+    name: json
 ```
 
 适用场景：
@@ -170,7 +172,7 @@ netty:
 - `binary`：原始二进制帧
 - `http`：管理与探活
 
-当前 `protobuf` 默认信封的 payload 提取器由仓库统一的 `quick-start-boot-codegen-*` 模块在 `spring-boot-starter-netty-core` 编译期生成。扩展新的 Protobuf 信封时，业务模块只需要依赖 `quick-start-boot-codegen-annotations` 并在本模块的 `maven-compiler-plugin.annotationProcessorPaths` 中显式启用 `quick-start-boot-codegen-processor`，不要再接入旧的处理器模块。
+当前 `protobuf` 默认信封的 payload 提取器由仓库统一的 `quick-start-boot-codegen-*` 模块在 `spring-boot-starter-netty-core` 编译期生成。扩展新的 Protobuf 信封时，业务模块只需要依赖 `quick-start-boot-codegen-annotations`，并在本模块的 `maven-compiler-plugin.annotationProcessorPaths` 中显式启用 `quick-start-boot-codegen-processor`。
 
 ### 6.2 覆盖默认协议
 
@@ -267,9 +269,29 @@ public class CustomProtocolDefinition extends AbstractProtocolDefinition {
 ### 8.1 核心配置
 
 - `netty.enabled`
-- `netty.protocol`
+- `netty.protocol.name`
+- `netty.protocol.http-max-content-length`
+- `netty.protocol.string-max-frame-length`
+- `netty.protocol.json-max-frame-length`
+- `netty.protocol.binary-max-frame-length`
 - `netty.server.*`
 - `netty.connection.*`
+
+协议配置统一放在 `netty.protocol.*` 下。`name` 选择静态协议；各类 `*-max-*-length`
+使用 `DataSize` 表达运行时帧大小，非法值会在启动期失败，避免协议处理链携带隐藏默认值。
+
+### 8.1.1 连接配置说明
+
+- `netty.connection.mode`：`SIMPLE` 或 `DISTRIBUTED`
+- `netty.connection.storage-type`：分布式目录后端，当前真实分布式模式使用 `REDIS`
+- `netty.connection.redis.key-prefix`：Redis key 前缀，默认 `netty`
+- `netty.connection.redis.connection-ttl`：连接 key TTL，默认 `1h`
+- `netty.connection.redis.node-ttl`：节点心跳 key TTL，默认 `1h`
+- `netty.connection.redis.scan-count`：Redis `SCAN` 批量读取数量，默认 `1000`
+
+`SIMPLE` 使用本地连接目录和 no-op 跨节点路由；`DISTRIBUTED + REDIS` 必须同时具备
+`StringRedisTemplate` 和真实 `CrossNodeMessageRouter` Bean，否则启动直接失败。框架不再用本地目录
+冒充分布式能力，也不会使用 Redis `keys()` 扫描连接目录。
 
 ### 8.2 可选扩展
 
@@ -297,7 +319,9 @@ quick:
         safe-number-to-string: true
 
 netty:
-  protocol: json
+  protocol:
+    name: json
+    json-max-frame-length: 1MB
   jackson:
     enable-message-subtype-scan: true
   message-scan-base-package: com.example.demo.message

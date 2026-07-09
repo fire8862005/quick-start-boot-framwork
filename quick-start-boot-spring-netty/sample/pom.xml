@@ -82,6 +82,21 @@
                         </path>
                         <path>
                             <groupId>org.dw</groupId>
+                            <artifactId>quick-start-boot-codegen-annotations</artifactId>
+                            <version>${quick-start-boot-codegen-annotations.version}</version>
+                        </path>
+                        <path>
+                            <groupId>com.squareup</groupId>
+                            <artifactId>javapoet</artifactId>
+                            <version>${javapoet.version}</version>
+                        </path>
+                        <path>
+                            <groupId>com.google.protobuf</groupId>
+                            <artifactId>protobuf-java</artifactId>
+                            <version>${protobuf-java.version}</version>
+                        </path>
+                        <path>
+                            <groupId>org.dw</groupId>
                             <artifactId>quick-start-boot-codegen-processor</artifactId>
                             <version>${quick-start-boot-codegen-processor.version}</version>
                         </path>

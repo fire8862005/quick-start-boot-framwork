@@ -10,7 +10,7 @@ import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Map;
 
-import org.dw.netty.common.message.StringMessage;
+import org.dw.netty.api.message.StringMessage;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.junit.jupiter.api.Test;
 

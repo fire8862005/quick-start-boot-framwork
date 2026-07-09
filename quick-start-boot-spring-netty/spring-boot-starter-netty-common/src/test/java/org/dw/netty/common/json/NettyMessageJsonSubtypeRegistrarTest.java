@@ -7,7 +7,7 @@ import java.util.Map;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.NettyProperties;
 import org.junit.jupiter.api.Test;
 

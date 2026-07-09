@@ -3,10 +3,10 @@ package org.dw.netty.common.codec;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.metrics.NettyMetricsRecorder;
-import org.dw.netty.common.message.StringMessage;
+import org.dw.netty.api.message.StringMessage;
 import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.channel.ChannelHandler.Sharable;

@@ -2,7 +2,7 @@ package org.dw.netty.common.handle;
 
 import java.security.SecureRandom;
 
-import org.dw.netty.common.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.channel.ChannelHandlerContext;

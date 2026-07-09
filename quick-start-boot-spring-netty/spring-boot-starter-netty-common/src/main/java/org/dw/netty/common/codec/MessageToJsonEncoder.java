@@ -2,7 +2,7 @@ package org.dw.netty.common.codec;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.common.message.Message;
+import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.MdcUtils;
 
 import io.netty.buffer.ByteBuf;

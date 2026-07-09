@@ -1,8 +1,16 @@
 package org.dw.netty.common.support;
 
-import org.dw.netty.common.constant.ProtocolNames;
+import java.time.Duration;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.NestedConfigurationProperty;
+import org.springframework.util.unit.DataSize;
+import org.springframework.validation.annotation.Validated;
 
 import lombok.Data;
 
@@ -16,6 +24,7 @@ import lombok.Data;
  * @date 2024/03/19
  */
 @Data
+@Validated
 @ConfigurationProperties(prefix = "netty")
 public class NettyProperties {
 
@@ -31,21 +40,23 @@ public class NettyProperties {
     private boolean enabled = true;
 
     /**
-     * 静态协议名称
-     * <p>
-     * 框架默认使用单协议模式，默认协议为 {@code string}。
-     */
-    private String protocol = ProtocolNames.STRING;
-
-    /**
      * 服务器配置。
      */
     @NestedConfigurationProperty
+    @Valid
     private ServerProperties server = new ServerProperties();
+
+    /**
+     * 协议配置。
+     */
+    @NestedConfigurationProperty
+    @Valid
+    private ProtocolProperties protocol = new ProtocolProperties();
 
     /**
      * 连接管理配置。
      */
+    @Valid
     private ConnectionProperties connection = new ConnectionProperties();
 
     /**
@@ -181,6 +192,54 @@ public class NettyProperties {
          */
         private boolean epollEnabled = true;
     }
+
+    /**
+     * 协议编解码运行参数。
+     */
+    @Data
+    public static class ProtocolProperties {
+        /**
+         * 静态协议名称。
+         */
+        @NotNull
+        private String name = ProtocolNames.STRING;
+
+        /**
+         * HTTP 聚合最大内容长度。
+         */
+        @NotNull
+        private DataSize httpMaxContentLength = DataSize.ofMegabytes(1);
+
+        /**
+         * string 协议最大单帧长度。
+         */
+        @NotNull
+        private DataSize stringMaxFrameLength = DataSize.ofKilobytes(8);
+
+        /**
+         * JSON 协议最大单帧长度。
+         */
+        @NotNull
+        private DataSize jsonMaxFrameLength = DataSize.ofMegabytes(1);
+
+        /**
+         * binary 协议最大单帧长度。
+         */
+        @NotNull
+        private DataSize binaryMaxFrameLength = DataSize.ofMegabytes(1);
+
+        @AssertTrue(message = "protocol frame sizes must be greater than 0")
+        public boolean isFrameSizesValid() {
+            return isPositive(httpMaxContentLength)
+                    && isPositive(stringMaxFrameLength)
+                    && isPositive(jsonMaxFrameLength)
+                    && isPositive(binaryMaxFrameLength);
+        }
+
+        private boolean isPositive(DataSize dataSize) {
+            return dataSize != null && dataSize.toBytes() > 0;
+        }
+    }
     
     /**
      * 空闲时间检测配置
@@ -303,6 +362,50 @@ public class NettyProperties {
          * - REDIS: 使用Redis作为分布式存储
          */
         private StorageType storageType = StorageType.LOCAL;
+
+        /**
+         * Redis 连接目录配置。
+         */
+        @NestedConfigurationProperty
+        @Valid
+        private RedisProperties redis = new RedisProperties();
+
+        @Data
+        public static class RedisProperties {
+            /**
+             * Redis key 前缀，用于隔离不同应用的连接目录。
+             */
+            private String keyPrefix = "netty";
+
+            /**
+             * 连接目录条目过期时间。
+             */
+            @NotNull
+            private Duration connectionTtl = Duration.ofHours(1);
+
+            /**
+             * 节点心跳 key 过期时间。
+             */
+            @NotNull
+            private Duration nodeTtl = Duration.ofHours(1);
+
+            /**
+             * SCAN 每批读取数量。
+             */
+            @Min(1)
+            private long scanCount = 1000;
+
+            @AssertTrue(message = "redis ttl values must be greater than 0")
+            public boolean isTtlValid() {
+                return connectionTtl != null
+                        && !connectionTtl.isZero()
+                        && !connectionTtl.isNegative()
+                        && nodeTtl != null
+                        && !nodeTtl.isZero()
+                        && !nodeTtl.isNegative();
+            }
+        }
+
         /**
          * 连接管理模式枚举
          */

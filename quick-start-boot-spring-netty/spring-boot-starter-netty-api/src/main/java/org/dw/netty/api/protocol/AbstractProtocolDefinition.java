@@ -1,45 +1,76 @@
 package org.dw.netty.api.protocol;
 
+import org.dw.netty.api.constant.ChannelAttributes;
+
+import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
+import io.netty.channel.socket.SocketChannel;
+import io.netty.util.concurrent.EventExecutorGroup;
+import lombok.extern.slf4j.Slf4j;
 
 /**
- * 自定义协议定义公开基类。
+ * 协议定义公开基类。
  * <p>
- * 业务侧若需新增协议，推荐继承该基类；若需覆盖框架默认协议，则应继承对应默认协议覆盖基类。
+ * 固化公共 pipeline 顺序，业务侧只实现协议专属入站、出站和错误响应。
  */
-public abstract class AbstractProtocolDefinition extends org.dw.netty.core.protocol.AbstractProtocolDefinition
-        implements ProtocolDefinition {
+@Slf4j
+public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
+
+    private final ProtocolMetadata metadata;
 
     protected AbstractProtocolDefinition(String protocolName,
                                          ProtocolMessageExchangePattern messageExchangePattern,
                                          boolean businessMessageProtocol) {
-        super(protocolName,
-                org.dw.netty.core.protocol.ProtocolMessageExchangePattern.valueOf(messageExchangePattern.name()),
-                businessMessageProtocol);
+        this.metadata = new ProtocolMetadata(protocolName, messageExchangePattern, businessMessageProtocol);
     }
 
     @Override
-    protected final void addProtocolSpecificInboundHandlers(
-            ChannelPipeline pipeline,
-            org.dw.netty.core.protocol.ProtocolRuntimeContext context) {
-        addProtocolSpecificInboundHandlers(pipeline, new ProtocolRuntimeContext(context));
+    public final ProtocolMetadata metadata() {
+        return metadata;
     }
 
     @Override
-    protected final void addProtocolSpecificOutboundHandlers(
-            ChannelPipeline pipeline,
-            org.dw.netty.core.protocol.ProtocolRuntimeContext context) {
-        addProtocolSpecificOutboundHandlers(pipeline, new ProtocolRuntimeContext(context));
+    public final void configure(SocketChannel ch, ProtocolRuntimeContext context) {
+        ChannelPipeline pipeline = ch.pipeline();
+        ch.attr(ChannelAttributes.PROTOCOL_TYPE).set(metadata.protocolName());
+        log.debug("Configuring {} pipeline", metadata.protocolName());
+        configureInboundHandlers(pipeline, context);
+        configureOutboundHandlers(pipeline, context);
+        log.debug("Configured {} pipeline", metadata.protocolName());
     }
 
-    @Override
-    public final Object buildErrorResponse(org.dw.netty.core.protocol.ProtocolErrorContext context) {
-        return buildErrorResponse(new ProtocolErrorContext(context));
+    protected void configureInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+        addProtocolSpecificInboundHandlers(pipeline, context);
+        if (usesBusinessMessageDispatch()) {
+            context.addBusinessMessageDispatch(pipeline);
+        }
+        context.addGlobalExceptionHandler(pipeline);
+    }
+
+    protected void configureOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+        context.addOutboundExceptionHandler(pipeline);
+        addProtocolSpecificOutboundHandlers(pipeline, context);
+        context.addOutboundInfrastructure(pipeline);
+    }
+
+    protected boolean usesBusinessMessageDispatch() {
+        return metadata.businessMessageProtocol()
+                && metadata.messageExchangePattern() == ProtocolMessageExchangePattern.BUSINESS_MESSAGE;
     }
 
     protected abstract void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context);
 
     protected abstract void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context);
 
-    protected abstract Object buildErrorResponse(ProtocolErrorContext context);
+    protected void addHandler(ChannelPipeline pipeline, EventExecutorGroup executorGroup, String name, ChannelHandler handler) {
+        if (executorGroup == null) {
+            addHandler(pipeline, name, handler);
+            return;
+        }
+        pipeline.addLast(executorGroup, name, handler);
+    }
+
+    protected void addHandler(ChannelPipeline pipeline, String name, ChannelHandler handler) {
+        pipeline.addLast(name, handler);
+    }
 }

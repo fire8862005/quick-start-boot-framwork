@@ -1,7 +1,7 @@
 package org.dw.netty.core.config;
 
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
-import org.dw.netty.common.constant.ProtocolNames;
+import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.handle.ThrottleHandler;
 import org.dw.netty.common.handle.in.HealthCheckHandler;
 import org.dw.netty.common.handle.in.HttpServerHandler;
@@ -22,9 +22,9 @@ import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.MessageDispatchService;
+import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
 import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistrar;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistry;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -161,7 +161,10 @@ public class NettyHandlerConfiguration {
             @org.springframework.beans.factory.annotation.Autowired(required = false)
             NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         // 协议原生对象 -> 统一 Message 的映射关系统一走这里，避免散落在各协议定义中。
-        return new ProtocolMessageMapperRegistry(nettyRuntimeMetricsRecorder);
+        if (nettyRuntimeMetricsRecorder == null) {
+            return new ProtocolMessageMapperRegistry();
+        }
+        return new ProtocolMessageMapperRegistry(nettyRuntimeMetricsRecorder::recordMapperFailure);
     }
 
     @Bean

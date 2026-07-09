@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.fasterxml.jackson.annotation.JsonTypeName;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import org.dw.netty.common.message.AbstractMessage;
+import org.dw.netty.api.message.AbstractMessage;
 import org.junit.jupiter.api.Test;
 
 import io.netty.handler.codec.DecoderException;

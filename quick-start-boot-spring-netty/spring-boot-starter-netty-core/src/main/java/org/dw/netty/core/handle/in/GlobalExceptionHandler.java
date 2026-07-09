@@ -3,11 +3,11 @@ package org.dw.netty.core.handle.in;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 
-import org.dw.netty.common.constant.ChannelAttributes;
-import org.dw.netty.common.constant.ProtocolNames;
-import org.dw.netty.core.protocol.ProtocolDefinition;
+import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.protocol.ProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.ProtocolErrorContext;
 import org.springframework.util.StringUtils;
 
 import io.netty.channel.ChannelHandler;
