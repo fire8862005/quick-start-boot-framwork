@@ -1,8 +1,7 @@
 @echo off
 setlocal
 
-REM 这里直接使用 PowerShell 发 HTTP 请求，方便把 JSON 响应完整打印出来。
-REM v3 / v5 sample 均使用版本专属 Paho RawClient，不再包含 Spring Integration 生命周期入口。
+REM Use PowerShell to call both sample APIs and print complete JSON responses.
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ErrorActionPreference='Stop';" ^
@@ -16,9 +15,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  Invoke-RestMethod ($base + '/summary') | ConvertTo-Json -Depth 8;" ^
   "  Write-Host ('==== ' + $sample.Name + ' protocol send ====');" ^
   "  Invoke-RestMethod -Method Post ($base + '/protocol/send?deviceId=demo-' + $sample.Name + '&body=hello-' + $sample.Name) | ConvertTo-Json -Depth 8;" ^
+  "  Write-Host ('==== ' + $sample.Name + ' raw subscribe ====');" ^
+  "  Invoke-RestMethod -Method Post ($base + '/raw/subscribe?topic=sample/' + $sample.Name + '/raw&qos=1') | ConvertTo-Json -Depth 8;" ^
+  "  Write-Host ('==== ' + $sample.Name + ' raw publish ====');" ^
+  "  Invoke-RestMethod -Method Post ($base + '/raw/publish?deviceId=raw-' + $sample.Name + '&body=raw-hello-' + $sample.Name) | ConvertTo-Json -Depth 8;" ^
   "  Start-Sleep -Milliseconds 800;" ^
   "  Write-Host ('==== ' + $sample.Name + ' received ====');" ^
   "  Invoke-RestMethod ($base + '/received') | ConvertTo-Json -Depth 8;" ^
   "  Write-Host ('==== ' + $sample.Name + ' failures ====');" ^
   "  Invoke-RestMethod ($base + '/failures') | ConvertTo-Json -Depth 8;" ^
   "}"
+
+exit /b %errorlevel%

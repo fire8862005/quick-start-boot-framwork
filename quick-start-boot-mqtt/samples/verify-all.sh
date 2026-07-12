@@ -19,6 +19,14 @@ for sample in "${samples[@]}"; do
   echo "==== ${name} protocol send ===="
   curl -s -X POST "${base}/protocol/send?deviceId=demo-${name}&body=hello-${name}"
   echo
+
+  echo "==== ${name} raw subscribe ===="
+  curl -s -X POST "${base}/raw/subscribe?topic=sample/${name}/raw&qos=1"
+  echo
+
+  echo "==== ${name} raw publish ===="
+  curl -s -X POST "${base}/raw/publish?deviceId=raw-${name}&body=raw-hello-${name}"
+  echo
   sleep 1
 
   echo "==== ${name} received ===="
