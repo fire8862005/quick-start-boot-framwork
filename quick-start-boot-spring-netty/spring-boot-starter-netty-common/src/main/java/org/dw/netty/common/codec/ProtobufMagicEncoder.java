@@ -19,23 +19,22 @@ import lombok.extern.slf4j.Slf4j;
  * | (2B)   | (4B)   | (N bytes)        |
  * +--------+--------+------------------+
  * <p>
- * Magic: 0xCAFE (大端)
+ * Magic: `PB`，即 `0x50 0x42`
  * Length: payload.length (大端，4字节)
  */
 @Slf4j
 @ChannelHandler.Sharable
 public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
 
-    // ✅ 改为 'P' (0x50) 和 'B' (0x42)
-    private static final byte MAGIC_0 = 0x50; // 'P'
-    private static final byte MAGIC_1 = 0x42; // 'B'
+    private static final byte MAGIC_0 = 0x50;
+    private static final byte MAGIC_1 = 0x42;
 
     @Override
     protected void encode(ChannelHandlerContext ctx, Message msg, ByteBuf out) throws Exception {
         byte[] payload = msg.toByteArray();
         int length = payload.length;
 
-        // 写入魔数 "PB"
+        // 写入统一 Protobuf 魔数 "PB"，入站解帧器只接受该格式。
         out.writeByte(MAGIC_0);
         out.writeByte(MAGIC_1);
 
@@ -55,7 +54,7 @@ public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         MdcUtils.withConnectionContext(ctx, () -> {
-            log.error("【解码器异常】: protobuf解码失败: {}", cause.getMessage(), cause);
+            log.error("【编码器异常】: protobuf 编码失败: {}", cause.getMessage(), cause);
         });
         ctx.fireExceptionCaught(cause);
     }

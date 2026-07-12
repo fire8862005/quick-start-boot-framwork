@@ -7,7 +7,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
-import org.dw.netty.core.server.NettyServer;
 import org.dw.netty.sample.custom.SampleCustomProtocolRecorder;
 import org.dw.netty.sample.message.ExampleMessage;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,11 +31,10 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("custom")
 class SampleCustomProtocolProfileTest {
 
-    @Autowired
-    private SampleCustomProtocolRecorder sampleCustomProtocolRecorder;
+    private static final int SAMPLE_CUSTOM_PORT = 9191;
 
     @Autowired
-    private NettyServer nettyServer;
+    private SampleCustomProtocolRecorder sampleCustomProtocolRecorder;
 
     @BeforeEach
     void setUp() {
@@ -45,7 +43,7 @@ class SampleCustomProtocolProfileTest {
 
     @Test
     void shouldHandleCustomProtocolMessageThroughPublicSpi() throws Exception {
-        try (Socket socket = new Socket(nettyServer.getHost(), nettyServer.getPort());
+        try (Socket socket = new Socket("localhost", SAMPLE_CUSTOM_PORT);
              OutputStream outputStream = socket.getOutputStream()) {
             outputStream.write("example|7|hello custom profile\n".getBytes(StandardCharsets.UTF_8));
             outputStream.flush();

@@ -1,0 +1,28 @@
+spring:
+  application:
+    # string 协议示例单独使用应用名，方便日志区分。
+    name: netty-sample-string
+
+netty:
+  protocol:
+    # 切换到框架内置 string 协议：换行分帧，文本帧映射为 StringMessage。
+    name: string
+    # string 示例输入是短文本，保持较小帧上限便于观察超限保护。
+    string-max-frame-length: 8KB
+  server:
+    host: localhost
+    # string profile 使用独立端口，方便和默认 JSON 示例并行对照。
+    port: 9292
+  connection:
+    # string 示例只演示单节点协议接入，不引入 Redis 或跨节点路由。
+    mode: SIMPLE
+  metrics:
+    # 保持关闭，让 profile 聚焦最小协议链路。
+    enabled: false
+  # string 示例不依赖 HTTP 健康检查，保持最简。
+  health-check-enabled: false
+
+logging:
+  level:
+    # string 示例调试时重点看该日志域。
+    org.dw.netty.sample.string: DEBUG

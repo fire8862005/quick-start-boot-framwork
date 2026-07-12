@@ -1,0 +1,28 @@
+spring:
+  application:
+    # binary 协议示例单独使用应用名，方便日志区分。
+    name: netty-sample-binary
+
+netty:
+  protocol:
+    # 切换到框架内置 binary 协议：RawBinaryDecoder 解出 byte[]，业务 mapper 再转换为 Message。
+    name: binary
+    # binary 示例使用小载荷，默认 1MB 足够覆盖本地演示。
+    binary-max-frame-length: 1MB
+  server:
+    host: localhost
+    # binary profile 使用独立端口，方便和其他示例并行对照。
+    port: 9393
+  connection:
+    # binary 示例只演示单节点协议接入，不引入 Redis 或跨节点路由。
+    mode: SIMPLE
+  metrics:
+    # 保持关闭，让 profile 聚焦最小协议链路。
+    enabled: false
+  # binary 示例不依赖 HTTP 健康检查，保持最简。
+  health-check-enabled: false
+
+logging:
+  level:
+    # binary 示例调试时重点看该日志域。
+    org.dw.netty.sample.binary: DEBUG

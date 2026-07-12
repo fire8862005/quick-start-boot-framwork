@@ -1,0 +1,28 @@
+spring:
+  application:
+    # protobuf 协议示例单独使用应用名，方便日志区分。
+    name: netty-sample-protobuf
+
+netty:
+  protocol:
+    # 切换到框架内置 protobuf 协议：PB 魔数 + 4 字节长度帧 + MessageEnvelope。
+    name: protobuf
+    # protobuf 示例使用默认 1MB 上限，覆盖本地端到端演示并保留超限保护。
+    protobuf-max-frame-length: 1MB
+  server:
+    host: localhost
+    # protobuf profile 使用独立端口，方便和其他示例并行对照。
+    port: 9494
+  connection:
+    # protobuf 示例只演示单节点协议接入，不引入 Redis 或跨节点路由。
+    mode: SIMPLE
+  metrics:
+    # 保持关闭，让 profile 聚焦最小协议链路。
+    enabled: false
+  # protobuf 示例不依赖 HTTP 健康检查，保持最简。
+  health-check-enabled: false
+
+logging:
+  level:
+    # protobuf 示例调试时重点看该日志域。
+    org.dw.netty.sample.protobuf: DEBUG

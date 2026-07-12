@@ -50,18 +50,30 @@ cd netty-client-example
 mvn exec:java -Dexec.mainClass="org.dw.netty.example.NettyClientExample"
 ```
 
+### 3. 当前 sample 协议入口
+
+当前仓库内可直接运行的协议示例位于 `quick-start-boot-spring-netty/sample`：
+
+| 协议 | 启动方式 | 端口 | 说明 |
+| --- | --- | --- | --- |
+| `json` | `mvn spring-boot:run` | `9090` | 默认聊天示例，帧格式为 4 字节大端长度头加 UTF-8 JSON 负载 |
+| `custom` | `mvn spring-boot:run -Dspring-boot.run.profiles=custom` | `9191` | 公开 SPI 自定义文本协议示例 |
+| `string` | `mvn spring-boot:run -Dspring-boot.run.profiles=string` | `9292` | 换行文本协议示例 |
+| `binary` | `mvn spring-boot:run -Dspring-boot.run.profiles=binary` | `9393` | Raw Binary 协议示例 |
+| `protobuf` | `mvn spring-boot:run -Dspring-boot.run.profiles=protobuf` | `9494` | PB 魔数长度帧协议示例 |
+
 ## 📝 示例代码
 
 ### 服务端配置 (application.yml)
 
 ```yaml
 server:
-  port: 8080
+  port: 8090
 
 netty:
   enabled: true
   host: 0.0.0.0
-  port: 8999
+  port: 9090
   boss-threads: 1
   worker-threads: 8
   
@@ -311,7 +323,7 @@ public class NettyClientExample {
                         }
                     });
             
-            Channel channel = bootstrap.connect("localhost", 8999).sync().channel();
+            Channel channel = bootstrap.connect("localhost", 9090).sync().channel();
             
             // 发送测试消息
             channel.writeAndFlush("Hello Server!");
@@ -377,16 +389,16 @@ public class CustomNettyServerChannelInitializer extends NettyServerChannelIniti
 
 ```bash
 # 查看活动连接数
-curl http://localhost:8080/actuator/prometheus | grep netty_connections_active
+curl http://localhost:8090/actuator/prometheus | grep netty_connections_active
 
 # 查看字节传输量
-curl http://localhost:8080/actuator/prometheus | grep netty_bytes
+curl http://localhost:8090/actuator/prometheus | grep netty_bytes
 ```
 
 ### 健康检查
 
 ```bash
-curl http://localhost:8080/actuator/health
+curl http://localhost:8090/actuator/health
 ```
 
 ## 🧪 测试场景
@@ -400,7 +412,7 @@ curl http://localhost:8080/actuator/health
 
 ## 🚨 常见问题
 
-1. **端口占用**：确保 8999 端口未被占用
+1. **端口占用**：确保 9090 端口未被占用
 2. **编解码器顺序**：确保解码器在编码器之前
 3. **消息类型匹配**：确保处理器方法的参数类型与解码器输出类型匹配
 4. **TLS 证书**：确保证书文件存在且密码正确

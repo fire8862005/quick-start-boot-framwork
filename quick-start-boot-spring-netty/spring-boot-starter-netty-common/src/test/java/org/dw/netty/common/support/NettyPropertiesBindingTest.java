@@ -20,6 +20,7 @@ class NettyPropertiesBindingTest {
                 Map.entry("netty.protocol.http-max-content-length", "2KB"),
                 Map.entry("netty.protocol.string-max-frame-length", "4KB"),
                 Map.entry("netty.protocol.json-max-frame-length", "3KB"),
+                Map.entry("netty.protocol.protobuf-max-frame-length", "6KB"),
                 Map.entry("netty.protocol.binary-max-frame-length", "5KB"),
                 Map.entry("netty.connection.mode", "DISTRIBUTED"),
                 Map.entry("netty.connection.redis.key-prefix", "demo-netty"),
@@ -39,6 +40,7 @@ class NettyPropertiesBindingTest {
         assertThat(properties.getProtocol().getHttpMaxContentLength().toBytes()).isEqualTo(2048);
         assertThat(properties.getProtocol().getStringMaxFrameLength().toBytes()).isEqualTo(4096);
         assertThat(properties.getProtocol().getJsonMaxFrameLength().toBytes()).isEqualTo(3072);
+        assertThat(properties.getProtocol().getProtobufMaxFrameLength().toBytes()).isEqualTo(6144);
         assertThat(properties.getProtocol().getBinaryMaxFrameLength().toBytes()).isEqualTo(5120);
         assertThat(properties.getConnection().getMode())
                 .isEqualTo(NettyProperties.ConnectionProperties.ConnectionMode.DISTRIBUTED);

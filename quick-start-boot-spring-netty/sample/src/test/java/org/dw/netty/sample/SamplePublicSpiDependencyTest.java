@@ -14,23 +14,53 @@ import org.junit.jupiter.api.Test;
 /**
  * Sample 公开 SPI 依赖边界测试。
  * <p>
- * 约束 Sample 主源码不得再直接依赖 `org.dw.netty.common.*` 或 `org.dw.netty.core.*`。
+ * 约束 Sample 主源码和协议冒烟测试不得再直接依赖框架内部实现包。
  */
 class SamplePublicSpiDependencyTest {
 
+    private static final List<String> FORBIDDEN_IMPORT_PREFIXES = List.of(
+            "import org.dw.netty." + "common.",
+            "import org.dw.netty." + "core.");
+
     @Test
     void shouldOnlyDependOnPublicApiPackagesInSampleMainSources() throws IOException {
-        Path sampleMainJava = Path.of("src", "main", "java");
-        try (Stream<Path> stream = Files.walk(sampleMainJava)) {
-            List<String> forbiddenImports = stream
+        List<Path> checkedSources = List.of(Path.of("src", "main", "java"));
+        List<String> forbiddenImports = collectForbiddenImports(checkedSources);
+
+        assertThat(forbiddenImports).isEmpty();
+    }
+
+    @Test
+    void shouldOnlyDependOnPublicApiPackagesInProtocolSmokeTests() throws IOException {
+        List<Path> checkedTests = List.of(
+                Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleCustomProtocolProfileTest.java"),
+                Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleStringProtocolProfileTest.java"),
+                Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleBinaryProtocolProfileTest.java"),
+                Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleProtobufProtocolProfileTest.java"));
+
+        List<String> forbiddenImports = collectForbiddenImports(checkedTests);
+
+        assertThat(forbiddenImports).isEmpty();
+    }
+
+    private List<String> collectForbiddenImports(List<Path> roots) throws IOException {
+        try (Stream<Path> stream = roots.stream()
+                .filter(Files::exists)
+                .flatMap(this::walk)) {
+            return stream
                     .filter(path -> path.toString().endsWith(".java"))
                     .flatMap(this::readLines)
                     .map(String::trim)
-                    .filter(line -> line.startsWith("import org.dw.netty.common.")
-                            || line.startsWith("import org.dw.netty.core."))
+                    .filter(line -> FORBIDDEN_IMPORT_PREFIXES.stream().anyMatch(line::startsWith))
                     .toList();
+        }
+    }
 
-            assertThat(forbiddenImports).isEmpty();
+    private Stream<Path> walk(Path path) {
+        try {
+            return Files.isDirectory(path) ? Files.walk(path) : Stream.of(path);
+        } catch (IOException exception) {
+            throw new IllegalStateException("扫描 Sample 源码失败: " + path, exception);
         }
     }
 

@@ -3,6 +3,7 @@ package org.dw.netty.core.config;
 import org.dw.netty.common.codec.JsonToMessageDecoder;
 import org.dw.netty.common.codec.MessageToJsonEncoder;
 import org.dw.netty.common.codec.MessageToStringEncoder;
+import org.dw.netty.common.codec.ProtobufMagicFrameDecoder;
 import org.dw.netty.common.codec.ProtobufMagicEncoder;
 import org.dw.netty.common.codec.RawBinaryDecoder;
 import org.dw.netty.common.codec.RawBinaryEncoder;
@@ -139,12 +140,15 @@ public class ProtocolDefinitionConfiguration {
     @ConditionalOnMissingBean(name = "protobufProtocolDefinition")
     @ConditionalOnProperty(prefix = "netty.protocol", name = "name", havingValue = ProtocolNames.PROTOBUF)
     public ProtocolDefinition protobufProtocolDefinition(
+            NettyProperties nettyProperties,
             ProtobufTraceIdExtractor traceIdExtractor,
             ProtobufToMessageConverter converter) {
+        int maxFrameLength = toFrameLength(nettyProperties.getProtocol().getProtobufMaxFrameLength());
         return new AbstractProtobufProtocolDefinition() {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
-                // protobuf 先解 envelope，再映射成统一 Message。
+                // protobuf 先按统一 magic/length 帧解出载荷，再解 envelope 并映射成统一 Message。
+                addHandler(pipeline, "protobufFrameDecoder", new ProtobufMagicFrameDecoder(maxFrameLength));
                 addHandler(pipeline, "protobufDecoder", new ProtobufDecoder(MessageProto.MessageEnvelope.getDefaultInstance()));
                 addHandler(pipeline, "protobufTraceIdExtractor", traceIdExtractor);
                 addHandler(pipeline, "protobufToMessageConverter", converter);

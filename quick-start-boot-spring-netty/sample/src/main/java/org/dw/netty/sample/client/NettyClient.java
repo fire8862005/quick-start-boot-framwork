@@ -100,7 +100,7 @@ public class NettyClient {
         }
 
         this.username = username;
-        // 这里构造的是 sample 默认 JSON 协议中的登录消息，不直接拼裸 JSON 文本，
+        // 这里构造的是 sample 默认 JSON 协议中的登录消息，不直接手写 JSON 文本，
         // 目的是演示业务方正常应围绕 Message 模型发消息。
         LoginMessage loginMessage = new LoginMessage(username, password);
         loginMessage.setClientType("java");

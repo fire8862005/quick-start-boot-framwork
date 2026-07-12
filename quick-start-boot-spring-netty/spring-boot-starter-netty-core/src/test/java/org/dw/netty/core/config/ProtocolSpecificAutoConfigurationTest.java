@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.dw.netty.common.codec.JsonToMessageDecoder;
 import org.dw.netty.common.codec.MessageToJsonEncoder;
 import org.dw.netty.common.codec.MessageToStringEncoder;
+import org.dw.netty.common.codec.ProtobufMagicFrameDecoder;
 import org.dw.netty.common.codec.RawBinaryDecoder;
 import org.dw.netty.common.codec.StringToMessageDecoder;
 import org.dw.netty.common.config.NettyCodecConfiguration;
@@ -185,6 +186,28 @@ class ProtocolSpecificAutoConfigurationTest {
                     assertThat(context).hasSingleBean(ProtobufToMessageConverter.class);
                     assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
                             .containsExactly("protobuf");
+                });
+    }
+
+    @Test
+    void shouldApplyConfiguredProtobufMaxFrameLength() {
+        contextRunner
+                .withPropertyValues(
+                        "netty.protocol.name=protobuf",
+                        "netty.protocol.protobuf-max-frame-length=6KB")
+                .run(context -> {
+                    ProtocolDefinition definition = context.getBean("protobufProtocolDefinition", ProtocolDefinition.class);
+                    NioSocketChannel channel = configure(definition);
+                    try {
+                        assertThat(channel.pipeline().names())
+                                .containsSubsequence("protobufFrameDecoder", "protobufDecoder",
+                                        "protobufTraceIdExtractor", "protobufToMessageConverter");
+                        ProtobufMagicFrameDecoder decoder =
+                                (ProtobufMagicFrameDecoder) channel.pipeline().get("protobufFrameDecoder");
+                        assertThat(intField(decoder, "maxFrameLength")).isEqualTo(6144);
+                    } finally {
+                        channel.unsafe().closeForcibly();
+                    }
                 });
     }
 

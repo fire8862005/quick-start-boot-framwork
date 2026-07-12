@@ -223,6 +223,12 @@ public class NettyProperties {
         private DataSize jsonMaxFrameLength = DataSize.ofMegabytes(1);
 
         /**
+         * protobuf 协议最大单帧长度。
+         */
+        @NotNull
+        private DataSize protobufMaxFrameLength = DataSize.ofMegabytes(1);
+
+        /**
          * binary 协议最大单帧长度。
          */
         @NotNull
@@ -233,6 +239,7 @@ public class NettyProperties {
             return isPositive(httpMaxContentLength)
                     && isPositive(stringMaxFrameLength)
                     && isPositive(jsonMaxFrameLength)
+                    && isPositive(protobufMaxFrameLength)
                     && isPositive(binaryMaxFrameLength);
         }
 

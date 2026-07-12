@@ -5,14 +5,17 @@
 
 阅读 Sample 时可以按下面顺序理解：
 
-1. 先看 `application.yml` / `application-custom.yml`，明确当前启用了哪种协议和哪些运行开关
+1. 先看 `application.yml` / `application-custom.yml` / `application-string.yml` / `application-binary.yml` / `application-protobuf.yml`，明确当前启用了哪种协议和哪些运行开关
 2. 再看 `message/`、`handler/`、`service/`，理解“消息进来后谁负责处理”
-3. 最后看 `custom/`，理解如果不用内置协议，业务侧该如何新增协议
+3. 最后看 `custom/` / `string/` / `binary/` / `protobuf/`，理解不同协议如何接入统一消息分发链路
 
 当前 Sample 提供以下可运行示例：
 
 - **默认协议示例**：基于内置 `json` 协议的聊天示例
 - **自定义协议示例**：基于 `custom` profile 的 `sample-custom` 文本协议示例
+- **内置 string 协议示例**：基于 `string` profile 的换行文本协议示例
+- **内置 binary 协议示例**：基于 `binary` profile 的 Raw Binary 协议示例
+- **内置 protobuf 协议示例**：基于 `protobuf` profile 的 PB 魔数长度帧端到端示例
 - **统一入站预处理示例**：基于 `InboundMessageInterceptor` 的统一审计示例
 - **Protobuf payload 提取器示例**：基于 `@GenerateProtobufPayloadExtractor` 的业务侧编译期生成示例
 
@@ -22,6 +25,9 @@
 | --- | --- | --- | --- |
 | 默认 JSON 示例 | `mvn spring-boot:run` | `9090` | 聊天示例 + HTTP 管理接口 |
 | 自定义协议示例 | `mvn spring-boot:run -Dspring-boot.run.profiles=custom` | `9191` | 演示如何通过公开 SPI 新增协议 |
+| 内置 string 示例 | `mvn spring-boot:run -Dspring-boot.run.profiles=string` | `9292` | 演示换行文本帧直接进入 `StringMessage` 处理器 |
+| 内置 binary 示例 | `mvn spring-boot:run -Dspring-boot.run.profiles=binary` | `9393` | 演示 Raw Binary 帧经 mapper 转成统一业务消息 |
+| 内置 protobuf 示例 | `mvn spring-boot:run -Dspring-boot.run.profiles=protobuf` | `9494` | 演示 PB 魔数长度帧经 mapper 转成统一业务消息 |
 | Protobuf payload 提取器示例 | `mvn -pl quick-start-boot-spring-netty/sample -am test -Dtest=SampleProtobufPayloadExtractorTest` | 不启动服务 | 演示业务模块如何在编译期生成 envelope payload 提取器 |
 
 默认 Web 管理端口为 `8090`。
@@ -143,9 +149,55 @@ example|5|hello custom protocol
 2. `SampleCustomLineMessageMapper` 把文本映射成 `ExampleMessage`
 3. `SampleCustomMessageProcessor` 再接收这个统一消息并做示例处理
 
-## 4. Protobuf payload 提取器示例
+## 4. Protobuf 协议示例
 
 ### 4.1 目标
+
+该示例用于直观展示：
+
+- 内置 `protobuf` 协议如何使用统一 PB 魔数长度帧
+- `MessageProto.MessageEnvelope` 如何通过 payload 提取器找到真实 payload
+- `ProtocolMessageMapper` 如何把 protobuf payload 转换为统一 `Message`
+- 业务侧如何通过公开 `InboundMessageInterceptor` 观察映射后的消息
+
+### 4.2 协议说明
+
+- profile：`protobuf`
+- 协议名：`protobuf`
+- Netty 端口：`9494`
+- 帧格式：`[0x50][0x42][length:4B][payload]`
+- 魔数：`PB`
+- payload：`MessageProto.MessageEnvelope` 的 protobuf 二进制内容
+
+### 4.3 启动方式
+
+```bash
+cd quick-start-boot-spring-netty/sample
+mvn spring-boot:run -Dspring-boot.run.profiles=protobuf
+```
+
+这里切 profile 的意义是：
+
+- `application-protobuf.yml` 会把 `netty.protocol.name` 切到 `protobuf`
+- starter 会装配 `ProtobufMagicFrameDecoder -> ProtobufDecoder -> ProtobufTraceIdExtractor -> ProtobufToMessageConverter`
+- `mapper/HeartbeatProtobufMapper` 会把 `Heartbeat` payload 转换为 Sample 业务 `HeartbeatMessage`
+- `protobuf/SampleProtobufHeartbeatInterceptor` 会通过公开入站 SPI 记录映射结果，便于冒烟测试验证
+
+### 4.4 发送测试消息
+
+端到端验证见：
+
+```bash
+cd quick-start-boot-spring-netty
+mvn -pl sample -am test -Dtest=SampleProtobufProtocolProfileTest
+```
+
+该测试会构造 `MessageProto.MessageEnvelope`，写入 `PB + length + payload`，并断言服务端收到后映射为
+`HeartbeatMessage`。
+
+## 5. Protobuf payload 提取器示例
+
+### 5.1 目标
 
 这个示例演示业务工程如何使用 `@GenerateProtobufPayloadExtractor`，在自己的模块编译期生成
 `MessageEnvelopePayloadExtractor`，并通过测试确认生成源码和运行期提取行为都符合预期。
@@ -153,7 +205,10 @@ example|5|hello custom protocol
 Sample 为了保持最小可运行，直接复用 starter 暴露的 `MessageProto.MessageEnvelope`。业务方如果有自己的
 `.proto` envelope，只需要把 marker 中的 `MessageProto.MessageEnvelope.class` 换成自己的 envelope 类型。
 
-### 4.2 最小接入步骤
+当前 Protobuf 部分同时覆盖“端到端协议示例”和“payload 提取器示例”。入站只接受统一 PB 魔数长度帧，
+不兼容旧的裸 protobuf payload 输入。
+
+### 5.2 最小接入步骤
 
 第一步，在业务模块增加 marker 类：
 
@@ -201,7 +256,7 @@ marker 类只负责触发编译期生成，不需要注册成 Spring Bean，也�
 如果业务模块已经显式配置了 Lombok、MapStruct 或 Spring Boot configuration processor，保留已有
 `annotationProcessorPaths`，只把 `quick-start-boot-codegen-processor` 作为额外 path 加进去。
 
-### 4.3 生成结果验证
+### 5.3 生成结果验证
 
 Sample 使用 `SampleProtobufPayloadExtractorTest` 做两层验证：
 
@@ -226,7 +281,7 @@ sample/target/generated-sources/annotations/org/dw/netty/api/protocol/protobuf/g
 业务方接入自己的 envelope 时，生成类会落在“业务 envelope 所在包 + `.generated`”下，类名为
 `<EnvelopeSimpleName>PayloadExtractor`。
 
-## 5. 关键结构
+## 6. 关键结构
 
 ```text
 sample/
@@ -237,27 +292,32 @@ sample/
 │  ├─ service/                         # 示例应用服务与查询/命令编排
 │  ├─ message/                         # 示例消息模型
 │  ├─ mapper/                          # 协议消息映射示例
-│  ├─ protobuf/                        # Protobuf 编译期生成 marker 示例
+│  ├─ protobuf/                        # Protobuf 协议记录器与编译期生成 marker 示例
 │  ├─ custom/                          # 自定义协议示例
+│  ├─ string/                          # 内置 string 协议示例
+│  ├─ binary/                          # 内置 binary 协议示例
 │  └─ client/                          # 示例客户端
 ├─ src/main/resources/application.yml  # 默认 JSON 示例配置
 ├─ src/main/resources/application-custom.yml
+├─ src/main/resources/application-string.yml
+├─ src/main/resources/application-binary.yml
+├─ src/main/resources/application-protobuf.yml
 └─ src/test/java/                      # 冒烟、边界与示例测试
 ```
 
-## 6. 与框架的边界
+## 7. 与框架的边界
 
 Sample 当前遵循以下边界：
 
 - 主源码只依赖 `org.dw.netty.api.*` 公开 SPI / API
-- 不直接依赖 `org.dw.netty.common.*` / `org.dw.netty.core.*`
+- 不直接依赖框架内部实现包
 - 聊天、登录、会话等语义只属于示例业务，不属于框架默认模型
 - 统一入站审计能力通过 `SampleInboundAuditInterceptor` 演示，按类型业务处理能力仍由各消息处理器负责
 
 这条边界非常重要，因为 Sample 的目标是“教会接入方式”，不是“偷偷依赖 core 内部类把事情做完”。
 如果你后续扩展自己的业务工程，优先也应沿着这条边界继续做。
 
-## 7. 关键配置说明
+## 8. 关键配置说明
 
 ### `application.yml`
 
@@ -312,7 +372,54 @@ Sample 当前遵循以下边界：
   行为：不依赖 Redis，也不强调跨节点目录
   关联项：和默认 JSON 示例保持同一套单节点最小运行口径
 
-## 8. 测试
+### `application-string.yml`
+
+- `netty.protocol.name=string`
+  用途：切换到框架内置 string 协议
+  是否常用：用于需要纯文本行协议的轻量接入场景
+  推荐取值：保持 `string`
+  行为：换行分帧后映射为 `StringMessage`，再由 `SampleStringMessageProcessor` 处理
+  关联项：默认端口 `9292`
+
+### `application-binary.yml`
+
+- `netty.protocol.name=binary`
+  用途：切换到框架内置 binary 协议
+  是否常用：用于需要自定义二进制载荷的接入场景
+  推荐取值：保持 `binary`
+  行为：Raw Binary 帧先解出 byte[]，再由 `SampleBinaryPayloadMapper` 转成 `ExampleMessage`
+  关联项：默认端口 `9393`，业务侧必须提供 `ProtocolMessageMapper<byte[], ? extends Message>`
+
+### `application-protobuf.yml`
+
+- `netty.protocol.name=protobuf`
+  用途：切换到框架内置 protobuf 协议
+  是否常用：用于已经以 protobuf envelope 承载消息的接入场景
+  推荐取值：保持 `protobuf`
+  行为：PB 魔数长度帧先解出 `MessageEnvelope`，再由 payload 提取器和 mapper 转成统一业务消息
+  关联项：默认端口 `9494`，业务侧必须提供对应 payload 的 `ProtocolMessageMapper`
+
+- `netty.protocol.protobuf-max-frame-length=1MB`
+  用途：限制 protobuf 入站帧最大长度
+  是否常用：常用，生产环境应按真实消息体大小收敛
+  推荐取值：本地示例保持 `1MB`
+  行为：超过该上限的 protobuf 帧会被拒绝，避免异常大包占用内存
+  关联项：必须和客户端实际发送的 `PB + length + payload` 帧格式一致
+
+### 分布式真实接入说明
+
+Sample 默认只演示 `SIMPLE` 单节点模式。若业务工程切到 `DISTRIBUTED + REDIS`，必须同时满足以下条件：
+
+- 提供真实可用的 `StringRedisTemplate`
+- 提供真实跨节点投递实现 `CrossNodeMessageRouter`
+- 配置 Redis 地址和认证信息
+- 配置稳定的节点标识
+- 根据连接保活窗口配置 `netty.connection.redis.connection-ttl` 和 `netty.connection.redis.node-ttl`
+
+`NoopCrossNodeMessageRouter` 只允许用于 `SIMPLE` 模式，不能在 `DISTRIBUTED` 模式下冒充跨节点能力。缺少 Redis
+或真实 router 时，starter 会启动失败。
+
+## 9. 测试
 
 执行 Sample 全量测试：
 
@@ -325,7 +432,14 @@ mvn -pl sample -am test
 
 ```bash
 cd quick-start-boot-spring-netty
-mvn -pl sample -am test -Dtest=SamplePublicSpiDependencyTest,SampleCustomProtocolProfileTest
+mvn -pl sample -am test -Dtest=SamplePublicSpiDependencyTest,SampleCustomProtocolProfileTest,SampleStringProtocolProfileTest,SampleBinaryProtocolProfileTest,SampleProtobufProtocolProfileTest
+```
+
+执行 Protobuf 端到端协议冒烟测试：
+
+```bash
+cd quick-start-boot-spring-netty
+mvn -pl sample -am test -Dtest=SampleProtobufProtocolProfileTest
 ```
 
 执行 Protobuf payload 提取器生成验证：

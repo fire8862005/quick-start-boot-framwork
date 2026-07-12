@@ -30,8 +30,14 @@ if errorlevel 1 (
 
 echo 启动服务...
 echo 服务将在以下端口启动:
-echo - HTTP API: http://localhost:8080
-echo - Netty TCP: localhost:8999
+echo - HTTP API: http://localhost:8090
+echo - Netty TCP: localhost:9090
+echo.
+echo 其他协议示例:
+echo - custom: mvn spring-boot:run -Dspring-boot.run.profiles=custom  ^(Netty TCP: localhost:9191^)
+echo - string: mvn spring-boot:run -Dspring-boot.run.profiles=string  ^(Netty TCP: localhost:9292^)
+echo - binary: mvn spring-boot:run -Dspring-boot.run.profiles=binary  ^(Netty TCP: localhost:9393^)
+echo - protobuf: mvn spring-boot:run -Dspring-boot.run.profiles=protobuf  ^(Netty TCP: localhost:9494^)
 echo.
 echo 按 Ctrl+C 停止服务
 echo.
