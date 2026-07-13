@@ -568,3 +568,32 @@ quick:
 - 需要注册 JSON 多态子类型时，声明 `JsonSubtypeRegistrar` Bean
 - 上层模块不应再直接接管全局 `ObjectMapper`
 - `spring-boot-starter-netty` 已改为通过公开扩展点注册 `Message` 多态类型
+
+## 提交前 Java 自动格式化
+
+父 POM 已统一管理 Spring Java Format 版本和格式规则。本仓库通过项目级 pre-commit hook，
+只格式化本次已经暂存的 Java 文件，并将格式化结果自动加入当前 commit。
+
+首次克隆后，在仓库根目录执行一次：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/install-git-hooks.ps1
+```
+
+也可以直接执行：
+
+```bash
+git config core.hooksPath .githooks
+```
+
+手动格式化某个 Maven 模块：
+
+```bash
+mvn -f <module>/pom.xml spring-javaformat:apply
+```
+
+注意事项：
+
+- 未执行 git add 的 Java 文件不会参与本次格式化。
+- 同一个 Java 文件同时存在已暂存和未暂存修改时，hook 会中止 commit，避免未暂存内容被误提交。
+- Maven 或格式化插件执行失败时，hook 会中止 commit；修复错误后重新执行 git commit。
