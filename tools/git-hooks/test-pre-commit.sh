@@ -44,7 +44,6 @@ create_repo() {
 set -eu
 : "${FAKE_MVN_LOG:?}"
 printf '%s\n' "$*" >>"$FAKE_MVN_LOG"
-[ "${FAKE_MVN_FAIL:-0}" = "1" ] && exit 9
 pom=
 includes=
 while [ "$#" -gt 0 ]; do
@@ -69,6 +68,9 @@ for include in $includes; do
     printf '// formatted\n' >>"$module_dir/src/main/java/$include"
 done
 IFS=$old_ifs
+if [ "${FAKE_MVN_FAIL:-0}" = "1" ]; then
+    exit 9
+fi
 FAKE_MVN
     chmod +x "$repo/bin/mvn"
     export repo
@@ -110,9 +112,11 @@ create_repo partial_stage
 printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
 git -C "$repo" add module/src/main/java/example/Demo.java
 printf '// unstaged\n' >>"$repo/module/src/main/java/example/Demo.java"
-if run_hook; then
+if partial_output=$(run_hook 2>&1); then
     fail "Hook should reject partially staged Java files"
 fi
+assert_contains "$partial_output" "提交已中止：module/src/main/java/example/Demo.java 同时存在已暂存和未暂存修改。"
+assert_contains "$partial_output" "请整理该文件并重新执行 git add 后再提交。"
 partial_index=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
 assert_not_contains "$partial_index" "// unstaged"
 
@@ -120,10 +124,13 @@ create_repo maven_failure
 printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
 git -C "$repo" add module/src/main/java/example/Demo.java
 export FAKE_MVN_FAIL=1
-if run_hook; then
+if maven_failure_output=$(run_hook 2>&1); then
     fail "Hook should fail when Maven fails"
 fi
 unset FAKE_MVN_FAIL
+assert_contains "$maven_failure_output" "提交已中止：Maven Java 格式化失败。"
+failed_worktree=$(cat "$repo/module/src/main/java/example/Demo.java")
+assert_contains "$failed_worktree" "// formatted"
 failed_index=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
 assert_not_contains "$failed_index" "// formatted"
 
