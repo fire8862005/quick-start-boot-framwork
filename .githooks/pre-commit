@@ -1,0 +1,85 @@
+#!/bin/sh
+set -eu
+
+repo_root=$(git rev-parse --show-toplevel)
+cd "$repo_root"
+
+staged_files=$(mktemp)
+format_targets=$(mktemp)
+cleanup() {
+    rm -f "$staged_files" "$format_targets"
+}
+trap cleanup EXIT HUP INT TERM
+
+git diff --cached --name-only --diff-filter=ACMR -- '*.java' >"$staged_files"
+[ -s "$staged_files" ] || exit 0
+
+partial_stage=0
+while IFS= read -r file; do
+    if ! git diff --quiet -- "$file"; then
+        echo "提交已中止：$file 同时存在已暂存和未暂存修改。" >&2
+        partial_stage=1
+    fi
+done <"$staged_files"
+
+if [ "$partial_stage" -ne 0 ]; then
+    echo "请整理该文件并重新执行 git add 后再提交。" >&2
+    exit 1
+fi
+
+while IFS= read -r file; do
+    case "$file" in
+        src/main/java/*)
+            module=.
+            include=${file#src/main/java/}
+            ;;
+        src/test/java/*)
+            module=.
+            include=${file#src/test/java/}
+            ;;
+        */src/main/java/*)
+            module=${file%%/src/main/java/*}
+            include=${file#*/src/main/java/}
+            ;;
+        */src/test/java/*)
+            module=${file%%/src/test/java/*}
+            include=${file#*/src/test/java/}
+            ;;
+        *)
+            echo "提交已中止：无法识别 Java 文件所属的 Maven 源码目录：$file" >&2
+            exit 1
+            ;;
+    esac
+    printf '%s\t%s\t%s\n' "$module" "$include" "$file" >>"$format_targets"
+done <"$staged_files"
+
+cut -f1 "$format_targets" | sort -u | while IFS= read -r module; do
+    includes=$(awk -F '\t' -v target_module="$module" '
+        $1 == target_module {
+            if (result != "") {
+                result = result ","
+            }
+            result = result $2
+        }
+        END {
+            print result
+        }
+    ' "$format_targets")
+
+    if [ "$module" = "." ]; then
+        pom=pom.xml
+    else
+        pom="$module/pom.xml"
+    fi
+
+    echo "正在格式化已暂存 Java 文件：$module"
+    if ! mvn -q -f "$pom" -DskipTests "-Dspring-javaformat.includes=$includes" \
+        io.spring.javaformat:spring-javaformat-maven-plugin:apply; then
+        echo "提交已中止：Maven Java 格式化失败。" >&2
+        exit 1
+    fi
+done
+
+while IFS="$(printf '\t')" read -r _module _include file; do
+    git add -- "$file"
+done <"$format_targets"
