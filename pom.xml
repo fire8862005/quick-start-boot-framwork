@@ -450,6 +450,21 @@
 
     <build>
         <plugins>
+            <!--
+              提交钩子按本次已暂存文件显式调用格式化目标。
+              将父 POM 的默认执行阶段改为 none，避免普通 compile 改写整个源码树。
+            -->
+            <plugin>
+                <groupId>io.spring.javaformat</groupId>
+                <artifactId>spring-javaformat-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>default</id>
+                        <phase>none</phase>
+                    </execution>
+                </executions>
+            </plugin>
+
             <!-- dependency lock -->
             <plugin>
                 <groupId>se.vandmo</groupId>
