@@ -596,5 +596,7 @@ mvn -f <module>/pom.xml spring-javaformat:apply
 
 - 未执行 git add 的 Java 文件不会参与本次格式化。
 - 同一个 Java 文件同时存在已暂存和未暂存修改时，hook 会中止 commit，避免未暂存内容被误提交。
+- Java 源码在 source root 下的相对路径包含逗号时，由于 `spring-javaformat.includes` 使用逗号分隔，
+  hook 会安全中止并提示调整路径。
 - Maven 或格式化插件执行失败时，hook 会中止 commit，但失败前可能已经修改工作区中的格式化目标；
   请先检查格式化结果，确认无误后重新执行 `git add`，再执行 `git commit`。
