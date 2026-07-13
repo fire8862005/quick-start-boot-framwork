@@ -142,6 +142,27 @@ other_after=$(git -C "$repo" show :module/src/main/java/example/Other.java)
 [ "$other_before" = "$other_after" ] || fail "Unstaged Java file entered the index"
 assert_not_contains "$(cat "$repo/module/src/main/java/example/Other.java")" "// formatted"
 
+create_repo comma_path
+comma_file='module/src/main/java/a,b/Demo.java'
+mkdir -p "$(dirname "$repo/$comma_file")"
+printf 'class CommaDemo{ }\n' >"$repo/$comma_file"
+git -C "$repo" add -- "$comma_file"
+comma_index_before=$(git -C "$repo" show ":$comma_file")
+other_index_before=$(git -C "$repo" show :module/src/main/java/example/Other.java)
+if comma_output=$(run_hook 2>&1); then
+    fail "Hook should reject Java includes containing commas"
+fi
+assert_contains "$comma_output" "提交已中止：Java 相对路径包含逗号，Spring Java Format 无法安全处理：a,b/Demo.java"
+[ ! -e "$FAKE_MVN_LOG" ] || fail "Maven should not run for comma-containing Java paths"
+[ "$(git -C "$repo" show ":$comma_file")" = "$comma_index_before" ] || fail "Comma path index content changed"
+[ "$(git -C "$repo" show :module/src/main/java/example/Other.java)" = "$other_index_before" ] || fail "Other index content changed"
+[ "$(git -C "$repo" diff --cached --name-only)" = "$comma_file" ] || fail "Comma rejection expanded the index"
+
+if grep -En 'declare[[:space:]]+-n|declare[[:space:]]+-A|(^|[^[:alnum:]_])(mapfile|readarray)([[:space:]]|$)' \
+    "$hook_source" "$project_root/tools/git-hooks/test-pre-commit.sh"; then
+    fail "Scripts should not require Bash 4+ collection features"
+fi
+
 grep -F "name-only -z" "$hook_source" >/dev/null || fail "Hook should request NUL-delimited Git paths"
 grep -F "read -r -d '' file" "$hook_source" >/dev/null || fail "Hook should read NUL-delimited Git paths"
 

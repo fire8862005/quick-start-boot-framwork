@@ -23,32 +23,43 @@ if [ "$partial_stage" -ne 0 ]; then
     exit 1
 fi
 
-group_modules=()
-group_scopes=()
-for file in "${staged_files[@]}"; do
-    case "$file" in
+classify_file() {
+    local target_file=$1
+    case "$target_file" in
         src/main/java/*)
             module=.
             scope=main
-            include=${file#src/main/java/}
+            include=${target_file#src/main/java/}
             ;;
         src/test/java/*)
             module=.
             scope=test
-            include=${file#src/test/java/}
+            include=${target_file#src/test/java/}
             ;;
         */src/main/java/*)
-            module=${file%%/src/main/java/*}
+            module=${target_file%%/src/main/java/*}
             scope=main
-            include=${file#"$module/src/main/java/"}
+            include=${target_file#"$module/src/main/java/"}
             ;;
         */src/test/java/*)
-            module=${file%%/src/test/java/*}
+            module=${target_file%%/src/test/java/*}
             scope=test
-            include=${file#"$module/src/test/java/"}
+            include=${target_file#"$module/src/test/java/"}
             ;;
         *)
-            echo "提交已中止：无法识别 Java 文件所属的 Maven 源码目录：$file" >&2
+            echo "提交已中止：无法识别 Java 文件所属的 Maven 源码目录：$target_file" >&2
+            exit 1
+            ;;
+    esac
+}
+
+group_modules=()
+group_scopes=()
+for file in "${staged_files[@]}"; do
+    classify_file "$file"
+    case "$include" in
+        *,*)
+            echo "提交已中止：Java 相对路径包含逗号，Spring Java Format 无法安全处理：$include" >&2
             exit 1
             ;;
     esac
@@ -64,18 +75,25 @@ for file in "${staged_files[@]}"; do
         group_index=${#group_modules[@]}
         group_modules+=("$module")
         group_scopes+=("$scope")
-        declare -a "group_includes_$group_index=()"
     fi
-    declare -n group_includes="group_includes_$group_index"
-    group_includes+=("$include")
 done
 
 for ((group_index = 0; group_index < ${#group_modules[@]}; group_index++)); do
-    module=${group_modules[group_index]}
-    scope=${group_scopes[group_index]}
-    declare -n group_includes="group_includes_$group_index"
-    printf -v includes '%s,' "${group_includes[@]}"
-    includes=${includes%,}
+    target_module=${group_modules[group_index]}
+    target_scope=${group_scopes[group_index]}
+    includes=
+    for file in "${staged_files[@]}"; do
+        classify_file "$file"
+        if [[ $module == "$target_module" && $scope == "$target_scope" ]]; then
+            if [ -n "$includes" ]; then
+                includes="$includes,$include"
+            else
+                includes=$include
+            fi
+        fi
+    done
+    module=$target_module
+    scope=$target_scope
 
     if [ "$module" = "." ]; then
         pom=pom.xml
