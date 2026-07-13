@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<flow>
-    <chain name="single-agent-chat">
-        THEN(agentMemoryReadCmp,singlePromptCmp,agentPromptCmp,agentToolLoopCmp,agentMemoryWriteCmp,agentFinalizeCmp);
-    </chain>
-</flow>

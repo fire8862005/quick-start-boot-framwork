@@ -7,9 +7,8 @@
 - `quick-start-boot-core`
 - `quick-start-boot-codegen-annotations`
 - `quick-start-boot-codegen-processor`
-- `quick-start-boot-sensitive`
+- `quick-start-boot-masking`
 - `quick-start-boot-json`
-- `quick-start-boot-ai`
 - `quick-start-boot-mqtt`
 - `quick-start-boot-acl`
 - `quick-start-boot-spring-netty`
@@ -146,73 +145,81 @@ final class CodegenMarker {
 - 它本身并不负责提供统一 `ObjectMapper` 或 `JsonOperations`
 - 那么可以直接依赖 Jackson 基础库，而不是强行依赖 `quick-start-boot-json-starter`
 
-例如当前仓库里的 `quick-start-boot-sensitive` 就属于这一类：它提供的是脱敏注解和 Jackson 序列化器，不承担统一 JSON 运行时入口职责。
+例如当前仓库里的 `quick-start-boot-masking-jackson` 就属于这一类：它提供数据掩码注解和 Jackson 扩展，不承担统一 JSON 运行时入口职责。
 
 不要在业务模块里直接 new `ObjectMapper`，也不要绕开统一入口自己拼一套 JSON 自动装配。
 
-### 6. AI 模块当前 JSON 依赖路径核对结论
+## 数据掩码模块
 
-这次已经专门核对过 `quick-start-boot-ai` 的 JSON 依赖路径，当前结论如下：
+### 最小可运行示例
 
-- 对外统一入口仍然是 `quick-start-boot-json-starter`
-- `quick-start-boot-ai-starter`
-  - 直接依赖 `quick-start-boot-json-starter`
-- `quick-start-boot-ai-autoconfigure`
-  - 直接依赖 `quick-start-boot-json-starter`
-- `quick-start-boot-ai-api`
-  - 当前不直接依赖 `quick-start-boot-json-*`
-  - 作为纯契约层，只保留 AI 模型、端口和注解定义
-- `quick-start-boot-ai-core`
-  - 编译期直接依赖 `quick-start-boot-json-api`
-  - 测试里显式依赖 `quick-start-boot-json-core`
-- `quick-start-boot-ai-tool-starter`
-  - 运行时代码通过上游 starter 链路使用统一 JSON 能力
-  - 测试里显式依赖 `quick-start-boot-json-core`
-- `quick-start-boot-ai-model-openai-starter`
-  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
-- `quick-start-boot-ai-model-ollama-starter`
-  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
-- `quick-start-boot-ai-model-zhipu-starter`
-  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
-- `quick-start-boot-ai-model-dashscope-starter`
-  - 通过 `quick-start-boot-ai-model-openai-starter -> quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
-- `quick-start-boot-ai-memory-pgvector-starter`
-  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
-- `quick-start-boot-ai-web-starter`
-  - 通过 `quick-start-boot-ai-starter -> quick-start-boot-json-starter` 获取统一 JSON 能力
-- `quick-start-boot-ai` 样例应用
-  - 通过各 starter 的传递依赖走统一 JSON 路径
+业务模块统一依赖启动器：
 
-所以当前 AI 模块的 JSON 依赖路径是统一的，没有出现业务 starter 直接绕开 `quick-start-boot-json-starter` 自己再拼一套 JSON 运行时的情况。
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-masking-starter</artifactId>
+</dependency>
+```
 
-后续如果新增 AI 子模块，按下面这条判断即可：
+在字符串属性上通过类型安全的注解声明策略：
 
-- 面向业务接入或自动装配：优先走 `quick-start-boot-json-starter`
-- 面向接口契约：走 `quick-start-boot-json-api`
-- 只做测试或底层实现：按需走 `quick-start-boot-json-core`
+```java
+public record UserView(
+        @Mask(strategy = MobilePhoneMaskingStrategy.class) String mobilePhone,
+        @Mask(strategy = EmailMaskingStrategy.class) String email) {
+}
+```
 
-### 7. 当前仓库 JSON 依赖路径核对结论
+启动器会把数据掩码模块注册到仓库统一的 `ObjectMapper`。属性值为 `null` 时保持 `null`；策略、决策器配置错误或执行失败时直接抛出异常，不会降级输出原始值。
+
+### 注解参数
+
+- `strategy`：必填，指定实现 `MaskingStrategy` 的掩码策略类型。
+- `policy`：选填，指定实现 `MaskingPolicy` 的决策器类型，默认使用 `AlwaysMaskingPolicy`。
+- 注解仅允许用于字符串字段、访问方法或记录组件。
+
+### 内置策略
+
+模块内置身份证号码、手机号码、地址、电子邮箱、银行卡号、中文姓名、固定电话号码、用户标识、密码、互联网协议地址、机动车号牌、首字符保留、空字符串和空值等策略。使用方直接在 `@Mask` 中引用对应策略类型，不使用字符串策略名。
+
+### 自定义策略和决策器
+
+自定义策略与决策器均作为 Spring Bean 注册，自动配置会在应用启动时收集并冻结组件索引：
+
+```java
+@Bean
+CurrentUserMaskingPolicy currentUserMaskingPolicy() {
+    return new CurrentUserMaskingPolicy();
+}
+```
+
+```java
+@Mask(
+        strategy = ChineseNameMaskingStrategy.class,
+        policy = CurrentUserMaskingPolicy.class
+)
+private String name;
+```
+
+`MaskingPolicy` 可自行读取当前业务上下文；数据掩码核心模块不认识角色、权限或具体认证框架。本次重构不提供兼容层。
+
+### 6. 当前仓库 JSON 依赖路径核对结论
 
 这次也顺手把整个仓库里引用 `quick-start-boot-json-*` 的模块扫了一遍，当前结论是统一的，主要分成三类：
 
 - 业务 starter / 自动装配入口走 `quick-start-boot-json-starter`
   - 例如：
-    - `quick-start-boot-ai-starter`
-    - `quick-start-boot-ai-autoconfigure`
     - `quick-start-boot-cache-starter`
     - `spring-boot-starter-netty`
     - `quick-start-boot-reliable-message` 各 producer / consumer starter
 - 纯契约模块走 `quick-start-boot-json-api`
   - 例如：
-    - `quick-start-boot-ai-api`
     - `quick-start-boot-reliable-message-core`
     - `spring-boot-starter-netty-api`
     - `spring-boot-starter-netty-common`
 - 底层实现或测试辅助按需走 `quick-start-boot-json-core`
   - 例如：
-    - `quick-start-boot-ai-core`
-    - `quick-start-boot-ai-tool-starter`
-    - `quick-start-boot-ai-orchestration-liteflow-starter`
 
 也就是说，当前仓库里没有发现“业务 starter 绕开 `quick-start-boot-json-starter`，自己重新拼一套 JSON 运行时”的情况。
 
@@ -221,63 +228,6 @@ final class CodegenMarker {
 - 只要模块要对外提供统一 JSON 运行时能力，就走 `quick-start-boot-json-starter`
 - 只暴露接口契约，就走 `quick-start-boot-json-api`
 - 只在实现层或测试层需要底层实现，再按需走 `quick-start-boot-json-core`
-
-## AI 模块
-
-`quick-start-boot-ai` 当前的定位是：**为 Spring Boot 业务系统提供一套低心智负担、可恢复、可观测的 AI Agent 开发骨架**。
-
-第一版已经落下这些核心能力：
-
-- `workflow`：由 LiteFlow 接管控制流编排，统一串行、条件、并行、子流程与循环
-- `state`：统一 `AgentState` 承载消息、记忆、工具结果、审批结果和业务扩展属性
-- `checkpoint`：每个节点执行前后都可以持久化快照，支持 resume
-- `tool`：业务侧通过 `@AgentTool` 暴露工具，框架内部负责注册、schema 生成、治理与执行
-- `memory`：提供 `AgentMemoryStore` 端口，并支持 PostgreSQL + pgvector 默认实现
-- `approval/interrupt`：支持审批节点与中断恢复
-- `model provider`：内置 OpenAI-compatible、DashScope、Ollama、智谱接入 starter
-- `evaluation/web`：补齐运行评测、prompt trace 与标准 HTTP/SSE 接口模板
-- `starter`：业务方直接引用 starter，并通过 `@AgentTool`、`@LiteflowComponent` 和 LiteFlow 规则文件完成扩展
-
-默认规则文件入口已经收敛为：
-
-- `classpath:liteflow/flow.el.xml`
-
-如果业务侧需要多规则文件，再自行显式配置成：
-
-- `classpath*:liteflow/*.el.xml`
-
-当前 AI 模块的子结构为：
-
-- `quick-start-boot-ai-api`
-- `quick-start-boot-ai-core`
-- `quick-start-boot-ai-autoconfigure`
-- `quick-start-boot-ai-starter`
-- `quick-start-boot-ai-model-openai-starter`
-- `quick-start-boot-ai-model-dashscope-starter`
-- `quick-start-boot-ai-model-ollama-starter`
-- `quick-start-boot-ai-model-zhipu-starter`
-- `quick-start-boot-ai-tool-starter`
-- `quick-start-boot-ai-memory-pgvector-starter`
-- `quick-start-boot-ai-observability-starter`
-- `quick-start-boot-ai-evaluation-starter`
-- `quick-start-boot-ai-orchestration-liteflow-starter`
-- `quick-start-boot-ai-web-starter`
-- `quick-start-boot-ai-approval-notifier-wecom-starter`
-- `quick-start-boot-ai-approval-notifier-feishu-starter`
-- `quick-start-boot-ai-approval-notifier-dingtalk-starter`
-- `quick-start-boot-ai-samples`
-
-如果你第一次接入 AI 模块，推荐先看：
-
-- [quick-start-boot-ai/README.md](quick-start-boot-ai/README.md)
-- [quick-start-boot-ai/samples/README.md](quick-start-boot-ai/samples/README.md)
-
-`quick-start-boot-ai/README.md` 里现在已经补了：
-
-- 完整分层架构图
-- 标准单轮执行时序图
-- 审批 / 中断 / 恢复时序图
-- Web / SSE 接口时序图
 
 ## MQTT 模块
 

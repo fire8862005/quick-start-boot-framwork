@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent><groupId>org.dw</groupId><artifactId>quick-start-boot-framwork</artifactId><version>${revision}</version></parent>
+    <packaging>pom</packaging>
+    <artifactId>quick-start-boot-masking</artifactId>
+    <version>${revision}</version>
+    <name>quick-start-boot-masking</name>
+    <description>数据掩码聚合模块</description>
+    <modules><module>api</module><module>core</module><module>jackson</module><module>autoconfigure</module><module>starter</module></modules>
+</project>
