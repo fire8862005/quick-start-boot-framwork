@@ -1,10 +1,13 @@
-#!/bin/sh
+#!/usr/bin/env bash
 set -eu
 
 project_root=$(cd "$(dirname "$0")/../.." && pwd)
 hook_source="$project_root/.githooks/pre-commit"
 temp_root=$(mktemp -d)
 trap 'rm -rf "$temp_root"' EXIT HUP INT TERM
+export GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_GLOBAL="$temp_root/empty-gitconfig"
+: >"$GIT_CONFIG_GLOBAL"
 
 fail() {
     echo "FAIL: $*" >&2
@@ -28,24 +31,28 @@ assert_not_contains() {
 create_repo() {
     name=$1
     repo="$temp_root/$name"
-    mkdir -p "$repo/module/src/main/java/example" "$repo/.githooks" "$repo/bin"
-    git -C "$repo" init -q
+    mkdir -p "$repo/module/src/main/java/example" "$repo/module/src/test/java/example" "$repo/.githooks" "$repo/bin"
+    git -c init.templateDir= -C "$repo" init -q
     git -C "$repo" config user.name "Hook Test"
     git -C "$repo" config user.email "hook-test@example.com"
+    git -C "$repo" config core.autocrlf false
+    git -C "$repo" config core.hooksPath .githooks-disabled
     printf '<project/>\n' >"$repo/module/pom.xml"
     printf 'class Demo {}\n' >"$repo/module/src/main/java/example/Demo.java"
     printf 'class Other {}\n' >"$repo/module/src/main/java/example/Other.java"
+    printf 'class DemoTest {}\n' >"$repo/module/src/test/java/example/Demo.java"
     git -C "$repo" add .
     git -C "$repo" commit -qm "baseline"
     cp "$hook_source" "$repo/.githooks/pre-commit"
     chmod +x "$repo/.githooks/pre-commit"
     cat >"$repo/bin/mvn" <<'FAKE_MVN'
-#!/bin/sh
+#!/usr/bin/env bash
 set -eu
 : "${FAKE_MVN_LOG:?}"
 printf '%s\n' "$*" >>"$FAKE_MVN_LOG"
 pom=
 includes=
+execution=legacy
 while [ "$#" -gt 0 ]; do
     case "$1" in
         -f)
@@ -56,18 +63,45 @@ while [ "$#" -gt 0 ]; do
             includes=${1#*=}
             shift
             ;;
+        *:apply@format-staged-main|apply@format-staged-main)
+            execution=main
+            shift
+            ;;
+        *:apply@format-staged-test|apply@format-staged-test)
+            execution=test
+            shift
+            ;;
         *)
             shift
             ;;
     esac
 done
 module_dir=$(dirname "$pom")
-old_ifs=$IFS
-IFS=,
-for include in $includes; do
-    printf '// formatted\n' >>"$module_dir/src/main/java/$include"
+case "$execution" in
+    main)
+        source_roots=("$module_dir/src/main/java")
+        ;;
+    test)
+        source_roots=("$module_dir/src/test/java")
+        ;;
+    legacy)
+        source_roots=("$module_dir/src/main/java" "$module_dir/src/test/java")
+        ;;
+esac
+include_array=()
+remaining=$includes
+while [[ $remaining == *,* ]]; do
+    include_array+=("${remaining%%,*}")
+    remaining=${remaining#*,}
 done
-IFS=$old_ifs
+include_array+=("$remaining")
+for source_root in "${source_roots[@]}"; do
+    for include in "${include_array[@]}"; do
+        if [ -f "$source_root/$include" ]; then
+            printf '// formatted\n' >>"$source_root/$include"
+        fi
+    done
+done
 if [ "${FAKE_MVN_FAIL:-0}" = "1" ]; then
     exit 9
 fi
@@ -107,6 +141,39 @@ run_hook
 other_after=$(git -C "$repo" show :module/src/main/java/example/Other.java)
 [ "$other_before" = "$other_after" ] || fail "Unstaged Java file entered the index"
 assert_not_contains "$(cat "$repo/module/src/main/java/example/Other.java")" "// formatted"
+
+grep -F "name-only -z" "$hook_source" >/dev/null || fail "Hook should request NUL-delimited Git paths"
+grep -F "read -r -d '' file" "$hook_source" >/dev/null || fail "Hook should read NUL-delimited Git paths"
+
+create_repo space_path
+special_file='module/src/main/java/example/空 格文件.java'
+printf 'class Special{ }\n' >"$repo/$special_file"
+git -C "$repo" add -- "$special_file"
+run_hook
+assert_contains "$(git -C "$repo" show ":$special_file")" "// formatted"
+
+create_repo chinese_path
+printf 'class 中文示例{ }\n' >"$repo/module/src/main/java/example/中文示例.java"
+git -C "$repo" add -- "module/src/main/java/example/中文示例.java"
+run_hook
+assert_contains "$(git -C "$repo" show :module/src/main/java/example/中文示例.java)" "// formatted"
+
+create_repo source_scope
+printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
+printf 'class DemoTest{ int unstaged; }\n' >"$repo/module/src/test/java/example/Demo.java"
+git -C "$repo" add module/src/main/java/example/Demo.java
+run_hook
+assert_contains "$(git -C "$repo" show :module/src/main/java/example/Demo.java)" "// formatted"
+assert_not_contains "$(cat "$repo/module/src/test/java/example/Demo.java")" "// formatted"
+assert_contains "$(cat "$FAKE_MVN_LOG")" "apply@format-staged-main"
+assert_not_contains "$(cat "$FAKE_MVN_LOG")" "apply@format-staged-test"
+
+create_repo staged_test_scope
+printf 'class DemoTest{ }\n' >"$repo/module/src/test/java/example/Demo.java"
+git -C "$repo" add module/src/test/java/example/Demo.java
+run_hook
+assert_contains "$(git -C "$repo" show :module/src/test/java/example/Demo.java)" "// formatted"
+assert_contains "$(cat "$FAKE_MVN_LOG")" "apply@format-staged-test"
 
 create_repo partial_stage
 printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"

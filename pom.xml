@@ -462,6 +462,36 @@
                         <id>default</id>
                         <phase>none</phase>
                     </execution>
+                    <execution>
+                        <id>format-staged-main</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>apply</goal>
+                        </goals>
+                        <configuration>
+                            <sourceDirectories>
+                                <sourceDirectory>${project.build.sourceDirectory}</sourceDirectory>
+                            </sourceDirectories>
+                            <testSourceDirectories>
+                                <testSourceDirectory>${project.build.directory}/spring-javaformat-empty-test</testSourceDirectory>
+                            </testSourceDirectories>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>format-staged-test</id>
+                        <phase>none</phase>
+                        <goals>
+                            <goal>apply</goal>
+                        </goals>
+                        <configuration>
+                            <sourceDirectories>
+                                <sourceDirectory>${project.build.directory}/spring-javaformat-empty-main</sourceDirectory>
+                            </sourceDirectories>
+                            <testSourceDirectories>
+                                <testSourceDirectory>${project.build.testSourceDirectory}</testSourceDirectory>
+                            </testSourceDirectories>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
 
