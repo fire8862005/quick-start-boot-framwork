@@ -1,82 +1,69 @@
 package org.dw.cache.api.model;
 
 /**
- * 缓存条目包装。
+ * 缓存条目。
+ * <p>
+ * 条目只保存值语义和时间边界，刷新抑制由独立协调器维护，避免把进程级状态写入远程缓存。
  */
 public final class CacheEntry {
 
-    private final Object value;
-    private final boolean nullValue;
-    private final Long logicalExpireAtMillis;
-    private final Long refreshCooldownMillis;
-    private final Long lastRefreshAtMillis;
+	private final Object value;
 
-    private CacheEntry(Object value,
-                       boolean nullValue,
-                       Long logicalExpireAtMillis,
-                       Long refreshCooldownMillis,
-                       Long lastRefreshAtMillis) {
-        this.value = value;
-        this.nullValue = nullValue;
-        this.logicalExpireAtMillis = logicalExpireAtMillis;
-        this.refreshCooldownMillis = refreshCooldownMillis;
-        this.lastRefreshAtMillis = lastRefreshAtMillis;
-    }
+	private final boolean nullValue;
 
-    public static CacheEntry of(Object value) {
-        return new CacheEntry(value, false, null, null, null);
-    }
+	private final long createdAtMillis;
 
-    public static CacheEntry nullValue() {
-        return new CacheEntry(null, true, null, null, null);
-    }
+	private final Long logicalExpireAtMillis;
 
-    public CacheEntry withLogicalWindow(long logicalExpireAtMillis, long refreshCooldownMillis, long lastRefreshAtMillis) {
-        return new CacheEntry(value, nullValue, logicalExpireAtMillis, refreshCooldownMillis, lastRefreshAtMillis);
-    }
+	private CacheEntry(Object value, boolean nullValue, long createdAtMillis, Long logicalExpireAtMillis) {
+		this.value = value;
+		this.nullValue = nullValue;
+		this.createdAtMillis = createdAtMillis;
+		this.logicalExpireAtMillis = logicalExpireAtMillis;
+	}
 
-    public CacheEntry withRefreshRecorded(long lastRefreshAtMillis) {
-        return new CacheEntry(value, nullValue, logicalExpireAtMillis, refreshCooldownMillis, lastRefreshAtMillis);
-    }
+	public static CacheEntry of(Object value) {
+		return of(value, System.currentTimeMillis());
+	}
 
-    public Object getValue() {
-        return value;
-    }
+	public static CacheEntry of(Object value, long createdAtMillis) {
+		return new CacheEntry(value, false, createdAtMillis, null);
+	}
 
-    public boolean isNullValue() {
-        return nullValue;
-    }
+	public static CacheEntry nullValue() {
+		return nullValue(System.currentTimeMillis());
+	}
 
-    public Long getLogicalExpireAtMillis() {
-        return logicalExpireAtMillis;
-    }
+	public static CacheEntry nullValue(long createdAtMillis) {
+		return new CacheEntry(null, true, createdAtMillis, null);
+	}
 
-    public Long getRefreshCooldownMillis() {
-        return refreshCooldownMillis;
-    }
+	public CacheEntry withLogicalExpiry(long logicalExpireAtMillis) {
+		return new CacheEntry(value, nullValue, createdAtMillis, logicalExpireAtMillis);
+	}
 
-    public Long getLastRefreshAtMillis() {
-        return lastRefreshAtMillis;
-    }
+	public Object getValue() {
+		return value;
+	}
 
-    public boolean hasLogicalExpiry() {
-        return logicalExpireAtMillis != null && logicalExpireAtMillis > 0;
-    }
+	public boolean isNullValue() {
+		return nullValue;
+	}
 
-    public boolean isLogicalExpired(long now) {
-        return hasLogicalExpiry() && now >= logicalExpireAtMillis;
-    }
+	public long getCreatedAtMillis() {
+		return createdAtMillis;
+	}
 
-    public boolean canRefresh(long now) {
-        if (!hasLogicalExpiry()) {
-            return false;
-        }
-        if (refreshCooldownMillis == null || refreshCooldownMillis <= 0) {
-            return true;
-        }
-        if (lastRefreshAtMillis == null || lastRefreshAtMillis <= 0) {
-            return true;
-        }
-        return now - lastRefreshAtMillis >= refreshCooldownMillis;
-    }
+	public Long getLogicalExpireAtMillis() {
+		return logicalExpireAtMillis;
+	}
+
+	public boolean hasLogicalExpiry() {
+		return logicalExpireAtMillis != null && logicalExpireAtMillis > 0;
+	}
+
+	public boolean isLogicalExpired(long now) {
+		return hasLogicalExpiry() && now >= logicalExpireAtMillis;
+	}
+
 }

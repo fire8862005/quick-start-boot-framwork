@@ -19,6 +19,10 @@
             <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-cache-core</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-cache-reactive</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.dw</groupId>
@@ -74,4 +78,19 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <systemPropertyVariables>
+                        <!-- Docker 29 不再接受 docker-java 的旧默认 API，测试 JVM 统一使用仍受支持的协议版本。 -->
+                        <api.version>1.44</api.version>
+                    </systemPropertyVariables>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

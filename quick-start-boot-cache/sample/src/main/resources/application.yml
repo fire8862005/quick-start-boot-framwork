@@ -26,7 +26,9 @@ quick:
         cache-null-values: true
         local-enabled: true
         remote-enabled: false
-        distributed-lock-enabled: false
+        lease-time: 10s
+        lease-renew-interval: 3s
+        lease-acquire-timeout: 5s
         invalidation-enabled: false
       async-hot:
         # 异步示例策略：打开逻辑过期和刷新冷却，方便观察 CompletionStage 场景。
@@ -37,18 +39,21 @@ quick:
         cache-null-values: true
         local-enabled: true
         remote-enabled: false
-        distributed-lock-enabled: false
+        lease-time: 10s
+        lease-renew-interval: 3s
+        lease-acquire-timeout: 5s
         invalidation-enabled: false
-      versioned:
-        # 编程式网关示例策略：本地单机下也可以先演示版本化键。
+      stock:
+        # 编程式网关示例策略：所有缓存变更共用同一业务键租约。
         time-to-live: 10m
         null-value-time-to-live: 30s
         cache-null-values: true
         local-enabled: true
         remote-enabled: false
-        distributed-lock-enabled: false
+        lease-time: 10s
+        lease-renew-interval: 3s
+        lease-acquire-timeout: 5s
         invalidation-enabled: false
-        versioning-enabled: true
     providers:
       local:
         # 默认本地层实现。

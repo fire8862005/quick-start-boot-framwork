@@ -6,11 +6,20 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 
 import org.dw.cache.api.annotation.QuickCacheConfig;
 import org.dw.cache.api.annotation.QuickCachePut;
 import org.dw.cache.api.annotation.QuickCacheable;
+import org.dw.cache.api.annotation.QuickCacheEvict;
+import org.dw.cache.api.gateway.QuickCacheGateway;
+import org.dw.cache.api.model.CacheKey;
+import org.dw.cache.api.model.CacheValueType;
+import org.dw.cache.api.model.QuickCacheGetRequest;
 import org.dw.cache.autoconfigure.QuickCacheAutoConfiguration;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,170 +43,305 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers(disabledWithoutDocker = true)
 class QuickCacheStarterRedisIntegrationTest {
 
-    @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2.4-alpine"))
-            .withExposedPorts(6379)
-            .withStartupTimeout(Duration.ofSeconds(30));
+	static {
+		// Docker 29 已不接受 docker-java 旧默认 API；显式使用仍受支持的 1.44，确保集成测试不会被误判为无 Docker。
+		System.setProperty("api.version", "1.44");
+	}
 
-    private static RedissonClient controlClient;
+	@Container
+	static final GenericContainer<?> REDIS = new GenericContainer<>(DockerImageName.parse("redis:7.2.4-alpine"))
+		.withExposedPorts(6379)
+		.withStartupTimeout(Duration.ofSeconds(30));
 
-    @BeforeEach
-    void resetRedis() {
-        if (controlClient == null) {
-            controlClient = Redisson.create(redisConfig());
-        }
-        controlClient.getKeys().flushdb();
-    }
+	private static RedissonClient controlClient;
 
-    @AfterAll
-    static void closeControlClient() {
-        if (controlClient != null) {
-            controlClient.shutdown();
-        }
-    }
+	@BeforeEach
+	void resetRedis() {
+		if (controlClient == null) {
+			controlClient = Redisson.create(redisConfig());
+		}
+		controlClient.getKeys().flushdb();
+	}
 
-    @Test
-    void shouldInvalidateOtherInstanceLocalCacheThroughRedisBus() {
-        ApplicationContextRunner runnerA = runner("instance-a",
-                "quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:shared");
-        ApplicationContextRunner runnerB = runner("instance-b",
-                "quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:shared");
+	@AfterAll
+	static void closeControlClient() {
+		if (controlClient != null) {
+			controlClient.shutdown();
+		}
+	}
 
-        runnerA.run(contextA -> runnerB.run(contextB -> {
-            SharedValueService serviceA = contextA.getBean(SharedValueService.class);
-            SharedValueService serviceB = contextB.getBean(SharedValueService.class);
+	@Test
+	void shouldInvalidateOtherInstanceLocalCacheThroughRedisBus() {
+		ApplicationContextRunner runnerA = runner("instance-a",
+				"quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:shared");
+		ApplicationContextRunner runnerB = runner("instance-b",
+				"quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:shared");
 
-            assertThat(serviceA.find("42")).isEqualTo("value-42-v0");
-            assertThat(serviceA.localInvocationCount()).isEqualTo(1);
+		runnerA.run(contextA -> runnerB.run(contextB -> {
+			SharedValueService serviceA = contextA.getBean(SharedValueService.class);
+			SharedValueService serviceB = contextB.getBean(SharedValueService.class);
 
-            assertThat(serviceB.find("42")).isEqualTo("value-42-v0");
-            assertThat(serviceB.localInvocationCount()).isEqualTo(0);
+			assertThat(serviceA.find("42")).isEqualTo("value-42-v0");
+			assertThat(serviceA.localInvocationCount()).isEqualTo(1);
 
-            assertThat(serviceA.update("42")).isEqualTo("value-42-v1");
-            assertThat(awaitValue(() -> serviceB.find("42"), "value-42-v1")).isEqualTo("value-42-v1");
-            assertThat(serviceB.localInvocationCount()).isEqualTo(0);
-        }));
-    }
+			assertThat(serviceB.find("42")).isEqualTo("value-42-v0");
+			assertThat(serviceB.localInvocationCount()).isEqualTo(0);
 
-    @Test
-    void shouldReadLatestValueByVersionedKeyWithoutInvalidationBus() {
-        ApplicationContextRunner runnerA = runner("instance-c",
-                "quick.cache.policies.default.versioning-enabled=true",
-                "quick.cache.policies.default.invalidation-enabled=false");
-        ApplicationContextRunner runnerB = runner("instance-d",
-                "quick.cache.policies.default.versioning-enabled=true",
-                "quick.cache.policies.default.invalidation-enabled=false");
+			assertThat(serviceA.update("42")).isEqualTo("value-42-v1");
+			assertThat(awaitValue(() -> serviceB.find("42"), "value-42-v1")).isEqualTo("value-42-v1");
+			assertThat(serviceB.localInvocationCount()).isEqualTo(0);
+		}));
+	}
 
-        runnerA.run(contextA -> runnerB.run(contextB -> {
-            VersionedValueService serviceA = contextA.getBean(VersionedValueService.class);
-            VersionedValueService serviceB = contextB.getBean(VersionedValueService.class);
+	@Test
+	void shouldLoadOnlyOnceAcrossTwoInstancesOnConcurrentMiss() {
+		ApplicationContextRunner runnerA = runner("instance-c",
+				"quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:concurrent");
+		ApplicationContextRunner runnerB = runner("instance-d",
+				"quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:concurrent");
 
-            assertThat(serviceA.find("42")).isEqualTo("versioned-42-v0");
-            assertThat(serviceB.find("42")).isEqualTo("versioned-42-v0");
-            assertThat(serviceB.localInvocationCount()).isEqualTo(0);
+		runnerA.run(contextA -> runnerB.run(contextB -> {
+			ConcurrentValueService.reset();
+			ConcurrentValueService serviceA = contextA.getBean(ConcurrentValueService.class);
+			ConcurrentValueService serviceB = contextB.getBean(ConcurrentValueService.class);
+			var executor = Executors.newFixedThreadPool(2);
+			try {
+				var first = executor.submit(() -> serviceA.find("42"));
+				var second = executor.submit(() -> serviceB.find("42"));
 
-            assertThat(serviceA.update("42")).isEqualTo("versioned-42-v1");
-            assertThat(awaitValue(() -> serviceB.find("42"), "versioned-42-v1")).isEqualTo("versioned-42-v1");
-            assertThat(serviceB.localInvocationCount()).isEqualTo(0);
-        }));
-    }
+				assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("shared-42");
+				assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo("shared-42");
+				assertThat(ConcurrentValueService.totalInvocationCount()).isEqualTo(1);
+			}
+			catch (Exception exception) {
+				throw new AssertionError(exception);
+			}
+			finally {
+				executor.shutdownNow();
+			}
+		}));
+	}
 
-    private ApplicationContextRunner runner(String instanceId, String... extraProperties) {
-        List<String> properties = new ArrayList<>();
-        properties.add("quick.cache.instance-id=" + instanceId);
-        properties.add("quick.cache.providers.local.type=caffeine");
-        properties.add("quick.cache.providers.remote.type=redisson");
-        properties.add("quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:default");
-        for (String extraProperty : extraProperties) {
-            properties.add(extraProperty);
-        }
-        return new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-                .withPropertyValues(properties.toArray(String[]::new))
-                .withUserConfiguration(RedisBackedConfiguration.class);
-    }
+	@Test
+	void explicitWriteShouldWinAgainstSlowLoad() {
+		ApplicationContextRunner runnerA = runner("instance-write-a");
+		ApplicationContextRunner runnerB = runner("instance-write-b");
+		runnerA.run(contextA -> runnerB.run(contextB -> {
+			RaceValueService.reset();
+			RaceValueService serviceA = contextA.getBean(RaceValueService.class);
+			RaceValueService serviceB = contextB.getBean(RaceValueService.class);
+			var executor = Executors.newFixedThreadPool(2);
+			try {
+				Future<String> loading = executor.submit(() -> serviceA.find("42"));
+				assertThat(RaceValueService.awaitLoadStarted()).isTrue();
+				Future<String> writing = executor.submit(() -> serviceB.update("42"));
+				RaceValueService.releaseLoad();
 
-    private String awaitValue(Supplier<String> supplier, String expected) {
-        long deadline = System.currentTimeMillis() + 5_000L;
-        String current = null;
-        while (System.currentTimeMillis() < deadline) {
-            current = supplier.get();
-            if (expected.equals(current)) {
-                return current;
-            }
-            try {
-                Thread.sleep(100L);
-            } catch (InterruptedException interruptedException) {
-                Thread.currentThread().interrupt();
-                break;
-            }
-        }
-        return current;
-    }
+				assertThat(loading.get(5, TimeUnit.SECONDS)).isEqualTo("old-42");
+				assertThat(writing.get(5, TimeUnit.SECONDS)).isEqualTo("new-42");
+				assertThat(serviceA.find("42")).isEqualTo("new-42");
+			}
+			catch (Exception exception) {
+				throw new AssertionError(exception);
+			}
+			finally {
+				executor.shutdownNow();
+			}
+		}));
+	}
 
-    private static Config redisConfig() {
-        Config config = new Config();
-        config.useSingleServer()
-                .setAddress("redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
-        return config;
-    }
+	@Test
+	void deleteShouldRemoveValueWrittenBySlowLoad() {
+		ApplicationContextRunner runnerA = runner("instance-delete-a");
+		ApplicationContextRunner runnerB = runner("instance-delete-b");
+		runnerA.run(contextA -> runnerB.run(contextB -> {
+			RaceValueService.reset();
+			RaceValueService serviceA = contextA.getBean(RaceValueService.class);
+			RaceValueService serviceB = contextB.getBean(RaceValueService.class);
+			var executor = Executors.newFixedThreadPool(2);
+			try {
+				Future<String> loading = executor.submit(() -> serviceA.find("43"));
+				assertThat(RaceValueService.awaitLoadStarted()).isTrue();
+				Future<Void> deleting = executor.submit(() -> {
+					serviceB.delete("43");
+					return null;
+				});
+				RaceValueService.releaseLoad();
+				assertThat(loading.get(5, TimeUnit.SECONDS)).isEqualTo("old-43");
+				deleting.get(5, TimeUnit.SECONDS);
 
-    @Configuration(proxyBeanMethods = false)
-    static class RedisBackedConfiguration {
+				QuickCacheGateway gateway = contextA.getBean(QuickCacheGateway.class);
+				assertThat(gateway.get(new QuickCacheGetRequest<>(new CacheKey("race", "43"), "default",
+						CacheValueType.of(String.class))))
+					.isEmpty();
+			}
+			catch (Exception exception) {
+				throw new AssertionError(exception);
+			}
+			finally {
+				executor.shutdownNow();
+			}
+		}));
+	}
 
-        @Bean(destroyMethod = "shutdown")
-        RedissonClient redissonClient() {
-            return Redisson.create(redisConfig());
-        }
+	private ApplicationContextRunner runner(String instanceId, String... extraProperties) {
+		List<String> properties = new ArrayList<>();
+		properties.add("quick.cache.instance-id=" + instanceId);
+		properties.add("quick.cache.providers.local.type=caffeine");
+		properties.add("quick.cache.providers.remote.type=redisson");
+		properties.add("quick.cache.providers.redisson.invalidation-topic=quick-cache:invalidate:default");
+		properties.add("quick.cache.policies.default.remote-enabled=true");
+		properties.add("quick.cache.policies.default.invalidation-enabled=true");
+		properties.add("quick.cache.policies.default.lease-acquire-timeout=5s");
+		for (String extraProperty : extraProperties) {
+			properties.add(extraProperty);
+		}
+		return new ApplicationContextRunner()
+			.withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+			.withPropertyValues(properties.toArray(String[]::new))
+			.withUserConfiguration(RedisBackedConfiguration.class);
+	}
 
-        @Bean
-        SharedValueService sharedValueService() {
-            return new SharedValueService();
-        }
+	private String awaitValue(Supplier<String> supplier, String expected) {
+		long deadline = System.currentTimeMillis() + 5_000L;
+		String current = null;
+		while (System.currentTimeMillis() < deadline) {
+			current = supplier.get();
+			if (expected.equals(current)) {
+				return current;
+			}
+			try {
+				Thread.sleep(100L);
+			}
+			catch (InterruptedException interruptedException) {
+				Thread.currentThread().interrupt();
+				break;
+			}
+		}
+		return current;
+	}
 
-        @Bean
-        VersionedValueService versionedValueService() {
-            return new VersionedValueService();
-        }
-    }
+	private static Config redisConfig() {
+		Config config = new Config();
+		config.useSingleServer().setAddress("redis://" + REDIS.getHost() + ":" + REDIS.getMappedPort(6379));
+		return config;
+	}
 
-    @QuickCacheConfig(cacheName = "shared")
-    static class SharedValueService {
-        private final AtomicInteger findCounter = new AtomicInteger();
+	@Configuration(proxyBeanMethods = false)
+	static class RedisBackedConfiguration {
 
-        @QuickCacheable(key = "#id")
-        public String find(String id) {
-            findCounter.incrementAndGet();
-            return "value-" + id + "-v0";
-        }
+		@Bean(destroyMethod = "shutdown")
+		RedissonClient redissonClient() {
+			return Redisson.create(redisConfig());
+		}
 
-        @QuickCachePut(key = "#id")
-        public String update(String id) {
-            return "value-" + id + "-v1";
-        }
+		@Bean
+		SharedValueService sharedValueService() {
+			return new SharedValueService();
+		}
 
-        int localInvocationCount() {
-            return findCounter.get();
-        }
-    }
+		@Bean
+		ConcurrentValueService concurrentValueService() {
+			return new ConcurrentValueService();
+		}
 
-    @QuickCacheConfig(cacheName = "versioned")
-    static class VersionedValueService {
-        private final AtomicInteger findCounter = new AtomicInteger();
+		@Bean
+		RaceValueService raceValueService() {
+			return new RaceValueService();
+		}
 
-        @QuickCacheable(key = "#id")
-        public String find(String id) {
-            findCounter.incrementAndGet();
-            return "versioned-" + id + "-v0";
-        }
+	}
 
-        @QuickCachePut(key = "#id")
-        public String update(String id) {
-            return "versioned-" + id + "-v1";
-        }
+	@QuickCacheConfig(cacheName = "shared")
+	static class SharedValueService {
 
-        int localInvocationCount() {
-            return findCounter.get();
-        }
-    }
+		private final AtomicInteger findCounter = new AtomicInteger();
+
+		@QuickCacheable(key = "#id")
+		public String find(String id) {
+			findCounter.incrementAndGet();
+			return "value-" + id + "-v0";
+		}
+
+		@QuickCachePut(key = "#id")
+		public String update(String id) {
+			return "value-" + id + "-v1";
+		}
+
+		int localInvocationCount() {
+			return findCounter.get();
+		}
+
+	}
+
+	@QuickCacheConfig(cacheName = "concurrent")
+	static class ConcurrentValueService {
+
+		private static final AtomicInteger FIND_COUNTER = new AtomicInteger();
+
+		@QuickCacheable(key = "#id")
+		public String find(String id) {
+			FIND_COUNTER.incrementAndGet();
+			try {
+				Thread.sleep(200L);
+			}
+			catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+			}
+			return "shared-" + id;
+		}
+
+		static void reset() {
+			FIND_COUNTER.set(0);
+		}
+
+		static int totalInvocationCount() {
+			return FIND_COUNTER.get();
+		}
+
+	}
+
+	@QuickCacheConfig(cacheName = "race")
+	static class RaceValueService {
+
+		private static volatile CountDownLatch loadStarted;
+
+		private static volatile CountDownLatch releaseLoad;
+
+		static void reset() {
+			loadStarted = new CountDownLatch(1);
+			releaseLoad = new CountDownLatch(1);
+		}
+
+		static boolean awaitLoadStarted() throws InterruptedException {
+			return loadStarted.await(2, TimeUnit.SECONDS);
+		}
+
+		static void releaseLoad() {
+			releaseLoad.countDown();
+		}
+
+		@QuickCacheable(key = "#id")
+		public String find(String id) {
+			loadStarted.countDown();
+			try {
+				releaseLoad.await(2, TimeUnit.SECONDS);
+			}
+			catch (InterruptedException exception) {
+				Thread.currentThread().interrupt();
+			}
+			return "old-" + id;
+		}
+
+		@QuickCachePut(key = "#id")
+		public String update(String id) {
+			return "new-" + id;
+		}
+
+		@QuickCacheEvict(key = "#id")
+		public void delete(String id) {
+		}
+
+	}
+
 }

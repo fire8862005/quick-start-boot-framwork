@@ -5,5 +5,5 @@ package org.dw.cache.api.model;
  *
  * @param <T> 值类型
  */
-public record QuickCacheLoadRequest<T>(CacheKey cacheKey, String policyName, Class<T> valueType) {
+public record QuickCacheLoadRequest<T>(CacheKey cacheKey, String policyName, CacheValueType<T> valueType) {
 }

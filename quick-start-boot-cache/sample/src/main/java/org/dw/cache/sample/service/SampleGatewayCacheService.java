@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import org.dw.cache.api.gateway.QuickCacheGateway;
 import org.dw.cache.api.model.CacheKey;
+import org.dw.cache.api.model.CacheValueType;
 import org.dw.cache.api.model.QuickCacheEvictRequest;
 import org.dw.cache.api.model.QuickCacheGetRequest;
 import org.dw.cache.api.model.QuickCacheLoadRequest;
@@ -19,41 +20,39 @@ import org.springframework.stereotype.Service;
 @Service
 public class SampleGatewayCacheService {
 
-    private static final String STOCK_CACHE = "sample-stock";
-    private static final String VERSIONED_POLICY = "versioned";
+	private static final String STOCK_CACHE = "sample-stock";
 
-    private final QuickCacheGateway quickCacheGateway;
-    private final SampleStockRepository sampleStockRepository;
+	private static final String STOCK_POLICY = "stock";
 
-    public SampleGatewayCacheService(QuickCacheGateway quickCacheGateway,
-                                     SampleStockRepository sampleStockRepository) {
-        this.quickCacheGateway = quickCacheGateway;
-        this.sampleStockRepository = sampleStockRepository;
-    }
+	private final QuickCacheGateway quickCacheGateway;
 
-    public SampleStockSnapshot getOrLoadStock(Long skuId) {
-        return quickCacheGateway.getOrLoad(
-                new QuickCacheLoadRequest<>(new CacheKey(STOCK_CACHE, String.valueOf(skuId)), VERSIONED_POLICY, SampleStockSnapshot.class),
-                () -> sampleStockRepository.load(skuId));
-    }
+	private final SampleStockRepository sampleStockRepository;
 
-    public Optional<SampleStockSnapshot> getOnlyCache(Long skuId) {
-        return quickCacheGateway.get(
-                new QuickCacheGetRequest<>(new CacheKey(STOCK_CACHE, String.valueOf(skuId)), VERSIONED_POLICY, SampleStockSnapshot.class));
-    }
+	public SampleGatewayCacheService(QuickCacheGateway quickCacheGateway, SampleStockRepository sampleStockRepository) {
+		this.quickCacheGateway = quickCacheGateway;
+		this.sampleStockRepository = sampleStockRepository;
+	}
 
-    public SampleStockSnapshot putStock(Long skuId, Integer stock) {
-        SampleStockSnapshot snapshot = sampleStockRepository.save(skuId, stock);
-        quickCacheGateway.put(new QuickCachePutRequest<>(
-                new CacheKey(STOCK_CACHE, String.valueOf(skuId)),
-                VERSIONED_POLICY,
-                snapshot));
-        return snapshot;
-    }
+	public SampleStockSnapshot getOrLoadStock(Long skuId) {
+		return quickCacheGateway.getOrLoad(new QuickCacheLoadRequest<>(new CacheKey(STOCK_CACHE, String.valueOf(skuId)),
+				STOCK_POLICY, CacheValueType.of(SampleStockSnapshot.class)), () -> sampleStockRepository.load(skuId));
+	}
 
-    public void evictStock(Long skuId) {
-        quickCacheGateway.evict(new QuickCacheEvictRequest(
-                new CacheKey(STOCK_CACHE, String.valueOf(skuId)),
-                VERSIONED_POLICY));
-    }
+	public Optional<SampleStockSnapshot> getOnlyCache(Long skuId) {
+		return quickCacheGateway.get(new QuickCacheGetRequest<>(new CacheKey(STOCK_CACHE, String.valueOf(skuId)),
+				STOCK_POLICY, CacheValueType.of(SampleStockSnapshot.class)));
+	}
+
+	public SampleStockSnapshot putStock(Long skuId, Integer stock) {
+		SampleStockSnapshot snapshot = sampleStockRepository.save(skuId, stock);
+		quickCacheGateway
+			.put(new QuickCachePutRequest<>(new CacheKey(STOCK_CACHE, String.valueOf(skuId)), STOCK_POLICY, snapshot));
+		return snapshot;
+	}
+
+	public void evictStock(Long skuId) {
+		quickCacheGateway
+			.evict(new QuickCacheEvictRequest(new CacheKey(STOCK_CACHE, String.valueOf(skuId)), STOCK_POLICY));
+	}
+
 }

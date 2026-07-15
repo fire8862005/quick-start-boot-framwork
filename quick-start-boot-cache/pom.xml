@@ -19,11 +19,13 @@
     <modules>
         <module>api</module>
         <module>core</module>
+        <module>reactive</module>
         <module>store-caffeine</module>
         <module>store-redisson</module>
         <module>autoconfigure</module>
         <module>starter</module>
         <module>sample</module>
+        <module>benchmark</module>
     </modules>
 
     <dependencyManagement>
@@ -37,6 +39,11 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-core</artifactId>
                 <version>${quick-start-boot-cache-core.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-reactive</artifactId>
+                <version>${quick-start-boot-cache-reactive.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

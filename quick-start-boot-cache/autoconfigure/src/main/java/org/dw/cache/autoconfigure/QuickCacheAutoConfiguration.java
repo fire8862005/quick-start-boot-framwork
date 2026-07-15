@@ -1,50 +1,79 @@
 package org.dw.cache.autoconfigure;
 
+import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ExecutorService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
+import org.dw.cache.api.gateway.QuickAsyncCacheGateway;
 import org.dw.cache.api.gateway.QuickCacheGateway;
 import org.dw.cache.api.model.CachePolicyDefinition;
+import org.dw.cache.api.port.AsyncCacheLeaseService;
+import org.dw.cache.api.port.AsyncCacheStore;
 import org.dw.cache.api.port.CacheCodec;
 import org.dw.cache.api.port.CacheFailureHandler;
 import org.dw.cache.api.port.CacheInvalidationBus;
-import org.dw.cache.api.port.CacheStore;
-import org.dw.cache.api.port.CacheVersionService;
+import org.dw.cache.api.port.CacheLeaseService;
+import org.dw.cache.api.port.CacheRefreshWindow;
+import org.dw.cache.api.port.LocalCacheStore;
 import org.dw.cache.api.port.QuickCacheEventPublisher;
+import org.dw.cache.api.port.RemoteCacheStore;
 import org.dw.cache.autoconfigure.config.QuickCacheProperties;
 import org.dw.cache.autoconfigure.support.DefaultCacheFailureHandler;
 import org.dw.cache.autoconfigure.support.JacksonCacheCodec;
 import org.dw.cache.autoconfigure.support.LocalInvalidationSubscriber;
 import org.dw.cache.autoconfigure.support.NoopCacheGuard;
 import org.dw.cache.autoconfigure.support.QuickCacheMetricsListener;
+import org.dw.cache.autoconfigure.support.QuickCacheRuntimeMetrics;
 import org.dw.cache.autoconfigure.support.SpringQuickCacheEventPublisher;
+import org.dw.cache.core.AsyncCacheInvocationExecutor;
+import org.dw.cache.core.AsyncCacheMutationCoordinator;
+import org.dw.cache.core.AsyncCacheReadCoordinator;
+import org.dw.cache.core.AsyncSingleFlight;
 import org.dw.cache.core.CacheFailureTranslator;
-import org.dw.cache.core.CacheInvocationPipeline;
+import org.dw.cache.core.CacheChangeSignalHub;
+import org.dw.cache.core.CacheInvocationAdapter;
+import org.dw.cache.core.CacheLeaseCoordinator;
+import org.dw.cache.core.CacheLoadExecutor;
 import org.dw.cache.core.CacheOperationExecutor;
 import org.dw.cache.core.CachePolicyResolver;
 import org.dw.cache.core.CacheReadCoordinator;
 import org.dw.cache.core.CacheRefreshCoordinator;
 import org.dw.cache.core.CacheWriteCoordinator;
+import org.dw.cache.core.DefaultQuickAsyncCacheGateway;
 import org.dw.cache.core.DefaultQuickCacheGateway;
-import org.dw.cache.core.SingleFlightService;
+import org.dw.cache.core.SyncCacheInvocationExecutor;
+import org.dw.cache.core.SyncSingleFlight;
+import org.dw.cache.core.support.NoopCacheInvalidationBus;
 import org.dw.cache.core.guard.CacheGuard;
 import org.dw.cache.core.metadata.CacheMetadataResolver;
 import org.dw.cache.core.metadata.SpelValueEvaluator;
-import org.dw.cache.core.support.NoopCacheVersionService;
+import org.dw.cache.reactive.DefaultQuickReactiveCacheGateway;
+import org.dw.cache.reactive.QuickReactiveCacheGateway;
+import org.dw.cache.reactive.ReactiveCacheInvocationExecutor;
+import org.dw.cache.reactive.ReactiveCacheLeaseService;
+import org.dw.cache.reactive.ReactiveCacheStore;
+import org.dw.cache.reactive.ReactiveSingleFlight;
+import org.dw.cache.reactive.ReactiveRefreshCoordinator;
 import org.dw.cache.store.caffeine.CaffeineCacheStore;
+import org.dw.cache.store.caffeine.CaffeineRefreshWindow;
+import org.dw.cache.store.redisson.RedissonAsyncCacheLeaseService;
+import org.dw.cache.store.redisson.RedissonAsyncCacheStore;
 import org.dw.cache.store.redisson.RedissonCacheInvalidationBus;
-import org.dw.cache.store.redisson.RedissonCacheLockService;
+import org.dw.cache.store.redisson.RedissonCacheLeaseService;
 import org.dw.cache.store.redisson.RedissonCacheStore;
-import org.dw.cache.store.redisson.RedissonCacheVersionService;
+import org.dw.cache.store.redisson.RedissonReactiveCacheLeaseService;
+import org.dw.cache.store.redisson.RedissonReactiveCacheStore;
 import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -52,264 +81,393 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
+import reactor.core.publisher.Mono;
+
 /**
  * QuickCache 自动装配。
- * <p>
- * 负责把缓存模块真正拼成一套可运行系统：
- * - 策略定义与解析
- * - codec、事件发布、失败处理
- * - 本地/远程 store、锁、失效广播、版本服务
- * - 读写协调器、刷新协调器、single-flight、编程式网关
- * - AOP 切面和注解校验
  */
 @AutoConfiguration
 @EnableConfigurationProperties(QuickCacheProperties.class)
 @ConditionalOnProperty(prefix = "quick.cache", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class QuickCacheAutoConfiguration {
 
-    @Bean("quickCachePolicyDefinitions")
-    @ConditionalOnMissingBean(name = "quickCachePolicyDefinitions")
-    public Map<String, CachePolicyDefinition> quickCachePolicyDefinitions(QuickCacheProperties properties) {
-        Map<String, CachePolicyDefinition> definitions = new LinkedHashMap<>();
-        // 外部配置是可变的 Properties 结构，运行时统一先转成不可变策略定义对象再使用。
-        properties.getPolicies().forEach((name, policy) -> definitions.put(name,
-                CachePolicyDefinition.builder(name)
-                        .timeToLive(policy.getTimeToLive())
-                        .nullValueTimeToLive(policy.getNullValueTimeToLive())
-                        .logicalExpireAfter(policy.getLogicalExpireAfter())
-                        .refreshCooldown(policy.getRefreshCooldown())
-                        .lockWaitTime(policy.getLockWaitTime())
-                        .lockLeaseTime(policy.getLockLeaseTime())
-                        .cacheNullValues(policy.isCacheNullValues())
-                        .localEnabled(policy.isLocalEnabled())
-                        .remoteEnabled(policy.isRemoteEnabled())
-                        .distributedLockEnabled(policy.isDistributedLockEnabled())
-                        .invalidationEnabled(policy.isInvalidationEnabled())
-                        .versioningEnabled(policy.isVersioningEnabled())
-                        .build()));
-        return definitions;
-    }
+	@Bean("quickCachePolicyDefinitions")
+	@ConditionalOnMissingBean(name = "quickCachePolicyDefinitions")
+	public Map<String, CachePolicyDefinition> policyDefinitions(QuickCacheProperties properties) {
+		Map<String, CachePolicyDefinition> definitions = new LinkedHashMap<>();
+		properties.getPolicies()
+			.forEach((name, source) -> definitions.put(name,
+					CachePolicyDefinition.builder(name)
+						.timeToLive(source.getTimeToLive())
+						.nullValueTimeToLive(source.getNullValueTimeToLive())
+						.logicalExpireAfter(source.getLogicalExpireAfter())
+						.refreshCooldown(source.getRefreshCooldown())
+						.loadTimeout(source.getLoadTimeout())
+						.singleFlightTimeout(source.getSingleFlightTimeout())
+						.leaseTime(source.getLeaseTime())
+						.leaseRenewInterval(source.getLeaseRenewInterval())
+						.leaseAcquireTimeout(source.getLeaseAcquireTimeout())
+						.maximumInflight(source.getMaximumInflight())
+						.cacheNullValues(source.isCacheNullValues())
+						.localEnabled(source.isLocalEnabled())
+						.remoteEnabled(source.isRemoteEnabled())
+						.invalidationEnabled(source.isInvalidationEnabled())
+						.build()));
+		return definitions;
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CachePolicyResolver cachePolicyResolver(@Qualifier("quickCachePolicyDefinitions") Map<String, CachePolicyDefinition> definitions) {
-        return new CachePolicyResolver(definitions);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CachePolicyResolver cachePolicyResolver(Map<String, CachePolicyDefinition> definitions) {
+		return new CachePolicyResolver(definitions);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheFailureTranslator cacheFailureTranslator() {
-        return new CacheFailureTranslator();
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheFailureTranslator cacheFailureTranslator() {
+		return new CacheFailureTranslator();
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheMetadataResolver cacheMetadataResolver() {
-        return new CacheMetadataResolver();
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheMetadataResolver cacheMetadataResolver() {
+		return new CacheMetadataResolver();
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public SpelValueEvaluator quickCacheSpelValueEvaluator() {
-        return new SpelValueEvaluator();
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public SpelValueEvaluator spelValueEvaluator() {
+		return new SpelValueEvaluator();
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheCodec cacheCodec(ObjectProvider<ObjectMapper> objectMapperProvider) {
-        // 优先复用容器里的统一 ObjectMapper；
-        // 如果业务没有显式接入 JSON starter，也至少回退到一个默认 mapper 保证模块可启动。
-        ObjectMapper objectMapper = objectMapperProvider.getIfAvailable(ObjectMapper::new);
-        return new JacksonCacheCodec(objectMapper);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheGuard cacheGuard() {
+		return new NoopCacheGuard();
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public QuickCacheEventPublisher quickCacheEventPublisher(ApplicationEventPublisher applicationEventPublisher) {
-        return new SpringQuickCacheEventPublisher(applicationEventPublisher);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheCodec cacheCodec(ObjectProvider<ObjectMapper> provider) {
+		return new JacksonCacheCodec(provider.getIfAvailable(ObjectMapper::new));
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheFailureHandler cacheFailureHandler(ApplicationEventPublisher applicationEventPublisher) {
-        return new DefaultCacheFailureHandler(applicationEventPublisher);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public QuickCacheEventPublisher eventPublisher(ApplicationEventPublisher publisher) {
+		return new SpringQuickCacheEventPublisher(publisher);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheGuard cacheGuard() {
-        return new NoopCacheGuard();
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheFailureHandler failureHandler(ApplicationEventPublisher publisher) {
+		return new DefaultCacheFailureHandler(publisher);
+	}
 
-    @Bean("quickCacheRefreshExecutor")
-    @ConditionalOnMissingBean(name = "quickCacheRefreshExecutor")
-    public ScheduledExecutorService quickCacheRefreshExecutor(QuickCacheProperties properties) {
-        // 后台刷新线程池与业务线程隔离，避免逻辑过期刷新抢占业务请求线程。
-        return Executors.newScheduledThreadPool(Math.max(1, properties.getRefreshExecutorThreads()), runnable -> {
-            Thread thread = new Thread(runnable, "quick-cache-refresh");
-            thread.setDaemon(true);
-            return thread;
-        });
-    }
+	@Bean(destroyMethod = "shutdown")
+	@ConditionalOnMissingBean
+	public ScheduledExecutorService quickCacheScheduler(QuickCacheProperties properties) {
+		return Executors.newScheduledThreadPool(Math.max(1, properties.getRefreshExecutorThreads()), runnable -> {
+			Thread thread = new Thread(runnable, "quick-cache-scheduler");
+			thread.setDaemon(true);
+			return thread;
+		});
+	}
 
-    @Bean(name = "localCacheStore")
-    @ConditionalOnMissingBean(name = "localCacheStore")
-    @ConditionalOnProperty(prefix = "quick.cache.providers.local", name = "type", havingValue = "caffeine", matchIfMissing = true)
-    public CacheStore localCacheStore(QuickCacheProperties properties) {
-        return new CaffeineCacheStore(properties.getProviders().getCaffeine().getMaximumSize(),
-                properties.getProviders().getCaffeine().getExpireAfterWrite());
-    }
+	@Bean(destroyMethod = "shutdown")
+	@ConditionalOnMissingBean(name = "quickCacheLoadExecutorService")
+	public ExecutorService quickCacheLoadExecutorService(QuickCacheProperties properties) {
+		return Executors.newFixedThreadPool(Math.max(2, properties.getRefreshExecutorThreads()), runnable -> {
+			Thread thread = new Thread(runnable, "quick-cache-loader");
+			thread.setDaemon(true);
+			return thread;
+		});
+	}
 
-    @Bean(name = "remoteCacheStore")
-    @ConditionalOnBean(RedissonClient.class)
-    @ConditionalOnMissingBean(name = "remoteCacheStore")
-    @ConditionalOnProperty(prefix = "quick.cache.providers.remote", name = "type", havingValue = "redisson", matchIfMissing = true)
-    public CacheStore remoteCacheStore(RedissonClient redissonClient, CacheCodec cacheCodec) {
-        return new RedissonCacheStore(redissonClient, cacheCodec);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheLoadExecutor cacheLoadExecutor(
+			@Qualifier("quickCacheLoadExecutorService") ExecutorService quickCacheLoadExecutorService) {
+		return new CacheLoadExecutor(quickCacheLoadExecutorService);
+	}
 
-    @Bean
-    @ConditionalOnBean(RedissonClient.class)
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(prefix = "quick.cache.providers.remote", name = "type", havingValue = "redisson", matchIfMissing = true)
-    public org.dw.cache.api.port.CacheLockService cacheLockService(RedissonClient redissonClient) {
-        return new RedissonCacheLockService(redissonClient);
-    }
+	@Bean
+	@ConditionalOnMissingBean(LocalCacheStore.class)
+	@ConditionalOnProperty(prefix = "quick.cache.providers.local", name = "type", havingValue = "caffeine",
+			matchIfMissing = true)
+	public CaffeineCacheStore localCacheStore(QuickCacheProperties properties) {
+		return new CaffeineCacheStore(properties.getProviders().getCaffeine().getMaximumSize(),
+				properties.getProviders().getCaffeine().getExpireAfterWrite());
+	}
 
-    @Bean
-    @ConditionalOnBean(RedissonClient.class)
-    @ConditionalOnMissingBean
-    @ConditionalOnProperty(prefix = "quick.cache.providers.remote", name = "type", havingValue = "redisson", matchIfMissing = true)
-    public CacheInvalidationBus cacheInvalidationBus(RedissonClient redissonClient, QuickCacheProperties properties) {
-        return new RedissonCacheInvalidationBus(redissonClient, properties.getProviders().getRedisson().getInvalidationTopic());
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean(RemoteCacheStore.class)
+	@ConditionalOnProperty(prefix = "quick.cache.providers.remote", name = "type", havingValue = "redisson",
+			matchIfMissing = true)
+	public RemoteCacheStore remoteCacheStore(RedissonClient client, CacheCodec codec) {
+		return new RedissonCacheStore(client, codec);
+	}
 
-    @Bean
-    @ConditionalOnBean(RedissonClient.class)
-    @ConditionalOnMissingBean
-    public CacheVersionService cacheVersionService(RedissonClient redissonClient) {
-        return new RedissonCacheVersionService(redissonClient);
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean(AsyncCacheStore.class)
+	public AsyncCacheStore asyncCacheStore(RedissonClient client, CacheCodec codec) {
+		return new RedissonAsyncCacheStore(client, codec);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheVersionService noopCacheVersionService() {
-        // 即使未接入 Redis 或业务未启用版本化键，也提供一个 no-op 版本服务，避免上层写空判断。
-        return new NoopCacheVersionService();
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean(ReactiveCacheStore.class)
+	public ReactiveCacheStore reactiveCacheStore(RedissonClient client, CacheCodec codec) {
+		return new RedissonReactiveCacheStore(client, codec);
+	}
 
-    @Bean
-    @ConditionalOnBean(name = {"localCacheStore", "cacheInvalidationBus"})
-    @ConditionalOnMissingBean
-    public LocalInvalidationSubscriber localInvalidationSubscriber(QuickCacheProperties properties,
-                                                                   CacheInvalidationBus cacheInvalidationBus,
-                                                                   @Qualifier("localCacheStore") CacheStore localCacheStore) {
-        return new LocalInvalidationSubscriber(properties.getInstanceId(), cacheInvalidationBus, localCacheStore);
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean(CacheLeaseService.class)
+	public CacheLeaseService cacheLeaseService(RedissonClient client) {
+		return new RedissonCacheLeaseService(client);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheReadCoordinator cacheReadCoordinator(@Qualifier("localCacheStore") org.springframework.beans.factory.ObjectProvider<CacheStore> localStore,
-                                                     @Qualifier("remoteCacheStore") org.springframework.beans.factory.ObjectProvider<CacheStore> remoteStore,
-                                                     org.springframework.beans.factory.ObjectProvider<org.dw.cache.api.port.CacheLockService> cacheLockService,
-                                                     CacheFailureHandler cacheFailureHandler,
-                                                     QuickCacheEventPublisher quickCacheEventPublisher,
-                                                     CacheFailureTranslator cacheFailureTranslator) {
-        return new CacheReadCoordinator(localStore.getIfAvailable(), remoteStore.getIfAvailable(), cacheLockService.getIfAvailable(),
-                cacheFailureHandler, quickCacheEventPublisher, cacheFailureTranslator);
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean(AsyncCacheLeaseService.class)
+	public AsyncCacheLeaseService asyncCacheLeaseService(RedissonClient client) {
+		return new RedissonAsyncCacheLeaseService(client);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheWriteCoordinator cacheWriteCoordinator(@Qualifier("localCacheStore") org.springframework.beans.factory.ObjectProvider<CacheStore> localStore,
-                                                       @Qualifier("remoteCacheStore") org.springframework.beans.factory.ObjectProvider<CacheStore> remoteStore,
-                                                       org.springframework.beans.factory.ObjectProvider<CacheInvalidationBus> cacheInvalidationBus,
-                                                       CacheFailureHandler cacheFailureHandler,
-                                                       QuickCacheEventPublisher quickCacheEventPublisher,
-                                                       CacheFailureTranslator cacheFailureTranslator,
-                                                       QuickCacheProperties properties) {
-        return new CacheWriteCoordinator(localStore.getIfAvailable(), remoteStore.getIfAvailable(), cacheInvalidationBus.getIfAvailable(),
-                cacheFailureHandler, quickCacheEventPublisher, cacheFailureTranslator, properties.getInstanceId());
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean(ReactiveCacheLeaseService.class)
+	public ReactiveCacheLeaseService reactiveCacheLeaseService(RedissonClient client) {
+		return new RedissonReactiveCacheLeaseService(client);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheRefreshCoordinator cacheRefreshCoordinator(CacheFailureHandler cacheFailureHandler,
-                                                           QuickCacheEventPublisher quickCacheEventPublisher,
-                                                           CacheFailureTranslator cacheFailureTranslator,
-                                                           @Qualifier("quickCacheRefreshExecutor") ScheduledExecutorService refreshExecutor,
-                                                            org.springframework.beans.factory.ObjectProvider<org.dw.cache.api.port.CacheLockService> cacheLockService) {
-        return new CacheRefreshCoordinator(cacheFailureHandler, quickCacheEventPublisher,
-                cacheFailureTranslator, refreshExecutor, cacheLockService.getIfAvailable());
-    }
+	@Bean
+	@ConditionalOnBean(RedissonClient.class)
+	@ConditionalOnMissingBean
+	public CacheInvalidationBus invalidationBus(RedissonClient client, QuickCacheProperties properties) {
+		return new RedissonCacheInvalidationBus(client, properties.getProviders().getRedisson().getInvalidationTopic());
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public SingleFlightService singleFlightService() {
-        return new SingleFlightService();
-    }
+	@Bean
+	@ConditionalOnBean({ LocalCacheStore.class, CacheInvalidationBus.class })
+	@ConditionalOnMissingBean
+	public LocalInvalidationSubscriber invalidationSubscriber(QuickCacheProperties properties, CacheInvalidationBus bus,
+			LocalCacheStore localStore) {
+		return new LocalInvalidationSubscriber(properties.getInstanceId(), bus, localStore);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public DefaultQuickCacheGateway defaultQuickCacheGateway(CachePolicyResolver cachePolicyResolver,
-                                                             CacheReadCoordinator cacheReadCoordinator,
-                                                             CacheWriteCoordinator cacheWriteCoordinator,
-                                                             CacheRefreshCoordinator cacheRefreshCoordinator,
-                                                             SingleFlightService singleFlightService,
-                                                             CacheVersionService cacheVersionService) {
-        // 编程式网关是注解链路和手工调用链路共享的统一缓存出口。
-        return new DefaultQuickCacheGateway(cachePolicyResolver, cacheReadCoordinator, cacheWriteCoordinator,
-                cacheRefreshCoordinator, singleFlightService, cacheVersionService);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheReadCoordinator cacheReadCoordinator(ObjectProvider<LocalCacheStore> local,
+			ObjectProvider<RemoteCacheStore> remote, CacheFailureHandler failures, QuickCacheEventPublisher events,
+			CacheFailureTranslator translator) {
+		return new CacheReadCoordinator(local.getIfAvailable(), remote.getIfAvailable(), failures, events, translator);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public QuickCacheGateway quickCacheGateway(DefaultQuickCacheGateway defaultQuickCacheGateway) {
-        return defaultQuickCacheGateway;
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheWriteCoordinator cacheWriteCoordinator(ObjectProvider<LocalCacheStore> local,
+			ObjectProvider<RemoteCacheStore> remote, ObjectProvider<CacheInvalidationBus> bus,
+			CacheFailureHandler failures, QuickCacheEventPublisher events, CacheFailureTranslator translator,
+			QuickCacheProperties properties) {
+		return new CacheWriteCoordinator(local.getIfAvailable(), remote.getIfAvailable(), bus.getIfAvailable(),
+				failures, events, translator, properties.getInstanceId());
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheInvocationPipeline cacheInvocationPipeline(DefaultQuickCacheGateway defaultQuickCacheGateway,
-                                                           CacheReadCoordinator cacheReadCoordinator,
-                                                           CachePolicyResolver cachePolicyResolver,
-                                                           CacheRefreshCoordinator cacheRefreshCoordinator,
-                                                           SingleFlightService singleFlightService,
-                                                           CacheMetadataResolver cacheMetadataResolver,
-                                                           SpelValueEvaluator quickCacheSpelValueEvaluator,
-                                                           CacheGuard cacheGuard) {
-        return new CacheInvocationPipeline(defaultQuickCacheGateway, cacheReadCoordinator, cachePolicyResolver,
-                cacheRefreshCoordinator, singleFlightService,
-                cacheMetadataResolver, quickCacheSpelValueEvaluator, cacheGuard);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public SyncSingleFlight syncSingleFlight(QuickCacheProperties properties) {
+		return new SyncSingleFlight(maximumInflight(properties), maximumTimeout(properties));
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public CacheOperationExecutor cacheOperationExecutor(CacheInvocationPipeline cacheInvocationPipeline) {
-        return new CacheOperationExecutor(cacheInvocationPipeline);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheLeaseCoordinator leaseCoordinator(ScheduledExecutorService scheduler) {
+		return new CacheLeaseCoordinator(scheduler);
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public QuickCacheAspect quickCacheAspect(CacheOperationExecutor cacheOperationExecutor) {
-        return new QuickCacheAspect(cacheOperationExecutor);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheRefreshWindow cacheRefreshWindow(QuickCacheProperties properties) {
+		return new CaffeineRefreshWindow(maximumInflight(properties));
+	}
 
-    @Bean
-    @ConditionalOnMissingBean
-    public QuickCacheAnnotationValidator quickCacheAnnotationValidator(ConfigurableListableBeanFactory beanFactory,
-                                                                       CacheMetadataResolver cacheMetadataResolver) {
-        return new QuickCacheAnnotationValidator(beanFactory, cacheMetadataResolver);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheRefreshCoordinator cacheRefreshCoordinator(CacheRefreshWindow window,
+			ScheduledExecutorService scheduler) {
+		return new CacheRefreshCoordinator(window, scheduler);
+	}
 
-    @Bean
-    @ConditionalOnBean(MeterRegistry.class)
-    @ConditionalOnMissingBean
-    public QuickCacheMetricsListener quickCacheMetricsListener(MeterRegistry meterRegistry) {
-        return new QuickCacheMetricsListener(meterRegistry);
-    }
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheChangeSignalHub cacheChangeSignalHub(ObjectProvider<CacheInvalidationBus> bus,
+			ScheduledExecutorService scheduler) {
+		return new CacheChangeSignalHub(bus.getIfAvailable(NoopCacheInvalidationBus::new), scheduler);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public AsyncSingleFlight asyncSingleFlight(QuickCacheProperties properties) {
+		return new AsyncSingleFlight(maximumInflight(properties), maximumTimeout(properties));
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public ReactiveSingleFlight reactiveSingleFlight(QuickCacheProperties properties) {
+		return new ReactiveSingleFlight(maximumInflight(properties), maximumTimeout(properties));
+	}
+
+	@Bean(destroyMethod = "close")
+	@ConditionalOnClass(Mono.class)
+	@ConditionalOnMissingBean
+	public ReactiveRefreshCoordinator reactiveRefreshCoordinator(CacheRefreshWindow window) {
+		return new ReactiveRefreshCoordinator(window);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public DefaultQuickCacheGateway defaultQuickCacheGateway(CacheReadCoordinator read, CacheWriteCoordinator write,
+			CachePolicyResolver policies, SyncSingleFlight flights, ObjectProvider<CacheLeaseService> leases,
+			CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator,
+			CacheChangeSignalHub changeSignals, CacheLoadExecutor loadExecutor) {
+		return new DefaultQuickCacheGateway(read, write, policies, flights, leases.getIfAvailable(), leaseCoordinator,
+				refreshCoordinator, changeSignals, loadExecutor);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean(QuickCacheGateway.class)
+	public QuickCacheGateway quickCacheGateway(DefaultQuickCacheGateway gateway) {
+		return gateway;
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public AsyncCacheReadCoordinator asyncRead(ObjectProvider<LocalCacheStore> local,
+			ObjectProvider<AsyncCacheStore> remote) {
+		return new AsyncCacheReadCoordinator(local.getIfAvailable(), remote.getIfAvailable());
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public AsyncCacheMutationCoordinator asyncMutation(ObjectProvider<LocalCacheStore> local,
+			ObjectProvider<AsyncCacheStore> remote, ObjectProvider<CacheInvalidationBus> bus,
+			QuickCacheProperties properties) {
+		return new AsyncCacheMutationCoordinator(local.getIfAvailable(), remote.getIfAvailable(), bus.getIfAvailable(),
+				properties.getInstanceId());
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public QuickAsyncCacheGateway asyncGateway(AsyncCacheReadCoordinator read, AsyncCacheMutationCoordinator mutation,
+			CachePolicyResolver policies, AsyncSingleFlight flights, ObjectProvider<AsyncCacheLeaseService> leases,
+			ScheduledExecutorService scheduler, CacheRefreshCoordinator refreshCoordinator,
+			CacheChangeSignalHub changeSignals) {
+		return new DefaultQuickAsyncCacheGateway(read, mutation, policies, flights, leases.getIfAvailable(), scheduler,
+				refreshCoordinator, changeSignals);
+	}
+
+	@Bean
+	@ConditionalOnClass(Mono.class)
+	@ConditionalOnMissingBean
+	public DefaultQuickReactiveCacheGateway reactiveGateway(ObjectProvider<LocalCacheStore> local,
+			ObjectProvider<ReactiveCacheStore> remote, ObjectProvider<ReactiveCacheLeaseService> leases,
+			ObjectProvider<CacheInvalidationBus> bus, CachePolicyResolver policies, ReactiveSingleFlight flights,
+			QuickCacheProperties properties, ReactiveRefreshCoordinator refreshCoordinator,
+			CacheChangeSignalHub changeSignals) {
+		return new DefaultQuickReactiveCacheGateway(local.getIfAvailable(), remote.getIfAvailable(),
+				leases.getIfAvailable(), bus.getIfAvailable(), policies, flights, properties.getInstanceId(),
+				refreshCoordinator, changeSignals);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public SyncCacheInvocationExecutor syncAdapter(DefaultQuickCacheGateway gateway, CacheMetadataResolver metadata,
+			SpelValueEvaluator evaluator, CacheGuard guard) {
+		return new SyncCacheInvocationExecutor(gateway, metadata, evaluator, guard);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public AsyncCacheInvocationExecutor asyncAdapter(DefaultQuickAsyncCacheGateway gateway,
+			CacheMetadataResolver metadata, SpelValueEvaluator evaluator, CacheGuard guard) {
+		return new AsyncCacheInvocationExecutor(gateway, metadata, evaluator, guard);
+	}
+
+	@Bean
+	@ConditionalOnClass(Mono.class)
+	@ConditionalOnMissingBean
+	public ReactiveCacheInvocationExecutor reactiveAdapter(DefaultQuickReactiveCacheGateway gateway,
+			CacheMetadataResolver metadata, SpelValueEvaluator evaluator) {
+		return new ReactiveCacheInvocationExecutor(gateway, metadata, evaluator);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public CacheOperationExecutor operationExecutor(List<CacheInvocationAdapter> adapters) {
+		return new CacheOperationExecutor(adapters);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public QuickCacheAspect quickCacheAspect(CacheOperationExecutor executor) {
+		return new QuickCacheAspect(executor);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public QuickCacheAnnotationValidator validator(ConfigurableListableBeanFactory beanFactory,
+			CacheMetadataResolver metadata, SpelValueEvaluator evaluator, List<CacheInvocationAdapter> adapters) {
+		return new QuickCacheAnnotationValidator(beanFactory, metadata, evaluator, adapters);
+	}
+
+	@Bean
+	@ConditionalOnMissingBean
+	public QuickCacheConfigurationValidator configurationValidator(QuickCacheProperties properties,
+			ObjectProvider<RedissonClient> client) {
+		return new QuickCacheConfigurationValidator(properties, client);
+	}
+
+	@Bean
+	@ConditionalOnBean(MeterRegistry.class)
+	@ConditionalOnMissingBean
+	public QuickCacheMetricsListener metrics(MeterRegistry registry) {
+		return new QuickCacheMetricsListener(registry);
+	}
+
+	@Bean
+	@ConditionalOnBean({ MeterRegistry.class, CaffeineCacheStore.class })
+	@ConditionalOnMissingBean
+	public QuickCacheRuntimeMetrics runtimeMetrics(MeterRegistry registry, SyncSingleFlight sync,
+			AsyncSingleFlight async, ReactiveSingleFlight reactive, CacheLeaseCoordinator leases,
+			CacheRefreshCoordinator refresh, ReactiveRefreshCoordinator reactiveRefresh,
+			CaffeineCacheStore localStore) {
+		return new QuickCacheRuntimeMetrics(registry, sync, async, reactive, leases, refresh, reactiveRefresh,
+				localStore);
+	}
+
+	private int maximumInflight(QuickCacheProperties properties) {
+		return properties.getPolicies()
+			.values()
+			.stream()
+			.mapToInt(QuickCacheProperties.PolicyProperties::getMaximumInflight)
+			.max()
+			.orElse(10_000);
+	}
+
+	private Duration maximumTimeout(QuickCacheProperties properties) {
+		return properties.getPolicies()
+			.values()
+			.stream()
+			.map(QuickCacheProperties.PolicyProperties::getSingleFlightTimeout)
+			.max(Duration::compareTo)
+			.orElse(Duration.ofSeconds(30));
+	}
+
 }

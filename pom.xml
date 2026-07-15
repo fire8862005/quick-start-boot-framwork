@@ -58,6 +58,7 @@
         <quick-start-boot-cache.version>${revision}</quick-start-boot-cache.version>
         <quick-start-boot-cache-api.version>${quick-start-boot-cache.version}</quick-start-boot-cache-api.version>
         <quick-start-boot-cache-core.version>${quick-start-boot-cache.version}</quick-start-boot-cache-core.version>
+        <quick-start-boot-cache-reactive.version>${quick-start-boot-cache.version}</quick-start-boot-cache-reactive.version>
         <quick-start-boot-cache-store-caffeine.version>${quick-start-boot-cache.version}</quick-start-boot-cache-store-caffeine.version>
         <quick-start-boot-cache-store-redisson.version>${quick-start-boot-cache.version}</quick-start-boot-cache-store-redisson.version>
         <quick-start-boot-cache-autoconfigure.version>${quick-start-boot-cache.version}</quick-start-boot-cache-autoconfigure.version>
@@ -138,6 +139,11 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-core</artifactId>
                 <version>${quick-start-boot-cache-core.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-reactive</artifactId>
+                <version>${quick-start-boot-cache-reactive.version}</version>
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>

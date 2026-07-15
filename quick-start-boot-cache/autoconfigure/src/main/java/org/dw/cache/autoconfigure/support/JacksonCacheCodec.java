@@ -1,119 +1,132 @@
 package org.dw.cache.autoconfigure.support;
 
 import java.io.IOException;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import org.dw.cache.api.exception.CacheSerializationException;
 import org.dw.cache.api.model.CacheEntry;
+import org.dw.cache.api.model.CacheValueType;
 import org.dw.cache.api.port.CacheCodec;
 
 /**
  * 基于 Jackson 的缓存编解码器。
  * <p>
- * 除了序列化值本身，还会把逻辑过期窗口、刷新冷却和最后刷新时间一并编码进去，
- * 这样远程层也能完整保留逻辑过期语义。
+ * 编码载体包含明确格式版本，解码时使用完整泛型类型，不启用默认多态类型信息。
  */
 public class JacksonCacheCodec implements CacheCodec {
 
-    private final ObjectMapper objectMapper;
+	private static final int CURRENT_FORMAT_VERSION = 1;
 
-    public JacksonCacheCodec(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-    }
+	private final ObjectMapper objectMapper;
 
-    @Override
-    public byte[] encode(CacheEntry entry) {
-        try {
-            SerializedCacheEntry payload = new SerializedCacheEntry();
-            // value 先转成 JsonNode，再统一写 JSON，目的是让 nullValue / 逻辑过期元数据一起入库。
-            payload.setValue(entry.getValue() == null ? null : objectMapper.valueToTree(entry.getValue()));
-            payload.setNullValue(entry.isNullValue());
-            payload.setLogicalExpireAtMillis(entry.getLogicalExpireAtMillis());
-            payload.setRefreshCooldownMillis(entry.getRefreshCooldownMillis());
-            payload.setLastRefreshAtMillis(entry.getLastRefreshAtMillis());
-            return objectMapper.writeValueAsBytes(payload);
-        } catch (IOException ioException) {
-            throw new CacheSerializationException("缓存编码失败", ioException, java.util.Map.of());
-        }
-    }
+	public JacksonCacheCodec(ObjectMapper objectMapper) {
+		this.objectMapper = objectMapper;
+	}
 
-    @Override
-    public CacheEntry decode(byte[] bytes, Class<?> valueType) {
-        try {
-            SerializedCacheEntry payload = objectMapper.readValue(bytes, SerializedCacheEntry.class);
-            if (payload.isNullValue()) {
-                return rebuild(CacheEntry.nullValue(), payload);
-            }
-            Class<?> targetType = valueType == null ? Object.class : valueType;
-            Object value = payload.getValue() == null
-                    ? null
-                    : objectMapper.convertValue(payload.getValue(), objectMapper.constructType(targetType));
-            return rebuild(value == null ? CacheEntry.nullValue() : CacheEntry.of(value), payload);
-        } catch (IOException ioException) {
-            throw new CacheSerializationException("缓存解码失败", ioException, java.util.Map.of("valueType", valueType == null ? "Object" : valueType.getName()));
-        }
-    }
+	@Override
+	public byte[] encode(CacheEntry entry) {
+		try {
+			SerializedCacheEntry payload = new SerializedCacheEntry();
+			payload.setFormatVersion(CURRENT_FORMAT_VERSION);
+			payload.setValue(entry.getValue() == null ? null : objectMapper.valueToTree(entry.getValue()));
+			payload.setNullValue(entry.isNullValue());
+			payload.setCreatedAtMillis(entry.getCreatedAtMillis());
+			payload.setLogicalExpireAtMillis(entry.getLogicalExpireAtMillis());
+			return objectMapper.writeValueAsBytes(payload);
+		}
+		catch (IOException | IllegalArgumentException exception) {
+			throw new CacheSerializationException("缓存编码失败", exception, Map.of());
+		}
+	}
 
-    private CacheEntry rebuild(CacheEntry base, SerializedCacheEntry payload) {
-        if (payload.getLogicalExpireAtMillis() == null) {
-            return base;
-        }
-        // 逻辑过期相关元数据只有在样本里存在时才重建，普通条目保持最轻量表示。
-        return base.withLogicalWindow(payload.getLogicalExpireAtMillis(),
-                payload.getRefreshCooldownMillis() == null ? 0L : payload.getRefreshCooldownMillis(),
-                payload.getLastRefreshAtMillis() == null ? 0L : payload.getLastRefreshAtMillis());
-    }
+	@Override
+	public CacheEntry decode(byte[] bytes, CacheValueType<?> valueType) {
+		try {
+			SerializedCacheEntry payload = objectMapper.readValue(bytes, SerializedCacheEntry.class);
+			if (payload.getFormatVersion() != CURRENT_FORMAT_VERSION) {
+				throw new CacheSerializationException("不支持的缓存数据格式版本", null,
+						Map.of("formatVersion", payload.getFormatVersion()));
+			}
+			CacheEntry base;
+			if (payload.isNullValue()) {
+				base = CacheEntry.nullValue(payload.getCreatedAtMillis());
+			}
+			else {
+				Object value = payload.getValue() == null ? null
+						: objectMapper.convertValue(payload.getValue(), objectMapper.constructType(valueType.type()));
+				base = value == null ? CacheEntry.nullValue(payload.getCreatedAtMillis())
+						: CacheEntry.of(value, payload.getCreatedAtMillis());
+			}
+			return payload.getLogicalExpireAtMillis() == null ? base
+					: base.withLogicalExpiry(payload.getLogicalExpireAtMillis());
+		}
+		catch (CacheSerializationException exception) {
+			throw exception;
+		}
+		catch (IOException | IllegalArgumentException exception) {
+			throw new CacheSerializationException("缓存解码失败", exception,
+					Map.of("valueType", valueType.type().getTypeName()));
+		}
+	}
 
-    /**
-     * 缓存序列化载体。
-     */
-    public static class SerializedCacheEntry {
-        private JsonNode value;
-        private boolean nullValue;
-        private Long logicalExpireAtMillis;
-        private Long refreshCooldownMillis;
-        private Long lastRefreshAtMillis;
+	/**
+	 * 缓存序列化载体。
+	 */
+	public static class SerializedCacheEntry {
 
-        public JsonNode getValue() {
-            return value;
-        }
+		private int formatVersion;
 
-        public void setValue(JsonNode value) {
-            this.value = value;
-        }
+		private JsonNode value;
 
-        public boolean isNullValue() {
-            return nullValue;
-        }
+		private boolean nullValue;
 
-        public void setNullValue(boolean nullValue) {
-            this.nullValue = nullValue;
-        }
+		private long createdAtMillis;
 
-        public Long getLogicalExpireAtMillis() {
-            return logicalExpireAtMillis;
-        }
+		private Long logicalExpireAtMillis;
 
-        public void setLogicalExpireAtMillis(Long logicalExpireAtMillis) {
-            this.logicalExpireAtMillis = logicalExpireAtMillis;
-        }
+		public int getFormatVersion() {
+			return formatVersion;
+		}
 
-        public Long getRefreshCooldownMillis() {
-            return refreshCooldownMillis;
-        }
+		public void setFormatVersion(int formatVersion) {
+			this.formatVersion = formatVersion;
+		}
 
-        public void setRefreshCooldownMillis(Long refreshCooldownMillis) {
-            this.refreshCooldownMillis = refreshCooldownMillis;
-        }
+		public JsonNode getValue() {
+			return value;
+		}
 
-        public Long getLastRefreshAtMillis() {
-            return lastRefreshAtMillis;
-        }
+		public void setValue(JsonNode value) {
+			this.value = value;
+		}
 
-        public void setLastRefreshAtMillis(Long lastRefreshAtMillis) {
-            this.lastRefreshAtMillis = lastRefreshAtMillis;
-        }
-    }
+		public boolean isNullValue() {
+			return nullValue;
+		}
+
+		public void setNullValue(boolean nullValue) {
+			this.nullValue = nullValue;
+		}
+
+		public long getCreatedAtMillis() {
+			return createdAtMillis;
+		}
+
+		public void setCreatedAtMillis(long createdAtMillis) {
+			this.createdAtMillis = createdAtMillis;
+		}
+
+		public Long getLogicalExpireAtMillis() {
+			return logicalExpireAtMillis;
+		}
+
+		public void setLogicalExpireAtMillis(Long logicalExpireAtMillis) {
+			this.logicalExpireAtMillis = logicalExpireAtMillis;
+		}
+
+	}
+
 }

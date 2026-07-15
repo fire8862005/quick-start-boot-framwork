@@ -6,23 +6,28 @@ quick:
       default:
         local-enabled: true
         remote-enabled: true
-        distributed-lock-enabled: true
+        lease-time: 10s
+        lease-renew-interval: 3s
+        lease-acquire-timeout: 5s
         invalidation-enabled: true
         logical-expire-after: 1m
         refresh-cooldown: 20s
       async-hot:
         local-enabled: true
         remote-enabled: true
-        distributed-lock-enabled: true
+        lease-time: 10s
+        lease-renew-interval: 3s
+        lease-acquire-timeout: 5s
         invalidation-enabled: true
         logical-expire-after: 30s
         refresh-cooldown: 15s
-      versioned:
+      stock:
         local-enabled: true
         remote-enabled: true
-        distributed-lock-enabled: true
+        lease-time: 10s
+        lease-renew-interval: 3s
+        lease-acquire-timeout: 5s
         invalidation-enabled: true
-        versioning-enabled: true
     providers:
       redisson:
         # 广播主题建议按业务域拆分，便于排查。

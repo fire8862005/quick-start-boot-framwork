@@ -1,179 +1,271 @@
 package org.dw.cache.api.model;
 
 import java.time.Duration;
+import java.util.Objects;
 
 /**
  * 命名缓存策略定义。
  */
 public final class CachePolicyDefinition {
 
-    private final String name;
-    private final Duration timeToLive;
-    private final Duration nullValueTimeToLive;
-    private final Duration logicalExpireAfter;
-    private final Duration refreshCooldown;
-    private final Duration lockWaitTime;
-    private final Duration lockLeaseTime;
-    private final boolean cacheNullValues;
-    private final boolean localEnabled;
-    private final boolean remoteEnabled;
-    private final boolean distributedLockEnabled;
-    private final boolean invalidationEnabled;
-    private final boolean versioningEnabled;
+	private final String name;
 
-    private CachePolicyDefinition(Builder builder) {
-        this.name = builder.name;
-        this.timeToLive = builder.timeToLive;
-        this.nullValueTimeToLive = builder.nullValueTimeToLive;
-        this.logicalExpireAfter = builder.logicalExpireAfter;
-        this.refreshCooldown = builder.refreshCooldown;
-        this.lockWaitTime = builder.lockWaitTime;
-        this.lockLeaseTime = builder.lockLeaseTime;
-        this.cacheNullValues = builder.cacheNullValues;
-        this.localEnabled = builder.localEnabled;
-        this.remoteEnabled = builder.remoteEnabled;
-        this.distributedLockEnabled = builder.distributedLockEnabled;
-        this.invalidationEnabled = builder.invalidationEnabled;
-        this.versioningEnabled = builder.versioningEnabled;
-    }
+	private final Duration timeToLive;
 
-    public static Builder builder(String name) {
-        return new Builder(name);
-    }
+	private final Duration nullValueTimeToLive;
 
-    public String getName() {
-        return name;
-    }
+	private final Duration logicalExpireAfter;
 
-    public Duration getTimeToLive() {
-        return timeToLive;
-    }
+	private final Duration refreshCooldown;
 
-    public Duration getNullValueTimeToLive() {
-        return nullValueTimeToLive;
-    }
+	private final Duration loadTimeout;
 
-    public Duration getLogicalExpireAfter() {
-        return logicalExpireAfter;
-    }
+	private final Duration singleFlightTimeout;
 
-    public Duration getRefreshCooldown() {
-        return refreshCooldown;
-    }
+	private final Duration leaseTime;
 
-    public Duration getLockWaitTime() {
-        return lockWaitTime;
-    }
+	private final Duration leaseRenewInterval;
 
-    public Duration getLockLeaseTime() {
-        return lockLeaseTime;
-    }
+	private final Duration leaseAcquireTimeout;
 
-    public boolean isCacheNullValues() {
-        return cacheNullValues;
-    }
+	private final int maximumInflight;
 
-    public boolean isLocalEnabled() {
-        return localEnabled;
-    }
+	private final boolean cacheNullValues;
 
-    public boolean isRemoteEnabled() {
-        return remoteEnabled;
-    }
+	private final boolean localEnabled;
 
-    public boolean isDistributedLockEnabled() {
-        return distributedLockEnabled;
-    }
+	private final boolean remoteEnabled;
 
-    public boolean isInvalidationEnabled() {
-        return invalidationEnabled;
-    }
+	private final boolean invalidationEnabled;
 
-    public boolean isVersioningEnabled() {
-        return versioningEnabled;
-    }
+	private CachePolicyDefinition(Builder builder) {
+		name = builder.name;
+		timeToLive = builder.timeToLive;
+		nullValueTimeToLive = builder.nullValueTimeToLive;
+		logicalExpireAfter = builder.logicalExpireAfter;
+		refreshCooldown = builder.refreshCooldown;
+		loadTimeout = builder.loadTimeout;
+		singleFlightTimeout = builder.singleFlightTimeout;
+		leaseTime = builder.leaseTime;
+		leaseRenewInterval = builder.leaseRenewInterval;
+		leaseAcquireTimeout = builder.leaseAcquireTimeout;
+		maximumInflight = builder.maximumInflight;
+		cacheNullValues = builder.cacheNullValues;
+		localEnabled = builder.localEnabled;
+		remoteEnabled = builder.remoteEnabled;
+		invalidationEnabled = builder.invalidationEnabled;
+		validate();
+	}
 
-    public static final class Builder {
-        private final String name;
-        private Duration timeToLive = Duration.ofMinutes(10);
-        private Duration nullValueTimeToLive = Duration.ofSeconds(30);
-        private Duration logicalExpireAfter = Duration.ZERO;
-        private Duration refreshCooldown = Duration.ofSeconds(30);
-        private Duration lockWaitTime = Duration.ofSeconds(1);
-        private Duration lockLeaseTime = Duration.ofSeconds(5);
-        private boolean cacheNullValues = true;
-        private boolean localEnabled = true;
-        private boolean remoteEnabled = true;
-        private boolean distributedLockEnabled = true;
-        private boolean invalidationEnabled = true;
-        private boolean versioningEnabled = false;
+	public static Builder builder(String name) {
+		return new Builder(name);
+	}
 
-        private Builder(String name) {
-            this.name = name;
-        }
+	private void validate() {
+		requirePositive(timeToLive, "缓存有效期");
+		requirePositive(nullValueTimeToLive, "空值缓存有效期");
+		requireNonNegative(logicalExpireAfter, "逻辑过期时间");
+		requirePositive(refreshCooldown, "刷新冷却时间");
+		requirePositive(loadTimeout, "回源超时时间");
+		requirePositive(singleFlightTimeout, "并发合并超时时间");
+		requirePositive(leaseTime, "租约时间");
+		requirePositive(leaseRenewInterval, "租约续期间隔");
+		requirePositive(leaseAcquireTimeout, "租约获取超时时间");
+		if (leaseRenewInterval.multipliedBy(2).compareTo(leaseTime) >= 0) {
+			throw new IllegalArgumentException("租约续期间隔必须小于租约时间的一半");
+		}
+		if (loadTimeout.compareTo(leaseRenewInterval) <= 0) {
+			throw new IllegalArgumentException("回源超时时间必须大于租约续期间隔");
+		}
+		if (maximumInflight <= 0) {
+			throw new IllegalArgumentException("并发合并容量必须大于零");
+		}
+	}
 
-        public Builder timeToLive(Duration timeToLive) {
-            this.timeToLive = timeToLive;
-            return this;
-        }
+	private static void requirePositive(Duration value, String name) {
+		Objects.requireNonNull(value, name + "不能为空");
+		if (value.isZero() || value.isNegative()) {
+			throw new IllegalArgumentException(name + "必须大于零");
+		}
+	}
 
-        public Builder nullValueTimeToLive(Duration nullValueTimeToLive) {
-            this.nullValueTimeToLive = nullValueTimeToLive;
-            return this;
-        }
+	private static void requireNonNegative(Duration value, String name) {
+		Objects.requireNonNull(value, name + "不能为空");
+		if (value.isNegative()) {
+			throw new IllegalArgumentException(name + "不能小于零");
+		}
+	}
 
-        public Builder logicalExpireAfter(Duration logicalExpireAfter) {
-            this.logicalExpireAfter = logicalExpireAfter;
-            return this;
-        }
+	public String getName() {
+		return name;
+	}
 
-        public Builder refreshCooldown(Duration refreshCooldown) {
-            this.refreshCooldown = refreshCooldown;
-            return this;
-        }
+	public Duration getTimeToLive() {
+		return timeToLive;
+	}
 
-        public Builder lockWaitTime(Duration lockWaitTime) {
-            this.lockWaitTime = lockWaitTime;
-            return this;
-        }
+	public Duration getNullValueTimeToLive() {
+		return nullValueTimeToLive;
+	}
 
-        public Builder lockLeaseTime(Duration lockLeaseTime) {
-            this.lockLeaseTime = lockLeaseTime;
-            return this;
-        }
+	public Duration getLogicalExpireAfter() {
+		return logicalExpireAfter;
+	}
 
-        public Builder cacheNullValues(boolean cacheNullValues) {
-            this.cacheNullValues = cacheNullValues;
-            return this;
-        }
+	public Duration getRefreshCooldown() {
+		return refreshCooldown;
+	}
 
-        public Builder localEnabled(boolean localEnabled) {
-            this.localEnabled = localEnabled;
-            return this;
-        }
+	public Duration getLoadTimeout() {
+		return loadTimeout;
+	}
 
-        public Builder remoteEnabled(boolean remoteEnabled) {
-            this.remoteEnabled = remoteEnabled;
-            return this;
-        }
+	public Duration getSingleFlightTimeout() {
+		return singleFlightTimeout;
+	}
 
-        public Builder distributedLockEnabled(boolean distributedLockEnabled) {
-            this.distributedLockEnabled = distributedLockEnabled;
-            return this;
-        }
+	public Duration getLeaseTime() {
+		return leaseTime;
+	}
 
-        public Builder invalidationEnabled(boolean invalidationEnabled) {
-            this.invalidationEnabled = invalidationEnabled;
-            return this;
-        }
+	public Duration getLeaseRenewInterval() {
+		return leaseRenewInterval;
+	}
 
-        public Builder versioningEnabled(boolean versioningEnabled) {
-            this.versioningEnabled = versioningEnabled;
-            return this;
-        }
+	public Duration getLeaseAcquireTimeout() {
+		return leaseAcquireTimeout;
+	}
 
-        public CachePolicyDefinition build() {
-            return new CachePolicyDefinition(this);
-        }
-    }
+	public int getMaximumInflight() {
+		return maximumInflight;
+	}
+
+	public boolean isCacheNullValues() {
+		return cacheNullValues;
+	}
+
+	public boolean isLocalEnabled() {
+		return localEnabled;
+	}
+
+	public boolean isRemoteEnabled() {
+		return remoteEnabled;
+	}
+
+	public boolean isInvalidationEnabled() {
+		return invalidationEnabled;
+	}
+
+	public static final class Builder {
+
+		private final String name;
+
+		private Duration timeToLive = Duration.ofMinutes(10);
+
+		private Duration nullValueTimeToLive = Duration.ofSeconds(30);
+
+		private Duration logicalExpireAfter = Duration.ZERO;
+
+		private Duration refreshCooldown = Duration.ofSeconds(30);
+
+		private Duration loadTimeout = Duration.ofSeconds(30);
+
+		private Duration singleFlightTimeout = Duration.ofSeconds(30);
+
+		private Duration leaseTime = Duration.ofSeconds(10);
+
+		private Duration leaseRenewInterval = Duration.ofSeconds(3);
+
+		private Duration leaseAcquireTimeout = Duration.ofSeconds(5);
+
+		private int maximumInflight = 10_000;
+
+		private boolean cacheNullValues = true;
+
+		private boolean localEnabled = true;
+
+		private boolean remoteEnabled;
+
+		private boolean invalidationEnabled;
+
+		private Builder(String name) {
+			this.name = Objects.requireNonNull(name, "策略名称不能为空");
+		}
+
+		public Builder timeToLive(Duration value) {
+			timeToLive = value;
+			return this;
+		}
+
+		public Builder nullValueTimeToLive(Duration value) {
+			nullValueTimeToLive = value;
+			return this;
+		}
+
+		public Builder logicalExpireAfter(Duration value) {
+			logicalExpireAfter = value;
+			return this;
+		}
+
+		public Builder refreshCooldown(Duration value) {
+			refreshCooldown = value;
+			return this;
+		}
+
+		public Builder loadTimeout(Duration value) {
+			loadTimeout = value;
+			return this;
+		}
+
+		public Builder singleFlightTimeout(Duration value) {
+			singleFlightTimeout = value;
+			return this;
+		}
+
+		public Builder leaseTime(Duration value) {
+			leaseTime = value;
+			return this;
+		}
+
+		public Builder leaseRenewInterval(Duration value) {
+			leaseRenewInterval = value;
+			return this;
+		}
+
+		public Builder leaseAcquireTimeout(Duration value) {
+			leaseAcquireTimeout = value;
+			return this;
+		}
+
+		public Builder maximumInflight(int value) {
+			maximumInflight = value;
+			return this;
+		}
+
+		public Builder cacheNullValues(boolean value) {
+			cacheNullValues = value;
+			return this;
+		}
+
+		public Builder localEnabled(boolean value) {
+			localEnabled = value;
+			return this;
+		}
+
+		public Builder remoteEnabled(boolean value) {
+			remoteEnabled = value;
+			return this;
+		}
+
+		public Builder invalidationEnabled(boolean value) {
+			invalidationEnabled = value;
+			return this;
+		}
+
+		public CachePolicyDefinition build() {
+			return new CachePolicyDefinition(this);
+		}
+
+	}
+
 }
