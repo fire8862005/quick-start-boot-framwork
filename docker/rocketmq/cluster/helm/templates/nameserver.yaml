@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "quick-rocketmq.fullname" . }}-nameserver
+spec:
+  selector:
+    {{- include "quick-rocketmq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: nameserver
+  ports:
+    - {name: nameserver, port: 9876, targetPort: nameserver}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "quick-rocketmq.fullname" . }}-nameserver
+spec:
+  replicas: {{ .Values.nameserver.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "quick-rocketmq.labels" . | nindent 6 }}
+      app.kubernetes.io/component: nameserver
+  template:
+    metadata:
+      labels:
+        {{- include "quick-rocketmq.labels" . | nindent 8 }}
+        app.kubernetes.io/component: nameserver
+    spec:
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app.kubernetes.io/component: nameserver}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: nameserver
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["sh", "mqnamesrv"]
+          ports: [{name: nameserver, containerPort: 9876}]
+          readinessProbe: {tcpSocket: {port: nameserver}, initialDelaySeconds: 10, periodSeconds: 10}
+          livenessProbe: {tcpSocket: {port: nameserver}, initialDelaySeconds: 30, periodSeconds: 20}
+          resources:
+            {{- toYaml .Values.nameserver.resources | nindent 12 }}

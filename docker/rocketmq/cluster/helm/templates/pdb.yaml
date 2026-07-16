@@ -1,0 +1,17 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "quick-rocketmq.fullname" . }}-nameserver
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.nameserverMinAvailable }}
+  selector:
+    matchLabels: {app.kubernetes.io/component: nameserver}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "quick-rocketmq.fullname" . }}-broker
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.brokerMinAvailable }}
+  selector:
+    matchLabels: {app.kubernetes.io/component: broker}

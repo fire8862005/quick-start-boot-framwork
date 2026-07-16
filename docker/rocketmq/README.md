@@ -70,3 +70,17 @@ docker compose up -d
 cd rocketmq
 docker compose down
 ```
+
+## 6. Compose 多宿主机集群
+
+集群模板位于 `cluster/`，提供 `namesrv` 和 `broker` 两个 profile。NameServer 至少部署 2 台，Broker 部署 3 台并分别设置 `ROCKETMQ_DLEDGER_SELF_ID=n0/n1/n2`。
+
+```bash
+docker compose --env-file .env.cluster -f docker-compose-cluster.yml --profile broker up -d
+```
+
+Broker 必须发布真实 DNS/IP，不能使用单机配置里的 `127.0.0.1`。节点之间需开放 `9876/10911/40911`。
+
+## 7. Helm 集群
+
+Chart 位于 `cluster/helm/`，部署 2 个 NameServer 和 3 个 DLedger Broker。生产环境需设置 StorageClass、资源限制和跨节点反亲和。

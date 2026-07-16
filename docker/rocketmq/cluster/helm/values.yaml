@@ -1,0 +1,19 @@
+image:
+  repository: apache/rocketmq
+  tag: 5.3.3
+  pullPolicy: IfNotPresent
+nameserver:
+  replicaCount: 2
+  resources: {}
+broker:
+  replicaCount: 3
+  resources: {}
+  advertisedDomain: cluster.local
+persistence:
+  storageClass: ""
+  size: 200Gi
+podAntiAffinity:
+  required: false
+podDisruptionBudget:
+  nameserverMinAvailable: 1
+  brokerMinAvailable: 2

@@ -1,0 +1,16 @@
+brokerClusterName=DefaultCluster
+brokerName=broker-a
+brokerId=-1
+listenPort=10911
+brokerIP1=__BROKER_ADVERTISED_HOST__
+namesrvAddr=__NAMESRV_ADDR__
+deleteWhen=04
+fileReservedTime=72
+autoCreateTopicEnable=false
+autoCreateSubscriptionGroup=false
+enableDLegerCommitLog=true
+dLegerGroup=broker-a
+dLegerPeers=__DLEDGER_PEERS__
+dLegerSelfId=__DLEDGER_SELF_ID__
+sendMessageThreadPoolNums=16
+flushDiskType=SYNC_FLUSH

@@ -1,0 +1,73 @@
+{{- $fullname := include "quick-rocketmq.fullname" . -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}-broker-headless
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "quick-rocketmq.labels" . | nindent 4 }}
+    app.kubernetes.io/component: broker
+  ports:
+    - {name: remoting, port: 10911}
+    - {name: dledger, port: 40911}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}-broker
+spec:
+  serviceName: {{ $fullname }}-broker-headless
+  replicas: {{ .Values.broker.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "quick-rocketmq.labels" . | nindent 6 }}
+      app.kubernetes.io/component: broker
+  template:
+    metadata:
+      labels:
+        {{- include "quick-rocketmq.labels" . | nindent 8 }}
+        app.kubernetes.io/component: broker
+    spec:
+      terminationGracePeriodSeconds: 120
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels: {app.kubernetes.io/component: broker}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: broker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["bash", "/opt/quick-start/start-broker.sh"]
+          env:
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+          ports:
+            - {name: remoting, containerPort: 10911}
+            - {name: dledger, containerPort: 40911}
+          readinessProbe: {tcpSocket: {port: remoting}, initialDelaySeconds: 30, periodSeconds: 10}
+          livenessProbe: {tcpSocket: {port: remoting}, initialDelaySeconds: 60, periodSeconds: 20}
+          resources:
+            {{- toYaml .Values.broker.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /home/rocketmq/store}
+            - {name: config, mountPath: /opt/quick-start/start-broker.sh, subPath: start-broker.sh}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-broker-config
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.persistence.size }}}}

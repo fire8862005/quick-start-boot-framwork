@@ -1,0 +1,2 @@
+NameServer: {{ include "quick-rocketmq.fullname" . }}-nameserver.{{ .Release.Namespace }}.svc.cluster.local:9876
+Broker StatefulSet uses three DLedger peers and synchronous disk flush.

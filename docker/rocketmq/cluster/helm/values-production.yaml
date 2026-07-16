@@ -1,0 +1,13 @@
+nameserver:
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {cpu: "1", memory: 2Gi}
+broker:
+  resources:
+    requests: {cpu: "2", memory: 4Gi}
+    limits: {cpu: "4", memory: 8Gi}
+persistence:
+  storageClass: production-block
+  size: 1Ti
+podAntiAffinity:
+  required: true

@@ -1,0 +1,42 @@
+services:
+  namesrv:
+    profiles: ["namesrv"]
+    image: "${ROCKETMQ_IMAGE_REPOSITORY:?ROCKETMQ_IMAGE_REPOSITORY is required}:${ROCKETMQ_IMAGE_TAG:?ROCKETMQ_IMAGE_TAG is required}"
+    container_name: ${ROCKETMQ_NAMESRV_CONTAINER_NAME:?ROCKETMQ_NAMESRV_CONTAINER_NAME is required}
+    hostname: ${ROCKETMQ_NAMESRV_HOSTNAME:?ROCKETMQ_NAMESRV_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    command: ["sh", "mqnamesrv"]
+    volumes:
+      - "${ROCKETMQ_NAMESRV_LOG_DIR:?ROCKETMQ_NAMESRV_LOG_DIR is required}:/home/rocketmq/logs"
+    healthcheck:
+      test: ["CMD-SHELL", "ps -ef | grep -q '[m]qnamesrv'"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  broker:
+    profiles: ["broker"]
+    image: "${ROCKETMQ_IMAGE_REPOSITORY:?ROCKETMQ_IMAGE_REPOSITORY is required}:${ROCKETMQ_IMAGE_TAG:?ROCKETMQ_IMAGE_TAG is required}"
+    container_name: ${ROCKETMQ_BROKER_CONTAINER_NAME:?ROCKETMQ_BROKER_CONTAINER_NAME is required}
+    hostname: ${ROCKETMQ_BROKER_HOSTNAME:?ROCKETMQ_BROKER_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/opt/quick-start/start-broker.sh"]
+    environment:
+      ROCKETMQ_BROKER_ADVERTISED_HOST: ${ROCKETMQ_BROKER_ADVERTISED_HOST:?ROCKETMQ_BROKER_ADVERTISED_HOST is required}
+      ROCKETMQ_DLEDGER_SELF_ID: ${ROCKETMQ_DLEDGER_SELF_ID:?ROCKETMQ_DLEDGER_SELF_ID is required}
+      ROCKETMQ_DLEDGER_PEERS: ${ROCKETMQ_DLEDGER_PEERS:?ROCKETMQ_DLEDGER_PEERS is required}
+      ROCKETMQ_NAMESRV_ADDR: ${ROCKETMQ_NAMESRV_ADDR:?ROCKETMQ_NAMESRV_ADDR is required}
+    volumes:
+      - "./config/broker-dledger.conf.template:/opt/quick-start/broker-dledger.conf.template:ro"
+      - "./config/start-broker.sh:/opt/quick-start/start-broker.sh:ro"
+      - "${ROCKETMQ_BROKER_STORE_DIR:?ROCKETMQ_BROKER_STORE_DIR is required}:/home/rocketmq/store"
+      - "${ROCKETMQ_BROKER_LOG_DIR:?ROCKETMQ_BROKER_LOG_DIR is required}:/home/rocketmq/logs"
+    healthcheck:
+      test: ["CMD-SHELL", "ps -ef | grep -q '[m]qbroker'"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
