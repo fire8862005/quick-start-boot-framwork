@@ -1,0 +1,20 @@
+replicaCount: 3
+
+tls:
+  enabled: true
+  existingSecret: kafka-cluster-tls
+
+persistence:
+  storageClass: production-block
+  size: 500Gi
+
+resources:
+  requests:
+    cpu: "2"
+    memory: 4Gi
+  limits:
+    cpu: "4"
+    memory: 8Gi
+
+podAntiAffinity:
+  required: true

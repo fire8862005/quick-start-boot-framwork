@@ -1,0 +1,4 @@
+Kafka bootstrap service:
+  {{ include "quick-kafka.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+生产环境请使用 values-production.yaml，并先创建 tls.existingSecret 指向的 Secret。

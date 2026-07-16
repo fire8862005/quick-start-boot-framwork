@@ -1,0 +1,117 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "quick-kafka.fullname" . }}
+  labels:
+    {{- include "quick-kafka.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "quick-kafka.fullname" . }}-headless
+  replicas: {{ .Values.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "quick-kafka.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "quick-kafka.labels" . | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 120
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  {{- include "quick-kafka.labels" . | nindent 18 }}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: kafka
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              ordinal="${HOSTNAME##*-}"
+              export KAFKA_NODE_ID="$((ordinal + 1))"
+              export KAFKA_ADVERTISED_LISTENERS="BROKER://${HOSTNAME}.{{ include "quick-kafka.fullname" . }}-headless.${POD_NAMESPACE}.svc.cluster.local:9092"
+              exec /etc/confluent/docker/run
+          env:
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: CLUSTER_ID
+              value: {{ .Values.kafka.clusterId | quote }}
+            - name: KAFKA_PROCESS_ROLES
+              value: broker,controller
+            - name: KAFKA_LISTENERS
+              value: BROKER://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+            - name: KAFKA_LISTENER_SECURITY_PROTOCOL_MAP
+              value: {{ ternary "BROKER:SSL,CONTROLLER:SSL" "BROKER:PLAINTEXT,CONTROLLER:PLAINTEXT" .Values.tls.enabled | quote }}
+            - name: KAFKA_CONTROLLER_LISTENER_NAMES
+              value: CONTROLLER
+            - name: KAFKA_INTER_BROKER_LISTENER_NAME
+              value: BROKER
+            - name: KAFKA_CONTROLLER_QUORUM_VOTERS
+              value: "{{ range $i := until (int .Values.replicaCount) }}{{ if $i }},{{ end }}{{ add1 $i }}@{{ include "quick-kafka.fullname" $ }}-{{ $i }}.{{ include "quick-kafka.fullname" $ }}-headless.{{ $.Release.Namespace }}.svc.cluster.local:9093{{ end }}"
+            - name: KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR
+              value: {{ .Values.kafka.defaultReplicationFactor | quote }}
+            - name: KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR
+              value: {{ .Values.kafka.defaultReplicationFactor | quote }}
+            - name: KAFKA_TRANSACTION_STATE_LOG_MIN_ISR
+              value: {{ .Values.kafka.minInSyncReplicas | quote }}
+            - name: KAFKA_DEFAULT_REPLICATION_FACTOR
+              value: {{ .Values.kafka.defaultReplicationFactor | quote }}
+            - name: KAFKA_MIN_INSYNC_REPLICAS
+              value: {{ .Values.kafka.minInSyncReplicas | quote }}
+            {{- if .Values.tls.enabled }}
+            - name: KAFKA_SSL_KEYSTORE_FILENAME
+              value: kafka.keystore.jks
+            - name: KAFKA_SSL_KEYSTORE_CREDENTIALS
+              value: keystore_creds
+            - name: KAFKA_SSL_KEY_CREDENTIALS
+              value: key_creds
+            - name: KAFKA_SSL_TRUSTSTORE_FILENAME
+              value: kafka.truststore.jks
+            - name: KAFKA_SSL_TRUSTSTORE_CREDENTIALS
+              value: truststore_creds
+            - name: KAFKA_SSL_CLIENT_AUTH
+              value: required
+            {{- end }}
+          ports:
+            - {name: broker, containerPort: 9092}
+            - {name: controller, containerPort: 9093}
+          readinessProbe:
+            tcpSocket: {port: broker}
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: broker}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/kafka/data}
+            {{- if .Values.tls.enabled }}
+            - {name: tls, mountPath: /etc/kafka/secrets, readOnly: true}
+            {{- end }}
+      {{- if .Values.tls.enabled }}
+      volumes:
+        - name: tls
+          secret:
+            secretName: {{ required "tls.existingSecret is required when TLS is enabled" .Values.tls.existingSecret }}
+      {{- end }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}

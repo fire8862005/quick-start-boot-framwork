@@ -63,3 +63,17 @@ docker compose up -d
 cd kafka
 docker compose down
 ```
+
+## 6. Compose 多宿主机集群
+
+生产节点模板位于 `cluster/docker-compose-cluster.yml`。每台 Linux 宿主机复制 `cluster/.env.cluster.example` 为独立环境文件，设置唯一的 `KAFKA_NODE_ID`、`KAFKA_NODE_HOSTNAME`、容器名和数据目录，然后启动：
+
+```bash
+docker compose --env-file .env.cluster -f docker-compose-cluster.yml --profile kafka up -d
+```
+
+三台机器必须使用相同的 `KAFKA_CLUSTER_ID` 和 `KAFKA_CONTROLLER_QUORUM_VOTERS`，并通过 DNS/IP 双向访问 `9092/9093`。TLS 文件目录不得提交到仓库。
+
+## 7. Helm 集群
+
+Helm Chart 位于 `cluster/helm/`，默认部署 3 个 KRaft 节点。生产环境使用 `values-production.yaml`，并替换 StorageClass、资源规格和 TLS Secret。
