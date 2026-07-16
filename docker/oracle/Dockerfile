@@ -1,5 +1,7 @@
 # 拉取仓库的oracle
-FROM registry.cn-hangzhou.aliyuncs.com/zhuyijun/oracle:19c
+ARG BASE_IMAGE_REPOSITORY
+ARG BASE_IMAGE_TAG
+FROM ${BASE_IMAGE_REPOSITORY}:${BASE_IMAGE_TAG}
 LABEL maintainer="roggie"
 # 暴漏端口
 EXPOSE 1521

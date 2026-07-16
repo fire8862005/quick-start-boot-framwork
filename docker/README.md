@@ -16,6 +16,13 @@
 - 真正排查服务拓扑或依赖关系时，再看 `docker-compose.yml`
 - 降低“参数散落在 compose 多处”的阅读成本
 
+镜像命名统一使用两项配置：
+
+- `*_IMAGE_REPOSITORY`：镜像仓库和名称，可替换为私有 Registry 地址。
+- `*_IMAGE_TAG`：具体版本标签，不使用 `latest`、`stable` 等浮动标签。
+
+最终运行镜像由 Compose 组合为 `${*_IMAGE_REPOSITORY}:${*_IMAGE_TAG}`。存在自定义 Dockerfile 的目录还会使用 `*_BASE_IMAGE_REPOSITORY` 和 `*_BASE_IMAGE_TAG` 固定基础镜像，避免构建版本与最终镜像标签漂移。
+
 ## 1. 覆盖范围
 
 当前已统一文档与脚本入口的数据库：

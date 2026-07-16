@@ -1,5 +1,7 @@
-# 基于仓库统一版本的 RocketMQ 5.3.3，保持 docker-compose 继续使用 build + image: rocketmq:dev 的风格。
-FROM apache/rocketmq:5.3.3
+# 基于仓库统一版本的 RocketMQ 5.3.3，保持 docker-compose 继续使用 build + image: rocketmq:5.3.3 的风格。
+ARG BASE_IMAGE_REPOSITORY
+ARG BASE_IMAGE_TAG
+FROM ${BASE_IMAGE_REPOSITORY}:${BASE_IMAGE_TAG}
 
 LABEL maintainer="roggie"
 

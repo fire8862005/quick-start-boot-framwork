@@ -4,14 +4,14 @@
 
 当前运行版本：
 
-- `rabbitmq:4.0-management`
-- 本地 compose 镜像标签：`rabbitmq:dev`
+- `rabbitmq:4.0.9-management`
+- 本地 compose 镜像标签：`rabbitmq:4.0.9-management`
 
 当前 compose 保留仓库既有风格：
 
 - `build.context = ./service/rabbitmq`
 - `build.dockerfile = Dockerfile`
-- `image = rabbitmq:dev`
+- `image = ${RABBITMQ_IMAGE_REPOSITORY}:${RABBITMQ_IMAGE_TAG}`
 
 当前目录里的常用可调参数已经统一收口到：
 
@@ -53,7 +53,7 @@ docker compose up -d
 
 ## 4. 关键说明
 
-- 当前镜像直接基于 `rabbitmq:4.0-management`
+- 当前镜像直接基于 `rabbitmq:4.0.9-management`
   - 不再额外安装旧版延时插件，避免和当前 4.0 版本组合产生兼容性噪音
 - 当前默认账号固定为 `guest / guest`
   - 便于 reliable-message 当前 sample 和 benchmark 直接对齐

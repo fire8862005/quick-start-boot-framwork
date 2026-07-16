@@ -1,12 +1,15 @@
 services:
   oracle19c-container:
     container_name: ${ORACLE_CONTAINER_NAME}
-    image: ${ORACLE_IMAGE}
+    image: "${ORACLE_IMAGE_REPOSITORY}:${ORACLE_IMAGE_TAG}"
     restart: unless-stopped
     privileged: true
     build:
       context: ${ORACLE_BUILD_CONTEXT}
       dockerfile: ${ORACLE_BUILD_DOCKERFILE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${ORACLE_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${ORACLE_BASE_IMAGE_TAG}
     networks:
       - oracle19c-bridge-net
     environment:

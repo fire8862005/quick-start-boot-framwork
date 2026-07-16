@@ -1,12 +1,15 @@
 services:
   redis-standalone:
     container_name: ${REDIS_CONTAINER_NAME}
-    image: ${REDIS_IMAGE}
+    image: "${REDIS_IMAGE_REPOSITORY}:${REDIS_IMAGE_TAG}"
 #    network_mode:
     restart: unless-stopped
     build:
       context: ${REDIS_BUILD_CONTEXT}
       dockerfile: ${REDIS_BUILD_DOCKERFILE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${REDIS_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${REDIS_BASE_IMAGE_TAG}
     networks:
       - common-net
     ports:

@@ -1,6 +1,6 @@
 services:
   postgres-pgvector:
-    image: ${POSTGRES_IMAGE}
+    image: "${POSTGRES_IMAGE_REPOSITORY}:${POSTGRES_IMAGE_TAG}"
     container_name: ${POSTGRES_CONTAINER_NAME}
     hostname: postgres-pgvector
     restart: unless-stopped

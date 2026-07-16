@@ -5,13 +5,13 @@
 当前运行版本：
 
 - `apachepulsar/pulsar:3.3.7`
-- 本地 compose 镜像标签：`pulsar:dev`
+- 本地 compose 镜像标签：`pulsar:3.3.7`
 
 当前 compose 保留仓库既有风格：
 
 - `build.context = ./service/pulsar`
 - `build.dockerfile = Dockerfile`
-- `image = pulsar:dev`
+- `image = ${PULSAR_IMAGE_REPOSITORY}:${PULSAR_IMAGE_TAG}`
 
 当前目录里的常用可调参数已经统一收口到：
 

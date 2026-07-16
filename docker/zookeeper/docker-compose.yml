@@ -1,6 +1,6 @@
 services:
   zookeeper-standalone:
-    image: ${ZOOKEEPER_IMAGE}  # 当前统一从同目录 .env 读取镜像版本，便于目录内集中管理。
+    image: "${ZOOKEEPER_IMAGE_REPOSITORY}:${ZOOKEEPER_IMAGE_TAG}"  # 当前统一从同目录 .env 读取镜像版本，便于目录内集中管理。
     container_name: ${ZOOKEEPER_CONTAINER_NAME}
     restart: unless-stopped
     ports:

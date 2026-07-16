@@ -45,7 +45,7 @@ services:
 #      - hertzbeat
 
   victoria-metrics:
-    image: ${VICTORIA_METRICS_IMAGE}
+    image: "${VICTORIA_METRICS_IMAGE_REPOSITORY}:${VICTORIA_METRICS_IMAGE_TAG}"
     container_name: ${VICTORIA_METRICS_CONTAINER_NAME}
     hostname: ${VICTORIA_METRICS_HOSTNAME}
     restart: unless-stopped
@@ -65,7 +65,7 @@ services:
       - common-net
 
   hertzbeat:
-    image: ${HERTZBEAT_IMAGE}
+    image: "${HERTZBEAT_IMAGE_REPOSITORY}:${HERTZBEAT_IMAGE_TAG}"
     container_name: ${HERTZBEAT_CONTAINER_NAME}
     hostname: ${HERTZBEAT_HOSTNAME}
     restart: unless-stopped

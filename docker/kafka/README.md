@@ -5,13 +5,13 @@
 当前运行版本：
 
 - `confluentinc/cp-kafka:7.6.1`
-- 本地 compose 镜像标签：`kafka:dev`
+- 本地 compose 镜像标签：`kafka:7.6.1`
 
 当前 compose 保留仓库既有风格：
 
 - `build.context = ./service/kafka`
 - `build.dockerfile = Dockerfile`
-- `image = kafka:dev`
+- `image = ${KAFKA_IMAGE_REPOSITORY}:${KAFKA_IMAGE_TAG}`
 
 当前目录里的常用可调参数已经统一收口到：
 

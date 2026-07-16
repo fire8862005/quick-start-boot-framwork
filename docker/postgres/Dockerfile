@@ -1,5 +1,7 @@
 # 拉取仓库的postgres
-FROM postgres:17.2-alpine
+ARG BASE_IMAGE_REPOSITORY
+ARG BASE_IMAGE_TAG
+FROM ${BASE_IMAGE_REPOSITORY}:${BASE_IMAGE_TAG}
 LABEL maintainer="roggie"
 # 暴露端口
 EXPOSE 5432

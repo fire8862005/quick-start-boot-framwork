@@ -1,6 +1,6 @@
 services:
   nginxWebUi-server:
-    image: ${NGINXWEBUI_IMAGE}
+    image: "${NGINXWEBUI_IMAGE_REPOSITORY}:${NGINXWEBUI_IMAGE_TAG}"
     container_name: ${NGINXWEBUI_CONTAINER_NAME}
     volumes:
       - type: bind

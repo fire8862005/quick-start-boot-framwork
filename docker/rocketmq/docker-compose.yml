@@ -3,7 +3,10 @@ services:
     build:
       context: ${ROCKETMQ_BUILD_CONTEXT}
       dockerfile: ${ROCKETMQ_BUILD_DOCKERFILE}
-    image: ${ROCKETMQ_IMAGE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${ROCKETMQ_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${ROCKETMQ_BASE_IMAGE_TAG}
+    image: "${ROCKETMQ_IMAGE_REPOSITORY}:${ROCKETMQ_IMAGE_TAG}"
     pull_policy: never
     container_name: ${ROCKETMQ_NAMESRV_CONTAINER_NAME}
     hostname: ${ROCKETMQ_NAMESRV_HOSTNAME}
@@ -26,7 +29,10 @@ services:
     build:
       context: ${ROCKETMQ_BUILD_CONTEXT}
       dockerfile: ${ROCKETMQ_BUILD_DOCKERFILE}
-    image: ${ROCKETMQ_IMAGE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${ROCKETMQ_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${ROCKETMQ_BASE_IMAGE_TAG}
+    image: "${ROCKETMQ_IMAGE_REPOSITORY}:${ROCKETMQ_IMAGE_TAG}"
     pull_policy: never
     container_name: ${ROCKETMQ_BROKER_CONTAINER_NAME}
     hostname: ${ROCKETMQ_BROKER_HOSTNAME}

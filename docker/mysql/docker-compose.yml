@@ -1,12 +1,15 @@
 services:
   mysql-standalone:
     container_name: ${MYSQL_CONTAINER_NAME}
-    image: ${MYSQL_IMAGE}
+    image: "${MYSQL_IMAGE_REPOSITORY}:${MYSQL_IMAGE_TAG}"
 #    network_mode:
     restart: unless-stopped
     build:
       context: ${MYSQL_BUILD_CONTEXT}
       dockerfile: ${MYSQL_BUILD_DOCKERFILE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${MYSQL_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${MYSQL_BASE_IMAGE_TAG}
     networks:
       - common-net
     environment:

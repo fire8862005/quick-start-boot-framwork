@@ -5,7 +5,10 @@ services:
     build:
       context: ${MONGODB_BUILD_CONTEXT}
       dockerfile: ${MONGODB_BUILD_DOCKERFILE}
-    image: ${MONGODB_IMAGE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${MONGODB_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${MONGODB_BASE_IMAGE_TAG}
+    image: "${MONGODB_IMAGE_REPOSITORY}:${MONGODB_IMAGE_TAG}"
     pull_policy: never
     networks:
       - common-net

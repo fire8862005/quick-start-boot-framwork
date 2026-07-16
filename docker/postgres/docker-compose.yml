@@ -1,11 +1,14 @@
 services:
   postgres-standalone:
     container_name: ${POSTGRES_CONTAINER_NAME}
-    image: ${POSTGRES_IMAGE}
+    image: "${POSTGRES_IMAGE_REPOSITORY}:${POSTGRES_IMAGE_TAG}"
     restart: unless-stopped
     build:
       context: ${POSTGRES_BUILD_CONTEXT}
       dockerfile: ${POSTGRES_BUILD_DOCKERFILE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${POSTGRES_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${POSTGRES_BASE_IMAGE_TAG}
     networks:
       - common-net
     environment:

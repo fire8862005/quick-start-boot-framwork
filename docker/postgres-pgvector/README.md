@@ -4,7 +4,7 @@
 
 当前默认配置：
 
-- 镜像：`pgvector/pgvector:pg17`
+- 镜像：`pgvector/pgvector:0.8.1-pg17`
 - 宿主机端口：`15433`
 - 数据库：`quick_ai_local`
 - 用户名：`root`

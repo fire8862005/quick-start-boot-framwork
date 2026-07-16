@@ -3,7 +3,10 @@ services:
     build:
       context: ${PULSAR_BUILD_CONTEXT}
       dockerfile: ${PULSAR_BUILD_DOCKERFILE}
-    image: ${PULSAR_IMAGE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${PULSAR_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${PULSAR_BASE_IMAGE_TAG}
+    image: "${PULSAR_IMAGE_REPOSITORY}:${PULSAR_IMAGE_TAG}"
     pull_policy: never
     container_name: ${PULSAR_CONTAINER_NAME}
     hostname: ${PULSAR_HOSTNAME}

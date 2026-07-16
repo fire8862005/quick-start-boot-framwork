@@ -3,7 +3,10 @@ services:
     build:
       context: ${RABBITMQ_BUILD_CONTEXT}
       dockerfile: ${RABBITMQ_BUILD_DOCKERFILE}
-    image: ${RABBITMQ_IMAGE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${RABBITMQ_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${RABBITMQ_BASE_IMAGE_TAG}
+    image: "${RABBITMQ_IMAGE_REPOSITORY}:${RABBITMQ_IMAGE_TAG}"
     pull_policy: never
     container_name: ${RABBITMQ_CONTAINER_NAME}
     hostname: ${RABBITMQ_HOSTNAME}

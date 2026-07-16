@@ -1,6 +1,6 @@
 services:
   zoo1:
-    image: ${ZOOKEEPER_IMAGE}
+    image: "${ZOOKEEPER_IMAGE_REPOSITORY}:${ZOOKEEPER_IMAGE_TAG}"
     container_name: ${ZOO1_CONTAINER_NAME}
     restart: ${ZOOKEEPER_CLUSTER_RESTART}
     ports:
@@ -13,7 +13,7 @@ services:
       - ${ZOO1_DATALOG_DIR}:/datalog
 
   zoo2:
-    image: ${ZOOKEEPER_IMAGE}
+    image: "${ZOOKEEPER_IMAGE_REPOSITORY}:${ZOOKEEPER_IMAGE_TAG}"
     container_name: ${ZOO2_CONTAINER_NAME}
     restart: ${ZOOKEEPER_CLUSTER_RESTART}
     ports:
@@ -26,7 +26,7 @@ services:
       - ${ZOO2_DATALOG_DIR}:/datalog
 
   zoo3:
-    image: ${ZOOKEEPER_IMAGE}
+    image: "${ZOOKEEPER_IMAGE_REPOSITORY}:${ZOOKEEPER_IMAGE_TAG}"
     container_name: ${ZOO3_CONTAINER_NAME}
     restart: ${ZOOKEEPER_CLUSTER_RESTART}
     ports:

@@ -3,7 +3,10 @@ services:
     build:
       context: ${KAFKA_BUILD_CONTEXT}
       dockerfile: ${KAFKA_BUILD_DOCKERFILE}
-    image: ${KAFKA_IMAGE}
+      args:
+        BASE_IMAGE_REPOSITORY: ${KAFKA_BASE_IMAGE_REPOSITORY}
+        BASE_IMAGE_TAG: ${KAFKA_BASE_IMAGE_TAG}
+    image: "${KAFKA_IMAGE_REPOSITORY}:${KAFKA_IMAGE_TAG}"
     pull_policy: never
     container_name: ${KAFKA_CONTAINER_NAME}
     hostname: ${KAFKA_HOSTNAME}

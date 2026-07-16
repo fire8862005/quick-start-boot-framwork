@@ -1,7 +1,7 @@
 # 集群部署样例,数据目录: ./data
 services:
   nacos-standalone:
-    image: ${RNACOS_IMAGE}
+    image: "${RNACOS_IMAGE_REPOSITORY}:${RNACOS_IMAGE_TAG}"
     container_name: ${RNACOS_CONTAINER_NAME}
     ports:
       - "${RNACOS_HTTP_PORT}:8848"

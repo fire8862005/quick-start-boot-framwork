@@ -5,13 +5,13 @@
 当前运行版本：
 
 - `apache/rocketmq:5.3.3`
-- 本地 compose 镜像标签：`rocketmq:dev`
+- 本地 compose 镜像标签：`rocketmq:5.3.3`
 
 当前 compose 保留仓库既有风格：
 
 - `build.context = ./service/rocketmq`
 - `build.dockerfile = Dockerfile`
-- `image = rocketmq:dev`
+- `image = ${ROCKETMQ_IMAGE_REPOSITORY}:${ROCKETMQ_IMAGE_TAG}`
 
 当前目录里的常用可调参数已经统一收口到：
 

@@ -25,14 +25,14 @@ mongodb/
 
 当前运行版本：
 
-- `mongo:7.0`
-- 本地 compose 镜像标签：`mongodb:dev`
+- `mongo:7.0.32`
+- 本地 compose 镜像标签：`mongodb:7.0.32`
 
 当前 compose 保留仓库既有风格：
 
 - `build.context = .`
 - `build.dockerfile = Dockerfile`
-- `image = mongodb:dev`
+- `image = ${MONGODB_IMAGE_REPOSITORY}:${MONGODB_IMAGE_TAG}`
 
 启动容器示例：
 
@@ -126,4 +126,4 @@ bash run-reset-restore.sh --help
 - 脚本范围完全由 `config.env` 决定，不支持运行时范围覆盖参数。
 - 集合级恢复适用于共享实例中按业务块恢复。
 - 恢复前请确认备份目录中存在对应范围的备份文件。
-- 升级到 `mongo:7.0` 后，初始化脚本已经统一改为 `mongosh`，不再依赖旧版 `mongo` shell。
+- 升级到 `mongo:7.0.32` 后，初始化脚本已经统一改为 `mongosh`，不再依赖旧版 `mongo` shell。

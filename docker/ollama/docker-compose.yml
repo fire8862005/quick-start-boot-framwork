@@ -1,6 +1,6 @@
 services:
   ollama:
-    image: ${OLLAMA_IMAGE}
+    image: "${OLLAMA_IMAGE_REPOSITORY}:${OLLAMA_IMAGE_TAG}"
     container_name: ${OLLAMA_CONTAINER_NAME}
     hostname: ollama
     restart: unless-stopped
@@ -20,7 +20,7 @@ services:
       - common-net
 
   ollama-model-init:
-    image: ${OLLAMA_IMAGE}
+    image: "${OLLAMA_IMAGE_REPOSITORY}:${OLLAMA_IMAGE_TAG}"
     container_name: ${OLLAMA_INIT_CONTAINER_NAME}
     profiles: ["init"]
     depends_on:

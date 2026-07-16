@@ -1,5 +1,7 @@
 # 拉取仓库的redis
-FROM redis:8.0-M02
+ARG BASE_IMAGE_REPOSITORY
+ARG BASE_IMAGE_TAG
+FROM ${BASE_IMAGE_REPOSITORY}:${BASE_IMAGE_TAG}
 LABEL maintainer="roggie"
 # 将本地redis配置文件替换到镜像里
 #COPY redis.conf /usr/local/etc/redis/redis.conf
