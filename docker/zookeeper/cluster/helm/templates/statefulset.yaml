@@ -1,0 +1,81 @@
+{{- $fullname := include "quick-zookeeper.fullname" . -}}
+{{- $headless := printf "%s-headless" $fullname -}}
+{{- $servers := list -}}
+{{- range $i := until (int .Values.replicaCount) -}}
+{{- $servers = append $servers (printf "server.%d=%s-%d.%s.%s.svc.cluster.local:2888:3888;2181" (add1 $i) $fullname $i $headless $.Release.Namespace) -}}
+{{- end -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}
+spec:
+  serviceName: {{ $headless }}
+  replicas: {{ .Values.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "quick-zookeeper.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "quick-zookeeper.labels" . | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 60
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  {{- include "quick-zookeeper.labels" . | nindent 18 }}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: zookeeper
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/bin/bash", "-ec"]
+          args:
+            - |
+              ordinal="${HOSTNAME##*-}"
+              export ZOO_MY_ID="$((ordinal + 1))"
+              exec /docker-entrypoint.sh zkServer.sh start-foreground
+          env:
+            - {name: ZOO_SERVERS, value: {{ join " " $servers | quote }}}
+            - {name: ZOO_STANDALONE_ENABLED, value: "false"}
+            - {name: ZOO_4LW_COMMANDS_WHITELIST, value: {{ .Values.fourLetterWordWhitelist | quote }}}
+            - {name: ZOO_AUTOPURGE_PURGEINTERVAL, value: "1"}
+            - {name: ZOO_AUTOPURGE_SNAPRETAINCOUNT, value: "10"}
+          ports:
+            - {name: client, containerPort: 2181}
+            - {name: peer, containerPort: 2888}
+            - {name: election, containerPort: 3888}
+          readinessProbe:
+            exec:
+              command: ["/bin/bash", "-ec", "echo ruok | timeout 5 nc 127.0.0.1 2181 | grep -q imok"]
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: {port: client}
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: datalog, mountPath: /datalog}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.persistence.dataSize }}}}
+    - metadata: {name: datalog}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.persistence.datalogSize }}}}

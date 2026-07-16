@@ -1,0 +1,15 @@
+replicaCount: 3
+image:
+  repository: zookeeper
+  tag: 3.8.5
+  pullPolicy: IfNotPresent
+persistence:
+  storageClass: ""
+  dataSize: 20Gi
+  datalogSize: 20Gi
+resources: {}
+podAntiAffinity:
+  required: false
+podDisruptionBudget:
+  minAvailable: 2
+fourLetterWordWhitelist: ruok,mntr,conf,isro

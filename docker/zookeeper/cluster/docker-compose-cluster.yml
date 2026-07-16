@@ -1,0 +1,24 @@
+services:
+  zookeeper:
+    profiles: ["zookeeper"]
+    image: "${ZOOKEEPER_IMAGE_REPOSITORY:?ZOOKEEPER_IMAGE_REPOSITORY is required}:${ZOOKEEPER_IMAGE_TAG:?ZOOKEEPER_IMAGE_TAG is required}"
+    container_name: ${ZOOKEEPER_CONTAINER_NAME:?ZOOKEEPER_CONTAINER_NAME is required}
+    hostname: ${ZOOKEEPER_HOSTNAME:?ZOOKEEPER_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      ZOO_MY_ID: ${ZOOKEEPER_MY_ID:?ZOOKEEPER_MY_ID is required}
+      ZOO_SERVERS: ${ZOOKEEPER_SERVERS:?ZOOKEEPER_SERVERS is required}
+      ZOO_STANDALONE_ENABLED: "false"
+      ZOO_4LW_COMMANDS_WHITELIST: ruok,mntr,conf,isro
+      ZOO_AUTOPURGE_PURGEINTERVAL: 1
+      ZOO_AUTOPURGE_SNAPRETAINCOUNT: 10
+    volumes:
+      - "${ZOOKEEPER_DATA_DIR:?ZOOKEEPER_DATA_DIR is required}:/data"
+      - "${ZOOKEEPER_DATALOG_DIR:?ZOOKEEPER_DATALOG_DIR is required}:/datalog"
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | timeout 5 nc 127.0.0.1 2181 | grep -q imok"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 20s

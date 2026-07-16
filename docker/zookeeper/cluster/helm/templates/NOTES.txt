@@ -1,0 +1,2 @@
+Client endpoint:
+  {{ include "quick-zookeeper.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:2181

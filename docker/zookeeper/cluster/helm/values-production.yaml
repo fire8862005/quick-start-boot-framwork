@@ -1,0 +1,13 @@
+persistence:
+  storageClass: production-block
+  dataSize: 100Gi
+  datalogSize: 100Gi
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+  limits:
+    cpu: "2"
+    memory: 2Gi
+podAntiAffinity:
+  required: true
