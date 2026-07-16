@@ -1,0 +1,86 @@
+{{- $fullname := include "quick-rabbitmq.fullname" . -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $fullname }}
+spec:
+  serviceName: {{ $fullname }}-headless
+  replicas: {{ .Values.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "quick-rabbitmq.labels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "quick-rabbitmq.labels" . | nindent 8 }}
+    spec:
+      terminationGracePeriodSeconds: 120
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  {{- include "quick-rabbitmq.labels" . | nindent 18 }}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: rabbitmq
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["bash", "/opt/quick-start/entrypoint.sh"]
+          env:
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: RABBITMQ_NODENAME
+              value: "rabbit@$(POD_NAME).{{ $fullname }}-headless.$(POD_NAMESPACE).svc.cluster.local"
+            - {name: RABBITMQ_USE_LONGNAME, value: "true"}
+            - {name: RABBITMQ_DEFAULT_USER_FILE, value: /run/secrets/auth/default-user}
+            - {name: RABBITMQ_DEFAULT_PASS_FILE, value: /run/secrets/auth/default-pass}
+          ports:
+            - {name: amqp, containerPort: {{ ternary 5671 5672 .Values.tls.enabled }}}
+            - {name: management, containerPort: {{ ternary 15671 15672 .Values.tls.enabled }}}
+            - {name: epmd, containerPort: 4369}
+            - {name: distribution, containerPort: 25672}
+          readinessProbe:
+            exec: {command: ["rabbitmq-diagnostics", "-q", "ping"]}
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            exec: {command: ["rabbitmq-diagnostics", "-q", "status"]}
+            initialDelaySeconds: 60
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/rabbitmq}
+            - {name: config, mountPath: /etc/rabbitmq/rabbitmq.conf, subPath: rabbitmq.conf}
+            - {name: config, mountPath: /opt/quick-start/entrypoint.sh, subPath: entrypoint.sh}
+            - {name: auth, mountPath: /run/secrets/auth, readOnly: true}
+            {{- if .Values.tls.enabled }}
+            - {name: tls, mountPath: /run/secrets/tls, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}-config
+            defaultMode: 0555
+        - name: auth
+          secret:
+            secretName: {{ required "auth.existingSecret is required" .Values.auth.existingSecret }}
+        {{- if .Values.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ required "tls.existingSecret is required when TLS is enabled" .Values.tls.existingSecret }}
+        {{- end }}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.storageClass }}
+        storageClassName: {{ .Values.persistence.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.persistence.size }}}}

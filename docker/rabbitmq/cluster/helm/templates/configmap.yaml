@@ -1,0 +1,36 @@
+{{- $fullname := include "quick-rabbitmq.fullname" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $fullname }}-config
+data:
+  rabbitmq.conf: |
+    cluster_formation.peer_discovery_backend = classic_config
+    {{- range $i := until (int .Values.replicaCount) }}
+    cluster_formation.classic_config.nodes.{{ add1 $i }} = rabbit@{{ $fullname }}-{{ $i }}.{{ $fullname }}-headless.{{ $.Release.Namespace }}.svc.cluster.local
+    {{- end }}
+    cluster_partition_handling = pause_minority
+    queue_leader_locator = balanced
+    default_queue_type = quorum
+    {{- if .Values.tls.enabled }}
+    listeners.tcp = none
+    listeners.ssl.default = 5671
+    management.tcp.port = none
+    management.ssl.port = 15671
+    ssl_options.cacertfile = /run/secrets/tls/ca_certificate.pem
+    ssl_options.certfile = /run/secrets/tls/server_certificate.pem
+    ssl_options.keyfile = /run/secrets/tls/server_key.pem
+    ssl_options.verify = verify_peer
+    ssl_options.fail_if_no_peer_cert = true
+    management.ssl.cacertfile = /run/secrets/tls/ca_certificate.pem
+    management.ssl.certfile = /run/secrets/tls/server_certificate.pem
+    management.ssl.keyfile = /run/secrets/tls/server_key.pem
+    {{- else }}
+    listeners.tcp.default = 5672
+    management.tcp.port = 15672
+    {{- end }}
+  entrypoint.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    install -o rabbitmq -g rabbitmq -m 600 /run/secrets/auth/erlang-cookie /var/lib/rabbitmq/.erlang.cookie
+    exec docker-entrypoint.sh rabbitmq-server

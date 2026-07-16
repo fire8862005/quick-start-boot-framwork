@@ -1,0 +1,2 @@
+RabbitMQ service: {{ include "quick-rabbitmq.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local
+Secret keys: erlang-cookie, default-user, default-pass; TLS Secret keys are documented in README.md.

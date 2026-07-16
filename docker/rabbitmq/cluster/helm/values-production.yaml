@@ -1,0 +1,13 @@
+tls:
+  enabled: true
+  existingSecret: rabbitmq-tls
+auth:
+  existingSecret: rabbitmq-auth
+persistence:
+  storageClass: production-block
+  size: 200Gi
+resources:
+  requests: {cpu: "1", memory: 2Gi}
+  limits: {cpu: "2", memory: 4Gi}
+podAntiAffinity:
+  required: true

@@ -1,0 +1,20 @@
+replicaCount: 3
+image:
+  repository: rabbitmq
+  tag: 4.0.9-management
+  pullPolicy: IfNotPresent
+tls:
+  enabled: false
+  existingSecret: ""
+auth:
+  existingSecret: rabbitmq-auth
+persistence:
+  storageClass: ""
+  size: 50Gi
+resources: {}
+podAntiAffinity:
+  required: false
+podDisruptionBudget:
+  minAvailable: 2
+service:
+  type: ClusterIP

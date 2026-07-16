@@ -1,0 +1,29 @@
+services:
+  rabbitmq:
+    profiles: ["rabbitmq"]
+    image: "${RABBITMQ_IMAGE_REPOSITORY:?RABBITMQ_IMAGE_REPOSITORY is required}:${RABBITMQ_IMAGE_TAG:?RABBITMQ_IMAGE_TAG is required}"
+    container_name: ${RABBITMQ_CONTAINER_NAME:?RABBITMQ_CONTAINER_NAME is required}
+    hostname: ${RABBITMQ_HOSTNAME:?RABBITMQ_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/opt/quick-start/entrypoint-cluster.sh"]
+    environment:
+      RABBITMQ_NODENAME: ${RABBITMQ_NODENAME:?RABBITMQ_NODENAME is required}
+      RABBITMQ_USE_LONGNAME: "true"
+      RABBITMQ_CLUSTER_NODE_1: ${RABBITMQ_CLUSTER_NODE_1:?RABBITMQ_CLUSTER_NODE_1 is required}
+      RABBITMQ_CLUSTER_NODE_2: ${RABBITMQ_CLUSTER_NODE_2:?RABBITMQ_CLUSTER_NODE_2 is required}
+      RABBITMQ_CLUSTER_NODE_3: ${RABBITMQ_CLUSTER_NODE_3:?RABBITMQ_CLUSTER_NODE_3 is required}
+      RABBITMQ_DEFAULT_USER_FILE: /run/secrets/rabbitmq/default-user
+      RABBITMQ_DEFAULT_PASS_FILE: /run/secrets/rabbitmq/default-pass
+    volumes:
+      - "./config/rabbitmq.conf.template:/opt/quick-start/rabbitmq.conf.template:ro"
+      - "./config/entrypoint-cluster.sh:/opt/quick-start/entrypoint-cluster.sh:ro"
+      - "${RABBITMQ_SECRET_DIR:?RABBITMQ_SECRET_DIR is required}:/run/secrets/rabbitmq:ro"
+      - "${RABBITMQ_DATA_DIR:?RABBITMQ_DATA_DIR is required}:/var/lib/rabbitmq"
+      - "${RABBITMQ_LOG_DIR:?RABBITMQ_LOG_DIR is required}:/var/log/rabbitmq"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 30s

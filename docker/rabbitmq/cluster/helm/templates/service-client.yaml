@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "quick-rabbitmq.fullname" . }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "quick-rabbitmq.labels" . | nindent 4 }}
+  ports:
+    - name: amqp
+      port: {{ ternary 5671 5672 .Values.tls.enabled }}
+      targetPort: amqp
+    - name: management
+      port: {{ ternary 15671 15672 .Values.tls.enabled }}
+      targetPort: management

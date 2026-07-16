@@ -69,3 +69,17 @@ docker compose up -d
 cd rabbitmq
 docker compose down
 ```
+
+## 6. Compose 多宿主机集群
+
+`cluster/docker-compose-cluster.yml` 面向三台 Linux 宿主机。每台机器设置唯一的 `RABBITMQ_NODENAME`，但使用相同的三个集群节点清单和 Erlang Cookie。Secret 目录不提交仓库。
+
+```bash
+docker compose --env-file .env.cluster -f docker-compose-cluster.yml --profile rabbitmq up -d
+```
+
+节点之间需要开放 `4369/25672`，客户端通过 TLS 端口 `5671`，管理台通过 HTTPS `15671`。
+
+## 7. Helm 集群
+
+Chart 位于 `cluster/helm/`，默认 3 副本、quorum queue、PDB 和持久卷。生产安装必须提供认证 Secret、TLS Secret、StorageClass 和资源限制。
