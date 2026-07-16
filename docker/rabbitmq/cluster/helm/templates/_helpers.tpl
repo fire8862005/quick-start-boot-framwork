@@ -2,5 +2,4 @@
 {{- define "quick-rabbitmq.labels" -}}
 app.kubernetes.io/name: quick-rabbitmq-cluster
 app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end -}}

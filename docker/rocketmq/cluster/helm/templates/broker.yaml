@@ -37,7 +37,9 @@ spec:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             - labelSelector:
-                matchLabels: {app.kubernetes.io/component: broker}
+                matchLabels:
+                  app.kubernetes.io/instance: {{ .Release.Name }}
+                  app.kubernetes.io/component: broker
               topologyKey: kubernetes.io/hostname
       {{- end }}
       containers:

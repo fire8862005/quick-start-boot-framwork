@@ -38,6 +38,8 @@ build/
 logs/
 .worktrees/
 docker/observability-stack/data/
+docker/**/cluster/.env.cluster
+docker/**/cluster/secrets/
 
 .codex/
 .codegraph/

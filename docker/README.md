@@ -43,6 +43,28 @@
 - `pulsar/`
 - `mongodb/`
 
+## 1.1 单机与集群能力矩阵
+
+| 中间件 | 单机 Compose | 多宿主机 Compose | Helm 集群 | 默认集群拓扑 |
+|---|---:|---:|---:|---|
+| Kafka | 是 | 是 | 是 | 3 个 combined KRaft broker/controller |
+| Pulsar | 是 | 是 | 是 | 3 ZooKeeper + 3 BookKeeper + 2 Broker |
+| RabbitMQ | 是 | 是 | 是 | 3 节点 quorum queue 集群 |
+| RocketMQ | 是 | 是 | 是 | 2 NameServer + 3 DLedger Broker |
+| Zookeeper | 是 | 是 | 是 | 3 节点 ensemble |
+| MySQL、PostgreSQL、pgvector、MongoDB、Redis、Oracle | 是 | 否 | 否 | 本次仅统一镜像与容器命名 |
+| 其他 Compose 服务 | 是 | 否 | 否 | 本次仅统一镜像与容器命名 |
+
+五种集群中间件的入口统一位于：
+
+- Compose：`<service>/cluster/docker-compose-cluster.yml`
+- Compose 示例变量：`<service>/cluster/.env.cluster.example`
+- Helm：`<service>/cluster/helm/`
+
+生产部署时，将 `.env.cluster.example` 复制为 `.env.cluster`。真实环境文件和 `cluster/secrets/` 已加入 `.gitignore`，不得提交密码、Cookie、Token、证书或私钥。
+
+Compose 集群面向 Linux 多宿主机，每台机器运行一个指定角色或节点。它不提供跨主机自动调度、容器迁移或宿主机故障接管；需要自动调度与故障恢复时使用 Helm/Kubernetes 版本。
+
 对应详细文档：
 - `kafka/README.md`
 - `rabbitmq/README.md`

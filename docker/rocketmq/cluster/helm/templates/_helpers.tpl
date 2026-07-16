@@ -2,5 +2,4 @@
 {{- define "quick-rocketmq.labels" -}}
 app.kubernetes.io/name: quick-rocketmq-cluster
 app.kubernetes.io/instance: {{ .Release.Name }}
-app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end -}}
