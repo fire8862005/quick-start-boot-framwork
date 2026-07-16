@@ -1,0 +1,23 @@
+{{- $fullname := include "quick-pulsar.fullname" . -}}
+{{- if not .Values.zookeeper.external.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $fullname }}-zookeeper}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.zookeeperMinAvailable }}
+  selector: {matchLabels: {app.kubernetes.io/component: zookeeper}}
+---
+{{- end }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $fullname }}-bookkeeper}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.bookkeeperMinAvailable }}
+  selector: {matchLabels: {app.kubernetes.io/component: bookkeeper}}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: {{ $fullname }}-broker}
+spec:
+  minAvailable: {{ .Values.podDisruptionBudget.brokerMinAvailable }}
+  selector: {matchLabels: {app.kubernetes.io/component: broker}}

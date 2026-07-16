@@ -1,0 +1,74 @@
+{{- $fullname := include "quick-pulsar.fullname" . -}}
+{{- $zk := ternary .Values.zookeeper.external.servers (printf "zk:%s-zookeeper-headless.%s.svc.cluster.local:2181" $fullname .Release.Namespace) .Values.zookeeper.external.enabled -}}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $fullname }}-broker-headless}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "quick-pulsar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: broker
+  ports: [{name: pulsar, port: {{ ternary 6651 6650 .Values.tls.enabled }}}, {name: http, port: {{ ternary 8443 8080 .Values.tls.enabled }}}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $fullname }}-broker}
+spec:
+  selector:
+    {{- include "quick-pulsar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: broker
+  ports: [{name: pulsar, port: {{ ternary 6651 6650 .Values.tls.enabled }}}, {name: http, port: {{ ternary 8443 8080 .Values.tls.enabled }}}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ $fullname }}-broker}
+spec:
+  serviceName: {{ $fullname }}-broker-headless
+  replicas: {{ .Values.broker.replicaCount }}
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "quick-pulsar.labels" . | nindent 6 }}
+      app.kubernetes.io/component: broker
+  template:
+    metadata:
+      labels:
+        {{- include "quick-pulsar.labels" . | nindent 8 }}
+        app.kubernetes.io/component: broker
+    spec:
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: {matchLabels: {app.kubernetes.io/component: broker}}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: broker
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["bash", "/opt/quick-start/start-broker.sh"]
+          env:
+            - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+            - {name: PULSAR_METADATA_STORE, value: {{ $zk | quote }}}
+          ports: [{name: pulsar, containerPort: {{ ternary 6651 6650 .Values.tls.enabled }}}, {name: http, containerPort: {{ ternary 8443 8080 .Values.tls.enabled }}}]
+          readinessProbe: {tcpSocket: {port: http}, initialDelaySeconds: 30, periodSeconds: 10}
+          resources:
+            {{- toYaml .Values.broker.resources | nindent 12 }}
+          volumeMounts:
+            - {name: scripts, mountPath: /opt/quick-start/start-broker.sh, subPath: start-broker.sh}
+            {{- if .Values.tls.enabled }}
+            - {name: tls, mountPath: /run/secrets/tls, readOnly: true}
+            {{- end }}
+            {{- if .Values.auth.enabled }}
+            - {name: auth, mountPath: /run/secrets/auth, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: scripts, configMap: {name: {{ $fullname }}-scripts, defaultMode: 0555}}
+        {{- if .Values.tls.enabled }}
+        - name: tls
+          secret: {secretName: {{ required "tls.existingSecret is required when TLS is enabled" .Values.tls.existingSecret }}}
+        {{- end }}
+        {{- if .Values.auth.enabled }}
+        - name: auth
+          secret: {secretName: {{ required "auth.existingSecret is required when authentication is enabled" .Values.auth.existingSecret }}}
+        {{- end }}

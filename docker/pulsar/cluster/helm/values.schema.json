@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["image", "clusterName", "zookeeper", "bookkeeper", "broker"],
+  "properties": {
+    "image": {"type": "object", "required": ["repository", "tag"], "properties": {"repository": {"type": "string", "minLength": 1}, "tag": {"type": "string", "minLength": 1, "not": {"enum": ["latest", "stable"]}}}},
+    "clusterName": {"type": "string", "minLength": 1},
+    "zookeeper": {"type": "object", "properties": {"replicaCount": {"type": "integer", "minimum": 3, "not": {"multipleOf": 2}}}},
+    "bookkeeper": {"type": "object", "properties": {"replicaCount": {"type": "integer", "minimum": 3}}},
+    "broker": {"type": "object", "properties": {"replicaCount": {"type": "integer", "minimum": 2}}}
+  }
+}

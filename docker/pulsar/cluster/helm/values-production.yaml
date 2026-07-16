@@ -1,0 +1,12 @@
+zookeeper:
+  persistence: {storageClass: production-block, size: 100Gi}
+  resources: {requests: {cpu: 500m, memory: 1Gi}, limits: {cpu: "1", memory: 2Gi}}
+bookkeeper:
+  journal: {storageClass: production-ssd, size: 200Gi}
+  ledgers: {storageClass: production-block, size: 2Ti}
+  resources: {requests: {cpu: "2", memory: 4Gi}, limits: {cpu: "4", memory: 8Gi}}
+broker:
+  resources: {requests: {cpu: "2", memory: 4Gi}, limits: {cpu: "4", memory: 8Gi}}
+tls: {enabled: true, existingSecret: pulsar-broker-tls}
+auth: {enabled: true, existingSecret: pulsar-token-auth}
+podAntiAffinity: {required: true}

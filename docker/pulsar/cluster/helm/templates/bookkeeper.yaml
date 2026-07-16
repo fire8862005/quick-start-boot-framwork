@@ -1,0 +1,63 @@
+{{- $fullname := include "quick-pulsar.fullname" . -}}
+{{- $zk := ternary .Values.zookeeper.external.servers (printf "zk:%s-zookeeper-headless.%s.svc.cluster.local:2181" $fullname .Release.Namespace) .Values.zookeeper.external.enabled -}}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $fullname }}-bookkeeper-headless}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "quick-pulsar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: bookkeeper
+  ports: [{name: bookie, port: 3181}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ $fullname }}-bookkeeper}
+spec:
+  serviceName: {{ $fullname }}-bookkeeper-headless
+  replicas: {{ .Values.bookkeeper.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "quick-pulsar.labels" . | nindent 6 }}
+      app.kubernetes.io/component: bookkeeper
+  template:
+    metadata:
+      labels:
+        {{- include "quick-pulsar.labels" . | nindent 8 }}
+        app.kubernetes.io/component: bookkeeper
+    spec:
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: {matchLabels: {app.kubernetes.io/component: bookkeeper}}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: bookkeeper
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["bash", "/opt/quick-start/start-bookie.sh"]
+          env:
+            - {name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}
+            - {name: PULSAR_METADATA_STORE, value: {{ $zk | quote }}}
+          ports: [{name: bookie, containerPort: 3181}]
+          readinessProbe: {tcpSocket: {port: bookie}, initialDelaySeconds: 30, periodSeconds: 10}
+          resources:
+            {{- toYaml .Values.bookkeeper.resources | nindent 12 }}
+          volumeMounts: [{name: journal, mountPath: /pulsar/data/bookkeeper/journal}, {name: ledgers, mountPath: /pulsar/data/bookkeeper/ledgers}, {name: scripts, mountPath: /opt/quick-start/start-bookie.sh, subPath: start-bookie.sh}]
+      volumes: [{name: scripts, configMap: {name: {{ $fullname }}-scripts, defaultMode: 0555}}]
+  volumeClaimTemplates:
+    - metadata: {name: journal}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.bookkeeper.journal.storageClass }}
+        storageClassName: {{ .Values.bookkeeper.journal.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.bookkeeper.journal.size }}}}
+    - metadata: {name: ledgers}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.bookkeeper.ledgers.storageClass }}
+        storageClassName: {{ .Values.bookkeeper.ledgers.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.bookkeeper.ledgers.size }}}}

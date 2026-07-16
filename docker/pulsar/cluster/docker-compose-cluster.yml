@@ -1,0 +1,84 @@
+services:
+  zookeeper:
+    profiles: ["zookeeper"]
+    image: "${PULSAR_IMAGE_REPOSITORY:?PULSAR_IMAGE_REPOSITORY is required}:${PULSAR_IMAGE_TAG:?PULSAR_IMAGE_TAG is required}"
+    container_name: ${PULSAR_ZK_CONTAINER_NAME:?PULSAR_ZK_CONTAINER_NAME is required}
+    hostname: ${PULSAR_ZK_HOSTNAME:?PULSAR_ZK_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/opt/quick-start/start-zookeeper.sh"]
+    environment:
+      PULSAR_ZK_MY_ID: ${PULSAR_ZK_MY_ID:?PULSAR_ZK_MY_ID is required}
+      PULSAR_ZK_SERVERS: ${PULSAR_ZK_SERVERS:?PULSAR_ZK_SERVERS is required}
+    volumes:
+      - "./config/start-zookeeper.sh:/opt/quick-start/start-zookeeper.sh:ro"
+      - "${PULSAR_ZK_DATA_DIR:?PULSAR_ZK_DATA_DIR is required}:/pulsar/data/zookeeper"
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | timeout 5 nc 127.0.0.1 2181 | grep -q imok"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 20s
+
+  bookie:
+    profiles: ["bookie"]
+    image: "${PULSAR_IMAGE_REPOSITORY:?PULSAR_IMAGE_REPOSITORY is required}:${PULSAR_IMAGE_TAG:?PULSAR_IMAGE_TAG is required}"
+    container_name: ${PULSAR_BOOKIE_CONTAINER_NAME:?PULSAR_BOOKIE_CONTAINER_NAME is required}
+    hostname: ${PULSAR_BOOKIE_HOSTNAME:?PULSAR_BOOKIE_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/opt/quick-start/start-bookie.sh"]
+    environment:
+      PULSAR_BOOKIE_HOSTNAME: ${PULSAR_BOOKIE_HOSTNAME:?PULSAR_BOOKIE_HOSTNAME is required}
+      PULSAR_METADATA_STORE: ${PULSAR_METADATA_STORE:?PULSAR_METADATA_STORE is required}
+    volumes:
+      - "./config/start-bookie.sh:/opt/quick-start/start-bookie.sh:ro"
+      - "${PULSAR_BOOKIE_JOURNAL_DIR:?PULSAR_BOOKIE_JOURNAL_DIR is required}:/pulsar/data/bookkeeper/journal"
+      - "${PULSAR_BOOKIE_LEDGERS_DIR:?PULSAR_BOOKIE_LEDGERS_DIR is required}:/pulsar/data/bookkeeper/ledgers"
+    healthcheck:
+      test: ["CMD-SHELL", "bin/bookkeeper shell bookiesanity >/tmp/bookie-healthcheck.log 2>&1"]
+      interval: 20s
+      timeout: 15s
+      retries: 12
+      start_period: 40s
+
+  broker:
+    profiles: ["broker"]
+    image: "${PULSAR_IMAGE_REPOSITORY:?PULSAR_IMAGE_REPOSITORY is required}:${PULSAR_IMAGE_TAG:?PULSAR_IMAGE_TAG is required}"
+    container_name: ${PULSAR_BROKER_CONTAINER_NAME:?PULSAR_BROKER_CONTAINER_NAME is required}
+    hostname: ${PULSAR_BROKER_HOSTNAME:?PULSAR_BROKER_HOSTNAME is required}
+    network_mode: host
+    restart: unless-stopped
+    entrypoint: ["bash", "/opt/quick-start/start-broker.sh"]
+    environment:
+      PULSAR_CLUSTER_NAME: ${PULSAR_CLUSTER_NAME:?PULSAR_CLUSTER_NAME is required}
+      PULSAR_BROKER_HOSTNAME: ${PULSAR_BROKER_HOSTNAME:?PULSAR_BROKER_HOSTNAME is required}
+      PULSAR_METADATA_STORE: ${PULSAR_METADATA_STORE:?PULSAR_METADATA_STORE is required}
+      PULSAR_CONFIGURATION_METADATA_STORE: ${PULSAR_CONFIGURATION_METADATA_STORE:?PULSAR_CONFIGURATION_METADATA_STORE is required}
+    volumes:
+      - "./config/start-broker.sh:/opt/quick-start/start-broker.sh:ro"
+      - "${PULSAR_BROKER_LOG_DIR:?PULSAR_BROKER_LOG_DIR is required}:/pulsar/logs"
+      - "${PULSAR_TLS_DIR:?PULSAR_TLS_DIR is required}:/run/secrets/pulsar-tls:ro"
+      - "${PULSAR_AUTH_DIR:?PULSAR_AUTH_DIR is required}:/run/secrets/pulsar-auth:ro"
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent --cacert /run/secrets/pulsar-tls/ca.crt https://127.0.0.1:8443/admin/v2/brokers/health >/dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 40s
+
+  metadata-init:
+    profiles: ["metadata-init"]
+    image: "${PULSAR_IMAGE_REPOSITORY:?PULSAR_IMAGE_REPOSITORY is required}:${PULSAR_IMAGE_TAG:?PULSAR_IMAGE_TAG is required}"
+    network_mode: host
+    entrypoint: ["bash", "/opt/quick-start/init-metadata.sh"]
+    environment:
+      PULSAR_CLUSTER_NAME: ${PULSAR_CLUSTER_NAME:?PULSAR_CLUSTER_NAME is required}
+      PULSAR_ZOOKEEPER_SERVERS: ${PULSAR_ZOOKEEPER_SERVERS:?PULSAR_ZOOKEEPER_SERVERS is required}
+      PULSAR_METADATA_STORE: ${PULSAR_METADATA_STORE:?PULSAR_METADATA_STORE is required}
+      PULSAR_CONFIGURATION_METADATA_STORE: ${PULSAR_CONFIGURATION_METADATA_STORE:?PULSAR_CONFIGURATION_METADATA_STORE is required}
+      PULSAR_WEB_SERVICE_URL: ${PULSAR_WEB_SERVICE_URL:?PULSAR_WEB_SERVICE_URL is required}
+      PULSAR_BROKER_SERVICE_URL: ${PULSAR_BROKER_SERVICE_URL:?PULSAR_BROKER_SERVICE_URL is required}
+    volumes:
+      - "./config/init-metadata.sh:/opt/quick-start/init-metadata.sh:ro"
+    restart: "no"

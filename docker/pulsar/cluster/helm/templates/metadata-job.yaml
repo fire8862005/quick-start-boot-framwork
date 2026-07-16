@@ -1,0 +1,25 @@
+{{- $fullname := include "quick-pulsar.fullname" . -}}
+{{- $zkHost := ternary .Values.zookeeper.external.servers (printf "%s-zookeeper-headless.%s.svc.cluster.local:2181" $fullname .Release.Namespace) .Values.zookeeper.external.enabled -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $fullname }}-metadata-init
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 6
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: metadata-init
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["bash", "/opt/quick-start/init-metadata.sh"]
+          env:
+            - {name: PULSAR_ZK_FIRST, value: {{ first (splitList "," $zkHost) | quote }}}
+            - {name: PULSAR_METADATA_STORE, value: {{ printf "zk:%s" $zkHost | quote }}}
+            - {name: PULSAR_WEB_URL, value: {{ printf "%s://%s-broker.%s.svc.cluster.local:%d" (ternary "https" "http" .Values.tls.enabled) $fullname .Release.Namespace (ternary 8443 8080 .Values.tls.enabled) | quote }}}
+            - {name: PULSAR_BROKER_URL, value: {{ printf "%s://%s-broker.%s.svc.cluster.local:%d" (ternary "pulsar+ssl" "pulsar" .Values.tls.enabled) $fullname .Release.Namespace (ternary 6651 6650 .Values.tls.enabled) | quote }}}
+          volumeMounts: [{name: scripts, mountPath: /opt/quick-start/init-metadata.sh, subPath: init-metadata.sh}]
+      volumes: [{name: scripts, configMap: {name: {{ $fullname }}-scripts, defaultMode: 0555}}]

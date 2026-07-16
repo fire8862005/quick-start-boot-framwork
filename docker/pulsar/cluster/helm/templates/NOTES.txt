@@ -1,0 +1,2 @@
+Pulsar broker service: {{ include "quick-pulsar.fullname" . }}-broker.{{ .Release.Namespace }}.svc.cluster.local
+Metadata initialization is executed as an idempotent Helm hook Job.

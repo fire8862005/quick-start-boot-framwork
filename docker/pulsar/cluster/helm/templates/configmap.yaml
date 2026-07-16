@@ -1,0 +1,63 @@
+{{- $fullname := include "quick-pulsar.fullname" . -}}
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: {{ $fullname }}-scripts}
+data:
+  start-zookeeper.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ordinal="${HOSTNAME##*-}"
+    mkdir -p /pulsar/data/zookeeper
+    printf '%s\n' "$((ordinal + 1))" >/pulsar/data/zookeeper/myid
+    export PULSAR_PREFIX_dataDir=/pulsar/data/zookeeper
+    export PULSAR_PREFIX_clientPort=2181
+    bin/apply-config-from-env.py conf/zookeeper.conf
+    echo "4lw.commands.whitelist=ruok,mntr,conf,isro" >>conf/zookeeper.conf
+    {{- range $i := until (int .Values.zookeeper.replicaCount) }}
+    echo "server.{{ add1 $i }}={{ $fullname }}-zookeeper-{{ $i }}.{{ $fullname }}-zookeeper-headless.${POD_NAMESPACE}.svc.cluster.local:2888:3888;2181" >>conf/zookeeper.conf
+    {{- end }}
+    exec bin/pulsar zookeeper
+  start-bookie.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export PULSAR_PREFIX_advertisedAddress="${HOSTNAME}.{{ $fullname }}-bookkeeper-headless.${POD_NAMESPACE}.svc.cluster.local"
+    export PULSAR_PREFIX_metadataServiceUri="metadata-store:${PULSAR_METADATA_STORE}"
+    export PULSAR_PREFIX_journalDirectory=/pulsar/data/bookkeeper/journal
+    export PULSAR_PREFIX_ledgerDirectories=/pulsar/data/bookkeeper/ledgers
+    bin/apply-config-from-env.py conf/bookkeeper.conf
+    exec bin/pulsar bookie
+  start-broker.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    export PULSAR_PREFIX_clusterName={{ .Values.clusterName | quote }}
+    export PULSAR_PREFIX_advertisedAddress="${HOSTNAME}.{{ $fullname }}-broker-headless.${POD_NAMESPACE}.svc.cluster.local"
+    export PULSAR_PREFIX_metadataStoreUrl="${PULSAR_METADATA_STORE}"
+    export PULSAR_PREFIX_configurationMetadataStoreUrl="${PULSAR_METADATA_STORE}"
+    export PULSAR_PREFIX_managedLedgerDefaultEnsembleSize=3
+    export PULSAR_PREFIX_managedLedgerDefaultWriteQuorum=3
+    export PULSAR_PREFIX_managedLedgerDefaultAckQuorum=2
+    {{- if .Values.tls.enabled }}
+    export PULSAR_PREFIX_brokerServicePort=
+    export PULSAR_PREFIX_webServicePort=
+    export PULSAR_PREFIX_brokerServicePortTls=6651
+    export PULSAR_PREFIX_webServicePortTls=8443
+    export PULSAR_PREFIX_tlsEnabled=true
+    export PULSAR_PREFIX_tlsCertificateFilePath=/run/secrets/tls/tls.crt
+    export PULSAR_PREFIX_tlsKeyFilePath=/run/secrets/tls/tls.key
+    export PULSAR_PREFIX_tlsTrustCertsFilePath=/run/secrets/tls/ca.crt
+    {{- end }}
+    {{- if .Values.auth.enabled }}
+    export PULSAR_PREFIX_authenticationEnabled=true
+    export PULSAR_PREFIX_authorizationEnabled=true
+    export PULSAR_PREFIX_authenticationProviders=org.apache.pulsar.broker.authentication.AuthenticationProviderToken
+    export PULSAR_PREFIX_tokenSecretKey=file:///run/secrets/auth/token-secret.key
+    export PULSAR_PREFIX_brokerClientAuthenticationPlugin=org.apache.pulsar.client.impl.auth.AuthenticationToken
+    export PULSAR_PREFIX_brokerClientAuthenticationParameters=file:///run/secrets/auth/broker-token
+    {{- end }}
+    bin/apply-config-from-env.py conf/broker.conf
+    exec bin/pulsar broker
+  init-metadata.sh: |
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if bin/pulsar zookeeper-shell -server "${PULSAR_ZK_FIRST}" get "/admin/clusters/{{ .Values.clusterName }}" >/tmp/check.log 2>&1; then exit 0; fi
+    exec bin/pulsar initialize-cluster-metadata --cluster {{ .Values.clusterName | quote }} --metadata-store "${PULSAR_METADATA_STORE}" --configuration-metadata-store "${PULSAR_METADATA_STORE}" --web-service-url "${PULSAR_WEB_URL}" --broker-service-url "${PULSAR_BROKER_URL}"

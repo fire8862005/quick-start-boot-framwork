@@ -1,0 +1,6 @@
+apiVersion: v2
+name: quick-pulsar-cluster
+description: Pulsar ZooKeeper、BookKeeper 与 Broker 生产部署基线
+type: application
+version: 0.1.0
+appVersion: "3.3.7"

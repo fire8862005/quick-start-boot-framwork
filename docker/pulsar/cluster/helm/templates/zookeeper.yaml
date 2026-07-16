@@ -1,0 +1,56 @@
+{{- if not .Values.zookeeper.external.enabled }}
+{{- $fullname := include "quick-pulsar.fullname" . -}}
+apiVersion: v1
+kind: Service
+metadata: {name: {{ $fullname }}-zookeeper-headless}
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "quick-pulsar.labels" . | nindent 4 }}
+    app.kubernetes.io/component: zookeeper
+  ports: [{name: client, port: 2181}, {name: peer, port: 2888}, {name: election, port: 3888}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: {{ $fullname }}-zookeeper}
+spec:
+  serviceName: {{ $fullname }}-zookeeper-headless
+  replicas: {{ .Values.zookeeper.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "quick-pulsar.labels" . | nindent 6 }}
+      app.kubernetes.io/component: zookeeper
+  template:
+    metadata:
+      labels:
+        {{- include "quick-pulsar.labels" . | nindent 8 }}
+        app.kubernetes.io/component: zookeeper
+    spec:
+      {{- if .Values.podAntiAffinity.required }}
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector: {matchLabels: {app.kubernetes.io/component: zookeeper}}
+              topologyKey: kubernetes.io/hostname
+      {{- end }}
+      containers:
+        - name: zookeeper
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          command: ["bash", "/opt/quick-start/start-zookeeper.sh"]
+          env: [{name: POD_NAMESPACE, valueFrom: {fieldRef: {fieldPath: metadata.namespace}}}]
+          ports: [{name: client, containerPort: 2181}, {name: peer, containerPort: 2888}, {name: election, containerPort: 3888}]
+          readinessProbe: {tcpSocket: {port: client}, initialDelaySeconds: 15, periodSeconds: 10}
+          resources:
+            {{- toYaml .Values.zookeeper.resources | nindent 12 }}
+          volumeMounts: [{name: data, mountPath: /pulsar/data/zookeeper}, {name: scripts, mountPath: /opt/quick-start/start-zookeeper.sh, subPath: start-zookeeper.sh}]
+      volumes: [{name: scripts, configMap: {name: {{ $fullname }}-scripts, defaultMode: 0555}}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.zookeeper.persistence.storageClass }}
+        storageClassName: {{ .Values.zookeeper.persistence.storageClass }}
+        {{- end }}
+        resources: {requests: {storage: {{ .Values.zookeeper.persistence.size }}}}
+{{- end }}

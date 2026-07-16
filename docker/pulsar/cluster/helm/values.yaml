@@ -1,0 +1,23 @@
+image: {repository: apachepulsar/pulsar, tag: 3.3.7, pullPolicy: IfNotPresent}
+clusterName: production-pulsar
+zookeeper:
+  replicaCount: 3
+  external: {enabled: false, servers: ""}
+  persistence: {storageClass: "", size: 20Gi}
+  resources: {}
+bookkeeper:
+  replicaCount: 3
+  journal: {storageClass: "", size: 50Gi}
+  ledgers: {storageClass: "", size: 500Gi}
+  resources: {}
+broker:
+  replicaCount: 2
+  resources: {}
+tls:
+  enabled: false
+  existingSecret: ""
+auth:
+  enabled: false
+  existingSecret: ""
+podAntiAffinity: {required: false}
+podDisruptionBudget: {zookeeperMinAvailable: 2, bookkeeperMinAvailable: 2, brokerMinAvailable: 1}

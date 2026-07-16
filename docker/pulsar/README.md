@@ -68,3 +68,17 @@ docker compose up -d
 cd pulsar
 docker compose down
 ```
+
+## 6. Compose 多宿主机集群
+
+`cluster/docker-compose-cluster.yml` 提供 `zookeeper`、`bookie`、`broker`、`metadata-init` 四个 profile。生产基线为 3 个 ZooKeeper、3 个 BookKeeper、2 个 Broker。
+
+```bash
+docker compose --env-file .env.cluster -f docker-compose-cluster.yml --profile bookie up -d
+```
+
+BookKeeper 的 journal 和 ledgers 必须使用独立目录；Broker TLS 目录需提供 `ca.crt`、`tls.crt`、`tls.key`。metadata 初始化 profile 只需执行一次，脚本会先检查集群元数据是否已存在。
+
+## 7. Helm 集群
+
+Chart 位于 `cluster/helm/`，支持内置三节点 ZooKeeper或外部 ZooKeeper，分别配置 BookKeeper journal/ledgers PVC、资源限制、反亲和和 PDB。
