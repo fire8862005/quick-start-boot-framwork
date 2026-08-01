@@ -4,8 +4,8 @@ package org.dw.netty.benchmark;
  * benchmark 场景业务模式。
  */
 public enum BenchmarkMode {
-    COMMAND("command"),
-    REQUEST("request");
+
+    COMMAND("command"), REQUEST("request");
 
     private final String propertyValue;
 
@@ -16,4 +16,5 @@ public enum BenchmarkMode {
     public String propertyValue() {
         return propertyValue;
     }
+
 }

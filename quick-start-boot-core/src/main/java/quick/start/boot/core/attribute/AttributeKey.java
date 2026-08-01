@@ -7,14 +7,13 @@ import java.util.concurrent.ConcurrentMap;
 /**
  * 通用属性键。
  * <p>
- * 参考 Netty 的 {@code AttributeKey} 设计，用一个稳定的键名绑定一个明确的值类型，
- * 让上下文读写过程尽量围绕“键本身”而不是散落的裸字符串展开。
+ * 参考 Netty 的 {@code AttributeKey} 设计，用一个稳定的键名绑定一个明确的值类型， 让上下文读写过程尽量围绕“键本身”而不是散落的裸字符串展开。
  * <p>
  * 这个实现采用全局注册表保证：
  * <ul>
- *     <li>同一个键名只会生成一个 {@code AttributeKey} 实例</li>
- *     <li>同名且同类型时返回同一个实例</li>
- *     <li>同名但不同类型时立即失败，避免把冲突留到运行时读取阶段才暴露</li>
+ * <li>同一个键名只会生成一个 {@code AttributeKey} 实例</li>
+ * <li>同名且同类型时返回同一个实例</li>
+ * <li>同名但不同类型时立即失败，避免把冲突留到运行时读取阶段才暴露</li>
  * </ul>
  *
  * @param <T> 属性值类型
@@ -34,7 +33,6 @@ public final class AttributeKey<T> {
 
     /**
      * 创建一个基于目标类型的属性键。
-     *
      * @param name 键名
      * @param type 属性值类型
      * @param <T> 值类型
@@ -60,7 +58,6 @@ public final class AttributeKey<T> {
 
     /**
      * 获取键名。
-     *
      * @return 键名
      */
     public String name() {
@@ -69,7 +66,6 @@ public final class AttributeKey<T> {
 
     /**
      * 获取属性值类型。
-     *
      * @return 属性值类型
      */
     public Class<T> type() {
@@ -78,7 +74,6 @@ public final class AttributeKey<T> {
 
     /**
      * 把原始对象转换成目标类型。
-     *
      * @param value 原始值
      * @return 转换后的结果
      */
@@ -121,9 +116,8 @@ public final class AttributeKey<T> {
 
     private static void verifyType(String name, Class<?> requestedType, AttributeKey<?> existing) {
         if (!existing.type.equals(requestedType)) {
-            throw new IllegalStateException("AttributeKey name conflict: " + name
-                    + ", existingType=" + existing.type.getName()
-                    + ", requestedType=" + requestedType.getName());
+            throw new IllegalStateException("AttributeKey name conflict: " + name + ", existingType="
+                    + existing.type.getName() + ", requestedType=" + requestedType.getName());
         }
     }
 

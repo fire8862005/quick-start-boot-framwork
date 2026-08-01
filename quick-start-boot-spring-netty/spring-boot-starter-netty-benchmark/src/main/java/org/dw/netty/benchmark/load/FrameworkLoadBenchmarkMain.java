@@ -15,11 +15,13 @@ public final class FrameworkLoadBenchmarkMain {
     public static void main(String[] args) throws Exception {
         int cpuCores = Runtime.getRuntime().availableProcessors();
         FrameworkBenchmarkScenarioRunner runner = new FrameworkBenchmarkScenarioRunner();
-        Path outputDirectory = Path.of("quick-start-boot-spring-netty", "spring-boot-starter-netty-benchmark", "target", "benchmark-reports");
+        Path outputDirectory = Path.of("quick-start-boot-spring-netty", "spring-boot-starter-netty-benchmark", "target",
+                "benchmark-reports");
         for (BenchmarkScenario scenario : BenchmarkScenario.defaultMatrix(cpuCores)) {
             BenchmarkScenario resultScenario = scenario;
             System.out.println("运行 benchmark 场景: " + resultScenario.scenarioId());
             runner.run(resultScenario, outputDirectory);
         }
     }
+
 }

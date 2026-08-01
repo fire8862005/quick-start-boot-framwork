@@ -7,10 +7,9 @@ import lombok.Getter;
  */
 public enum ErrorCodeEnums {
 
-    NORMAL(40001, "通用错误","通用错误"),
-    ;
+    NORMAL(40001, "通用错误", "通用错误"),;
 
-    ErrorCodeEnums(int code, String chDesc, String enDesc){
+    ErrorCodeEnums(int code, String chDesc, String enDesc) {
         this.code = code;
         this.chDesc = chDesc;
         this.enDesc = enDesc;
@@ -28,10 +27,10 @@ public enum ErrorCodeEnums {
     @Getter
     private String chDesc;
 
-
     /**
      * 描述 英文版本
      */
     @Getter
     private String enDesc;
+
 }

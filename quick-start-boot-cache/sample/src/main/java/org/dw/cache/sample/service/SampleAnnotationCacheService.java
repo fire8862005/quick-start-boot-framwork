@@ -12,11 +12,8 @@ import org.springframework.stereotype.Service;
 /**
  * 示例注解缓存服务。
  * <p>
- * 这里集中演示：
- * - 同步 `@QuickCacheable`
- * - `CompletionStage` 风格 `@QuickCacheable`
- * - `@QuickCachePut`
- * - `@QuickCacheEvict`
+ * 这里集中演示： - 同步 `@QuickCacheable` - `CompletionStage` 风格 `@QuickCacheable` -
+ * `@QuickCachePut` - `@QuickCacheEvict`
  */
 @Service
 @QuickCacheConfig(cacheName = "sample-user", policy = "default")
@@ -63,4 +60,5 @@ public class SampleAnnotationCacheService {
     public void deleteUser(Long id) {
         sampleUserRepository.delete(id);
     }
+
 }

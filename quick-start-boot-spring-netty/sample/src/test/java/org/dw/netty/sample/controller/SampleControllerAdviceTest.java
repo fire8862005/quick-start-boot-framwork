@@ -34,8 +34,8 @@ class SampleControllerAdviceTest {
     void setUp() {
         SampleController sampleController = new SampleController(sampleQueryService, sampleCommandService);
         this.mockMvc = MockMvcBuilders.standaloneSetup(sampleController)
-                .setControllerAdvice(new SampleControllerAdvice())
-                .build();
+            .setControllerAdvice(new SampleControllerAdvice())
+            .build();
     }
 
     @Test
@@ -123,4 +123,5 @@ class SampleControllerAdviceTest {
                 .andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.error").value("服务处理失败: 广播失败"));
     }
+
 }

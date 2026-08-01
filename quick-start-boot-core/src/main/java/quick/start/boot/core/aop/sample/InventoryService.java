@@ -16,15 +16,11 @@ public class InventoryService {
     }
 
     /**
-     * 兼容注解独立示例：
-     * 直接调用该方法时，会触发 @ExceptionCompensate -> UnifiedTransactionEvent(FAILURE) 链路。
+     * 兼容注解独立示例： 直接调用该方法时，会触发 @ExceptionCompensate -> UnifiedTransactionEvent(FAILURE) 链路。
      */
     @Transactional(rollbackFor = Exception.class)
-    @ExceptionCompensate(
-        value = SampleException.class,
-        compensator = "inventoryCompensator",
-        compensateMethod = "handleInventoryShortage"
-    )
+    @ExceptionCompensate(value = SampleException.class, compensator = "inventoryCompensator",
+            compensateMethod = "handleInventoryShortage")
     public void updateInventoryWithCompensation(String productId, int quantity) {
         doUpdateInventory(productId, quantity);
     }
@@ -38,4 +34,5 @@ public class InventoryService {
     private int getAvailableStock(String productId) {
         return 0;
     }
+
 }

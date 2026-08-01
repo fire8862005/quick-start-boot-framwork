@@ -24,7 +24,9 @@ import org.openjdk.jmh.annotations.Threads;
 public class ConnectionRegistryBenchmark {
 
     private InMemoryConnectionAliasRegistry aliasRegistry;
+
     private LocalConnectionDirectory connectionDirectory;
+
     private AtomicLong sequence = new AtomicLong(1);
 
     @Setup
@@ -48,7 +50,9 @@ public class ConnectionRegistryBenchmark {
     public String registerLookupConnection() {
         long current = sequence.getAndIncrement();
         String connectionId = "conn-" + current;
-        connectionDirectory.registerConnection(connectionId, "node-bench", "127.0.0.1:" + ThreadLocalRandom.current().nextInt(10_000, 60_000));
+        connectionDirectory.registerConnection(connectionId, "node-bench",
+                "127.0.0.1:" + ThreadLocalRandom.current().nextInt(10_000, 60_000));
         return connectionDirectory.getNodeId(connectionId);
     }
+
 }

@@ -17,14 +17,15 @@ public final class MicroBenchmarkMain {
     }
 
     public static void main(String[] args) throws Exception {
-        Path outputDirectory = Path.of("quick-start-boot-spring-netty", "spring-boot-starter-netty-benchmark", "target", "benchmark-reports");
+        Path outputDirectory = Path.of("quick-start-boot-spring-netty", "spring-boot-starter-netty-benchmark", "target",
+                "benchmark-reports");
         Files.createDirectories(outputDirectory);
-        Options options = new OptionsBuilder()
-                .include("org.dw.netty.benchmark.micro.*")
-                .result(outputDirectory.resolve("micro-benchmark.json").toString())
-                .resultFormat(ResultFormatType.JSON)
-                .forks(1)
-                .build();
+        Options options = new OptionsBuilder().include("org.dw.netty.benchmark.micro.*")
+            .result(outputDirectory.resolve("micro-benchmark.json").toString())
+            .resultFormat(ResultFormatType.JSON)
+            .forks(1)
+            .build();
         new Runner(options).run();
     }
+
 }

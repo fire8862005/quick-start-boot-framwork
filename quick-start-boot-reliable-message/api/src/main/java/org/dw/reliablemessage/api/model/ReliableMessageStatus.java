@@ -25,4 +25,5 @@ public enum ReliableMessageStatus {
      * 死信状态。
      */
     DEAD
+
 }

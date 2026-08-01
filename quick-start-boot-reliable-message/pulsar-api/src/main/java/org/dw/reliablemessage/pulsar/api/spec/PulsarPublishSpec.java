@@ -17,15 +17,25 @@ import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 public final class PulsarPublishSpec<T> {
 
     private final String tenant;
+
     private final String namespace;
+
     private final String topic;
+
     private final String type;
+
     private final String subtype;
+
     private final String messageKey;
+
     private final T payload;
+
     private final String sourceSystem;
+
     private final String businessDigest;
+
     private final Duration timeout;
+
     private final Map<String, String> properties;
 
     private PulsarPublishSpec(Builder<T> builder) {
@@ -92,7 +102,6 @@ public final class PulsarPublishSpec<T> {
 
     /**
      * 转成当前可靠消息框架内部使用的统一消息对象。
-     *
      * @return 统一可靠消息
      */
     public ReliableMessage<T> toReliableMessage() {
@@ -110,9 +119,8 @@ public final class PulsarPublishSpec<T> {
         if (topic.startsWith("persistent://") || topic.startsWith("non-persistent://")) {
             return topic;
         }
-        return "persistent://" + requireText(tenant, "tenant must not be blank")
-                + "/" + requireText(namespace, "namespace must not be blank")
-                + "/" + topic;
+        return "persistent://" + requireText(tenant, "tenant must not be blank") + "/"
+                + requireText(namespace, "namespace must not be blank") + "/" + topic;
     }
 
     private static String requireText(String value, String message) {
@@ -127,16 +135,27 @@ public final class PulsarPublishSpec<T> {
     }
 
     public static final class Builder<T> {
+
         private String tenant;
+
         private String namespace;
+
         private String topic;
+
         private String type;
+
         private String subtype = "DEFAULT";
+
         private String messageKey;
+
         private T payload;
+
         private String sourceSystem;
+
         private String businessDigest;
+
         private Duration timeout;
+
         private final Map<String, String> properties = new LinkedHashMap<>();
 
         public Builder<T> tenant(String tenant) {
@@ -181,7 +200,6 @@ public final class PulsarPublishSpec<T> {
 
         /**
          * 声明稳定业务语义指纹，避免 expert API 重试时退回到 messageId / createdAt 兜底指纹。
-         *
          * @param businessDigest 业务语义指纹
          * @return builder
          */
@@ -196,7 +214,8 @@ public final class PulsarPublishSpec<T> {
         }
 
         public Builder<T> property(String name, String value) {
-            this.properties.put(requireText(name, "property name must not be blank"), Objects.requireNonNullElse(value, ""));
+            this.properties.put(requireText(name, "property name must not be blank"),
+                    Objects.requireNonNullElse(value, ""));
             return this;
         }
 
@@ -211,5 +230,7 @@ public final class PulsarPublishSpec<T> {
         public PulsarPublishSpec<T> build() {
             return new PulsarPublishSpec<>(this);
         }
+
     }
+
 }

@@ -10,9 +10,13 @@ import org.dw.reliablemessage.api.listener.ListenerDefinition;
 public final class RabbitmqSubscriptionSpec {
 
     private final String exchange;
+
     private final String queue;
+
     private final String bindingKey;
+
     private final Integer concurrency;
+
     private final Duration timeout;
 
     private RabbitmqSubscriptionSpec(Builder builder) {
@@ -53,8 +57,8 @@ public final class RabbitmqSubscriptionSpec {
 
     public ListenerDefinition toListenerDefinition(String beanName, Class<?> payloadType) {
         ListenerDefinition.Builder builder = ListenerDefinition.forHandler(beanName, payloadType)
-                .topic(destination().toTopic())
-                .group(queue);
+            .topic(destination().toTopic())
+            .group(queue);
         if (concurrency != null && concurrency > 0) {
             builder.concurrency(concurrency);
         }
@@ -76,10 +80,15 @@ public final class RabbitmqSubscriptionSpec {
     }
 
     public static final class Builder {
+
         private String exchange;
+
         private String queue;
+
         private String bindingKey;
+
         private Integer concurrency;
+
         private Duration timeout;
 
         public Builder exchange(String exchange) {
@@ -110,5 +119,7 @@ public final class RabbitmqSubscriptionSpec {
         public RabbitmqSubscriptionSpec build() {
             return new RabbitmqSubscriptionSpec(this);
         }
+
     }
+
 }

@@ -43,7 +43,8 @@ class MaskingJacksonModuleTest {
             for (var future : futures) {
                 assertThat(future.get()).contains("135****5678").contains("d***@example.com");
             }
-        } finally {
+        }
+        finally {
             executor.shutdownNow();
         }
     }
@@ -77,51 +78,93 @@ class MaskingJacksonModuleTest {
     void shouldRejectNonStringProperty() {
         ObjectMapper mapper = mapper(List.of(new PrefixStrategy()), List.of(new AlwaysMaskingPolicy()));
         assertThatThrownBy(() -> mapper.writeValueAsString(new InvalidPayload(1)))
-                .isInstanceOf(MaskingConfigurationException.class);
+            .isInstanceOf(MaskingConfigurationException.class);
     }
 
     @Test
     void shouldFailWithoutWritingOriginalValueWhenComponentIsMissing() {
         ObjectMapper mapper = mapper(List.of(), List.of(new AlwaysMaskingPolicy()));
         assertThatThrownBy(() -> mapper.writeValueAsString(new MissingPayload("secret")))
-                .hasMessageNotContaining("secret");
+            .hasMessageNotContaining("secret");
     }
 
     @Test
     void shouldFailWithoutWritingOriginalValueWhenStrategyThrows() {
         ObjectMapper mapper = mapper(List.of(new FailingStrategy()), List.of(new AlwaysMaskingPolicy()));
         assertThatThrownBy(() -> mapper.writeValueAsString(new FailingPayload("secret")))
-                .hasMessageNotContaining("secret");
+            .hasMessageNotContaining("secret");
     }
 
     private ObjectMapper mapper(List<? extends MaskingStrategy> strategies, List<? extends MaskingPolicy> policies) {
-        return new ObjectMapper().registerModule(new MaskingJacksonModule(new DefaultMaskingEngine(strategies, policies)));
+        return new ObjectMapper()
+            .registerModule(new MaskingJacksonModule(new DefaultMaskingEngine(strategies, policies)));
     }
 
-    record Contact(
-            @Mask(strategy = MobilePhoneMaskingStrategy.class) String mobile,
-            @Mask(strategy = EmailMaskingStrategy.class) String email) { }
-    record RecordPayload(@Mask(strategy = MobilePhoneMaskingStrategy.class) String mobile) { }
-    record OwnerPayload(@Mask(strategy = PrefixStrategy.class, policy = ContextPolicy.class) String value) { }
-    record NullPayload(@Mask(strategy = NullMaskingStrategy.class) String value) { }
-    record InvalidPayload(@Mask(strategy = PrefixStrategy.class) Integer value) { }
-    record MissingPayload(@Mask(strategy = PrefixStrategy.class) String value) { }
-    record FailingPayload(@Mask(strategy = FailingStrategy.class) String value) { }
+    record Contact(@Mask(strategy = MobilePhoneMaskingStrategy.class) String mobile,
+            @Mask(strategy = EmailMaskingStrategy.class) String email) {
+    }
+
+    record RecordPayload(@Mask(strategy = MobilePhoneMaskingStrategy.class) String mobile) {
+    }
+
+    record OwnerPayload(@Mask(strategy = PrefixStrategy.class, policy = ContextPolicy.class) String value) {
+    }
+
+    record NullPayload(@Mask(strategy = NullMaskingStrategy.class) String value) {
+    }
+
+    record InvalidPayload(@Mask(strategy = PrefixStrategy.class) Integer value) {
+    }
+
+    record MissingPayload(@Mask(strategy = PrefixStrategy.class) String value) {
+    }
+
+    record FailingPayload(@Mask(strategy = FailingStrategy.class) String value) {
+    }
 
     static final class GetterPayload {
+
         private final String mobile;
-        GetterPayload(String mobile) { this.mobile = mobile; }
+
+        GetterPayload(String mobile) {
+            this.mobile = mobile;
+        }
+
         @Mask(strategy = MobilePhoneMaskingStrategy.class)
-        public String getMobile() { return mobile; }
+        public String getMobile() {
+            return mobile;
+        }
+
     }
+
     static final class PrefixStrategy implements MaskingStrategy {
-        @Override public String mask(String value) { return "masked"; }
+
+        @Override
+        public String mask(String value) {
+            return "masked";
+        }
+
     }
+
     static final class ContextPolicy implements MaskingPolicy {
+
         private static volatile MaskingContext lastContext;
-        @Override public boolean shouldMask(MaskingContext context) { lastContext = context; return true; }
+
+        @Override
+        public boolean shouldMask(MaskingContext context) {
+            lastContext = context;
+            return true;
+        }
+
     }
+
     static final class FailingStrategy implements MaskingStrategy {
-        @Override public String mask(String value) { throw new IllegalStateException("内部失败"); }
+
+        @Override
+        public String mask(String value) {
+            throw new IllegalStateException("内部失败");
+        }
+
     }
+
 }

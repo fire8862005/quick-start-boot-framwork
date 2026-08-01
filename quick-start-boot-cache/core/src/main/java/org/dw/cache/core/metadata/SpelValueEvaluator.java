@@ -18,94 +18,94 @@ import org.springframework.expression.spel.support.StandardEvaluationContext;
  */
 public class SpelValueEvaluator {
 
-	private final ExpressionParser parser = new SpelExpressionParser();
+    private final ExpressionParser parser = new SpelExpressionParser();
 
-	private final DefaultParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
+    private final DefaultParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
 
-	private final ConcurrentHashMap<String, Expression> expressionCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, Expression> expressionCache = new ConcurrentHashMap<>();
 
-	/**
-	 * 启动阶段只解析表达式语法，不执行依赖运行时参数的求值。
-	 */
-	public void validate(CacheOperationDescriptor descriptor) {
-		parseIfPresent(descriptor.keyExpression(), descriptor);
-		parseIfPresent(descriptor.conditionExpression(), descriptor);
-		parseIfPresent(descriptor.unlessExpression(), descriptor);
-	}
+    /**
+     * 启动阶段只解析表达式语法，不执行依赖运行时参数的求值。
+     */
+    public void validate(CacheOperationDescriptor descriptor) {
+        parseIfPresent(descriptor.keyExpression(), descriptor);
+        parseIfPresent(descriptor.conditionExpression(), descriptor);
+        parseIfPresent(descriptor.unlessExpression(), descriptor);
+    }
 
-	private void parseIfPresent(String expression, CacheOperationDescriptor descriptor) {
-		if (expression == null || expression.isBlank())
-			return;
-		try {
-			expressionCache.computeIfAbsent(expression, parser::parseExpression);
-		}
-		catch (RuntimeException failure) {
-			throw new CacheConfigurationException("缓存表达式解析失败", failure,
-					Map.of("method", descriptor.method().toGenericString(), "expression", expression));
-		}
-	}
+    private void parseIfPresent(String expression, CacheOperationDescriptor descriptor) {
+        if (expression == null || expression.isBlank())
+            return;
+        try {
+            expressionCache.computeIfAbsent(expression, parser::parseExpression);
+        }
+        catch (RuntimeException failure) {
+            throw new CacheConfigurationException("缓存表达式解析失败", failure,
+                    Map.of("method", descriptor.method().toGenericString(), "expression", expression));
+        }
+    }
 
-	public ResolvedCacheOperation resolve(CacheOperationDescriptor descriptor, Method method, Object[] args,
-			Object result) {
-		EvaluationContext context = buildContext(method, args, result);
-		String entryKey = evaluateString(context, descriptor.keyExpression(), "key", descriptor);
-		boolean conditionMatched = evaluateBoolean(context, descriptor.conditionExpression(), true, descriptor);
-		return new ResolvedCacheOperation(descriptor, method.getDeclaringClass().getName() + "#" + method.getName(),
-				new CacheKey(descriptor.cacheName(), entryKey), descriptor.policyName(), descriptor.returnStyle(),
-				descriptor.valueType(), conditionMatched, false);
-	}
+    public ResolvedCacheOperation resolve(CacheOperationDescriptor descriptor, Method method, Object[] args,
+            Object result) {
+        EvaluationContext context = buildContext(method, args, result);
+        String entryKey = evaluateString(context, descriptor.keyExpression(), "key", descriptor);
+        boolean conditionMatched = evaluateBoolean(context, descriptor.conditionExpression(), true, descriptor);
+        return new ResolvedCacheOperation(descriptor, method.getDeclaringClass().getName() + "#" + method.getName(),
+                new CacheKey(descriptor.cacheName(), entryKey), descriptor.policyName(), descriptor.returnStyle(),
+                descriptor.valueType(), conditionMatched, false);
+    }
 
-	public boolean shouldWriteToCache(ResolvedCacheOperation resolved, Method method, Object[] args, Object result) {
-		EvaluationContext context = buildContext(method, args, result);
-		return !evaluateBoolean(context, resolved.descriptor().unlessExpression(), false, resolved.descriptor());
-	}
+    public boolean shouldWriteToCache(ResolvedCacheOperation resolved, Method method, Object[] args, Object result) {
+        EvaluationContext context = buildContext(method, args, result);
+        return !evaluateBoolean(context, resolved.descriptor().unlessExpression(), false, resolved.descriptor());
+    }
 
-	private EvaluationContext buildContext(Method method, Object[] args, Object result) {
-		StandardEvaluationContext context = new StandardEvaluationContext();
-		String[] parameterNames = parameterNameDiscoverer.getParameterNames(method);
-		if (parameterNames != null) {
-			for (int i = 0; i < parameterNames.length && i < args.length; i++) {
-				context.setVariable(parameterNames[i], args[i]);
-			}
-		}
-		for (int i = 0; i < args.length; i++) {
-			context.setVariable("p" + i, args[i]);
-			context.setVariable("a" + i, args[i]);
-		}
-		context.setVariable("args", args);
-		if (result != null) {
-			context.setVariable("result", result);
-		}
-		return context;
-	}
+    private EvaluationContext buildContext(Method method, Object[] args, Object result) {
+        StandardEvaluationContext context = new StandardEvaluationContext();
+        String[] parameterNames = parameterNameDiscoverer.getParameterNames(method);
+        if (parameterNames != null) {
+            for (int i = 0; i < parameterNames.length && i < args.length; i++) {
+                context.setVariable(parameterNames[i], args[i]);
+            }
+        }
+        for (int i = 0; i < args.length; i++) {
+            context.setVariable("p" + i, args[i]);
+            context.setVariable("a" + i, args[i]);
+        }
+        context.setVariable("args", args);
+        if (result != null) {
+            context.setVariable("result", result);
+        }
+        return context;
+    }
 
-	private boolean evaluateBoolean(EvaluationContext context, String expression, boolean defaultValue,
-			CacheOperationDescriptor descriptor) {
-		if (expression == null || expression.isBlank()) {
-			return defaultValue;
-		}
-		Object value = evaluate(context, expression, descriptor);
-		return value instanceof Boolean booleanValue ? booleanValue : defaultValue;
-	}
+    private boolean evaluateBoolean(EvaluationContext context, String expression, boolean defaultValue,
+            CacheOperationDescriptor descriptor) {
+        if (expression == null || expression.isBlank()) {
+            return defaultValue;
+        }
+        Object value = evaluate(context, expression, descriptor);
+        return value instanceof Boolean booleanValue ? booleanValue : defaultValue;
+    }
 
-	private String evaluateString(EvaluationContext context, String expression, String fieldName,
-			CacheOperationDescriptor descriptor) {
-		Object value = evaluate(context, expression, descriptor);
-		if (value == null) {
-			throw new CacheConfigurationException("缓存表达式返回 null: " + fieldName, null,
-					Map.of("method", descriptor.method().toGenericString(), "expression", expression));
-		}
-		return String.valueOf(value);
-	}
+    private String evaluateString(EvaluationContext context, String expression, String fieldName,
+            CacheOperationDescriptor descriptor) {
+        Object value = evaluate(context, expression, descriptor);
+        if (value == null) {
+            throw new CacheConfigurationException("缓存表达式返回 null: " + fieldName, null,
+                    Map.of("method", descriptor.method().toGenericString(), "expression", expression));
+        }
+        return String.valueOf(value);
+    }
 
-	private Object evaluate(EvaluationContext context, String expression, CacheOperationDescriptor descriptor) {
-		try {
-			return expressionCache.computeIfAbsent(expression, parser::parseExpression).getValue(context);
-		}
-		catch (RuntimeException runtimeException) {
-			throw new CacheConfigurationException("缓存表达式解析失败", runtimeException,
-					Map.of("method", descriptor.method().toGenericString(), "expression", expression));
-		}
-	}
+    private Object evaluate(EvaluationContext context, String expression, CacheOperationDescriptor descriptor) {
+        try {
+            return expressionCache.computeIfAbsent(expression, parser::parseExpression).getValue(context);
+        }
+        catch (RuntimeException runtimeException) {
+            throw new CacheConfigurationException("缓存表达式解析失败", runtimeException,
+                    Map.of("method", descriptor.method().toGenericString(), "expression", expression));
+        }
+    }
 
 }

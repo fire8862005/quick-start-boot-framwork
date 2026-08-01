@@ -129,19 +129,18 @@ public class EntityRefProcessor extends CodegenProcessorSupport {
         }
 
         TypeSpec.Builder refType = TypeSpec.classBuilder(refName)
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addMethod(com.squareup.javapoet.MethodSpec.constructorBuilder()
-                        .addModifiers(Modifier.PRIVATE)
-                        .build());
+            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+            .addMethod(com.squareup.javapoet.MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build());
         for (Map.Entry<String, String> property : properties.entrySet()) {
             refType.addField(FieldSpec.builder(String.class, property.getKey())
-                    .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
-                    .initializer("$S", property.getValue())
-                    .build());
+                .addModifiers(Modifier.PUBLIC, Modifier.STATIC, Modifier.FINAL)
+                .initializer("$S", property.getValue())
+                .build());
         }
         JavaFile javaFile = JavaFile.builder(generatedPackage(entityElement), refType.build())
-                .skipJavaLangImports(true)
-                .build();
+            .skipJavaLangImports(true)
+            .build();
         writeJavaFile(markerElement, javaFile, "生成实体引用常量失败");
     }
+
 }

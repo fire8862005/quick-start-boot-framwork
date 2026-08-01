@@ -43,7 +43,7 @@ public class MongoProducerLogStore implements ProducerLogStore {
     @Override
     public Optional<ProcessingMessageRecord> findProcessingRecord(String digest) {
         return Optional.ofNullable(mongoTemplate.findById(digest, ProcessingMessageDocument.class))
-                .map(ProcessingMessageDocument::toRecord);
+            .map(ProcessingMessageDocument::toRecord);
     }
 
     @Override
@@ -53,50 +53,50 @@ public class MongoProducerLogStore implements ProducerLogStore {
 
     @Override
     public boolean tryUpdateProcessingRecord(ProcessingMessageRecord current, ProcessingMessageRecord next) {
-        Query query = Query.query(Criteria.where("_id").is(current.id())
-                .and("status").is(current.status())
-                .and("state").is(current.state()));
+        Query query = Query.query(Criteria.where("_id")
+            .is(current.id())
+            .and("status")
+            .is(current.status())
+            .and("state")
+            .is(current.state()));
         if (current.updatedAt() != null) {
             query.addCriteria(Criteria.where("updatedAt").is(current.updatedAt()));
         }
         if (current.retryTimes() != null) {
             query.addCriteria(Criteria.where("retryTimes").is(current.retryTimes()));
         }
-        Update update = new Update()
-                .set("businessDigest", next.businessDigest())
-                .set("messageId", next.messageId())
-                .set("version", next.version())
-                .set("sourceMessageId", next.sourceMessageId())
-                .set("topic", next.topic())
-                .set("partition", next.partition())
-                .set("offset", next.offset())
-                .set("type", next.type())
-                .set("subtype", next.subtype())
-                .set("messageKey", next.messageKey())
-                .set("retryTimes", next.retryTimes())
-                .set("dead", next.dead())
-                .set("status", next.status())
-                .set("state", next.state())
-                .set("messageJson", next.messageJson())
-                .set("traceParent", next.traceParent())
-                .set("traceState", next.traceState())
-                .set("readyResendDelay", next.readyResendDelay())
-                .set("deadAfter", next.deadAfter())
-                .set("maxRetryTimes", next.maxRetryTimes())
-                .set("updatedAt", next.updatedAt())
-                .set("createdAt", next.createdAt());
-        return mongoTemplate.updateFirst(query, update, ProcessingMessageDocument.class)
-                .getModifiedCount() > 0;
+        Update update = new Update().set("businessDigest", next.businessDigest())
+            .set("messageId", next.messageId())
+            .set("version", next.version())
+            .set("sourceMessageId", next.sourceMessageId())
+            .set("topic", next.topic())
+            .set("partition", next.partition())
+            .set("offset", next.offset())
+            .set("type", next.type())
+            .set("subtype", next.subtype())
+            .set("messageKey", next.messageKey())
+            .set("retryTimes", next.retryTimes())
+            .set("dead", next.dead())
+            .set("status", next.status())
+            .set("state", next.state())
+            .set("messageJson", next.messageJson())
+            .set("traceParent", next.traceParent())
+            .set("traceState", next.traceState())
+            .set("readyResendDelay", next.readyResendDelay())
+            .set("deadAfter", next.deadAfter())
+            .set("maxRetryTimes", next.maxRetryTimes())
+            .set("updatedAt", next.updatedAt())
+            .set("createdAt", next.createdAt());
+        return mongoTemplate.updateFirst(query, update, ProcessingMessageDocument.class).getModifiedCount() > 0;
     }
 
     @Override
     public boolean touchDispatchingRecord(String digest) {
-        return mongoTemplate.updateFirst(
-                Query.query(Criteria.where("_id").is(digest)
-                        .and("state").is(ProcessingMessageRecord.STATE_DISPATCHING)),
-                new Update().set("updatedAt", java.time.Instant.now()),
-                ProcessingMessageDocument.class
-        ).getMatchedCount() > 0;
+        return mongoTemplate
+            .updateFirst(Query
+                .query(Criteria.where("_id").is(digest).and("state").is(ProcessingMessageRecord.STATE_DISPATCHING)),
+                    new Update().set("updatedAt", java.time.Instant.now()), ProcessingMessageDocument.class)
+            .getMatchedCount() > 0;
     }
 
     @Override
@@ -117,15 +117,15 @@ public class MongoProducerLogStore implements ProducerLogStore {
 
     @Override
     public List<ProcessingMessageRecord> findCompensationCandidates(int limit) {
-        Query query = Query.query(Criteria.where("status").in(
-                        ReliableMessageStatus.READY,
-                        ReliableMessageStatus.FAIL,
-                        ReliableMessageStatus.COMPENSATE))
-                .with(Sort.by(Sort.Direction.ASC, "createdAt"))
-                .limit(limit);
-        return mongoTemplate.find(query, ProcessingMessageDocument.class).stream()
-                .map(ProcessingMessageDocument::toRecord)
-                .toList();
+        Query query = Query
+            .query(Criteria.where("status")
+                .in(ReliableMessageStatus.READY, ReliableMessageStatus.FAIL, ReliableMessageStatus.COMPENSATE))
+            .with(Sort.by(Sort.Direction.ASC, "createdAt"))
+            .limit(limit);
+        return mongoTemplate.find(query, ProcessingMessageDocument.class)
+            .stream()
+            .map(ProcessingMessageDocument::toRecord)
+            .toList();
     }
 
     @Override
@@ -135,11 +135,9 @@ public class MongoProducerLogStore implements ProducerLogStore {
 
     @Override
     public long countCompensationBacklog() {
-        Query query = Query.query(Criteria.where("status").in(
-                ReliableMessageStatus.READY,
-                ReliableMessageStatus.FAIL,
-                ReliableMessageStatus.COMPENSATE
-        ));
+        Query query = Query.query(Criteria.where("status")
+            .in(ReliableMessageStatus.READY, ReliableMessageStatus.FAIL, ReliableMessageStatus.COMPENSATE));
         return mongoTemplate.count(query, ProcessingMessageDocument.class);
     }
+
 }

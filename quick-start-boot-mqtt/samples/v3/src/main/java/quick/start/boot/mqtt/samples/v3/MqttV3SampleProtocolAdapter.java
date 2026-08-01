@@ -13,8 +13,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV3SampleProtocolAdapter implements MqttV3BusinessProtocolAdapter<MqttV3SampleMessage> {
+
     public static final String PROTOCOL_ID = "sample-v3";
+
     public static final String UP_TOPIC = "sample/v3/up";
+
     public static final String RAW_TOPIC = "sample/v3/raw";
 
     @Override
@@ -49,4 +52,5 @@ public class MqttV3SampleProtocolAdapter implements MqttV3BusinessProtocolAdapte
         String payload = request.payload().deviceId() + "|" + request.payload().body();
         return new MqttV3OutboundEnvelope(topic, payload.getBytes(StandardCharsets.UTF_8), qos, retained);
     }
+
 }

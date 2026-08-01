@@ -90,11 +90,12 @@ public class MsgData {
      */
     public void setPayLoadBytes(byte[] payLoadBytes) throws Exception {
         this.payLoadBytes = payLoadBytes;
-        if (client){
-            //客户端消息
+        if (client) {
+            // 客户端消息
             this.payLoad = PayLoadTypeEnums.parseData(payLoadBytes, msgId);
-        } else {
-            //服务端消息
+        }
+        else {
+            // 服务端消息
             this.payLoad = ServerPayLoadTypeEnums.parseData(payLoadBytes, msgId);
         }
 
@@ -105,39 +106,38 @@ public class MsgData {
      * 获取当前对象的字节流
      * @return 字节流
      */
-    public byte[] getBytes(){
+    public byte[] getBytes() {
         int totalLen = payLoadBytes.length + 9;
         byte[] result = new byte[totalLen];
-        //帧头
+        // 帧头
         result[0] = ConstUtil.CMD_HEAD;
-        //载荷长度
-        byte[] payloadLen = CalcUtil.shortToBytes((short)payLoadBytes.length,true);
+        // 载荷长度
+        byte[] payloadLen = CalcUtil.shortToBytes((short) payLoadBytes.length, true);
         result[1] = payloadLen[0];
         result[2] = payloadLen[1];
-        //序列码
+        // 序列码
         result[3] = (byte) seq;
-        //系统ID
+        // 系统ID
         result[4] = (byte) sysId;
-        //组件ID
+        // 组件ID
         result[5] = (byte) cmpId;
-        //消息ID
+        // 消息ID
         result[6] = (byte) msgId;
-        //载荷
-        System.arraycopy(payLoadBytes,0,result,7,payLoadBytes.length);
-        //CRC
+        // 载荷
+        System.arraycopy(payLoadBytes, 0, result, 7, payLoadBytes.length);
+        // CRC
         int crcLen = totalLen - 3;
         byte[] calcByte = new byte[crcLen];
-        System.arraycopy(result,1,calcByte,0,crcLen);
+        System.arraycopy(result, 1, calcByte, 0, crcLen);
         this.crcData = CheckUtil.calcCrc(calcByte);
-        byte[] crc = CalcUtil.shortToBytes((short)crcData,true);
+        byte[] crc = CalcUtil.shortToBytes((short) crcData, true);
         result[totalLen - 2] = crc[0];
         result[totalLen - 1] = crc[1];
         return result;
     }
 
     /**
-     * 将字节流解析为当前对象
-     * 从载荷长度后面开始
+     * 将字节流解析为当前对象 从载荷长度后面开始
      * @param data
      * @return
      */
@@ -150,17 +150,17 @@ public class MsgData {
 
         ReadBufferUtil payloadRead = new ReadBufferUtil();
         payloadRead.append(read);
-        //长度已读取 不在读取
-//        payloadRead.readShort(true);
+        // 长度已读取 不在读取
+        // payloadRead.readShort(true);
 
         curMsgData.setSeq(payloadRead.readByte());
         curMsgData.setSysId(payloadRead.readByte());
         curMsgData.setCmpId(payloadRead.readByte());
         curMsgData.setMsgId(payloadRead.readByte());
         curMsgData.setPayLoadBytes(payloadRead.read(curMsgData.getPayLen()));
-        curMsgData.setCrcData(readBufferUtil.readShort( true));
+        curMsgData.setCrcData(readBufferUtil.readShort(true));
 
-        if (!CheckUtil.checkCrc(this.getPayLen(),read,curMsgData.getCrcData())){
+        if (!CheckUtil.checkCrc(this.getPayLen(), read, curMsgData.getCrcData())) {
             return false;
         }
 
@@ -176,8 +176,8 @@ public class MsgData {
      * @param payLoad 载荷
      * @return
      */
-    public  MsgData build(int seq,int sysId,int cmpId,int msgId,PayLoad payLoad){
-        MsgData msgData =  this;
+    public MsgData build(int seq, int sysId, int cmpId, int msgId, PayLoad payLoad) {
+        MsgData msgData = this;
         msgData.setSeq(seq);
         msgData.setSysId(sysId);
         msgData.setCmpId(cmpId);
@@ -190,7 +190,7 @@ public class MsgData {
      * 获取长度
      * @return
      */
-    public int getLen(){
+    public int getLen() {
         return 1 + 2 + 1 + 1 + 1 + 1 + payLen + 2;
     }
 

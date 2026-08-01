@@ -40,15 +40,11 @@ class NettyServerChannelInitializerTest {
         TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
         SocketChannel channel = mockChannel();
 
-        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(
-                registry,
-                runtimeContext,
-                properties,
-                transportChannelConfigurator);
+        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(registry, runtimeContext,
+                properties, transportChannelConfigurator);
 
-        assertThatThrownBy(() -> initializer.initChannel(channel))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("reserved only");
+        assertThatThrownBy(() -> initializer.initChannel(channel)).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("reserved only");
 
         verify(transportChannelConfigurator).configure(channel);
     }
@@ -63,15 +59,11 @@ class NettyServerChannelInitializerTest {
         TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
         SocketChannel channel = mockChannel();
 
-        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(
-                registry,
-                runtimeContext,
-                properties,
-                transportChannelConfigurator);
+        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(registry, runtimeContext,
+                properties, transportChannelConfigurator);
 
-        assertThatThrownBy(() -> initializer.initChannel(channel))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("No protocol definition found");
+        assertThatThrownBy(() -> initializer.initChannel(channel)).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("No protocol definition found");
 
         verify(transportChannelConfigurator).configure(channel);
     }
@@ -84,11 +76,13 @@ class NettyServerChannelInitializerTest {
         AtomicBoolean configured = new AtomicBoolean(false);
         AbstractStringProtocolDefinition definition = new AbstractStringProtocolDefinition() {
             @Override
-            protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+            protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
             }
 
             @Override
-            protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+            protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
                 configured.set(true);
             }
         };
@@ -100,11 +94,8 @@ class NettyServerChannelInitializerTest {
         SocketChannel channel = mockChannel();
         when(channel.pipeline()).thenReturn(mock(ChannelPipeline.class));
 
-        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(
-                registry,
-                runtimeContext,
-                properties,
-                transportChannelConfigurator);
+        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(registry, runtimeContext,
+                properties, transportChannelConfigurator);
 
         initializer.initChannel(channel);
 
@@ -122,4 +113,5 @@ class NettyServerChannelInitializerTest {
         when(channelId.asShortText()).thenReturn("test-channel");
         return channel;
     }
+
 }

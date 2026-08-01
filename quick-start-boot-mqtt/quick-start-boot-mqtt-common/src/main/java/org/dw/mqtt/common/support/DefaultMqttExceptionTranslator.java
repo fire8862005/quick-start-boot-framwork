@@ -24,4 +24,5 @@ public class DefaultMqttExceptionTranslator implements MqttExceptionTranslator {
             case CALLBACK -> new MqttConnectionException("MQTT 回调处理失败", throwable, context);
         };
     }
+
 }

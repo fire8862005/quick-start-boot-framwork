@@ -34,22 +34,24 @@ public final class MaskingJacksonModule extends SimpleModule {
         }
 
         @Override
-        public List<BeanPropertyWriter> changeProperties(SerializationConfig config,
-                BeanDescription beanDesc, List<BeanPropertyWriter> beanProperties) {
+        public List<BeanPropertyWriter> changeProperties(SerializationConfig config, BeanDescription beanDesc,
+                List<BeanPropertyWriter> beanProperties) {
             for (BeanPropertyWriter property : beanProperties) {
                 Mask annotation = property.getAnnotation(Mask.class);
                 if (annotation == null) {
                     continue;
                 }
                 if (!String.class.equals(property.getType().getRawClass())) {
-                    throw new MaskingConfigurationException("数据掩码注解只能用于字符串属性，属性："
-                            + beanDesc.getBeanClass().getName() + "." + property.getName());
+                    throw new MaskingConfigurationException(
+                            "数据掩码注解只能用于字符串属性，属性：" + beanDesc.getBeanClass().getName() + "." + property.getName());
                 }
-                JsonSerializer<Object> serializer = new MaskingValueSerializer(
-                        maskingEngine, property.getName(), annotation.strategy(), annotation.policy());
+                JsonSerializer<Object> serializer = new MaskingValueSerializer(maskingEngine, property.getName(),
+                        annotation.strategy(), annotation.policy());
                 property.assignSerializer(serializer);
             }
             return beanProperties;
         }
+
     }
+
 }

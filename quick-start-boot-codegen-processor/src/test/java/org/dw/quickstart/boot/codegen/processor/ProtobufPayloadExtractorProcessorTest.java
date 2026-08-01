@@ -14,16 +14,14 @@ class ProtobufPayloadExtractorProcessorTest {
 
     @Test
     void shouldGeneratePayloadExtractorForProtobufMessageEnvelope() throws Exception {
-        Compilation compilation = javac()
-                .withProcessors(new ProtobufPayloadExtractorProcessor())
-                .compile(protobufPayload(), protobufEnvelope(), marker());
+        Compilation compilation = javac().withProcessors(new ProtobufPayloadExtractorProcessor())
+            .compile(protobufPayload(), protobufEnvelope(), marker());
 
         assertThat(compilation).succeeded();
-        String generatedSource = compilation.generatedSourceFile(
-                        "example.generated.TestEnvelopePayloadExtractor")
-                .orElseThrow()
-                .getCharContent(false)
-                .toString();
+        String generatedSource = compilation.generatedSourceFile("example.generated.TestEnvelopePayloadExtractor")
+            .orElseThrow()
+            .getCharContent(false)
+            .toString();
         assertThat(generatedSource).contains("if (envelope.hasHeartbeat())");
         assertThat(generatedSource).contains("return envelope.getHeartbeat();");
         assertThat(generatedSource).contains("if (envelope.hasError())");
@@ -34,9 +32,8 @@ class ProtobufPayloadExtractorProcessorTest {
 
     @Test
     void shouldFailWhenTargetTypeIsNotProtobufMessage() {
-        Compilation compilation = javac()
-                .withProcessors(new ProtobufPayloadExtractorProcessor())
-                .compile(nonProtobufTarget(), markerForNonProtobufTarget());
+        Compilation compilation = javac().withProcessors(new ProtobufPayloadExtractorProcessor())
+            .compile(nonProtobufTarget(), markerForNonProtobufTarget());
 
         assertThat(compilation).failed();
         assertThat(compilation).hadErrorContaining("目标类型必须是 protobuf 生成消息类型");
@@ -44,9 +41,8 @@ class ProtobufPayloadExtractorProcessorTest {
 
     @Test
     void shouldFailWhenNoPayloadFieldCanBeExtracted() {
-        Compilation compilation = javac()
-                .withProcessors(new ProtobufPayloadExtractorProcessor())
-                .compile(emptyEnvelope(), markerForEmptyEnvelope());
+        Compilation compilation = javac().withProcessors(new ProtobufPayloadExtractorProcessor())
+            .compile(emptyEnvelope(), markerForEmptyEnvelope());
 
         assertThat(compilation).failed();
         assertThat(compilation).hadErrorContaining("未发现可提取的 oneof payload 字段");
@@ -159,4 +155,5 @@ class ProtobufPayloadExtractorProcessorTest {
                 }
                 """);
     }
+
 }

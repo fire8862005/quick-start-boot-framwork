@@ -17,10 +17,7 @@ public class RabbitmqAggregateTopologyConfiguration {
     public Declarables rabbitmqAggregateDeclarables() {
         TopicExchange exchange = new TopicExchange("reliable.message.demo.aggregate.exchange", true, false);
         Queue queue = new Queue("reliable.message.demo.aggregate.order-paid.queue", true);
-        return new Declarables(
-                exchange,
-                queue,
-                BindingBuilder.bind(queue).to(exchange).with("aggregate.order.*")
-        );
+        return new Declarables(exchange, queue, BindingBuilder.bind(queue).to(exchange).with("aggregate.order.*"));
     }
+
 }

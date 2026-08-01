@@ -44,7 +44,6 @@ public interface ConsumerStateStore {
 
     /**
      * 业务处理成功后按 claim owner 做条件完成，避免旧处理线程覆盖已被其他实例接管的 claim。
-     *
      * @return true 表示当前 owner 仍持有 claim 并完成状态切换
      */
     boolean markConsumerMessageConsumed(String id, String claimOwner);
@@ -58,28 +57,24 @@ public interface ConsumerStateStore {
 
     /**
      * 业务处理失败后按 claim owner 做条件失败标记，避免旧处理线程覆盖新 owner 的处理状态。
-     *
      * @return true 表示当前 owner 仍持有 claim 并完成状态切换
      */
     boolean markConsumerMessageFailed(String id, String claimOwner);
 
     /**
      * 业务处理仍在运行时刷新 claim 租约，避免长耗时处理被其他实例误接管。
-     *
      * @return true 表示当前 owner 仍持有 PROCESSING claim
      */
     boolean renewConsumerMessageClaim(String id, String claimOwner, Instant renewedAt);
 
     /**
      * 首次业务失败后，把 retry task、持久化 block 和 claim 等待态切换作为一个可恢复的交接单元完成。
-     *
      * @return true 表示三者已经全部成功；false 表示 claim owner 或状态不匹配，调用方不得提交当前 ack
      */
     boolean handoffConsumerMessageToRetry(ConsumerRetryHandoffCommand command);
 
     /**
      * 首次业务失败后把 claim 切到应用侧重试等待态，避免 MQ redelivery 在框架延迟重试前重复执行业务。
-     *
      * @return true 表示当前 owner 仍持有 claim 并完成状态切换
      */
     boolean markConsumerMessageRetryWaiting(String id, String claimOwner, Instant waitingAt);
@@ -87,8 +82,7 @@ public interface ConsumerStateStore {
     /**
      * 判断原消费 claim 是否仍处于应用侧重试等待态。
      * <p>
-     * 后台 retry 在真正执行业务前必须先确认该状态，避免 retry task 完成标记失败后，
-     * 租约过期又被重新抢占，从而对已经完成或已经停车的消息重复执行业务。
+     * 后台 retry 在真正执行业务前必须先确认该状态，避免 retry task 完成标记失败后， 租约过期又被重新抢占，从而对已经完成或已经停车的消息重复执行业务。
      */
     boolean isConsumerMessageRetryWaiting(String id);
 
@@ -99,21 +93,18 @@ public interface ConsumerStateStore {
 
     /**
      * 应用侧重试成功后把等待态 claim 标记为已消费。
-     *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 CONSUMED
      */
     boolean markConsumerMessageConsumedAfterRetry(String id, Instant completedAt);
 
     /**
      * 应用侧重试耗尽后把等待态 claim 标记为失败，继续保持 ack 阻断。
-     *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 FAILED
      */
     boolean markConsumerMessageFailedAfterRetry(String id, Instant failedAt);
 
     /**
      * 应用侧重试耗尽后把等待态 claim 标记为停车场状态。
-     *
      * @return true 表示状态从 RETRY_WAITING 成功切换到 PARKED
      */
     boolean parkConsumerMessageRecordAfterRetry(String id, ConsumerMessageRecord record, Instant parkedAt);
@@ -129,7 +120,6 @@ public interface ConsumerStateStore {
 
     /**
      * 按 claim owner 条件切换 PARKED，避免旧处理线程覆盖已被其他实例接管的 claim。
-     *
      * @return true 表示当前 owner 仍持有 claim 并完成 PARKED 状态切换
      */
     boolean parkConsumerMessageRecord(String id, String claimOwner, ConsumerMessageRecord record);
@@ -173,13 +163,10 @@ public interface ConsumerStateStore {
 
     /**
      * 尝试为停车记录获取一次人工回放执行权。
-     *
      * @return true 表示当前实例已成功拿到本次回放执行权
      */
-    default boolean tryAcquireParkedReplay(String parkedId,
-                                           String replayOwner,
-                                           Instant replayStartedAt,
-                                           Duration replayLockTimeout) {
+    default boolean tryAcquireParkedReplay(String parkedId, String replayOwner, Instant replayStartedAt,
+            Duration replayLockTimeout) {
         throw new UnsupportedOperationException("当前 ConsumerStateStore 未实现 tryAcquireParkedReplay");
     }
 
@@ -192,7 +179,6 @@ public interface ConsumerStateStore {
 
     /**
      * 在人工回放仍在执行时续租执行权，避免长回放被其他实例误接管。
-     *
      * @return true 表示当前实例仍持有本次回放执行权
      */
     default boolean renewParkedReplay(String parkedId, String replayOwner, Instant replayStartedAt) {
@@ -201,7 +187,6 @@ public interface ConsumerStateStore {
 
     /**
      * 把停车记录标记为已回放完成。
-     *
      * @return true 表示状态切换成功
      */
     default boolean markParkedRecordReplayed(String parkedId, String replayOwner, Instant replayedAt) {
@@ -211,9 +196,8 @@ public interface ConsumerStateStore {
     /**
      * 人工回放成功后，按停车记录和 claim 双状态 CAS 完成回放。
      * <p>
-     * 该方法必须只允许当前 replay owner 持有的 PARKED 记录，以及仍处于 PARKED 的原 claim 一起进入终态，
-     * 避免人工回放覆盖已经重新进入 retry/block/processing 的 claim。
-     *
+     * 该方法必须只允许当前 replay owner 持有的 PARKED 记录，以及仍处于 PARKED 的原 claim 一起进入终态， 避免人工回放覆盖已经重新进入
+     * retry/block/processing 的 claim。
      * @return true 表示 claim 和停车记录都已经完成终态切换
      */
     default boolean completeParkedReplay(String parkedId, String claimId, String replayOwner, Instant replayedAt) {
@@ -291,10 +275,8 @@ public interface ConsumerStateStore {
     /**
      * 查询当前 listener/group/topic/partition 上仍会阻断后续消费推进的最早阻断记录。
      */
-    Optional<ConsumerBlockRecord> findBlockingConsumerBlockRecord(String listenerId,
-                                                                  String groupId,
-                                                                  String topic,
-                                                                  Integer partition);
+    Optional<ConsumerBlockRecord> findBlockingConsumerBlockRecord(String listenerId, String groupId, String topic,
+            Integer partition);
 
     /**
      * retry 成功或停车后删除阻断记录，让传输层可以恢复后续提交。
@@ -343,4 +325,5 @@ public interface ConsumerStateStore {
     default Optional<ConsumerCommitRecord> findLatestAckedConsumerCommit(String topic, int partition, String group) {
         return Optional.empty();
     }
+
 }

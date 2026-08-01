@@ -18,4 +18,5 @@ public interface ProtocolDefinition {
     default boolean shouldCloseAfterErrorWrite() {
         return false;
     }
+
 }

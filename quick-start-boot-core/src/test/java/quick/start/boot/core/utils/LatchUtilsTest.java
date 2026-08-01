@@ -56,7 +56,8 @@ class LatchUtilsTest {
             assertThat(result).isFalse();
 
             releaseSignal.incrementAndGet();
-        } finally {
+        }
+        finally {
             executorService.shutdown();
             assertThat(executorService.awaitTermination(2, TimeUnit.SECONDS)).isTrue();
         }
@@ -74,10 +75,12 @@ class LatchUtilsTest {
         Thread.currentThread().interrupt();
         try {
             assertThat(LatchUtils.waitFor(1, TimeUnit.SECONDS)).isFalse();
-        } finally {
+        }
+        finally {
             Thread.interrupted();
         }
 
         assertThat(handledCount.get()).isEqualTo(1);
     }
+
 }

@@ -56,13 +56,8 @@ class ReliableMessageNormalizerTest {
         ReliableMessageNormalizer normalizer = newNormalizer("order-service");
         SamplePayload payload = new SamplePayload("created", 7);
         ReliableMessage<SamplePayload> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", " ", payload);
-        message.setHeader(new ReliableMessageHeader(
-                "message-1",
-                " ",
-                " ",
-                "127.0.0.1",
-                Instant.parse("2026-03-23T00:00:00Z")
-        ));
+        message.setHeader(
+                new ReliableMessageHeader("message-1", " ", " ", "127.0.0.1", Instant.parse("2026-03-23T00:00:00Z")));
         message.setDigest("existing-digest");
 
         ReliableMessage<?> normalized = normalizer.normalize(message);
@@ -74,13 +69,8 @@ class ReliableMessageNormalizerTest {
         assertThat(normalized.getDigest()).isEqualTo("existing-digest");
         assertThat(normalized.getMessageKey()).isEqualTo("message-1");
         assertThat(normalized.getPayload()).isSameAs(payload);
-        assertThat(normalized.getHeader()).isEqualTo(new ReliableMessageHeader(
-                "message-1",
-                "message-1",
-                "order-service",
-                "127.0.0.1",
-                Instant.parse("2026-03-23T00:00:00Z")
-        ));
+        assertThat(normalized.getHeader()).isEqualTo(new ReliableMessageHeader("message-1", "message-1",
+                "order-service", "127.0.0.1", Instant.parse("2026-03-23T00:00:00Z")));
     }
 
     private int countOccurrences(String text, String pattern) {
@@ -97,9 +87,7 @@ class ReliableMessageNormalizerTest {
         ReliableMessageMapper messageMapper = messageMapper();
         return new ReliableMessageNormalizer(
                 new ReliableMessageDigestGenerator(JsonObjectMapperFactory.createDefaultMapper(), messageMapper),
-                messageMapper,
-                sourceSystem
-        );
+                messageMapper, sourceSystem);
     }
 
     private ReliableMessageMapper messageMapper() {
@@ -108,4 +96,5 @@ class ReliableMessageNormalizerTest {
 
     private record SamplePayload(String name, int quantity) {
     }
+
 }

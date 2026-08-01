@@ -10,7 +10,6 @@ public interface ReliableMessageObservationCollector {
 
     /**
      * 开始一条发送观测。
-     *
      * @param context 发送观测上下文
      * @return 观测作用域
      */
@@ -20,7 +19,6 @@ public interface ReliableMessageObservationCollector {
 
     /**
      * 开始一条消费观测。
-     *
      * @param context 消费观测上下文
      * @return 观测作用域
      */
@@ -30,7 +28,6 @@ public interface ReliableMessageObservationCollector {
 
     /**
      * 开始一条补偿观测。
-     *
      * @param context 补偿观测上下文
      * @return 观测作用域
      */
@@ -40,8 +37,7 @@ public interface ReliableMessageObservationCollector {
 
     /**
      * 记录一次补偿扫描。
-     *
-     * @param provider       provider 名称
+     * @param provider provider 名称
      * @param candidateCount 本轮候选数量
      */
     default void recordCompensationScan(String provider, int candidateCount) {
@@ -49,22 +45,20 @@ public interface ReliableMessageObservationCollector {
 
     /**
      * 记录一次死信迁移。
-     *
      * @param provider provider 名称
-     * @param topic    topic
-     * @param type     业务类型
-     * @param subtype  业务子类型
+     * @param topic topic
+     * @param type 业务类型
+     * @param subtype 业务子类型
      */
     default void recordDeadLetter(String provider, String topic, String type, String subtype) {
     }
 
     /**
      * 记录一次消费停车。
-     *
      * @param provider provider 名称
-     * @param topic    topic
-     * @param type     业务类型
-     * @param subtype  业务子类型
+     * @param topic topic
+     * @param type 业务类型
+     * @param subtype 业务子类型
      */
     default void recordParked(String provider, String topic, String type, String subtype) {
     }
@@ -80,4 +74,5 @@ public interface ReliableMessageObservationCollector {
      */
     default void recordParkedReplayFail(String provider, String topic, String type, String subtype) {
     }
+
 }

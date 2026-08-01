@@ -13,8 +13,11 @@ import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
  * MQTT V3 简单秒级限流拦截器。
  */
 public class MqttV3RateLimitInterceptor implements MqttV3InboundInterceptor {
+
     private final MqttV3Properties properties;
+
     private final AtomicLong windowSecond = new AtomicLong(-1);
+
     private final AtomicInteger counter = new AtomicInteger();
 
     public MqttV3RateLimitInterceptor(MqttV3Properties properties) {
@@ -39,8 +42,10 @@ public class MqttV3RateLimitInterceptor implements MqttV3InboundInterceptor {
         }
         int current = counter.incrementAndGet();
         if (current > max) {
-            throw new MqttException("MQTT_V3_RATE_LIMITED", MqttExceptionCategory.PROTOCOL, true, "MQTT V3 入站消息超过限流阈值", null, Map.of("topic", envelope.topic(), "maxMessagesPerSecond", max));
+            throw new MqttException("MQTT_V3_RATE_LIMITED", MqttExceptionCategory.PROTOCOL, true, "MQTT V3 入站消息超过限流阈值",
+                    null, Map.of("topic", envelope.topic(), "maxMessagesPerSecond", max));
         }
         return envelope;
     }
+
 }

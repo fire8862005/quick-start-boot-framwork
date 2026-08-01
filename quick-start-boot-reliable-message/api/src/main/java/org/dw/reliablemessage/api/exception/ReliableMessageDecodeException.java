@@ -10,4 +10,5 @@ public class ReliableMessageDecodeException extends ReliableMessageException {
     public ReliableMessageDecodeException(String message, Throwable cause, Map<String, Object> context) {
         super("reliable-message.decode", message, cause, false, context);
     }
+
 }

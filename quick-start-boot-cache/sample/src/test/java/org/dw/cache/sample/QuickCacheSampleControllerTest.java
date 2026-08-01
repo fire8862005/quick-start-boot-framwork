@@ -52,66 +52,57 @@ class QuickCacheSampleControllerTest {
     @Test
     void shouldExposeSummaryAndAnnotationCacheEndpoints() throws Exception {
         mockMvc.perform(get("/sample/cache/summary"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sampleName").value("quick-cache-sample"))
-                .andExpect(jsonPath("$.policies[0]").value("default"));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sampleName").value("quick-cache-sample"))
+            .andExpect(jsonPath("$.policies[0]").value("default"));
 
         mockMvc.perform(get("/sample/cache/users/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1))
-                .andExpect(jsonPath("$.name").value("alice"));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(1))
+            .andExpect(jsonPath("$.name").value("alice"));
 
-        mockMvc.perform(get("/sample/cache/users/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1));
+        mockMvc.perform(get("/sample/cache/users/1")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1));
 
         MvcResult asyncResult = mockMvc.perform(get("/sample/cache/users/1/async"))
-                .andExpect(status().isOk())
-                .andReturn();
+            .andExpect(status().isOk())
+            .andReturn();
 
-        mockMvc.perform(asyncDispatch(asyncResult))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1));
+        mockMvc.perform(asyncDispatch(asyncResult)).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(1));
 
         mockMvc.perform(post("/sample/cache/users/10").param("name", "zora"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(10))
-                .andExpect(jsonPath("$.name").value("zora"));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(10))
+            .andExpect(jsonPath("$.name").value("zora"));
 
         mockMvc.perform(delete("/sample/cache/users/10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(10));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(10));
     }
 
     @Test
     void shouldExposeGatewayAndEventEndpoints() throws Exception {
         mockMvc.perform(get("/sample/cache/stocks/1001"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.skuId").value(1001))
-                .andExpect(jsonPath("$.stock").value(18));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.skuId").value(1001))
+            .andExpect(jsonPath("$.stock").value(18));
 
         mockMvc.perform(get("/sample/cache/stocks/1001/peek"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.skuId").value(1001));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.skuId").value(1001));
 
-        mockMvc.perform(post("/sample/cache/stocks/1001")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"stock":66}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.stock").value(66));
+        mockMvc.perform(post("/sample/cache/stocks/1001").contentType(MediaType.APPLICATION_JSON).content("""
+                {"stock":66}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.stock").value(66));
 
         mockMvc.perform(delete("/sample/cache/stocks/1001"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.skuId").value(1001));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.skuId").value(1001));
 
-        mockMvc.perform(get("/sample/cache/events"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray());
+        mockMvc.perform(get("/sample/cache/events")).andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
 
         mockMvc.perform(delete("/sample/cache/events"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("已清空最近缓存事件记录"));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.message").value("已清空最近缓存事件记录"));
     }
+
 }

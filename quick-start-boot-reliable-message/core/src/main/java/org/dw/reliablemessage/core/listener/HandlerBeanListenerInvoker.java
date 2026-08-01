@@ -10,6 +10,7 @@ import org.springframework.context.ApplicationContext;
 public class HandlerBeanListenerInvoker implements ListenerInvoker {
 
     private final ApplicationContext applicationContext;
+
     private final String beanName;
 
     public HandlerBeanListenerInvoker(ApplicationContext applicationContext, String beanName) {
@@ -23,4 +24,5 @@ public class HandlerBeanListenerInvoker implements ListenerInvoker {
         ReliableMessageHandler<?> handler = applicationContext.getBean(beanName, ReliableMessageHandler.class);
         ((ReliableMessageHandler<Object>) handler).handle((ReliableMessage<Object>) message);
     }
+
 }

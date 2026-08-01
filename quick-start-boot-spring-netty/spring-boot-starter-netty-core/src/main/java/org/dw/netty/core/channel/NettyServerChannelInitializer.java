@@ -21,14 +21,15 @@ import lombok.extern.slf4j.Slf4j;
 public class NettyServerChannelInitializer extends ChannelInitializer<SocketChannel> {
 
     private final ProtocolDefinitionRegistry protocolDefinitionRegistry;
+
     private final ProtocolRuntimeContext protocolRuntimeContext;
+
     private final NettyProperties nettyProperties;
+
     private final TransportChannelConfigurator transportChannelConfigurator;
 
-    public NettyServerChannelInitializer(
-            ProtocolDefinitionRegistry protocolDefinitionRegistry,
-            ProtocolRuntimeContext protocolRuntimeContext,
-            NettyProperties nettyProperties,
+    public NettyServerChannelInitializer(ProtocolDefinitionRegistry protocolDefinitionRegistry,
+            ProtocolRuntimeContext protocolRuntimeContext, NettyProperties nettyProperties,
             TransportChannelConfigurator transportChannelConfigurator) {
         this.protocolDefinitionRegistry = protocolDefinitionRegistry;
         this.protocolRuntimeContext = protocolRuntimeContext;
@@ -48,7 +49,8 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
         String protocolName = resolveProtocolName();
         if (ProtocolNames.isReservedProtocol(protocolName)) {
             // 预留协议名只允许作为占位，不允许直接运行。
-            throw new IllegalStateException("Protocol is reserved only and has no runnable definition: " + protocolName);
+            throw new IllegalStateException(
+                    "Protocol is reserved only and has no runnable definition: " + protocolName);
         }
 
         ProtocolDefinition definition = protocolDefinitionRegistry.getDefinition(protocolName);
@@ -67,4 +69,5 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
         }
         return ProtocolNames.STRING;
     }
+
 }

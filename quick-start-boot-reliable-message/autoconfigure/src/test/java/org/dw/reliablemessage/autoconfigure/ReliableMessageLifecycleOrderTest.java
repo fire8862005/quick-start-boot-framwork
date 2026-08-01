@@ -38,21 +38,16 @@ class ReliableMessageLifecycleOrderTest {
         properties.getConsumer().setAutoStartup(true);
         properties.getCompensation().setEnabled(true);
         properties.getCompensation().setScanInterval(Duration.ofSeconds(1));
-        ListenerRegistry listenerRegistry = new ListenerRegistry(List.of(new RegisteredListener(
-                ListenerDefinition.forHandler("handler-order", String.class)
-                        .id("handler-order")
-                        .topic("topic-order")
-                        .group("group-order")
-                        .build(),
-                message -> {
-                }
-        )));
+        ListenerRegistry listenerRegistry = new ListenerRegistry(
+                List.of(new RegisteredListener(ListenerDefinition.forHandler("handler-order", String.class)
+                    .id("handler-order")
+                    .topic("topic-order")
+                    .group("group-order")
+                    .build(), message -> {
+                    })));
 
-        ReliableMessageListenerRegistrar registrar = new ReliableMessageListenerRegistrar(
-                context,
-                properties,
-                new KafkaConfiguredSubscriptionResolver(properties, context.getEnvironment())
-        ) {
+        ReliableMessageListenerRegistrar registrar = new ReliableMessageListenerRegistrar(context, properties,
+                new KafkaConfiguredSubscriptionResolver(properties, context.getEnvironment())) {
             @Override
             public void afterSingletonsInstantiated() {
                 super.afterSingletonsInstantiated();
@@ -66,8 +61,10 @@ class ReliableMessageLifecycleOrderTest {
         };
 
         @SuppressWarnings("unchecked")
-        org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate = mock(org.springframework.kafka.core.KafkaTemplate.class);
-        KafkaReliableMessageProducerLifecycle producerLifecycle = new KafkaReliableMessageProducerLifecycle(kafkaTemplate) {
+        org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate = mock(
+                org.springframework.kafka.core.KafkaTemplate.class);
+        KafkaReliableMessageProducerLifecycle producerLifecycle = new KafkaReliableMessageProducerLifecycle(
+                kafkaTemplate) {
             @Override
             public synchronized void start() {
                 events.add("producer.start");
@@ -92,7 +89,8 @@ class ReliableMessageLifecycleOrderTest {
             return null;
         }).when(orchestrator).stop();
         when(orchestrator.isRunning()).thenAnswer(invocation -> consumerRunning.get());
-        ReliableMessageConsumerLifecycle consumerLifecycle = new ReliableMessageConsumerLifecycle(registrar, orchestrator, properties) {
+        ReliableMessageConsumerLifecycle consumerLifecycle = new ReliableMessageConsumerLifecycle(registrar,
+                orchestrator, properties) {
             @Override
             public synchronized void start() {
                 events.add("consumer.start");
@@ -112,12 +110,9 @@ class ReliableMessageLifecycleOrderTest {
         @SuppressWarnings("unchecked")
         ScheduledFuture<?> scheduledFuture = mock(ScheduledFuture.class);
         doReturn(scheduledFuture).when(scheduler)
-                .scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
+            .scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         ReliableMessageCompensationLifecycle compensationLifecycle = new ReliableMessageCompensationLifecycle(
-                compensationService,
-                scheduler,
-                properties
-        ) {
+                compensationService, scheduler, properties) {
             @Override
             public synchronized void start() {
                 events.add("compensation.start");
@@ -138,19 +133,11 @@ class ReliableMessageLifecycleOrderTest {
 
         context.refresh();
 
-        assertThat(events).containsSubsequence(
-                "registrar",
-                "producer.start",
-                "consumer.start",
-                "compensation.start"
-        );
+        assertThat(events).containsSubsequence("registrar", "producer.start", "consumer.start", "compensation.start");
 
         context.close();
 
-        assertThat(events).containsSubsequence(
-                "compensation.stop",
-                "consumer.stop",
-                "producer.stop"
-        );
+        assertThat(events).containsSubsequence("compensation.stop", "consumer.stop", "producer.stop");
     }
+
 }

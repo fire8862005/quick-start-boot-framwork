@@ -12,4 +12,5 @@ public class JsonSubtypeRegistrationException extends JsonConfigurationException
     public JsonSubtypeRegistrationException(String message, Throwable cause) {
         super(message, cause);
     }
+
 }

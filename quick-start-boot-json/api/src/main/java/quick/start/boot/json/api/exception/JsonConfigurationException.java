@@ -12,4 +12,5 @@ public class JsonConfigurationException extends JsonException {
     public JsonConfigurationException(String message, Throwable cause) {
         super("JSON_CONFIGURATION_ERROR", message, cause);
     }
+
 }

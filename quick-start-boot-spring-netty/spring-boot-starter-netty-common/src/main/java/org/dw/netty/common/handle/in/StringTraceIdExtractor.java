@@ -16,7 +16,8 @@ public class StringTraceIdExtractor extends AbstractTraceContextHandler {
         if (msg instanceof String) {
             // 尝试所有方式提取
             String traceId = extractFromKV((String) msg);
-            if (traceId == null) traceId = extractFromPrefix((String) msg);
+            if (traceId == null)
+                traceId = extractFromPrefix((String) msg);
 
             if (traceId != null && !traceId.isEmpty()) {
                 return traceId;
@@ -48,4 +49,5 @@ public class StringTraceIdExtractor extends AbstractTraceContextHandler {
         }
         return null;
     }
+
 }

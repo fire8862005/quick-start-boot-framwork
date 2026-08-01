@@ -7,7 +7,6 @@ public interface DistributedExecutionLock {
 
     /**
      * 尝试获取锁。
-     *
      * @param lockName 锁名称
      * @param waitMillis 等待时间
      * @param leaseMillis 租约时间
@@ -17,7 +16,6 @@ public interface DistributedExecutionLock {
 
     /**
      * 为当前线程已持有的锁续租。
-     *
      * @param lockName 锁名称
      * @param leaseMillis 新租约时间
      * @return true 表示续租成功，false 表示当前线程已不再持有该锁
@@ -28,8 +26,8 @@ public interface DistributedExecutionLock {
 
     /**
      * 释放锁。
-     *
      * @param lockName 锁名称
      */
     void unlock(String lockName);
+
 }

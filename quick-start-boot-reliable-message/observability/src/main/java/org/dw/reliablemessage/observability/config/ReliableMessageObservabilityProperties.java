@@ -20,4 +20,5 @@ public class ReliableMessageObservabilityProperties {
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
+
 }

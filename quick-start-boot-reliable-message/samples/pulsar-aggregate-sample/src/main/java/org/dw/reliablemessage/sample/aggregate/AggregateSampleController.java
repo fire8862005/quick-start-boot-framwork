@@ -19,10 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AggregateSampleController {
 
     private final ReliableMessageGateway reliableMessageGateway;
+
     private final AggregateSampleStateStore stateStore;
 
     public AggregateSampleController(ReliableMessageGateway reliableMessageGateway,
-                                     AggregateSampleStateStore stateStore) {
+            AggregateSampleStateStore stateStore) {
         this.reliableMessageGateway = reliableMessageGateway;
         this.stateStore = stateStore;
     }
@@ -33,7 +34,8 @@ public class AggregateSampleController {
     }
 
     @PostMapping("/send/order-paid")
-    public ReliableMessageSendResult sendOrderPaid(@RequestBody AggregateOrderPaidListener.AggregateOrderPaidPayload payload) {
+    public ReliableMessageSendResult sendOrderPaid(
+            @RequestBody AggregateOrderPaidListener.AggregateOrderPaidPayload payload) {
         return reliableMessageGateway.sendSync("aggregateOrderPaid", payload.orderNo(), payload);
     }
 
@@ -41,4 +43,5 @@ public class AggregateSampleController {
     public List<String> events() {
         return stateStore.snapshot();
     }
+
 }

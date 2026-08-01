@@ -23,7 +23,9 @@ import lombok.extern.slf4j.Slf4j;
 public class DefaultNettyMessageService implements NettyMessageService {
 
     private final ConnectionRegistrationService connectionRegistrationService;
+
     private final ConnectionMessagingService connectionMessagingService;
+
     private final ConnectionAliasRegistry connectionAliasRegistry;
 
     @Override
@@ -51,7 +53,8 @@ public class DefaultNettyMessageService implements NettyMessageService {
     public void sendMessage(String connectionId, Message message) {
         try {
             connectionMessagingService.sendMessage(connectionId, message);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("发送消息失败: target={}, messageId={}", connectionId, message.getId(), e);
         }
     }
@@ -60,15 +63,15 @@ public class DefaultNettyMessageService implements NettyMessageService {
     public void sendMessageByAlias(String aliasNamespace, String alias, Message message) {
         String resolvedConnectionId = connectionAliasRegistry.resolveConnectionId(aliasNamespace, alias);
         if (resolvedConnectionId == null || resolvedConnectionId.isBlank()) {
-            log.warn("发送消息失败: 未找到别名映射, namespace={}, alias={}, messageId={}",
-                    aliasNamespace, alias, message.getId());
+            log.warn("发送消息失败: 未找到别名映射, namespace={}, alias={}, messageId={}", aliasNamespace, alias, message.getId());
             return;
         }
         try {
             connectionMessagingService.sendMessage(resolvedConnectionId, message);
-        } catch (Exception e) {
-            log.error("按别名发送消息失败: namespace={}, alias={}, resolvedTarget={}, messageId={}",
-                    aliasNamespace, alias, resolvedConnectionId, message.getId(), e);
+        }
+        catch (Exception e) {
+            log.error("按别名发送消息失败: namespace={}, alias={}, resolvedTarget={}, messageId={}", aliasNamespace, alias,
+                    resolvedConnectionId, message.getId(), e);
         }
     }
 
@@ -76,9 +79,9 @@ public class DefaultNettyMessageService implements NettyMessageService {
     public void sendMessageToMultipleByIds(List<String> connectionIds, Message message) {
         try {
             connectionMessagingService.sendToMultipleByIds(connectionIds, message);
-        } catch (Exception e) {
-            log.error("批量发送消息失败: targets={}, messageId={}",
-                    connectionIds.size(), message.getId(), e);
+        }
+        catch (Exception e) {
+            log.error("批量发送消息失败: targets={}, messageId={}", connectionIds.size(), message.getId(), e);
         }
     }
 
@@ -86,9 +89,9 @@ public class DefaultNettyMessageService implements NettyMessageService {
     public void broadcastMessage(Message message) {
         try {
             connectionMessagingService.broadcast(message);
-            log.debug("广播消息: messageId={}, messageType={}",
-                    message.getId(), message.getMessageType().getSimpleName());
-        } catch (Exception e) {
+            log.debug("广播消息: messageId={}, messageType={}", message.getId(), message.getMessageType().getSimpleName());
+        }
+        catch (Exception e) {
             log.error("广播消息失败: messageId={}", message.getId(), e);
         }
     }
@@ -107,4 +110,5 @@ public class DefaultNettyMessageService implements NettyMessageService {
     public Map<String, Object> getConnectionStatistics() {
         return connectionMessagingService.getConnectionStatistics();
     }
+
 }

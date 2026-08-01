@@ -10,17 +10,17 @@ import reactor.core.publisher.Mono;
 
 class ReactiveRefreshCoordinatorTest {
 
-	@Test
-	void shouldTrackManagedRefreshAndDisposeOnClose() {
-		ReactiveRefreshCoordinator coordinator = new ReactiveRefreshCoordinator((key, cooldown) -> true);
+    @Test
+    void shouldTrackManagedRefreshAndDisposeOnClose() {
+        ReactiveRefreshCoordinator coordinator = new ReactiveRefreshCoordinator((key, cooldown) -> true);
 
-		assertThat(coordinator.submit("users:42", Duration.ofSeconds(1), Mono.empty())).isTrue();
-		assertThat(coordinator.submittedCount()).isEqualTo(1);
-		assertThat(coordinator.succeededCount()).isEqualTo(1);
-		assertThat(coordinator.activeCount()).isZero();
+        assertThat(coordinator.submit("users:42", Duration.ofSeconds(1), Mono.empty())).isTrue();
+        assertThat(coordinator.submittedCount()).isEqualTo(1);
+        assertThat(coordinator.succeededCount()).isEqualTo(1);
+        assertThat(coordinator.activeCount()).isZero();
 
-		coordinator.close();
-		assertThat(coordinator.isClosed()).isTrue();
-	}
+        coordinator.close();
+        assertThat(coordinator.isClosed()).isTrue();
+    }
 
 }

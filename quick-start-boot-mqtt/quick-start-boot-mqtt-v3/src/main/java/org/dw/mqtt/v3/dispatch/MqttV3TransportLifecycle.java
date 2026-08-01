@@ -10,8 +10,11 @@ import org.dw.mqtt.v3.model.MqttV3Subscription;
  * MQTT V3 入站生命周期管理器。
  */
 public class MqttV3TransportLifecycle implements SmartLifecycle {
+
     private final MqttV3RawClient rawClient;
+
     private final MqttV3Properties properties;
+
     private volatile boolean running;
 
     public MqttV3TransportLifecycle(MqttV3RawClient rawClient, MqttV3Properties properties) {
@@ -25,9 +28,11 @@ public class MqttV3TransportLifecycle implements SmartLifecycle {
             return;
         }
         if (properties.getInbound().isEnabled()) {
-            List<MqttV3Subscription> subscriptions = properties.getInbound().getSubscriptions().stream()
-                    .map(each -> new MqttV3Subscription(each.getTopic(), each.getQos()))
-                    .toList();
+            List<MqttV3Subscription> subscriptions = properties.getInbound()
+                .getSubscriptions()
+                .stream()
+                .map(each -> new MqttV3Subscription(each.getTopic(), each.getQos()))
+                .toList();
             rawClient.subscribe(subscriptions);
         }
         running = true;
@@ -56,4 +61,5 @@ public class MqttV3TransportLifecycle implements SmartLifecycle {
     public int getPhase() {
         return Integer.MAX_VALUE;
     }
+
 }

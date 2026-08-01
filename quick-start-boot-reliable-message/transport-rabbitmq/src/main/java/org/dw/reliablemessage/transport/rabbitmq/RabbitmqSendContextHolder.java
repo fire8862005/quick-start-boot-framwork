@@ -26,4 +26,5 @@ public final class RabbitmqSendContextHolder {
 
     public record RabbitmqSendContext(Map<String, String> headers) {
     }
+
 }

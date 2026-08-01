@@ -10,15 +10,15 @@ import io.netty.handler.codec.ByteToMessageDecoder;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 将 Raw Binary 帧解码为 byte[]
- * 输入帧格式: [Magic:2B][Length:4B][Payload:N]
- * 输出: byte[]
+ * 将 Raw Binary 帧解码为 byte[] 输入帧格式: [Magic:2B][Length:4B][Payload:N] 输出: byte[]
  */
 @Slf4j
 public class RawBinaryDecoder extends ByteToMessageDecoder {
 
     private static final byte MAGIC_0 = (byte) 0xB1;
+
     private static final byte MAGIC_1 = (byte) 0xB2;
+
     private static final int DEFAULT_MAX_FRAME_LENGTH = 1024 * 1024;
 
     private final int maxFrameLength;
@@ -36,7 +36,8 @@ public class RawBinaryDecoder extends ByteToMessageDecoder {
 
     @Override
     protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) {
-        if (in.readableBytes() < 6) return; // 至少魔数+长度
+        if (in.readableBytes() < 6)
+            return; // 至少魔数+长度
 
         int readerIndex = in.readerIndex();
         if (in.getByte(readerIndex) != MAGIC_0 || in.getByte(readerIndex + 1) != MAGIC_1) {
@@ -64,7 +65,6 @@ public class RawBinaryDecoder extends ByteToMessageDecoder {
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -75,4 +75,5 @@ public class RawBinaryDecoder extends ByteToMessageDecoder {
         });
         ctx.fireExceptionCaught(cause);
     }
+
 }

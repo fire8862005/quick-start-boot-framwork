@@ -13,4 +13,5 @@ class ReliableMessageProvidersTest {
         assertThat(ReliableMessageProviders.RABBITMQ).isEqualTo("rabbitmq");
         assertThat(ReliableMessageProviders.ROCKETMQ).isEqualTo("rocketmq");
     }
+
 }

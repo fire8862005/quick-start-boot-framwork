@@ -27,39 +27,28 @@ class SampleSessionServiceTest {
 
     @Test
     void shouldRegisterLoginSessionAndRefreshBusinessAliases() {
-        UserSession previousSession = sampleSessionService.registerMockSession(
-                "dw", "web", "1.0.0", "device-old");
+        UserSession previousSession = sampleSessionService.registerMockSession("dw", "web", "1.0.0", "device-old");
         clearInvocations(nettyMessageService);
 
-        UserSession session = sampleSessionService.registerLoginSession(
-                "dw", "conn-1", "web", "1.0.1", "device-new");
+        UserSession session = sampleSessionService.registerLoginSession("dw", "conn-1", "web", "1.0.1", "device-new");
 
         assertThat(session.getUsername()).isEqualTo("dw");
         assertThat(session.getClientVersion()).isEqualTo("1.0.1");
         assertThat(session.getSessionId()).isNotEqualTo(previousSession.getSessionId());
-        verify(nettyMessageService).unbindConnectionAlias(
-                SampleConnectionAliasNamespaces.SESSION_ID,
+        verify(nettyMessageService).unbindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID,
                 previousSession.getSessionId());
-        verify(nettyMessageService).bindConnectionAlias(
-                SampleConnectionAliasNamespaces.USERNAME,
-                "dw",
-                "conn-1");
-        verify(nettyMessageService).bindConnectionAlias(
-                SampleConnectionAliasNamespaces.SESSION_ID,
-                session.getSessionId(),
-                "conn-1");
+        verify(nettyMessageService).bindConnectionAlias(SampleConnectionAliasNamespaces.USERNAME, "dw", "conn-1");
+        verify(nettyMessageService).bindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID,
+                session.getSessionId(), "conn-1");
     }
 
     @Test
     void shouldRegisterMockSessionWithoutBindingAliases() {
-        UserSession session = sampleSessionService.registerMockSession(
-                "dw", "web", "1.0.0", "test-device");
+        UserSession session = sampleSessionService.registerMockSession("dw", "web", "1.0.0", "test-device");
 
         assertThat(session.getUsername()).isEqualTo("dw");
         assertThat(session.getClientType()).isEqualTo("web");
-        verify(nettyMessageService, never()).bindConnectionAlias(
-                SampleConnectionAliasNamespaces.USERNAME,
-                "dw",
+        verify(nettyMessageService, never()).bindConnectionAlias(SampleConnectionAliasNamespaces.USERNAME, "dw",
                 "conn-1");
     }
 
@@ -83,9 +72,7 @@ class SampleSessionServiceTest {
         boolean sent = sampleSessionService.sendMessageToUser(session.getUsername(), response);
 
         assertThat(sent).isTrue();
-        verify(nettyMessageService).sendMessageByAlias(
-                SampleConnectionAliasNamespaces.USERNAME,
-                session.getUsername(),
+        verify(nettyMessageService).sendMessageByAlias(SampleConnectionAliasNamespaces.USERNAME, session.getUsername(),
                 response);
     }
 
@@ -100,8 +87,8 @@ class SampleSessionServiceTest {
 
     @Test
     void shouldLogoutAndClearBusinessAliases() {
-        UserSession registeredSession = sampleSessionService.registerLoginSession(
-                "dw", "conn-1", "web", "1.0.0", "device-1");
+        UserSession registeredSession = sampleSessionService.registerLoginSession("dw", "conn-1", "web", "1.0.0",
+                "device-1");
         clearInvocations(nettyMessageService);
 
         UserSession session = sampleSessionService.logout("dw");
@@ -109,7 +96,8 @@ class SampleSessionServiceTest {
         assertThat(session).isSameAs(registeredSession);
         assertThat(sampleSessionService.isUserOnline("dw")).isFalse();
         verify(nettyMessageService).unbindConnectionAlias(SampleConnectionAliasNamespaces.USERNAME, "dw");
-        verify(nettyMessageService).unbindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID, registeredSession.getSessionId());
+        verify(nettyMessageService).unbindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID,
+                registeredSession.getSessionId());
     }
 
     @Test
@@ -134,9 +122,7 @@ class SampleSessionServiceTest {
 
         sampleSessionService.sendMessageToClient("client-1", response);
 
-        verify(nettyMessageService).sendMessageByAlias(
-                SampleConnectionAliasNamespaces.CLIENT_ID,
-                "client-1",
-                response);
+        verify(nettyMessageService).sendMessageByAlias(SampleConnectionAliasNamespaces.CLIENT_ID, "client-1", response);
     }
+
 }

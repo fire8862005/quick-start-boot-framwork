@@ -14,15 +14,12 @@ import org.springframework.util.CollectionUtils;
 
 import quick.start.boot.core.utils.ClassUtil;
 
-
 public abstract class AbstractBeanContainer<T> implements BeanContainer<T>, ApplicationContextAware, InitializingBean {
 
     protected ApplicationContext applicationContext;
 
     /**
-     * 同一个接口，多个实现类，Map中存放是单一实现类的映射关系
-     * key-value beanMap
-     * Key（自定义）和实现类一对一映射
+     * 同一个接口，多个实现类，Map中存放是单一实现类的映射关系 key-value beanMap Key（自定义）和实现类一对一映射
      */
     protected Map<String, T> beanMap;
 
@@ -64,5 +61,5 @@ public abstract class AbstractBeanContainer<T> implements BeanContainer<T>, Appl
     public void setApplicationContext(@NonNull ApplicationContext applicationContext) throws BeansException {
         this.applicationContext = applicationContext;
     }
-}
 
+}

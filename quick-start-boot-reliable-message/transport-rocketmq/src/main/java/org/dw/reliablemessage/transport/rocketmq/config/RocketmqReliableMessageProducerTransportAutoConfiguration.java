@@ -23,7 +23,8 @@ import org.springframework.context.annotation.Bean;
  */
 @AutoConfiguration
 @AutoConfigureAfter(name = "org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration")
-@ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.producer.ReliableMessageRocketmqProducerStarterMarker")
+@ConditionalOnClass(
+        name = "org.dw.reliablemessage.starter.rocketmq.producer.ReliableMessageRocketmqProducerStarterMarker")
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RocketmqReliableMessageProducerTransportAutoConfiguration {
 
@@ -31,16 +32,18 @@ public class RocketmqReliableMessageProducerTransportAutoConfiguration {
     @ConditionalOnBean(RocketMQTemplate.class)
     @ConditionalOnMissingBean
     public MessageTransportSender reliableRocketmqTransportSender(RocketMQTemplate rocketMQTemplate,
-                                                                  ReliableMessageDigestGenerator digestGenerator,
-                                                                  ObjectProvider<RocketmqProducerMessageHook> hooks,
-                                                                  ReliableMessageTraceContextBridge traceContextBridge) {
-        return new RocketmqMessageTransportSender(rocketMQTemplate, digestGenerator, hooks.orderedStream().toList(), traceContextBridge);
+            ReliableMessageDigestGenerator digestGenerator, ObjectProvider<RocketmqProducerMessageHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
+        return new RocketmqMessageTransportSender(rocketMQTemplate, digestGenerator, hooks.orderedStream().toList(),
+                traceContextBridge);
     }
 
     @Bean
     @ConditionalOnBean(ReliableMessageGateway.class)
     @ConditionalOnMissingBean
-    public RocketmqReliableMessageOperations rocketmqReliableMessageOperations(ReliableMessageGateway reliableMessageGateway) {
+    public RocketmqReliableMessageOperations rocketmqReliableMessageOperations(
+            ReliableMessageGateway reliableMessageGateway) {
         return new DefaultRocketmqReliableMessageOperations(reliableMessageGateway);
     }
+
 }

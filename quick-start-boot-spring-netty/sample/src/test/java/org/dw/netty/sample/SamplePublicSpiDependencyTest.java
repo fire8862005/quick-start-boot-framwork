@@ -18,8 +18,7 @@ import org.junit.jupiter.api.Test;
  */
 class SamplePublicSpiDependencyTest {
 
-    private static final List<String> FORBIDDEN_IMPORT_PREFIXES = List.of(
-            "import org.dw.netty." + "common.",
+    private static final List<String> FORBIDDEN_IMPORT_PREFIXES = List.of("import org.dw.netty." + "common.",
             "import org.dw.netty." + "core.");
 
     @Test
@@ -36,7 +35,8 @@ class SamplePublicSpiDependencyTest {
                 Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleCustomProtocolProfileTest.java"),
                 Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleStringProtocolProfileTest.java"),
                 Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleBinaryProtocolProfileTest.java"),
-                Path.of("src", "test", "java", "org", "dw", "netty", "sample", "SampleProtobufProtocolProfileTest.java"));
+                Path.of("src", "test", "java", "org", "dw", "netty", "sample",
+                        "SampleProtobufProtocolProfileTest.java"));
 
         List<String> forbiddenImports = collectForbiddenImports(checkedTests);
 
@@ -44,22 +44,20 @@ class SamplePublicSpiDependencyTest {
     }
 
     private List<String> collectForbiddenImports(List<Path> roots) throws IOException {
-        try (Stream<Path> stream = roots.stream()
-                .filter(Files::exists)
-                .flatMap(this::walk)) {
-            return stream
-                    .filter(path -> path.toString().endsWith(".java"))
-                    .flatMap(this::readLines)
-                    .map(String::trim)
-                    .filter(line -> FORBIDDEN_IMPORT_PREFIXES.stream().anyMatch(line::startsWith))
-                    .toList();
+        try (Stream<Path> stream = roots.stream().filter(Files::exists).flatMap(this::walk)) {
+            return stream.filter(path -> path.toString().endsWith(".java"))
+                .flatMap(this::readLines)
+                .map(String::trim)
+                .filter(line -> FORBIDDEN_IMPORT_PREFIXES.stream().anyMatch(line::startsWith))
+                .toList();
         }
     }
 
     private Stream<Path> walk(Path path) {
         try {
             return Files.isDirectory(path) ? Files.walk(path) : Stream.of(path);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new IllegalStateException("扫描 Sample 源码失败: " + path, exception);
         }
     }
@@ -67,8 +65,10 @@ class SamplePublicSpiDependencyTest {
     private Stream<String> readLines(Path path) {
         try {
             return Files.readAllLines(path, StandardCharsets.UTF_8).stream();
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new IllegalStateException("读取 Sample 源码失败: " + path, exception);
         }
     }
+
 }

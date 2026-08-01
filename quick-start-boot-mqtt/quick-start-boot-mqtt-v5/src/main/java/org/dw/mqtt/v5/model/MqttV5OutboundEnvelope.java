@@ -5,11 +5,7 @@ import org.dw.mqtt.common.support.MqttQosValidator;
 /**
  * MQTT v5 出站报文，使用强类型 properties 表达 v5 扩展能力。
  */
-public record MqttV5OutboundEnvelope(
-        String topic,
-        byte[] payload,
-        int qos,
-        boolean retained,
+public record MqttV5OutboundEnvelope(String topic, byte[] payload, int qos, boolean retained,
         MqttV5Properties properties) {
 
     public MqttV5OutboundEnvelope {

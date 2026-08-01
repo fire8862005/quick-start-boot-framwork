@@ -23,4 +23,5 @@ public @interface AutoConvert {
      * 转换目标类型。
      */
     Class<?> target();
+
 }

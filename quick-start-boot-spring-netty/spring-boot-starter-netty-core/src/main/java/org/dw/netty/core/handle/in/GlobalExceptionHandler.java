@@ -28,8 +28,11 @@ import quick.start.boot.core.exception.BaseException;
 public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
 
     private final AtomicLong exceptionCount = new AtomicLong(0);
+
     private final AtomicLong connectionCloseCount = new AtomicLong(0);
+
     private final ProtocolDefinitionRegistry protocolDefinitionRegistry;
+
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public GlobalExceptionHandler(ProtocolDefinitionRegistry protocolDefinitionRegistry) {
@@ -37,7 +40,7 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
     }
 
     public GlobalExceptionHandler(ProtocolDefinitionRegistry protocolDefinitionRegistry,
-                                  NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.protocolDefinitionRegistry = protocolDefinitionRegistry;
         this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
     }
@@ -51,13 +54,17 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
         // 让不同协议最终都遵守同一套异常处理策略。
         if (isBusinessException(cause)) {
             handleBusinessException(ctx, cause, connectionId);
-        } else if (isNetworkException(cause)) {
+        }
+        else if (isNetworkException(cause)) {
             handleNetworkException(ctx, cause, connectionId);
-        } else if (cause instanceof DecoderException) {
+        }
+        else if (cause instanceof DecoderException) {
             handleDecoderException(ctx, (DecoderException) cause, connectionId);
-        } else if (cause instanceof EncoderException) {
+        }
+        else if (cause instanceof EncoderException) {
             handleEncoderException(ctx, (EncoderException) cause, connectionId);
-        } else {
+        }
+        else {
             handleSystemException(ctx, cause, connectionId);
         }
     }
@@ -106,7 +113,8 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
 
         if (isConnectionClosingException(cause)) {
             closeConnection(ctx, "严重系统异常");
-        } else {
+        }
+        else {
             log.warn("系统异常处理完成，保持连接: [连接={}]", connectionId);
         }
     }
@@ -120,19 +128,12 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
     }
 
     private boolean isConnectionClosingException(Throwable cause) {
-        return cause instanceof OutOfMemoryError
-                || cause instanceof SecurityException
+        return cause instanceof OutOfMemoryError || cause instanceof SecurityException
                 || cause instanceof IllegalStateException;
     }
 
-    private void writeProtocolErrorResponse(
-            ChannelHandlerContext ctx,
-            String errorCode,
-            String errorMessage,
-            String requestId,
-            String requestType,
-            String exceptionId,
-            Throwable cause) {
+    private void writeProtocolErrorResponse(ChannelHandlerContext ctx, String errorCode, String errorMessage,
+            String requestId, String requestType, String exceptionId, Throwable cause) {
 
         try {
             if (!ctx.channel().isActive() || !ctx.channel().isWritable()) {
@@ -147,14 +148,8 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
                 return;
             }
 
-            ProtocolErrorContext errorContext = new ProtocolErrorContext(
-                    protocolName,
-                    errorCode,
-                    errorMessage,
-                    exceptionId,
-                    requestId,
-                    requestType,
-                    cause);
+            ProtocolErrorContext errorContext = new ProtocolErrorContext(protocolName, errorCode, errorMessage,
+                    exceptionId, requestId, requestType, cause);
             Object response = protocolDefinition.buildErrorResponse(errorContext);
             if (response == null) {
                 log.warn("协议定义未返回错误响应: protocol={}, exceptionId={}", protocolName, exceptionId);
@@ -171,7 +166,8 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
                     ctx.channel().close();
                 }
             });
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.warn("构建错误响应失败 [ID: {}]: {}", exceptionId, e.getMessage());
         }
     }
@@ -188,13 +184,16 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
         if (ctx.pipeline().names().contains("protobufDecoder") || ctx.pipeline().names().contains("protobufEncoder")) {
             return ProtocolNames.PROTOBUF;
         }
-        if (ctx.pipeline().names().contains("jsonToMessageDecoder") || ctx.pipeline().names().contains("messageToJsonEncoder")) {
+        if (ctx.pipeline().names().contains("jsonToMessageDecoder")
+                || ctx.pipeline().names().contains("messageToJsonEncoder")) {
             return ProtocolNames.JSON;
         }
-        if (ctx.pipeline().names().contains("stringToMessageDecoder") || ctx.pipeline().names().contains("messageToStringEncoder")) {
+        if (ctx.pipeline().names().contains("stringToMessageDecoder")
+                || ctx.pipeline().names().contains("messageToStringEncoder")) {
             return ProtocolNames.STRING;
         }
-        if (ctx.pipeline().names().contains("rawBinaryDecoder") || ctx.pipeline().names().contains("rawBinaryEncoder")) {
+        if (ctx.pipeline().names().contains("rawBinaryDecoder")
+                || ctx.pipeline().names().contains("rawBinaryEncoder")) {
             return ProtocolNames.BINARY;
         }
         return null;
@@ -212,11 +211,13 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
                 if (future.isSuccess()) {
                     connectionCloseCount.incrementAndGet();
                     log.debug("连接关闭成功 [Channel: {}]", channelId);
-                } else {
+                }
+                else {
                     log.warn("连接关闭失败 [Channel: {}]: {}", channelId, future.cause().getMessage());
                 }
             });
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("关闭连接过程中出现异常: {}", e.getMessage(), e);
             forceCloseConnection(ctx);
         }
@@ -225,25 +226,19 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
     private void forceCloseConnection(ChannelHandlerContext ctx) {
         try {
             ctx.channel().unsafe().close(ctx.channel().voidPromise());
-        } catch (Exception ignored) {
+        }
+        catch (Exception ignored) {
         }
     }
 
-    private void logHandledException(ChannelHandlerContext ctx,
-                                     NettyExceptionCategory category,
-                                     NettyExceptionHandlingAction action,
-                                     String connectionId,
-                                     Throwable cause) {
+    private void logHandledException(ChannelHandlerContext ctx, NettyExceptionCategory category,
+            NettyExceptionHandlingAction action, String connectionId, Throwable cause) {
         String protocol = resolveProtocolName(ctx);
         if (nettyRuntimeMetricsRecorder != null) {
             nettyRuntimeMetricsRecorder.recordException(protocol, category, action);
         }
-        log.warn("Netty异常: category={}, action={}, protocol={}, connectionId={}, message={}",
-                category,
-                action,
-                protocol,
-                connectionId,
-                cause.getMessage(),
-                cause);
+        log.warn("Netty异常: category={}, action={}, protocol={}, connectionId={}, message={}", category, action,
+                protocol, connectionId, cause.getMessage(), cause);
     }
+
 }

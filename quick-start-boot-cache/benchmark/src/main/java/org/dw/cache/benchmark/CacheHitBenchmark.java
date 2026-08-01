@@ -24,47 +24,47 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(1)
 public class CacheHitBenchmark {
 
-	@Benchmark
-	public Optional<String> syncHit(GatewayState state) {
-		return state.support.syncGet();
-	}
+    @Benchmark
+    public Optional<String> syncHit(GatewayState state) {
+        return state.support.syncGet();
+    }
 
-	@Benchmark
-	public Optional<String> asyncHit(GatewayState state) {
-		return state.support.asyncGet().toCompletableFuture().join();
-	}
+    @Benchmark
+    public Optional<String> asyncHit(GatewayState state) {
+        return state.support.asyncGet().toCompletableFuture().join();
+    }
 
-	@Benchmark
-	public String reactiveHit(GatewayState state) {
-		// 基准必须消费 Mono 才能测量完整执行；生产响应式模块仍禁止阻塞。
-		return state.support.reactiveGet().block();
-	}
+    @Benchmark
+    public String reactiveHit(GatewayState state) {
+        // 基准必须消费 Mono 才能测量完整执行；生产响应式模块仍禁止阻塞。
+        return state.support.reactiveGet().block();
+    }
 
-	@State(Scope.Benchmark)
-	public static class GatewayState {
+    @State(Scope.Benchmark)
+    public static class GatewayState {
 
-		@Param({ "local" })
-		public String backend;
+        @Param({ "local" })
+        public String backend;
 
-		@Param({ "127.0.0.1" })
-		public String redisHost;
+        @Param({ "127.0.0.1" })
+        public String redisHost;
 
-		@Param({ "6379" })
-		public int redisPort;
+        @Param({ "6379" })
+        public int redisPort;
 
-		private CacheGatewayBenchmarkSupport support;
+        private CacheGatewayBenchmarkSupport support;
 
-		@Setup
-		public void setUp() {
-			support = "redis".equals(backend) ? CacheGatewayBenchmarkSupport.redis(redisHost, redisPort)
-					: CacheGatewayBenchmarkSupport.local();
-		}
+        @Setup
+        public void setUp() {
+            support = "redis".equals(backend) ? CacheGatewayBenchmarkSupport.redis(redisHost, redisPort)
+                    : CacheGatewayBenchmarkSupport.local();
+        }
 
-		@TearDown
-		public void tearDown() {
-			support.close();
-		}
+        @TearDown
+        public void tearDown() {
+            support.close();
+        }
 
-	}
+    }
 
 }

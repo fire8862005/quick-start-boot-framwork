@@ -21,13 +21,15 @@ import org.apache.commons.logging.LogFactory;
 /**
  * 逻辑发布器 businessDigest 解析器。
  * <p>
- * 命名发布器模式下，优先把“业务语义身份”稳定下来，再交给框架生成/继承 digest，
- * 避免超时重试时因为 messageId、createdAt 变化导致同一业务请求被视为新消息。
+ * 命名发布器模式下，优先把“业务语义身份”稳定下来，再交给框架生成/继承 digest， 避免超时重试时因为 messageId、createdAt
+ * 变化导致同一业务请求被视为新消息。
  */
 public class PublisherBusinessDigestResolver {
 
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\{([^{}]+)}");
+
     private static final Log LOGGER = LogFactory.getLog(PublisherBusinessDigestResolver.class);
+
     private static final Set<String> WARNED_PUBLISHERS = ConcurrentHashMap.newKeySet();
 
     private final ObjectMapper objectMapper;
@@ -38,12 +40,8 @@ public class PublisherBusinessDigestResolver {
 
     public String resolve(ResolvedPublisherDefinition publisher, String messageKey, Object payload) {
         String semanticKey = resolveSemanticKey(publisher, messageKey, payload);
-        String rawIdentity = String.join("|",
-                normalize(publisher.sourceSystem()),
-                normalize(publisher.publisherName()),
-                normalize(publisher.type()),
-                normalize(publisher.subtype()),
-                normalize(semanticKey));
+        String rawIdentity = String.join("|", normalize(publisher.sourceSystem()), normalize(publisher.publisherName()),
+                normalize(publisher.type()), normalize(publisher.subtype()), normalize(semanticKey));
         return sha256(rawIdentity);
     }
 
@@ -64,10 +62,8 @@ public class PublisherBusinessDigestResolver {
         return normalize(messageKey) + "|payloadHash=" + sha256(canonicalPayload(payload));
     }
 
-    private String renderTemplate(String template,
-                                  ResolvedPublisherDefinition publisher,
-                                  String messageKey,
-                                  Object payload) {
+    private String renderTemplate(String template, ResolvedPublisherDefinition publisher, String messageKey,
+            Object payload) {
         Matcher matcher = PLACEHOLDER_PATTERN.matcher(template);
         StringBuilder builder = new StringBuilder();
         int cursor = 0;
@@ -85,10 +81,8 @@ public class PublisherBusinessDigestResolver {
         return rendered;
     }
 
-    private String resolvePlaceholder(String placeholder,
-                                      ResolvedPublisherDefinition publisher,
-                                      String messageKey,
-                                      Object payload) {
+    private String resolvePlaceholder(String placeholder, ResolvedPublisherDefinition publisher, String messageKey,
+            Object payload) {
         return switch (placeholder) {
             case "publisherName" -> publisher.publisherName();
             case "sourceSystem" -> publisher.sourceSystem();
@@ -97,7 +91,8 @@ public class PublisherBusinessDigestResolver {
             case "messageKey" -> messageKey;
             default -> {
                 if (placeholder.startsWith("payload.")) {
-                    yield resolvePayloadPath(payload, placeholder.substring("payload.".length()), publisher.publisherName());
+                    yield resolvePayloadPath(payload, placeholder.substring("payload.".length()),
+                            publisher.publisherName());
                 }
                 throw new ReliableMessageConfigurationException(
                         "businessDigestTemplate 包含未知占位符 {" + placeholder + "}，发布器: " + publisher.publisherName());
@@ -127,7 +122,8 @@ public class PublisherBusinessDigestResolver {
     private String canonicalPayload(Object payload) {
         try {
             return objectMapper.writeValueAsString(normalizePayloadNode(objectMapper.valueToTree(payload)));
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new IllegalStateException("生成 payload 规范化指纹失败", exception);
         }
     }
@@ -138,7 +134,8 @@ public class PublisherBusinessDigestResolver {
         }
         if (node.isObject()) {
             Map<String, Object> normalized = new TreeMap<>();
-            node.fields().forEachRemaining(entry -> normalized.put(entry.getKey(), normalizePayloadNode(entry.getValue())));
+            node.fields()
+                .forEachRemaining(entry -> normalized.put(entry.getKey(), normalizePayloadNode(entry.getValue())));
             return normalized;
         }
         if (node.isArray()) {
@@ -166,7 +163,8 @@ public class PublisherBusinessDigestResolver {
                 builder.append(String.format("%02x", current));
             }
             return builder.toString();
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new IllegalStateException("生成 businessDigest 失败", exception);
         }
     }
@@ -179,10 +177,9 @@ public class PublisherBusinessDigestResolver {
         if (!WARNED_PUBLISHERS.add(publisher.publisherName())) {
             return;
         }
-        LOGGER.warn("逻辑发布器未显式配置 businessDigestTemplate，将退回到默认兜底策略。"
-                + "publisherName=" + publisher.publisherName()
-                + ", type=" + publisher.type()
-                + ", subtype=" + publisher.subtype()
+        LOGGER.warn("逻辑发布器未显式配置 businessDigestTemplate，将退回到默认兜底策略。" + "publisherName=" + publisher.publisherName()
+                + ", type=" + publisher.type() + ", subtype=" + publisher.subtype()
                 + "。如果业务存在相同 messageKey/payload 仍代表不同合法消息的场景，请尽快补齐模板。");
     }
+
 }

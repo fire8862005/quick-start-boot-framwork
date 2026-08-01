@@ -15,20 +15,26 @@ public class ReliableMessage<T> implements Serializable {
     private static final long serialVersionUID = 1L;
 
     private String topic;
+
     private String type;
+
     private String subtype;
+
     private ReliableMessageStatus status;
+
     private String digest;
+
     private String businessDigest;
+
     private ReliableMessageHeader header;
+
     private ReliableMessageBody<T> body;
 
     public ReliableMessage() {
     }
 
-    public ReliableMessage(String topic, String type, String subtype, ReliableMessageStatus status,
-                           String digest, String businessDigest, ReliableMessageHeader header,
-                           ReliableMessageBody<T> body) {
+    public ReliableMessage(String topic, String type, String subtype, ReliableMessageStatus status, String digest,
+            String businessDigest, ReliableMessageHeader header, ReliableMessageBody<T> body) {
         this.topic = topic;
         this.type = type;
         this.subtype = subtype;
@@ -122,69 +128,30 @@ public class ReliableMessage<T> implements Serializable {
     }
 
     public static <T> ReliableMessage<T> statusChangedTo(ReliableMessage<T> source, ReliableMessageStatus newStatus) {
-        return new ReliableMessage<>(
-                source.topic,
-                source.type,
-                source.subtype,
-                newStatus,
-                source.digest,
-                source.businessDigest,
-                source.header,
-                source.body
-        );
+        return new ReliableMessage<>(source.topic, source.type, source.subtype, newStatus, source.digest,
+                source.businessDigest, source.header, source.body);
     }
 
     public static <T> ReliableMessage<T> digestChangedTo(ReliableMessage<T> source, String newDigest) {
-        return new ReliableMessage<>(
-                source.topic,
-                source.type,
-                source.subtype,
-                source.status,
-                newDigest,
-                source.businessDigest,
-                source.header,
-                source.body
-        );
+        return new ReliableMessage<>(source.topic, source.type, source.subtype, source.status, newDigest,
+                source.businessDigest, source.header, source.body);
     }
 
     public static <T> ReliableMessage<T> headerChangedTo(ReliableMessage<T> source, ReliableMessageHeader newHeader) {
-        return new ReliableMessage<>(
-                source.topic,
-                source.type,
-                source.subtype,
-                source.status,
-                source.digest,
-                source.businessDigest,
-                newHeader,
-                source.body
-        );
+        return new ReliableMessage<>(source.topic, source.type, source.subtype, source.status, source.digest,
+                source.businessDigest, newHeader, source.body);
     }
 
     public static <T> ReliableMessage<T> bodyChangedTo(ReliableMessage<T> source, ReliableMessageBody<T> newBody) {
-        return new ReliableMessage<>(
-                source.topic,
-                source.type,
-                source.subtype,
-                source.status,
-                source.digest,
-                source.businessDigest,
-                source.header,
-                newBody
-        );
+        return new ReliableMessage<>(source.topic, source.type, source.subtype, source.status, source.digest,
+                source.businessDigest, source.header, newBody);
     }
 
     @Override
     public String toString() {
-        return "ReliableMessage{" +
-                "topic='" + topic + '\'' +
-                ", type='" + type + '\'' +
-                ", subtype='" + subtype + '\'' +
-                ", status=" + status +
-                ", digest='" + digest + '\'' +
-                ", businessDigest='" + businessDigest + '\'' +
-                ", header=" + header +
-                ", body=" + body +
-                '}';
+        return "ReliableMessage{" + "topic='" + topic + '\'' + ", type='" + type + '\'' + ", subtype='" + subtype + '\''
+                + ", status=" + status + ", digest='" + digest + '\'' + ", businessDigest='" + businessDigest + '\''
+                + ", header=" + header + ", body=" + body + '}';
     }
 
     @Override
@@ -200,13 +167,10 @@ public class ReliableMessage<T> implements Serializable {
         if (!(obj instanceof ReliableMessage<?> other)) {
             return false;
         }
-        return Objects.equals(topic, other.topic)
-                && Objects.equals(type, other.type)
-                && Objects.equals(subtype, other.subtype)
-                && status == other.status
-                && Objects.equals(digest, other.digest)
-                && Objects.equals(businessDigest, other.businessDigest)
-                && Objects.equals(header, other.header)
-                && Objects.equals(body, other.body);
+        return Objects.equals(topic, other.topic) && Objects.equals(type, other.type)
+                && Objects.equals(subtype, other.subtype) && status == other.status
+                && Objects.equals(digest, other.digest) && Objects.equals(businessDigest, other.businessDigest)
+                && Objects.equals(header, other.header) && Objects.equals(body, other.body);
     }
+
 }

@@ -22,4 +22,5 @@ public class AnnotatedOrderPaidListener {
 
     public record OrderPaidPayload(String orderNo, String content) {
     }
+
 }

@@ -30,4 +30,5 @@ class LocalConnectionDirectoryTest {
         assertThat(removed).isTrue();
         assertThat(connectionDirectory.exists("conn-1")).isFalse();
     }
+
 }

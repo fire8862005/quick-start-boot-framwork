@@ -21,4 +21,5 @@ public class NoopCacheGuard implements CacheGuard {
     public void onFailure(String resourceName, Throwable failure) {
         // no-op
     }
+
 }

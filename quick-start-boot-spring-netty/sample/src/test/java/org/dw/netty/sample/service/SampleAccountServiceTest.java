@@ -15,4 +15,5 @@ class SampleAccountServiceTest {
         assertThat(sampleAccountService.getSamplePassword("dw1")).isEqualTo("456");
         assertThat(sampleAccountService.getSupportedUsernames()).contains("dw", "dw1", "dw2");
     }
+
 }

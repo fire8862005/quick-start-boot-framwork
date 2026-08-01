@@ -1,6 +1,5 @@
 package org.dw.netty.common.handle.in;
 
-
 import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.common.support.NettyProperties;
@@ -25,8 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 健康检查处理器
  * <p>
- * 处理HTTP健康检查请求，提供系统运行状态信息。
- * 这对于负载均衡器、监控系统和容器编排平台（如K8s）非常重要。
+ * 处理HTTP健康检查请求，提供系统运行状态信息。 这对于负载均衡器、监控系统和容器编排平台（如K8s）非常重要。
  *
  * @author praying
  * @date 2024/07/02
@@ -47,7 +45,6 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
 
     /**
      * 构造函数
-     *
      * @param nettyProperties Netty配置参数
      */
     public HealthCheckHandler(NettyProperties nettyProperties) {
@@ -60,7 +57,6 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
      * 处理HTTP请求
      * <p>
      * 检查是否为健康检查请求，如果是则响应，否则传递给下一个处理器
-     *
      * @param ctx 通道处理上下文
      * @param msg HTTP请求
      */
@@ -92,7 +88,6 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
 
     /**
      * 检查是否为健康检查请求
-     *
      * @param request HTTP请求
      * @return 如果是健康检查请求返回true
      */
@@ -100,8 +95,7 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
         String uri = request.uri();
 
         // 检查请求路径
-        boolean isHealthCheckPath = uri.equals(healthCheckPath) ||
-                uri.equals(healthCheckPath + "/");
+        boolean isHealthCheckPath = uri.equals(healthCheckPath) || uri.equals(healthCheckPath + "/");
 
         // 只处理GET请求
         return isHealthCheckPath && request.method() == HttpMethod.GET;
@@ -109,7 +103,6 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
 
     /**
      * 处理健康检查请求
-     *
      * @param ctx 通道处理上下文
      * @param request HTTP请求
      */
@@ -119,10 +112,7 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
         ByteBuf content = Unpooled.copiedBuffer(healthStatus, CharsetUtil.UTF_8);
 
         // 创建HTTP响应
-        FullHttpResponse response = new DefaultFullHttpResponse(
-                HttpVersion.HTTP_1_1,
-                HttpResponseStatus.OK,
-                content);
+        FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.OK, content);
 
         // 设置响应头
         response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json");
@@ -134,7 +124,8 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
             response.headers().set(HttpHeaderNames.CONNECTION, "keep-alive");
             // 发送响应并不关闭连接
             ctx.writeAndFlush(response);
-        } else {
+        }
+        else {
             // 发送响应后关闭连接
             ctx.writeAndFlush(response).addListener(ChannelFutureListener.CLOSE);
         }
@@ -146,7 +137,6 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
      * 构建健康状态信息
      * <p>
      * 这里可以添加更多系统状态信息，如内存使用、连接数等
-     *
      * @return 健康状态JSON字符串
      */
     private String buildHealthStatus() {
@@ -155,7 +145,6 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -166,4 +155,5 @@ public class HealthCheckHandler extends SimpleChannelInboundHandler<FullHttpRequ
         });
         ctx.fireExceptionCaught(cause);
     }
-} 
+
+}

@@ -28,4 +28,5 @@ public class AggregateOrderPaidListener {
      */
     public record AggregateOrderPaidPayload(String orderNo, String content) {
     }
+
 }

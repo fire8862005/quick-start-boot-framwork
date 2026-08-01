@@ -14,8 +14,11 @@ import org.springframework.util.ReflectionUtils;
 public class AnnotatedMethodListenerInvoker implements ListenerInvoker {
 
     private final ApplicationContext applicationContext;
+
     private final String beanName;
+
     private final String methodName;
+
     private final Class<?>[] parameterTypes;
 
     public AnnotatedMethodListenerInvoker(ApplicationContext applicationContext, String beanName, Method method) {
@@ -43,7 +46,8 @@ public class AnnotatedMethodListenerInvoker implements ListenerInvoker {
                 return;
             }
             throw new IllegalStateException("监听方法参数数量不合法: " + method);
-        } catch (InvocationTargetException targetException) {
+        }
+        catch (InvocationTargetException targetException) {
             Throwable target = targetException.getTargetException();
             if (target instanceof Exception exception) {
                 throw exception;
@@ -62,4 +66,5 @@ public class AnnotatedMethodListenerInvoker implements ListenerInvoker {
         invocableMethod.setAccessible(true);
         return invocableMethod;
     }
+
 }

@@ -8,4 +8,5 @@ public class JsonSerializeException extends JsonException {
     public JsonSerializeException(String message, Throwable cause) {
         super("JSON_SERIALIZE_ERROR", message, cause);
     }
+
 }

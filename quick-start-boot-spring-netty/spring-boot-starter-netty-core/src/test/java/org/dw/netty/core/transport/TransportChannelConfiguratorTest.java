@@ -56,14 +56,8 @@ class TransportChannelConfiguratorTest {
         when(sslContext.newHandler(any())).thenReturn(sslHandler);
         when(pipeline.addLast(anyString(), any(ChannelHandler.class))).thenReturn(pipeline);
 
-        TransportChannelConfigurator configurator = new TransportChannelConfigurator(
-                properties,
-                sslContext,
-                connectionIdHandler,
-                inboundLoggingHandler,
-                duplexMetricsHandler,
-                healthCheckHandler,
-                throttleHandler,
+        TransportChannelConfigurator configurator = new TransportChannelConfigurator(properties, sslContext,
+                connectionIdHandler, inboundLoggingHandler, duplexMetricsHandler, healthCheckHandler, throttleHandler,
                 idleStateEventHandler);
 
         configurator.configure(channel);
@@ -86,19 +80,11 @@ class TransportChannelConfiguratorTest {
 
         SocketChannel channel = mock(SocketChannel.class);
 
-        TransportChannelConfigurator configurator = new TransportChannelConfigurator(
-                properties,
-                null,
-                mock(SimpleConnectionIdHandler.class),
-                null,
-                null,
-                null,
-                null,
-                mock(IdleStateEventHandler.class));
+        TransportChannelConfigurator configurator = new TransportChannelConfigurator(properties, null,
+                mock(SimpleConnectionIdHandler.class), null, null, null, null, mock(IdleStateEventHandler.class));
 
-        assertThatThrownBy(() -> configurator.configure(channel))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SslContext");
+        assertThatThrownBy(() -> configurator.configure(channel)).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("SslContext");
     }
 
     @Test
@@ -119,15 +105,8 @@ class TransportChannelConfiguratorTest {
         when(channel.pipeline()).thenReturn(pipeline);
         when(pipeline.addLast(anyString(), any(ChannelHandler.class))).thenReturn(pipeline);
 
-        TransportChannelConfigurator configurator = new TransportChannelConfigurator(
-                properties,
-                null,
-                connectionIdHandler,
-                null,
-                null,
-                null,
-                null,
-                mock(IdleStateEventHandler.class));
+        TransportChannelConfigurator configurator = new TransportChannelConfigurator(properties, null,
+                connectionIdHandler, null, null, null, null, mock(IdleStateEventHandler.class));
 
         configurator.configure(channel);
 
@@ -140,4 +119,5 @@ class TransportChannelConfiguratorTest {
         verify(pipeline, never()).addLast(eq("idleStateHandler"), any(ChannelHandler.class));
         verify(pipeline, never()).addLast(eq("idleEventHandler"), any(ChannelHandler.class));
     }
+
 }

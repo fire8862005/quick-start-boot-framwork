@@ -27,14 +27,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class PulsarProducerSampleController {
 
     private final ReliableMessageGateway reliableMessageGateway;
+
     private final PulsarReliableMessageOperations pulsarReliableMessageOperations;
+
     private final PulsarNativeAccess pulsarNativeAccess;
+
     private final ObjectMapper objectMapper;
 
     public PulsarProducerSampleController(ReliableMessageGateway reliableMessageGateway,
-                                          PulsarReliableMessageOperations pulsarReliableMessageOperations,
-                                          PulsarNativeAccess pulsarNativeAccess,
-                                          ObjectMapper objectMapper) {
+            PulsarReliableMessageOperations pulsarReliableMessageOperations, PulsarNativeAccess pulsarNativeAccess,
+            ObjectMapper objectMapper) {
         this.reliableMessageGateway = reliableMessageGateway;
         this.pulsarReliableMessageOperations = pulsarReliableMessageOperations;
         this.pulsarNativeAccess = pulsarNativeAccess;
@@ -57,58 +59,55 @@ public class PulsarProducerSampleController {
     }
 
     @PostMapping("/send/inventory-notify")
-    public CompletableFuture<ReliableMessageSendResult> sendInventoryNotify(@RequestBody ProducerSampleRequest request) {
+    public CompletableFuture<ReliableMessageSendResult> sendInventoryNotify(
+            @RequestBody ProducerSampleRequest request) {
         return reliableMessageGateway.sendAsync("inventoryNotify", request.orderNo(), request);
     }
 
     @PostMapping("/send/expert/order-paid")
     public ReliableMessageSendResult sendExpertOrderPaid(@RequestBody ProducerSampleRequest request) {
         return pulsarReliableMessageOperations.sendSync(PulsarPublishSpec.<ProducerSampleRequest>builder()
-                .tenant("public")
-                .namespace("default")
-                .topic("demo-order-paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("pulsar-producer-sample")
-                .build());
+            .tenant("public")
+            .namespace("default")
+            .topic("demo-order-paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("pulsar-producer-sample")
+            .build());
     }
 
     @PostMapping("/send/expert/order-paid-timeout")
     public ReliableMessageSendResult sendExpertOrderPaidWithTimeout(@RequestBody ProducerSampleRequest request) {
         return pulsarReliableMessageOperations.sendSync(PulsarPublishSpec.<ProducerSampleRequest>builder()
-                .tenant("public")
-                .namespace("default")
-                .topic("demo-order-paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("pulsar-producer-sample")
-                .property("x-producer-mode", "expert")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .tenant("public")
+            .namespace("default")
+            .topic("demo-order-paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("pulsar-producer-sample")
+            .property("x-producer-mode", "expert")
+            .timeout(Duration.ofSeconds(3))
+            .build());
     }
 
     @PostMapping("/send/native/raw")
     public Map<String, Object> sendNativeRaw(@RequestBody ProducerSampleRequest request) throws Exception {
         org.apache.pulsar.client.api.MessageId messageId = pulsarNativeAccess.pulsarClient()
-                .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 PulsarClient"))
-                .newProducer(Schema.STRING)
-                .topic("persistent://public/default/demo-native-raw")
-                .create()
-                .newMessage()
-                .key(request.orderNo())
-                .value(objectMapper.writeValueAsString(request))
-                .sendAsync()
-                .get(3, TimeUnit.SECONDS);
-        return Map.of(
-                "success", true,
-                "mode", "native",
-                "topic", "persistent://public/default/demo-native-raw",
-                "messageId", messageId.toString()
-        );
+            .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 PulsarClient"))
+            .newProducer(Schema.STRING)
+            .topic("persistent://public/default/demo-native-raw")
+            .create()
+            .newMessage()
+            .key(request.orderNo())
+            .value(objectMapper.writeValueAsString(request))
+            .sendAsync()
+            .get(3, TimeUnit.SECONDS);
+        return Map.of("success", true, "mode", "native", "topic", "persistent://public/default/demo-native-raw",
+                "messageId", messageId.toString());
     }
 
     /**
@@ -119,4 +118,5 @@ public class PulsarProducerSampleController {
      */
     public record ProducerSampleRequest(String orderNo, String content) {
     }
+
 }

@@ -25,26 +25,28 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * QuickCache 示例控制器。
  * <p>
- * 这些接口故意把“注解式缓存”“编程式网关”“事件观测”拆成几个独立入口，
- * 方便你一条条请求观察框架效果。
+ * 这些接口故意把“注解式缓存”“编程式网关”“事件观测”拆成几个独立入口， 方便你一条条请求观察框架效果。
  */
 @RestController
 @RequestMapping("/sample/cache")
 public class QuickCacheSampleController {
 
     private final QuickCacheProperties quickCacheProperties;
+
     private final SampleAnnotationCacheService sampleAnnotationCacheService;
+
     private final SampleGatewayCacheService sampleGatewayCacheService;
+
     private final SampleUserRepository sampleUserRepository;
+
     private final SampleStockRepository sampleStockRepository;
+
     private final SampleCacheEventStore sampleCacheEventStore;
 
     public QuickCacheSampleController(QuickCacheProperties quickCacheProperties,
-                                      SampleAnnotationCacheService sampleAnnotationCacheService,
-                                      SampleGatewayCacheService sampleGatewayCacheService,
-                                      SampleUserRepository sampleUserRepository,
-                                      SampleStockRepository sampleStockRepository,
-                                      SampleCacheEventStore sampleCacheEventStore) {
+            SampleAnnotationCacheService sampleAnnotationCacheService,
+            SampleGatewayCacheService sampleGatewayCacheService, SampleUserRepository sampleUserRepository,
+            SampleStockRepository sampleStockRepository, SampleCacheEventStore sampleCacheEventStore) {
         this.quickCacheProperties = quickCacheProperties;
         this.sampleAnnotationCacheService = sampleAnnotationCacheService;
         this.sampleGatewayCacheService = sampleGatewayCacheService;
@@ -59,7 +61,8 @@ public class QuickCacheSampleController {
         summary.put("sampleName", "quick-cache-sample");
         summary.put("instanceId", quickCacheProperties.getInstanceId());
         summary.put("policies", quickCacheProperties.getPolicies().keySet());
-        summary.put("supportedEventTypes", java.util.Arrays.stream(QuickCacheEventType.values()).map(Enum::name).toList());
+        summary.put("supportedEventTypes",
+                java.util.Arrays.stream(QuickCacheEventType.values()).map(Enum::name).toList());
         summary.put("userRepositoryStats", sampleUserRepository.stats());
         summary.put("stockRepositoryStats", sampleStockRepository.stats());
         summary.put("recommendedFlow", "先调 /users/{id}，再重复调一次看回源次数；然后试 /users/{id}/async 和 /stocks/{id}");
@@ -122,4 +125,5 @@ public class QuickCacheSampleController {
         sampleCacheEventStore.clear();
         return Map.of("message", "已清空最近缓存事件记录");
     }
+
 }

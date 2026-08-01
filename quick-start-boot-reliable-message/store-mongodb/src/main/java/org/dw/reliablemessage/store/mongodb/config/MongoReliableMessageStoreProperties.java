@@ -30,17 +30,14 @@ public class MongoReliableMessageStoreProperties {
     }
 
     public void setConsistencyMode(ConsistencyMode consistencyMode) {
-        this.consistencyMode = consistencyMode == null
-                ? ConsistencyMode.RECOVERABLE
-                : consistencyMode;
+        this.consistencyMode = consistencyMode == null ? ConsistencyMode.RECOVERABLE : consistencyMode;
     }
 
     public RetryHandoffStrategy getRetryHandoffStrategy() {
         if (retryHandoffStrategy != null) {
             return retryHandoffStrategy;
         }
-        return consistencyMode == ConsistencyMode.TRANSACTIONAL
-                ? RetryHandoffStrategy.TRANSACTIONAL
+        return consistencyMode == ConsistencyMode.TRANSACTIONAL ? RetryHandoffStrategy.TRANSACTIONAL
                 : RetryHandoffStrategy.RECOVERABLE;
     }
 
@@ -52,8 +49,7 @@ public class MongoReliableMessageStoreProperties {
         if (parkedReplayCompletionStrategy != null) {
             return parkedReplayCompletionStrategy;
         }
-        return consistencyMode == ConsistencyMode.TRANSACTIONAL
-                ? ParkedReplayCompletionStrategy.TRANSACTIONAL
+        return consistencyMode == ConsistencyMode.TRANSACTIONAL ? ParkedReplayCompletionStrategy.TRANSACTIONAL
                 : ParkedReplayCompletionStrategy.RECOVERABLE;
     }
 
@@ -75,6 +71,7 @@ public class MongoReliableMessageStoreProperties {
          * 事务模式。相关状态迁移默认使用 Mongo multi-document transaction。
          */
         TRANSACTIONAL
+
     }
 
     /**
@@ -91,6 +88,7 @@ public class MongoReliableMessageStoreProperties {
          * 使用 Mongo multi-document transaction，要求 Mongo 部署支持事务。
          */
         TRANSACTIONAL
+
     }
 
     /**
@@ -107,5 +105,7 @@ public class MongoReliableMessageStoreProperties {
          * 使用 Mongo multi-document transaction，要求 Mongo 部署支持事务。
          */
         TRANSACTIONAL
+
     }
+
 }

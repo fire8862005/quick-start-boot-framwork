@@ -10,9 +10,9 @@ public interface RocketmqConsumerHook {
 
     /**
      * 自定义 RocketMQ push consumer。
-     *
-     * @param consumer   consumer 实例
+     * @param consumer consumer 实例
      * @param definition 监听器定义
      */
     void customize(DefaultMQPushConsumer consumer, ListenerDefinition definition);
+
 }

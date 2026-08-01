@@ -69,12 +69,8 @@ public class InMemoryConnectionAliasRegistry implements ConnectionAliasRegistry 
     }
 
     private boolean isValidAlias(String aliasNamespace, String alias, String connectionId) {
-        return aliasNamespace != null
-                && !aliasNamespace.isBlank()
-                && alias != null
-                && !alias.isBlank()
-                && connectionId != null
-                && !connectionId.isBlank();
+        return aliasNamespace != null && !aliasNamespace.isBlank() && alias != null && !alias.isBlank()
+                && connectionId != null && !connectionId.isBlank();
     }
 
     private void removeAliasFromConnection(String connectionId, String aliasKey) {
@@ -87,4 +83,5 @@ public class InMemoryConnectionAliasRegistry implements ConnectionAliasRegistry 
     private String buildAliasKey(String aliasNamespace, String alias) {
         return aliasNamespace + ':' + alias;
     }
+
 }

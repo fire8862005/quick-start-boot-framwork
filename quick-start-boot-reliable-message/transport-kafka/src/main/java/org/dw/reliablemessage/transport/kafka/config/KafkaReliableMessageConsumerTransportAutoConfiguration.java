@@ -34,11 +34,8 @@ public class KafkaReliableMessageConsumerTransportAutoConfiguration {
             ConsumerFactory<String, String> consumerFactory,
             @Value("${quick.reliable-message.consumer.poll-timeout:100ms}") String pollTimeoutText,
             ObjectProvider<KafkaConsumerContainerHook> hooks) {
-        return new KafkaMessageTransportConsumerBinder(
-                consumerFactory,
-                DurationStyle.detectAndParse(pollTimeoutText),
-                hooks.orderedStream().toList()
-        );
+        return new KafkaMessageTransportConsumerBinder(consumerFactory, DurationStyle.detectAndParse(pollTimeoutText),
+                hooks.orderedStream().toList());
     }
 
 }

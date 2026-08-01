@@ -20,4 +20,5 @@ public interface MessageProcessor<T extends Message> {
      * 返回该处理器关注的消息类型。
      */
     Class<T> getMessageType();
+
 }

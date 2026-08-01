@@ -18,14 +18,22 @@ import java.util.concurrent.atomic.LongAdder;
 public class SystemResourceSampler implements AutoCloseable {
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
+
     private final ThreadMXBean threadMXBean = ManagementFactory.getThreadMXBean();
-    private final com.sun.management.OperatingSystemMXBean operatingSystemMXBean =
-            (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+
+    private final com.sun.management.OperatingSystemMXBean operatingSystemMXBean = (com.sun.management.OperatingSystemMXBean) ManagementFactory
+        .getOperatingSystemMXBean();
+
     private final List<GarbageCollectorMXBean> garbageCollectorMXBeans = ManagementFactory.getGarbageCollectorMXBeans();
+
     private final DoubleAdder cpuLoadSum = new DoubleAdder();
+
     private final DoubleAdder threadCountSum = new DoubleAdder();
+
     private final LongAdder sampleCount = new LongAdder();
+
     private long gcCountBefore;
+
     private long gcTimeBefore;
 
     /**
@@ -45,8 +53,7 @@ public class SystemResourceSampler implements AutoCloseable {
         return new ResourceSnapshot(
                 sampleCount.longValue() == 0 ? 0 : cpuLoadSum.doubleValue() / sampleCount.doubleValue(),
                 sampleCount.longValue() == 0 ? 0 : threadCountSum.doubleValue() / sampleCount.doubleValue(),
-                currentGcCount() - gcCountBefore,
-                currentGcTime() - gcTimeBefore);
+                currentGcCount() - gcCountBefore, currentGcTime() - gcTimeBefore);
     }
 
     private void sample() {
@@ -59,15 +66,11 @@ public class SystemResourceSampler implements AutoCloseable {
     }
 
     private long currentGcCount() {
-        return garbageCollectorMXBeans.stream()
-                .mapToLong(bean -> Math.max(bean.getCollectionCount(), 0))
-                .sum();
+        return garbageCollectorMXBeans.stream().mapToLong(bean -> Math.max(bean.getCollectionCount(), 0)).sum();
     }
 
     private long currentGcTime() {
-        return garbageCollectorMXBeans.stream()
-                .mapToLong(bean -> Math.max(bean.getCollectionTime(), 0))
-                .sum();
+        return garbageCollectorMXBeans.stream().mapToLong(bean -> Math.max(bean.getCollectionTime(), 0)).sum();
     }
 
     @Override
@@ -78,10 +81,8 @@ public class SystemResourceSampler implements AutoCloseable {
     /**
      * 资源采样摘要。
      */
-    public record ResourceSnapshot(
-            double averageCpuLoad,
-            double averageThreadCount,
-            long gcCountDelta,
+    public record ResourceSnapshot(double averageCpuLoad, double averageThreadCount, long gcCountDelta,
             long gcTimeMillisDelta) {
     }
+
 }

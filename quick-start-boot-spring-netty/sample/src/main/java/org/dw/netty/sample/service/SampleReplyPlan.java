@@ -5,8 +5,7 @@ import org.dw.netty.sample.message.ResponseMessage;
 /**
  * 示例消息响应投递方案。
  * <p>
- * Sample 业务服务只负责决定响应内容和目标，
- * 由 Netty 处理器或分发服务负责执行最终投递。
+ * Sample 业务服务只负责决定响应内容和目标， 由 Netty 处理器或分发服务负责执行最终投递。
  */
 public class SampleReplyPlan {
 
@@ -14,13 +13,15 @@ public class SampleReplyPlan {
      * 响应投递目标类型。
      */
     public enum RouteType {
-        CURRENT_CONNECTION,
-        USERNAME_ALIAS,
-        CLIENT_ID_ALIAS
+
+        CURRENT_CONNECTION, USERNAME_ALIAS, CLIENT_ID_ALIAS
+
     }
 
     private final RouteType routeType;
+
     private final String target;
+
     private final ResponseMessage responseMessage;
 
     private SampleReplyPlan(RouteType routeType, String target, ResponseMessage responseMessage) {
@@ -61,4 +62,5 @@ public class SampleReplyPlan {
     public ResponseMessage getResponseMessage() {
         return responseMessage;
     }
+
 }

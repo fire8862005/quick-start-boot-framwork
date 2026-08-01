@@ -31,4 +31,5 @@ public enum ConsumerRetryState {
         }
         return ConsumerRetryState.valueOf(value.trim().toUpperCase());
     }
+
 }

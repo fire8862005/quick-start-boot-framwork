@@ -26,4 +26,5 @@ class RequestValidationInterceptorTest {
 
         assertThat(allowed).isFalse();
     }
+
 }

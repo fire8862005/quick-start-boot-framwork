@@ -12,10 +12,10 @@ import org.dw.reliablemessage.rocketmq.api.nativeaccess.RocketmqNativeAccess;
 public class DefaultRocketmqNativeAccess implements RocketmqNativeAccess {
 
     private final RocketMQTemplate rocketMQTemplate;
+
     private final RocketMQProperties rocketMQProperties;
 
-    public DefaultRocketmqNativeAccess(RocketMQTemplate rocketMQTemplate,
-                                       RocketMQProperties rocketMQProperties) {
+    public DefaultRocketmqNativeAccess(RocketMQTemplate rocketMQTemplate, RocketMQProperties rocketMQProperties) {
         this.rocketMQTemplate = rocketMQTemplate;
         this.rocketMQProperties = rocketMQProperties;
     }
@@ -29,4 +29,5 @@ public class DefaultRocketmqNativeAccess implements RocketmqNativeAccess {
     public Optional<RocketMQProperties> rocketMQProperties() {
         return Optional.ofNullable(rocketMQProperties);
     }
+
 }

@@ -12,8 +12,6 @@ public interface NettyMetricsRecorder {
     /**
      * 记录协议解码/映射为统一消息的耗时。
      */
-    void recordInboundDecodeDuration(String protocol,
-                                     String messageType,
-                                     long duration,
-                                     TimeUnit unit);
+    void recordInboundDecodeDuration(String protocol, String messageType, long duration, TimeUnit unit);
+
 }

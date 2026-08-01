@@ -20,4 +20,5 @@ class RocketmqDestinationTest {
         assertThat(parsed.tag()).isEqualTo("order-paid");
         assertThat(parsed.messageGroup()).isEqualTo("order-group");
     }
+
 }

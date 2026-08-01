@@ -35,8 +35,7 @@ class SampleLoginApplicationServiceTest {
 
         UserSession session = new UserSession("dw", "session-1", "web", "1.0.0", "device-1");
         when(sampleAccountService.authenticate("dw", "123")).thenReturn(true);
-        when(sampleSessionService.registerLoginSession("dw", "conn-1", "web", "1.0.0", "device-1"))
-                .thenReturn(session);
+        when(sampleSessionService.registerLoginSession("dw", "conn-1", "web", "1.0.0", "device-1")).thenReturn(session);
         when(sampleSessionService.getOnlineUsers()).thenReturn(List.of("dw", "dw1"));
 
         ResponseMessage response = sampleLoginApplicationService.handleLogin(message, "conn-1");
@@ -59,4 +58,5 @@ class SampleLoginApplicationServiceTest {
         assertThat(response.getCode()).isEqualTo("500");
         assertThat(response.getMessage()).isEqualTo("未获取到真实连接ID");
     }
+
 }

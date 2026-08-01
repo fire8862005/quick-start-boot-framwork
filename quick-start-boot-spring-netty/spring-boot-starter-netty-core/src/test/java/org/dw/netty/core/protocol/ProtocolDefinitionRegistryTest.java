@@ -25,9 +25,8 @@ class ProtocolDefinitionRegistryTest {
         registry.registerDefinition(new TestProtocolDefinition("custom-c"));
 
         assertThat(registry.getAvailableProtocols()).containsExactly("custom-a", "custom-b", "custom-c");
-        assertThat(registry.getAvailableMetadata())
-                .extracting(ProtocolMetadata::protocolName)
-                .containsExactly("custom-a", "custom-b", "custom-c");
+        assertThat(registry.getAvailableMetadata()).extracting(ProtocolMetadata::protocolName)
+            .containsExactly("custom-a", "custom-b", "custom-c");
         assertThat(registry.snapshot()).containsOnlyKeys("custom-a", "custom-b", "custom-c");
     }
 
@@ -36,9 +35,9 @@ class ProtocolDefinitionRegistryTest {
         ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
 
         assertThatThrownBy(() -> registry.registerDefinition(new TestProtocolDefinition(ProtocolNames.JSON)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Built-in protocol 'json'")
-                .hasMessageContaining("AbstractJsonProtocolDefinition");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("Built-in protocol 'json'")
+            .hasMessageContaining("AbstractJsonProtocolDefinition");
     }
 
     @Test
@@ -47,14 +46,12 @@ class ProtocolDefinitionRegistryTest {
 
         registry.registerDefinition(new AbstractJsonProtocolDefinition() {
             @Override
-            protected void addProtocolSpecificInboundHandlers(
-                    ChannelPipeline pipeline,
+            protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,
                     org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
             }
 
             @Override
-            protected void addProtocolSpecificOutboundHandlers(
-                    ChannelPipeline pipeline,
+            protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline,
                     org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
             }
         });
@@ -69,14 +66,12 @@ class ProtocolDefinitionRegistryTest {
         }
 
         @Override
-        protected void addProtocolSpecificInboundHandlers(
-                ChannelPipeline pipeline,
+        protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,
                 org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
         }
 
         @Override
-        protected void addProtocolSpecificOutboundHandlers(
-                ChannelPipeline pipeline,
+        protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline,
                 org.dw.netty.api.protocol.ProtocolRuntimeContext context) {
         }
 
@@ -84,5 +79,7 @@ class ProtocolDefinitionRegistryTest {
         public Object buildErrorResponse(ProtocolErrorContext context) {
             return null;
         }
+
     }
+
 }

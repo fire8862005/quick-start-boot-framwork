@@ -37,18 +37,20 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers(disabledWithoutDocker = true)
 class RabbitmqReliableMessageSamplesEndToEndTest {
 
-    private static final GenericContainer<?> RABBITMQ = new GenericContainer<>(DockerImageName.parse("rabbitmq:4.0-management"))
-            .withExposedPorts(5672)
-            .withStartupTimeout(Duration.ofSeconds(60));
+    private static final GenericContainer<?> RABBITMQ = new GenericContainer<>(
+            DockerImageName.parse("rabbitmq:4.0-management"))
+        .withExposedPorts(5672)
+        .withStartupTimeout(Duration.ofSeconds(60));
+
     private static final MongoDBContainer MONGODB = new MongoDBContainer(DockerImageName.parse("mongo:7.0"))
-            .withStartupTimeout(Duration.ofSeconds(60));
+        .withStartupTimeout(Duration.ofSeconds(60));
 
     @Test
     void shouldDeliverMessagesFromProducerSampleToConsumerSample() throws Exception {
         ensureContainersStarted();
         try (OtlpCaptureServer otlpCaptureServer = new OtlpCaptureServer();
-             ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
-             ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
+                ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
+                ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
             HttpClient httpClient = HttpClient.newHttpClient();
             ObjectMapper objectMapper = producerContext.getBean(ObjectMapper.class);
             int producerPort = localPort(producerContext);
@@ -63,11 +65,13 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
                     Map.of("orderNo", "ORD-R-1", "content", "order-paid"));
             JsonNode asyncResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-sync",
                     Map.of("orderNo", "ORD-R-2", "content", "inventory-sync"));
-            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-notify",
+            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/inventory-notify",
                     Map.of("orderNo", "ORD-R-3", "content", "inventory-notify"));
             JsonNode expertResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid",
                     Map.of("orderNo", "ORD-R-4", "content", "expert-order-paid"));
-            JsonNode expertTimeoutResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid-timeout",
+            JsonNode expertTimeoutResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/expert/order-paid-timeout",
                     Map.of("orderNo", "ORD-R-5", "content", "expert-timeout"));
 
             assertThat(syncResult.path("success").asBoolean()).isTrue();
@@ -76,30 +80,25 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
             assertThat(expertResult.path("success").asBoolean()).isTrue();
             assertThat(expertTimeoutResult.path("success").asBoolean()).isTrue();
 
-            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5, Duration.ofSeconds(25));
-            assertThat(extractEvents(consumerHealth))
-                    .contains(
-                            "annotated:ORD-R-1:order-paid",
-                            "handler:ORD-R-2:inventory-sync",
-                            "handler-subscription:ORD-R-3:inventory-notify",
-                            "annotated:ORD-R-4:expert-order-paid",
-                            "annotated:ORD-R-5:expert-timeout"
-                    );
+            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5,
+                    Duration.ofSeconds(25));
+            assertThat(extractEvents(consumerHealth)).contains("annotated:ORD-R-1:order-paid",
+                    "handler:ORD-R-2:inventory-sync", "handler-subscription:ORD-R-3:inventory-notify",
+                    "annotated:ORD-R-4:expert-order-paid", "annotated:ORD-R-5:expert-timeout");
             assertThat(getText(httpClient, "http://127.0.0.1:" + producerPort + "/actuator/prometheus"))
-                    .contains("quick_reliable_message");
+                .contains("quick_reliable_message");
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + producerPort + "/actuator/metrics/quick.reliable.message.send.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + consumerPort + "/actuator/metrics/quick.reliable.message.consume.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             otlpCaptureServer.awaitRequests(1, Duration.ofSeconds(20));
-            assertThat(otlpCaptureServer.requests())
-                    .anySatisfy(request -> {
-                        assertThat(request.method()).isEqualTo("POST");
-                        assertThat(request.path()).isEqualTo("/v1/traces");
-                        assertThat(request.bodyLength()).isGreaterThan(0);
-                    });
+            assertThat(otlpCaptureServer.requests()).anySatisfy(request -> {
+                assertThat(request.method()).isEqualTo("POST");
+                assertThat(request.path()).isEqualTo("/v1/traces");
+                assertThat(request.bodyLength()).isGreaterThan(0);
+            });
         }
     }
 
@@ -114,14 +113,14 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
 
     private ConfigurableApplicationContext startProducerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessageRabbitmqProducerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(producerProperties("rabbitmq-producer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(producerProperties("rabbitmq-producer-sample-test", otlpCaptureServer)));
     }
 
     private ConfigurableApplicationContext startConsumerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessageRabbitmqConsumerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(sharedProperties("rabbitmq-consumer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(sharedProperties("rabbitmq-consumer-sample-test", otlpCaptureServer)));
     }
 
     private Map<String, Object> sharedProperties(String sourceSystem, OtlpCaptureServer otlpCaptureServer) {
@@ -142,15 +141,20 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.publishers.inventoryNotify.type", "INVENTORY_NOTIFY");
         properties.put("quick.reliable-message.rabbitmq.bindings.orderPaid.exchange", "reliable.message.demo.exchange");
         properties.put("quick.reliable-message.rabbitmq.bindings.orderPaid.routing-key", "order.paid");
-        properties.put("quick.reliable-message.rabbitmq.bindings.orderPaid.queue", "reliable.message.demo.order-paid.queue");
+        properties.put("quick.reliable-message.rabbitmq.bindings.orderPaid.queue",
+                "reliable.message.demo.order-paid.queue");
         properties.put("quick.reliable-message.rabbitmq.bindings.orderPaid.binding-key", "order.*");
-        properties.put("quick.reliable-message.rabbitmq.bindings.inventorySync.exchange", "reliable.message.demo.exchange");
+        properties.put("quick.reliable-message.rabbitmq.bindings.inventorySync.exchange",
+                "reliable.message.demo.exchange");
         properties.put("quick.reliable-message.rabbitmq.bindings.inventorySync.routing-key", "inventory.sync");
-        properties.put("quick.reliable-message.rabbitmq.bindings.inventorySync.queue", "reliable.message.demo.inventory-sync.queue");
+        properties.put("quick.reliable-message.rabbitmq.bindings.inventorySync.queue",
+                "reliable.message.demo.inventory-sync.queue");
         properties.put("quick.reliable-message.rabbitmq.bindings.inventorySync.binding-key", "inventory.sync");
-        properties.put("quick.reliable-message.rabbitmq.bindings.inventoryNotify.exchange", "reliable.message.demo.exchange");
+        properties.put("quick.reliable-message.rabbitmq.bindings.inventoryNotify.exchange",
+                "reliable.message.demo.exchange");
         properties.put("quick.reliable-message.rabbitmq.bindings.inventoryNotify.routing-key", "inventory.notify");
-        properties.put("quick.reliable-message.rabbitmq.bindings.inventoryNotify.queue", "reliable.message.demo.inventory-notify.queue");
+        properties.put("quick.reliable-message.rabbitmq.bindings.inventoryNotify.queue",
+                "reliable.message.demo.inventory-notify.queue");
         properties.put("quick.reliable-message.rabbitmq.bindings.inventoryNotify.binding-key", "inventory.notify");
         properties.put("quick.reliable-message.rabbitmq.publishers.orderPaid.binding", "orderPaid");
         properties.put("quick.reliable-message.rabbitmq.publishers.inventorySync.binding", "inventorySync");
@@ -182,9 +186,9 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
 
     private String[] asCommandLineArguments(Map<String, Object> properties) {
         return properties.entrySet()
-                .stream()
-                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
-                .toArray(String[]::new);
+            .stream()
+            .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+            .toArray(String[]::new);
     }
 
     private int localPort(ConfigurableApplicationContext context) {
@@ -196,10 +200,8 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
     private void awaitHealth(HttpClient httpClient, String url, Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 return;
             }
@@ -208,30 +210,27 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
         throw new AssertionError("健康检查未在超时时间内返回 200: " + url);
     }
 
-    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body) throws Exception {
+    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body)
+            throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                .build();
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+            .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private JsonNode getJson(HttpClient httpClient, ObjectMapper objectMapper, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private String getText(HttpClient httpClient, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return response.body();
     }
@@ -244,18 +243,13 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
         return total;
     }
 
-    private JsonNode awaitEvents(HttpClient httpClient,
-                                 ObjectMapper objectMapper,
-                                 String url,
-                                 int expectedSize,
-                                 Duration timeout) throws Exception {
+    private JsonNode awaitEvents(HttpClient httpClient, ObjectMapper objectMapper, String url, int expectedSize,
+            Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         JsonNode latest = objectMapper.createObjectNode();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
             latest = objectMapper.readTree(response.body());
             if (latest.path("events").size() >= expectedSize) {
@@ -276,7 +270,8 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
     private static void sleepSilently(long millis) {
         try {
             Thread.sleep(millis);
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
         }
     }
@@ -284,7 +279,9 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
     private static final class OtlpCaptureServer implements AutoCloseable {
 
         private final HttpServer httpServer;
+
         private final ExecutorService executorService;
+
         private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
 
         private OtlpCaptureServer() throws IOException {
@@ -296,12 +293,8 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
             });
             this.httpServer.createContext("/v1/traces", exchange -> {
                 byte[] body = exchange.getRequestBody().readAllBytes();
-                requests.add(new CapturedRequest(
-                        exchange.getRequestMethod(),
-                        exchange.getRequestURI().getPath(),
-                        exchange.getRequestHeaders().getFirst("Content-Type"),
-                        body.length
-                ));
+                requests.add(new CapturedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+                        exchange.getRequestHeaders().getFirst("Content-Type"), body.length));
                 exchange.sendResponseHeaders(200, -1);
                 exchange.close();
             });
@@ -334,12 +327,9 @@ class RabbitmqReliableMessageSamplesEndToEndTest {
             executorService.shutdownNow();
         }
 
-        private record CapturedRequest(
-                String method,
-                String path,
-                String contentType,
-                int bodyLength
-        ) {
+        private record CapturedRequest(String method, String path, String contentType, int bodyLength) {
         }
+
     }
+
 }

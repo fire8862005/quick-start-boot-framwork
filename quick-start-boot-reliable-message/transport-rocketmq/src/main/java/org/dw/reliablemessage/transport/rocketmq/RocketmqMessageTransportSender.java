@@ -36,18 +36,21 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
     };
 
     private final RocketMQTemplate rocketMQTemplate;
+
     private final ReliableMessageDigestGenerator digestGenerator;
+
     private final List<RocketmqProducerMessageHook> hooks;
+
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
     public RocketmqMessageTransportSender(RocketMQTemplate rocketMQTemplate,
-                                          ReliableMessageDigestGenerator digestGenerator,
-                                          List<RocketmqProducerMessageHook> hooks,
-                                          ReliableMessageTraceContextBridge traceContextBridge) {
+            ReliableMessageDigestGenerator digestGenerator, List<RocketmqProducerMessageHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
         this.rocketMQTemplate = rocketMQTemplate;
         this.digestGenerator = digestGenerator;
         this.hooks = hooks;
-        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
+                : traceContextBridge;
     }
 
     @Override
@@ -77,11 +80,9 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         SendCallback callback = new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
-                future.complete(new TransportSendResult(
-                        message.getTopic(),
+                future.complete(new TransportSendResult(message.getTopic(),
                         sendResult.getMessageQueue() == null ? null : sendResult.getMessageQueue().getQueueId(),
-                        sendResult.getQueueOffset()
-                ));
+                        sendResult.getQueueOffset()));
             }
 
             @Override
@@ -92,25 +93,22 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         try {
             if (!destination.messageGroup().isBlank()) {
                 producer.send(rocketMessage, HASH_SELECTOR, destination.messageGroup(), callback);
-            } else {
+            }
+            else {
                 producer.send(rocketMessage, callback);
             }
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             future.completeExceptionally(exception);
         }
         return future;
     }
 
-    private Message buildMessage(ReliableMessage<?> reliableMessage,
-                                 RocketmqDestination destination,
-                                 Map<String, String> effectiveProperties) {
+    private Message buildMessage(ReliableMessage<?> reliableMessage, RocketmqDestination destination,
+            Map<String, String> effectiveProperties) {
         String payload = digestGenerator.serialize(reliableMessage);
-        Message message = new Message(
-                destination.topic(),
-                destination.tag().isBlank() ? null : destination.tag(),
-                reliableMessage.getMessageKey(),
-                payload.getBytes(StandardCharsets.UTF_8)
-        );
+        Message message = new Message(destination.topic(), destination.tag().isBlank() ? null : destination.tag(),
+                reliableMessage.getMessageKey(), payload.getBytes(StandardCharsets.UTF_8));
         applyFrameworkProperties(message, reliableMessage);
         effectiveProperties.forEach((name, value) -> {
             if (name == null || name.isBlank() || value == null || value.isBlank()) {
@@ -131,9 +129,8 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         return effectiveProperties;
     }
 
-    private void restoreFrameworkProperties(Message message,
-                                            ReliableMessage<?> reliableMessage,
-                                            Map<String, String> effectiveProperties) {
+    private void restoreFrameworkProperties(Message message, ReliableMessage<?> reliableMessage,
+            Map<String, String> effectiveProperties) {
         applyFrameworkProperties(message, reliableMessage);
         effectiveProperties.forEach((name, value) -> {
             if (name == null || name.isBlank() || value == null || value.isBlank()) {
@@ -143,8 +140,7 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         });
     }
 
-    private void applyFrameworkProperties(Message message,
-                                          ReliableMessage<?> reliableMessage) {
+    private void applyFrameworkProperties(Message message, ReliableMessage<?> reliableMessage) {
         putFrameworkProperty(message, ReliableMessageAttributeKeys.TYPE.name(), reliableMessage.getType());
         putFrameworkProperty(message, ReliableMessageAttributeKeys.SUBTYPE.name(), reliableMessage.getSubtype());
         putFrameworkProperty(message, ReliableMessageAttributeKeys.DIGEST.name(), reliableMessage.getDigest());
@@ -153,20 +149,15 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         putFrameworkProperty(message, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), reliableMessage.getMessageKey());
     }
 
-    private void putFrameworkProperty(Message message,
-                                      String name,
-                                      String value) {
+    private void putFrameworkProperty(Message message, String name, String value) {
         if (name == null || name.isBlank() || value == null || value.isBlank()) {
             return;
         }
         message.putUserProperty(name, value);
     }
 
-    private void validateMessageInvariants(Message message,
-                                           String originalTopic,
-                                           String originalTags,
-                                           String originalKeys,
-                                           byte[] originalBody) {
+    private void validateMessageInvariants(Message message, String originalTopic, String originalTags,
+            String originalKeys, byte[] originalBody) {
         if (!originalTopic.equals(message.getTopic())) {
             throw new IllegalStateException("RocketmqProducerMessageHook 不允许修改 topic");
         }
@@ -180,4 +171,5 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
             throw new IllegalStateException("RocketmqProducerMessageHook 不允许修改 payload");
         }
     }
+
 }

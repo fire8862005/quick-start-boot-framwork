@@ -24,7 +24,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
  */
 @AutoConfiguration
 @AutoConfigureAfter(RabbitAutoConfiguration.class)
-@ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.producer.ReliableMessageRabbitmqProducerStarterMarker")
+@ConditionalOnClass(
+        name = "org.dw.reliablemessage.starter.rabbitmq.producer.ReliableMessageRabbitmqProducerStarterMarker")
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RabbitmqReliableMessageProducerTransportAutoConfiguration {
 
@@ -32,16 +33,18 @@ public class RabbitmqReliableMessageProducerTransportAutoConfiguration {
     @ConditionalOnBean(RabbitTemplate.class)
     @ConditionalOnMissingBean
     public MessageTransportSender reliableRabbitmqTransportSender(RabbitTemplate rabbitTemplate,
-                                                                  ReliableMessageDigestGenerator digestGenerator,
-                                                                  ObjectProvider<RabbitmqProducerMessageHook> hooks,
-                                                                  ReliableMessageTraceContextBridge traceContextBridge) {
-        return new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator, hooks.orderedStream().toList(), traceContextBridge);
+            ReliableMessageDigestGenerator digestGenerator, ObjectProvider<RabbitmqProducerMessageHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
+        return new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator, hooks.orderedStream().toList(),
+                traceContextBridge);
     }
 
     @Bean
     @ConditionalOnBean(ReliableMessageGateway.class)
     @ConditionalOnMissingBean
-    public RabbitmqReliableMessageOperations rabbitmqReliableMessageOperations(ReliableMessageGateway reliableMessageGateway) {
+    public RabbitmqReliableMessageOperations rabbitmqReliableMessageOperations(
+            ReliableMessageGateway reliableMessageGateway) {
         return new DefaultRabbitmqReliableMessageOperations(reliableMessageGateway);
     }
+
 }

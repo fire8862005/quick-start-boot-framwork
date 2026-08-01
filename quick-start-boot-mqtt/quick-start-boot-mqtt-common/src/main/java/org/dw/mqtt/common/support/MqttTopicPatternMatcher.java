@@ -3,8 +3,7 @@ package org.dw.mqtt.common.support;
 /**
  * MQTT 主题匹配工具。
  * <p>
- * 按 MQTT topic token 逐级匹配，避免把 `+` / `#` 简单替换为正则后误伤特殊字符或
- * 错误处理 `#` 的零级匹配语义。
+ * 按 MQTT topic token 逐级匹配，避免把 `+` / `#` 简单替换为正则后误伤特殊字符或 错误处理 `#` 的零级匹配语义。
  */
 public final class MqttTopicPatternMatcher {
 
@@ -56,4 +55,5 @@ public final class MqttTopicPatternMatcher {
         }
         return true;
     }
+
 }

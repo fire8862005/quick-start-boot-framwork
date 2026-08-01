@@ -16,18 +16,20 @@ public class ConsumerSampleConfiguration {
     @Bean
     public ListenerDefinition inventorySyncListenerDefinition() {
         return KafkaSubscriptionSpec.builder()
-                .topic("reliable-message-demo-inventory-sync")
-                .group("reliable-message-demo-inventory-sync-group")
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(15))
-                .build()
-                .toListenerDefinition("inventorySyncHandler", InventorySyncHandler.InventorySyncPayload.class);
+            .topic("reliable-message-demo-inventory-sync")
+            .group("reliable-message-demo-inventory-sync-group")
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(15))
+            .build()
+            .toListenerDefinition("inventorySyncHandler", InventorySyncHandler.InventorySyncPayload.class);
     }
 
     @Bean
     public ListenerDefinition inventoryNotifyListenerDefinition() {
-        return ListenerDefinition.forHandler("inventoryNotifyHandler", InventoryNotifyHandler.InventoryNotifyPayload.class)
-                .subscription("inventoryNotify")
-                .build();
+        return ListenerDefinition
+            .forHandler("inventoryNotifyHandler", InventoryNotifyHandler.InventoryNotifyPayload.class)
+            .subscription("inventoryNotify")
+            .build();
     }
+
 }

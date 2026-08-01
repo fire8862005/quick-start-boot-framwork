@@ -34,7 +34,8 @@ public class AnnotationHelper {
         HandlerExecutionChain handler;
         try {
             handler = requestMappingHandlerMapping.getHandler(request);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("systemException.", e);
 
             throw new RuntimeException(e);
@@ -47,10 +48,10 @@ public class AnnotationHelper {
     }
 
     /**
-     判断请求接口入口 Controller 方法声明上是否有指定的注解。
+     * 判断请求接口入口 Controller 方法声明上是否有指定的注解。
      * @param request http 诗求
      * @param aclass 指定的注解类型
-     *@return 如果存在则返回<code>true</code>;否则，返回<code>false</code>
+     * @return 如果存在则返回<code>true</code>;否则，返回<code>false</code>
      * @param <A> 注解类型
      * @author Wei Ding
      * @date 2024/3/28 17:11
@@ -60,7 +61,8 @@ public class AnnotationHelper {
         HandlerExecutionChain handler;
         try {
             handler = requestMappingHandlerMapping.getHandler(request);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("systemException.", e);
             throw new RuntimeException(e);
         }

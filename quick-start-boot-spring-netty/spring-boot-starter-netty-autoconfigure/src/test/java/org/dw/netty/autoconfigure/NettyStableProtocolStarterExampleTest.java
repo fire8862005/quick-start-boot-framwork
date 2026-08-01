@@ -33,13 +33,10 @@ import io.netty.util.concurrent.EventExecutorGroup;
 class NettyStableProtocolStarterExampleTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, NettyAutoConfiguration.class))
-            .withUserConfiguration(TestInfrastructureConfiguration.class)
-            .withPropertyValues(
-                    "netty.server.port=0",
-                    "netty.metrics.enabled=false",
-                    "netty.health-check-enabled=false",
-                    "netty.logging.enabled=false");
+        .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, NettyAutoConfiguration.class))
+        .withUserConfiguration(TestInfrastructureConfiguration.class)
+        .withPropertyValues("netty.server.port=0", "netty.metrics.enabled=false", "netty.health-check-enabled=false",
+                "netty.logging.enabled=false");
 
     @Test
     void shouldStartMinimalStringProtocolExample() {
@@ -51,7 +48,8 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(MessageToStringEncoder.class);
             assertThat(context).hasSingleBean(StringTraceIdExtractor.class);
             assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols()).containsExactly("string");
+            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                .containsExactly("string");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -63,7 +61,8 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(JsonToMessageDecoder.class);
             assertThat(context).hasSingleBean(MessageToJsonEncoder.class);
             assertThat(context).hasSingleBean(JsonTraceIdExtractor.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols()).containsExactly("json");
+            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                .containsExactly("json");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -75,7 +74,8 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(ProtobufTraceIdExtractor.class);
             assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
             assertThat(context).hasSingleBean(ProtobufToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols()).containsExactly("protobuf");
+            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                .containsExactly("protobuf");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -86,7 +86,8 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasBean("binaryProtocolDefinition");
             assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
             assertThat(context).hasSingleBean(RawBinaryToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols()).containsExactly("binary");
+            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                .containsExactly("binary");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -98,15 +99,20 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(HttpTraceIdExtractor.class);
             assertThat(context).hasSingleBean(HttpServerHandler.class);
             assertThat(context).hasSingleBean(HealthCheckHandler.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols()).containsExactly("http");
+            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
+                .containsExactly("http");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
 
     @Configuration(proxyBeanMethods = false)
     static class TestInfrastructureConfiguration {
+
         @Bean(name = "businessGroup")
-        EventExecutorGroup businessGroup() { return Mockito.mock(EventExecutorGroup.class); }
+        EventExecutorGroup businessGroup() {
+            return Mockito.mock(EventExecutorGroup.class);
+        }
+
         @Bean
         NettyServer nettyServer() {
             NettyServer nettyServer = Mockito.mock(NettyServer.class);
@@ -114,5 +120,7 @@ class NettyStableProtocolStarterExampleTest {
             when(nettyServer.getPhase()).thenReturn(Integer.MAX_VALUE);
             return nettyServer;
         }
+
     }
+
 }

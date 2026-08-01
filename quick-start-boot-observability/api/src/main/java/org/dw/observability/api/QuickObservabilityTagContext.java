@@ -9,9 +9,13 @@ import java.util.Map;
 public final class QuickObservabilityTagContext {
 
     private final String domain;
+
     private final String observationName;
+
     private final Map<String, String> lowCardinalityTags = new LinkedHashMap<>();
+
     private final Map<String, String> highCardinalityTags = new LinkedHashMap<>();
+
     private final Map<String, Object> attributes = new LinkedHashMap<>();
 
     public QuickObservabilityTagContext(String domain, String observationName) {
@@ -59,4 +63,5 @@ public final class QuickObservabilityTagContext {
         }
         return this;
     }
+
 }

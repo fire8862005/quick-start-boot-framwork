@@ -24,15 +24,11 @@ import org.springframework.http.ResponseEntity;
 /**
  * reliableMessageOps Actuator Web 层验证。
  */
-@SpringBootTest(
-        classes = ReliableMessageOpsEndpointWebTest.TestApplication.class,
+@SpringBootTest(classes = ReliableMessageOpsEndpointWebTest.TestApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-        properties = {
-                "management.endpoints.web.exposure.include=reliableMessageOps",
+        properties = { "management.endpoints.web.exposure.include=reliableMessageOps",
                 "quick.reliable-message.ops.enabled=true",
-                "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
-        }
-)
+                "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2" })
 class ReliableMessageOpsEndpointWebTest {
 
     @LocalServerPort
@@ -135,5 +131,7 @@ class ReliableMessageOpsEndpointWebTest {
         ReliableMessageOpsEndpoint reliableMessageOpsEndpoint(ReliableMessageOpsService reliableMessageOpsService) {
             return new ReliableMessageOpsEndpoint(reliableMessageOpsService);
         }
+
     }
+
 }

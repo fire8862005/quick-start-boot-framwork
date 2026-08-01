@@ -12,12 +12,12 @@ import org.dw.cache.api.model.CacheValueType;
  */
 public interface AsyncCacheStore {
 
-	String storeName();
+    String storeName();
 
-	CompletionStage<CacheStoreResult> get(String storageKey, CacheValueType<?> valueType);
+    CompletionStage<CacheStoreResult> get(String storageKey, CacheValueType<?> valueType);
 
-	CompletionStage<Void> put(String storageKey, CacheEntry entry, Duration ttl);
+    CompletionStage<Void> put(String storageKey, CacheEntry entry, Duration ttl);
 
-	CompletionStage<Void> evict(String storageKey);
+    CompletionStage<Void> evict(String storageKey);
 
 }

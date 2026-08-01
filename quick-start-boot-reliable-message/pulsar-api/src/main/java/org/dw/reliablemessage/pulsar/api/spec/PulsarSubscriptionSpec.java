@@ -10,11 +10,17 @@ import org.dw.reliablemessage.api.listener.ListenerDefinition;
 public final class PulsarSubscriptionSpec {
 
     private final String tenant;
+
     private final String namespace;
+
     private final String topic;
+
     private final String subscriptionName;
+
     private final PulsarSubscriptionType subscriptionType;
+
     private final Integer concurrency;
+
     private final Duration timeout;
 
     private PulsarSubscriptionSpec(Builder builder) {
@@ -78,18 +84,16 @@ public final class PulsarSubscriptionSpec {
     /**
      * 转成当前框架内部使用的 ListenerDefinition。
      * <p>
-     * Pulsar 下的 `subscription-name` 会映射到框架内部统一的 `group` 字段，
-     * 这样可以复用现有监听器注册表和消费去重主键模型。
-     *
-     * @param beanName    处理器 Bean 名
+     * Pulsar 下的 `subscription-name` 会映射到框架内部统一的 `group` 字段， 这样可以复用现有监听器注册表和消费去重主键模型。
+     * @param beanName 处理器 Bean 名
      * @param payloadType 载荷类型
      * @return 监听器定义
      */
     public ListenerDefinition toListenerDefinition(String beanName, Class<?> payloadType) {
         ListenerDefinition.Builder builder = ListenerDefinition.forHandler(beanName, payloadType)
-                .topic(destinationTopic())
-                .group(requireText(subscriptionName, "subscriptionName must not be blank"))
-                .subscriptionType((subscriptionType == null ? PulsarSubscriptionType.EXCLUSIVE : subscriptionType).name());
+            .topic(destinationTopic())
+            .group(requireText(subscriptionName, "subscriptionName must not be blank"))
+            .subscriptionType((subscriptionType == null ? PulsarSubscriptionType.EXCLUSIVE : subscriptionType).name());
         if (concurrency != null && concurrency > 0) {
             builder.concurrency(concurrency);
         }
@@ -107,12 +111,19 @@ public final class PulsarSubscriptionSpec {
     }
 
     public static final class Builder {
+
         private String tenant;
+
         private String namespace;
+
         private String topic;
+
         private String subscriptionName;
+
         private PulsarSubscriptionType subscriptionType = PulsarSubscriptionType.EXCLUSIVE;
+
         private Integer concurrency;
+
         private Duration timeout;
 
         public Builder tenant(String tenant) {
@@ -153,5 +164,7 @@ public final class PulsarSubscriptionSpec {
         public PulsarSubscriptionSpec build() {
             return new PulsarSubscriptionSpec(this);
         }
+
     }
+
 }

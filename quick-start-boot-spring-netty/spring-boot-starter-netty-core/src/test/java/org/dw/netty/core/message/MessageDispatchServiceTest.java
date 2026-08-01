@@ -105,7 +105,7 @@ class MessageDispatchServiceTest {
 
             @Override
             public org.dw.netty.api.message.Message intercept(ChannelHandlerContext ctx,
-                                                                 org.dw.netty.api.message.Message message) {
+                    org.dw.netty.api.message.Message message) {
                 return new ReplacementMessage();
             }
 
@@ -120,8 +120,7 @@ class MessageDispatchServiceTest {
             }
         });
 
-        MessageDispatchService dispatchService = new MessageDispatchService(
-                registry,
+        MessageDispatchService dispatchService = new MessageDispatchService(registry,
                 new InboundMessageInterceptionService(interceptorRegistry));
 
         boolean handled = dispatchService.dispatch(mockContext(), new CommandMessage());
@@ -155,7 +154,7 @@ class MessageDispatchServiceTest {
 
             @Override
             public org.dw.netty.api.message.Message intercept(ChannelHandlerContext ctx,
-                                                                 org.dw.netty.api.message.Message message) {
+                    org.dw.netty.api.message.Message message) {
                 throw new IllegalStateException("interceptor failed");
             }
 
@@ -170,8 +169,7 @@ class MessageDispatchServiceTest {
             }
         });
 
-        MessageDispatchService dispatchService = new MessageDispatchService(
-                registry,
+        MessageDispatchService dispatchService = new MessageDispatchService(registry,
                 new InboundMessageInterceptionService(interceptorRegistry));
         ChannelHandlerContext ctx = mockContext();
 
@@ -183,15 +181,19 @@ class MessageDispatchServiceTest {
     }
 
     private static final class CommandMessage extends AbstractMessage {
+
     }
 
     private static final class RequestMessage extends AbstractMessage {
+
     }
 
     private static final class ResponseMessage extends AbstractMessage {
+
     }
 
     private static final class ReplacementMessage extends AbstractMessage {
+
     }
 
     private static final class TrackingCommandProcessor implements CommandProcessor<CommandMessage> {
@@ -207,11 +209,13 @@ class MessageDispatchServiceTest {
         public Class<CommandMessage> getMessageType() {
             return CommandMessage.class;
         }
+
     }
 
     private static final class ReplyingRequestProcessor implements RequestProcessor<RequestMessage, ResponseMessage> {
 
         private boolean invoked;
+
         private ResponseMessage response;
 
         @Override
@@ -224,6 +228,7 @@ class MessageDispatchServiceTest {
         public Class<RequestMessage> getMessageType() {
             return RequestMessage.class;
         }
+
     }
 
     private static final class ReplacementCommandProcessor implements CommandProcessor<ReplacementMessage> {
@@ -239,6 +244,7 @@ class MessageDispatchServiceTest {
         public Class<ReplacementMessage> getMessageType() {
             return ReplacementMessage.class;
         }
+
     }
 
     private static final class FailingCommandProcessor implements CommandProcessor<CommandMessage> {
@@ -254,6 +260,7 @@ class MessageDispatchServiceTest {
         public Class<CommandMessage> getMessageType() {
             return CommandMessage.class;
         }
+
     }
 
     @SuppressWarnings("unchecked")
@@ -267,4 +274,5 @@ class MessageDispatchServiceTest {
         when(channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE)).thenReturn(messageTypeAttribute);
         return ctx;
     }
+
 }

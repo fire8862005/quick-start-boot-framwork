@@ -9,16 +9,10 @@ import java.util.Map;
 /**
  * RabbitMQ destination 编解码工具。
  * <p>
- * 当前公共消息模型只有统一的 {@code topic} 字段，这里通过 provider-specific
- * synthetic topic 形式把 RabbitMQ 的 exchange / routingKey / queue / bindingKey
- * 编码进去，避免提前扩大 core 层模型。
+ * 当前公共消息模型只有统一的 {@code topic} 字段，这里通过 provider-specific synthetic topic 形式把 RabbitMQ 的
+ * exchange / routingKey / queue / bindingKey 编码进去，避免提前扩大 core 层模型。
  */
-public record RabbitmqDestination(
-        String exchange,
-        String routingKey,
-        String queue,
-        String bindingKey
-) {
+public record RabbitmqDestination(String exchange, String routingKey, String queue, String bindingKey) {
 
     private static final String PREFIX = "rabbitmq://destination";
 
@@ -72,12 +66,8 @@ public record RabbitmqDestination(
             String value = equalsIndex < 0 ? "" : pair.substring(equalsIndex + 1);
             values.put(decode(key), decode(value));
         }
-        return new RabbitmqDestination(
-                text(values.get("exchange")),
-                text(values.get("routingKey")),
-                text(values.get("queue")),
-                text(values.get("bindingKey"))
-        );
+        return new RabbitmqDestination(text(values.get("exchange")), text(values.get("routingKey")),
+                text(values.get("queue")), text(values.get("bindingKey")));
     }
 
     public RabbitmqDestination requireProducerDestination() {

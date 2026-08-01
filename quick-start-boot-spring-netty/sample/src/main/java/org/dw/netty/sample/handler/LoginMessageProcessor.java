@@ -14,8 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 登录消息处理器。
  * <p>
- * 只负责从 Netty 连接上下文提取真实连接标识，
- * 并委派给 Sample 登录业务服务处理认证和会话登记。
+ * 只负责从 Netty 连接上下文提取真实连接标识， 并委派给 Sample 登录业务服务处理认证和会话登记。
  */
 @Slf4j
 @Component
@@ -29,4 +28,5 @@ public class LoginMessageProcessor extends AbstractRequestProcessor<LoginMessage
         String connectionId = NettyConnectionContext.currentConnectionId(ctx);
         return sampleLoginApplicationService.handleLogin(message, connectionId);
     }
+
 }

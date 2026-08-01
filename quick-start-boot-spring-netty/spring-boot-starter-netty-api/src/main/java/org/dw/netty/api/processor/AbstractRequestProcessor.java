@@ -32,7 +32,8 @@ public abstract class AbstractRequestProcessor<T_REQ extends Message, R_RES exte
             afterProcess(ctx, request, response);
             log.debug("请求处理完成: {} - {}", request.getMessageType().getSimpleName(), request.getId());
             return response;
-        } finally {
+        }
+        finally {
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(null);
         }
@@ -45,4 +46,5 @@ public abstract class AbstractRequestProcessor<T_REQ extends Message, R_RES exte
 
     protected void afterProcess(ChannelHandlerContext ctx, T_REQ request, R_RES response) {
     }
+
 }

@@ -49,7 +49,8 @@ public class SampleBinaryPayloadMapper implements ProtocolMessageMapper<byte[], 
         int priority;
         try {
             priority = Integer.parseInt(parts[1]);
-        } catch (NumberFormatException exception) {
+        }
+        catch (NumberFormatException exception) {
             throw new IllegalArgumentException("binary 示例 priority 必须为整数", exception);
         }
 
@@ -60,4 +61,5 @@ public class SampleBinaryPayloadMapper implements ProtocolMessageMapper<byte[], 
     public int getOrder() {
         return 0;
     }
+
 }

@@ -14,4 +14,5 @@ public class RocketmqProducerHookConfiguration {
     public RocketmqProducerMessageHook sampleRocketmqProducerMessageHook() {
         return (message, source) -> message.putUserProperty("x-reliable-message-sample", "rocketmq-producer-sample");
     }
+
 }

@@ -13,13 +13,14 @@ import org.springframework.core.env.Environment;
 public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubscriptionResolver {
 
     private static final String PERSISTENT_PREFIX = "persistent://";
+
     private static final String NON_PERSISTENT_PREFIX = "non-persistent://";
 
     private final ReliableMessageProperties properties;
+
     private final Environment environment;
 
-    public PulsarConfiguredSubscriptionResolver(ReliableMessageProperties properties,
-                                                Environment environment) {
+    public PulsarConfiguredSubscriptionResolver(ReliableMessageProperties properties, Environment environment) {
         this.properties = properties;
         this.environment = environment;
     }
@@ -40,7 +41,9 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
             return null;
         }
         ReliableMessageProperties.Subscription logicalSubscription = properties.getSubscriptions().get(resolvedName);
-        ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription = properties.getPulsar().getSubscriptions().get(resolvedName);
+        ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription = properties.getPulsar()
+            .getSubscriptions()
+            .get(resolvedName);
         if (logicalSubscription == null && pulsarSubscription == null) {
             return null;
         }
@@ -52,46 +55,49 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
         }
         String topic = resolvePulsarTopic(resolvedName, pulsarSubscription);
         String subscriptionType = resolveSubscriptionType(resolvedName, pulsarSubscription);
-        Integer concurrency = pulsarSubscription.getConcurrency() != null
-                ? pulsarSubscription.getConcurrency()
+        Integer concurrency = pulsarSubscription.getConcurrency() != null ? pulsarSubscription.getConcurrency()
                 : logicalSubscription.getConcurrency();
         validateConcurrency(resolvedName, concurrency, subscriptionType);
-        return new ResolvedSubscriptionDefinition(
-                topic,
-                requireText(pulsarSubscription.getSubscriptionName(), "Pulsar 订阅绑定缺少 subscription-name: " + resolvedName),
-                "",
-                subscriptionType,
-                concurrency,
-                pulsarSubscription.getTimeout() != null ? pulsarSubscription.getTimeout() : logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
-                logicalSubscription.toRetryOptions(),
-                logicalSubscription.isRetryConfigured()
-        );
+        return new ResolvedSubscriptionDefinition(topic,
+                requireText(
+                        pulsarSubscription.getSubscriptionName(), "Pulsar 订阅绑定缺少 subscription-name: " + resolvedName),
+                "", subscriptionType, concurrency,
+                pulsarSubscription.getTimeout() != null ? pulsarSubscription.getTimeout()
+                        : logicalSubscription.getTimeout(),
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK
+                        : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(), logicalSubscription.isRetryConfigured());
     }
 
     private String resolvePulsarTopic(String subscriptionName,
-                                      ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription) {
+            ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription) {
         String binding = resolveText(pulsarSubscription.getBinding());
         boolean hasDirectDestination = hasDestination(resolveText(pulsarSubscription.getTenant()),
                 resolveText(pulsarSubscription.getNamespace()), resolveText(pulsarSubscription.getTopic()));
         if (!binding.isBlank() && hasDirectDestination) {
-            throw new ReliableMessageConfigurationException("Pulsar 订阅绑定不能同时配置 binding 和显式 destination: " + subscriptionName);
+            throw new ReliableMessageConfigurationException(
+                    "Pulsar 订阅绑定不能同时配置 binding 和显式 destination: " + subscriptionName);
         }
         if (binding.isBlank() && !hasDirectDestination) {
-            throw new ReliableMessageConfigurationException("Pulsar 订阅绑定必须配置 binding 或显式 destination: " + subscriptionName);
+            throw new ReliableMessageConfigurationException(
+                    "Pulsar 订阅绑定必须配置 binding 或显式 destination: " + subscriptionName);
         }
         if (!binding.isBlank()) {
-            ReliableMessageProperties.Pulsar.PulsarBinding pulsarBinding = properties.getPulsar().getBindings().get(binding);
+            ReliableMessageProperties.Pulsar.PulsarBinding pulsarBinding = properties.getPulsar()
+                .getBindings()
+                .get(binding);
             if (pulsarBinding == null) {
                 throw new ReliableMessageConfigurationException("未找到 Pulsar destination 模板: " + binding);
             }
-            return buildPersistentTopic(binding, pulsarBinding.getTenant(), pulsarBinding.getNamespace(), pulsarBinding.getTopic());
+            return buildPersistentTopic(binding, pulsarBinding.getTenant(), pulsarBinding.getNamespace(),
+                    pulsarBinding.getTopic());
         }
-        return buildPersistentTopic(subscriptionName, pulsarSubscription.getTenant(), pulsarSubscription.getNamespace(), pulsarSubscription.getTopic());
+        return buildPersistentTopic(subscriptionName, pulsarSubscription.getTenant(), pulsarSubscription.getNamespace(),
+                pulsarSubscription.getTopic());
     }
 
     private String resolveSubscriptionType(String subscriptionName,
-                                           ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription) {
+            ReliableMessageProperties.Pulsar.PulsarSubscription pulsarSubscription) {
         PulsarSubscriptionType configuredType = pulsarSubscription.getSubscriptionType();
         if (configuredType == null) {
             return PulsarSubscriptionType.EXCLUSIVE.name();
@@ -105,7 +111,8 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
         }
         if (!PulsarSubscriptionType.SHARED.name().equals(subscriptionType)
                 && !PulsarSubscriptionType.KEY_SHARED.name().equals(subscriptionType)) {
-            throw new ReliableMessageConfigurationException("Pulsar 订阅并发大于 1 时，subscription-type 必须是 SHARED 或 KEY_SHARED: " + subscriptionName);
+            throw new ReliableMessageConfigurationException(
+                    "Pulsar 订阅并发大于 1 时，subscription-type 必须是 SHARED 或 KEY_SHARED: " + subscriptionName);
         }
     }
 
@@ -119,12 +126,8 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
         if (resolvedTopic.startsWith(PERSISTENT_PREFIX) || resolvedTopic.startsWith(NON_PERSISTENT_PREFIX)) {
             return resolvedTopic;
         }
-        return PERSISTENT_PREFIX
-                + requireText(tenant, "Pulsar destination 缺少 tenant: " + name)
-                + "/"
-                + requireText(namespace, "Pulsar destination 缺少 namespace: " + name)
-                + "/"
-                + resolvedTopic;
+        return PERSISTENT_PREFIX + requireText(tenant, "Pulsar destination 缺少 tenant: " + name) + "/"
+                + requireText(namespace, "Pulsar destination 缺少 namespace: " + name) + "/" + resolvedTopic;
     }
 
     private String requireText(String value, String message) {
@@ -138,4 +141,5 @@ public class PulsarConfiguredSubscriptionResolver implements ReliableMessageSubs
     private String resolveText(String value) {
         return environment.resolvePlaceholders(Objects.requireNonNullElse(value, "")).trim();
     }
+
 }

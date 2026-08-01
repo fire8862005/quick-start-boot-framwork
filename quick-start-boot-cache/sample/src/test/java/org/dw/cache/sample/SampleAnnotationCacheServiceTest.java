@@ -45,4 +45,5 @@ class SampleAnnotationCacheServiceTest {
         assertThat(second).isNotNull();
         assertThat(sampleUserRepository.stats().get("asyncLoadCount")).isEqualTo(1);
     }
+
 }

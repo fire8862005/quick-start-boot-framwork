@@ -16,16 +16,16 @@ public class NoopCrossNodeMessageRouter implements CrossNodeMessageRouter {
 
     @Override
     public boolean sendToRemote(String connectionId, String targetNodeId, Message message) {
-        log.warn("跨节点单播尚未实现: targetNodeId={}, connectionId={}, messageId={}",
-                targetNodeId, connectionId, message != null ? message.getId() : null);
+        log.warn("跨节点单播尚未实现: targetNodeId={}, connectionId={}, messageId={}", targetNodeId, connectionId,
+                message != null ? message.getId() : null);
         return false;
     }
 
     @Override
     public int broadcastToRemote(List<String> targetNodeIds, Message message) {
         int targetCount = targetNodeIds != null ? targetNodeIds.size() : 0;
-        log.warn("跨节点广播尚未实现: targetNodeCount={}, messageId={}",
-                targetCount, message != null ? message.getId() : null);
+        log.warn("跨节点广播尚未实现: targetNodeCount={}, messageId={}", targetCount, message != null ? message.getId() : null);
         return 0;
     }
+
 }

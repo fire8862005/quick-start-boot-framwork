@@ -86,4 +86,5 @@ class RedisConnectionDirectoryTest {
         });
         return redisTemplate;
     }
+
 }

@@ -14,8 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例控制层异常通知器。
  * <p>
- * 统一将 Sample 业务层抛出的业务异常和非预期异常映射为 HTTP 响应，
- * 避免控制器重复编写 try/catch。
+ * 统一将 Sample 业务层抛出的业务异常和非预期异常映射为 HTTP 响应， 避免控制器重复编写 try/catch。
  */
 @Slf4j
 @RestControllerAdvice(assignableTypes = SampleController.class)
@@ -40,4 +39,5 @@ public class SampleControllerAdvice {
         responseBody.put("timestamp", System.currentTimeMillis());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(responseBody);
     }
+
 }

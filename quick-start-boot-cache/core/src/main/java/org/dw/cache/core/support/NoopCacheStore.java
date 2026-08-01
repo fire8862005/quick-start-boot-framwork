@@ -11,30 +11,30 @@ import org.dw.cache.api.port.CacheStore;
  */
 public class NoopCacheStore implements CacheStore {
 
-	private final String storeName;
+    private final String storeName;
 
-	public NoopCacheStore(String storeName) {
-		this.storeName = storeName;
-	}
+    public NoopCacheStore(String storeName) {
+        this.storeName = storeName;
+    }
 
-	@Override
-	public String storeName() {
-		return storeName;
-	}
+    @Override
+    public String storeName() {
+        return storeName;
+    }
 
-	@Override
-	public CacheStoreResult get(String storageKey, CacheValueType<?> valueType) {
-		return CacheStoreResult.miss();
-	}
+    @Override
+    public CacheStoreResult get(String storageKey, CacheValueType<?> valueType) {
+        return CacheStoreResult.miss();
+    }
 
-	@Override
-	public void put(String storageKey, CacheEntry entry, Duration ttl) {
-		// no-op
-	}
+    @Override
+    public void put(String storageKey, CacheEntry entry, Duration ttl) {
+        // no-op
+    }
 
-	@Override
-	public void evict(String storageKey) {
-		// no-op
-	}
+    @Override
+    public void evict(String storageKey) {
+        // no-op
+    }
 
 }

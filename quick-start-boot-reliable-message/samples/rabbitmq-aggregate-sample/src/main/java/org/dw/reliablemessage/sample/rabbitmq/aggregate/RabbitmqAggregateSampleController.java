@@ -19,10 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RabbitmqAggregateSampleController {
 
     private final ReliableMessageGateway reliableMessageGateway;
+
     private final RabbitmqAggregateSampleStateStore stateStore;
 
     public RabbitmqAggregateSampleController(ReliableMessageGateway reliableMessageGateway,
-                                             RabbitmqAggregateSampleStateStore stateStore) {
+            RabbitmqAggregateSampleStateStore stateStore) {
         this.reliableMessageGateway = reliableMessageGateway;
         this.stateStore = stateStore;
     }
@@ -33,7 +34,8 @@ public class RabbitmqAggregateSampleController {
     }
 
     @PostMapping("/send/order-paid")
-    public ReliableMessageSendResult sendOrderPaid(@RequestBody RabbitmqAggregateOrderPaidListener.AggregateOrderPaidPayload payload) {
+    public ReliableMessageSendResult sendOrderPaid(
+            @RequestBody RabbitmqAggregateOrderPaidListener.AggregateOrderPaidPayload payload) {
         return reliableMessageGateway.sendSync("aggregateOrderPaid", payload.orderNo(), payload);
     }
 
@@ -41,4 +43,5 @@ public class RabbitmqAggregateSampleController {
     public List<String> events() {
         return stateStore.snapshot();
     }
+
 }

@@ -40,8 +40,7 @@ public class OrderExceptionCompensator implements ExceptionCompensator {
     // private OrderStatusService orderStatusService;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void handleOrderException(Object[] originalArgs, Exception exception,
-                                     Map<String, Object> extraParams) {
+    public void handleOrderException(Object[] originalArgs, Exception exception, Map<String, Object> extraParams) {
         String orderId = (String) originalArgs[0];
 
         // 更新订单状态为异常
@@ -60,4 +59,5 @@ public class OrderExceptionCompensator implements ExceptionCompensator {
     private void markOrderAsFailed(String orderId, String message) {
 
     }
+
 }

@@ -8,8 +8,5 @@ package org.dw.reliablemessage.core.transport;
  * @param offset 数值 offset；不适用时可为空
  * @param cursor provider-specific 游标；不适用时可为空
  */
-public record TransportConsumerPosition(
-        Long offset,
-        String cursor
-) {
+public record TransportConsumerPosition(Long offset, String cursor) {
 }

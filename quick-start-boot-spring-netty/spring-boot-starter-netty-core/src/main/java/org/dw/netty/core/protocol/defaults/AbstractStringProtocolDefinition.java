@@ -21,4 +21,5 @@ public abstract class AbstractStringProtocolDefinition extends AbstractProtocolD
     public Object buildErrorResponse(ProtocolErrorContext context) {
         return ProtocolErrorResponseSupport.buildStringFrame(context);
     }
+
 }

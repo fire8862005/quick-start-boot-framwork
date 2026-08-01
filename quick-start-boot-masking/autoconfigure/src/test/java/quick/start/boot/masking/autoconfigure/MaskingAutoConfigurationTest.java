@@ -24,8 +24,8 @@ import quick.start.boot.json.autoconfigure.JsonAutoConfiguration;
 class MaskingAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(
-                    MaskingAutoConfiguration.class, JsonAutoConfiguration.class, JacksonAutoConfiguration.class));
+        .withConfiguration(AutoConfigurations.of(MaskingAutoConfiguration.class, JsonAutoConfiguration.class,
+                JacksonAutoConfiguration.class));
 
     @Test
     void shouldRegisterDefaultsAndMaskWithObjectMapper() {
@@ -34,8 +34,7 @@ class MaskingAutoConfigurationTest {
             assertThat(context).hasSingleBean(MaskingJacksonModule.class);
             assertThat(context).hasSingleBean(AlwaysMaskingPolicy.class);
             assertThat(context).hasSingleBean(MobilePhoneMaskingStrategy.class);
-            String json = context.getBean(ObjectMapper.class)
-                    .writeValueAsString(new PhonePayload("13512345678"));
+            String json = context.getBean(ObjectMapper.class).writeValueAsString(new PhonePayload("13512345678"));
             assertThat(json).isEqualTo("{\"mobile\":\"135****5678\"}");
         });
     }
@@ -45,15 +44,14 @@ class MaskingAutoConfigurationTest {
         contextRunner.withUserConfiguration(CustomDefaults.class).run(context -> {
             assertThat(context.getBean(MaskingEngine.class)).isSameAs(context.getBean("customMaskingEngine"));
             assertThat(context.getBean(MobilePhoneMaskingStrategy.class))
-                    .isSameAs(context.getBean("customMobilePhoneMaskingStrategy"));
+                .isSameAs(context.getBean("customMobilePhoneMaskingStrategy"));
         });
     }
 
     @Test
     void shouldCollectCustomStrategyAndPolicy() {
         contextRunner.withUserConfiguration(CustomComponents.class).run(context -> {
-            String json = context.getBean(ObjectMapper.class)
-                    .writeValueAsString(new CustomPayload("source"));
+            String json = context.getBean(ObjectMapper.class).writeValueAsString(new CustomPayload("source"));
             assertThat(json).isEqualTo("{\"value\":\"custom\"}");
         });
     }
@@ -61,38 +59,58 @@ class MaskingAutoConfigurationTest {
     @Test
     void shouldResolveProxiedCustomComponentsByTargetType() {
         contextRunner.withUserConfiguration(ProxiedComponents.class).run(context -> {
-            String json = context.getBean(ObjectMapper.class)
-                    .writeValueAsString(new CustomPayload("source"));
+            String json = context.getBean(ObjectMapper.class).writeValueAsString(new CustomPayload("source"));
             assertThat(json).isEqualTo("{\"value\":\"custom\"}");
         });
     }
 
     @Test
     void shouldExposeAutoConfigurationImports() {
-        assertThat(Thread.currentThread().getContextClassLoader()
-                .getResource("META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"))
-                .isNotNull();
+        assertThat(Thread.currentThread()
+            .getContextClassLoader()
+            .getResource("META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"))
+            .isNotNull();
     }
 
-    record PhonePayload(@Mask(strategy = MobilePhoneMaskingStrategy.class) String mobile) { }
-    record CustomPayload(@Mask(strategy = CustomStrategy.class, policy = CustomPolicy.class) String value) { }
+    record PhonePayload(@Mask(strategy = MobilePhoneMaskingStrategy.class) String mobile) {
+    }
+
+    record CustomPayload(@Mask(strategy = CustomStrategy.class, policy = CustomPolicy.class) String value) {
+    }
 
     @Configuration(proxyBeanMethods = false)
     static class CustomDefaults {
+
         @Bean("customMaskingEngine")
-        MaskingEngine customMaskingEngine() { return request -> request.context().value(); }
+        MaskingEngine customMaskingEngine() {
+            return request -> request.context().value();
+        }
+
         @Bean("customMobilePhoneMaskingStrategy")
-        MobilePhoneMaskingStrategy customMobilePhoneMaskingStrategy() { return new MobilePhoneMaskingStrategy(); }
+        MobilePhoneMaskingStrategy customMobilePhoneMaskingStrategy() {
+            return new MobilePhoneMaskingStrategy();
+        }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class CustomComponents {
-        @Bean CustomStrategy customStrategy() { return new CustomStrategy(); }
-        @Bean CustomPolicy customPolicy() { return new CustomPolicy(); }
+
+        @Bean
+        CustomStrategy customStrategy() {
+            return new CustomStrategy();
+        }
+
+        @Bean
+        CustomPolicy customPolicy() {
+            return new CustomPolicy();
+        }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class ProxiedComponents {
+
         @Bean
         MaskingStrategy proxiedStrategy() {
             ProxyFactory factory = new ProxyFactory(new CustomStrategy());
@@ -106,12 +124,25 @@ class MaskingAutoConfigurationTest {
             factory.setProxyTargetClass(false);
             return (MaskingPolicy) factory.getProxy();
         }
+
     }
 
     static final class CustomStrategy implements MaskingStrategy {
-        @Override public String mask(String value) { return "custom"; }
+
+        @Override
+        public String mask(String value) {
+            return "custom";
+        }
+
     }
+
     static final class CustomPolicy implements MaskingPolicy {
-        @Override public boolean shouldMask(MaskingContext context) { return true; }
+
+        @Override
+        public boolean shouldMask(MaskingContext context) {
+            return true;
+        }
+
     }
+
 }

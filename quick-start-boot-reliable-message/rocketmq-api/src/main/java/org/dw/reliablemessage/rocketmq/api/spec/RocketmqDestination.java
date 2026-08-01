@@ -9,11 +9,7 @@ import java.util.Map;
 /**
  * RocketMQ destination 编解码工具。
  */
-public record RocketmqDestination(
-        String topic,
-        String tag,
-        String messageGroup
-) {
+public record RocketmqDestination(String topic, String tag, String messageGroup) {
 
     private static final String PREFIX = "rocketmq://destination";
 
@@ -62,11 +58,8 @@ public record RocketmqDestination(
             String value = equalsIndex < 0 ? "" : pair.substring(equalsIndex + 1);
             values.put(decode(key), decode(value));
         }
-        return new RocketmqDestination(
-                text(values.get("topic")),
-                text(values.get("tag")),
-                text(values.get("messageGroup"))
-        );
+        return new RocketmqDestination(text(values.get("topic")), text(values.get("tag")),
+                text(values.get("messageGroup")));
     }
 
     public String selectorExpression() {

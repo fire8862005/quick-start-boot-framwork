@@ -20,4 +20,5 @@ public class RabbitmqConsumerSampleStateStore {
     public List<String> events() {
         return List.copyOf(events);
     }
+
 }

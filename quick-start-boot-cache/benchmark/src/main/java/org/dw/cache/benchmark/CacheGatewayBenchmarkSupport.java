@@ -27,73 +27,73 @@ import reactor.core.publisher.Mono;
  */
 final class CacheGatewayBenchmarkSupport implements AutoCloseable {
 
-	private static final CacheKey KEY = new CacheKey("benchmark", "hit");
+    private static final CacheKey KEY = new CacheKey("benchmark", "hit");
 
-	private static final QuickCacheGetRequest<String> GET_REQUEST = new QuickCacheGetRequest<>(KEY, "default",
-			CacheValueType.of(String.class));
+    private static final QuickCacheGetRequest<String> GET_REQUEST = new QuickCacheGetRequest<>(KEY, "default",
+            CacheValueType.of(String.class));
 
-	private final AnnotationConfigApplicationContext context;
+    private final AnnotationConfigApplicationContext context;
 
-	private final QuickCacheGateway syncGateway;
+    private final QuickCacheGateway syncGateway;
 
-	private final QuickAsyncCacheGateway asyncGateway;
+    private final QuickAsyncCacheGateway asyncGateway;
 
-	private final QuickReactiveCacheGateway reactiveGateway;
+    private final QuickReactiveCacheGateway reactiveGateway;
 
-	private CacheGatewayBenchmarkSupport(AnnotationConfigApplicationContext context) {
-		this.context = context;
-		this.syncGateway = context.getBean(QuickCacheGateway.class);
-		this.asyncGateway = context.getBean(QuickAsyncCacheGateway.class);
-		this.reactiveGateway = context.getBean(QuickReactiveCacheGateway.class);
-		syncGateway.put(new QuickCachePutRequest<>(KEY, "default", "benchmark-value"));
-	}
+    private CacheGatewayBenchmarkSupport(AnnotationConfigApplicationContext context) {
+        this.context = context;
+        this.syncGateway = context.getBean(QuickCacheGateway.class);
+        this.asyncGateway = context.getBean(QuickAsyncCacheGateway.class);
+        this.reactiveGateway = context.getBean(QuickReactiveCacheGateway.class);
+        syncGateway.put(new QuickCachePutRequest<>(KEY, "default", "benchmark-value"));
+    }
 
-	static CacheGatewayBenchmarkSupport local() {
-		return create("local", "127.0.0.1", 6379);
-	}
+    static CacheGatewayBenchmarkSupport local() {
+        return create("local", "127.0.0.1", 6379);
+    }
 
-	static CacheGatewayBenchmarkSupport redis(String host, int port) {
-		return create("redis", host, port);
-	}
+    static CacheGatewayBenchmarkSupport redis(String host, int port) {
+        return create("redis", host, port);
+    }
 
-	private static CacheGatewayBenchmarkSupport create(String backend, String host, int port) {
-		boolean redis = "redis".equals(backend);
-		Map<String, Object> properties = new LinkedHashMap<>();
-		properties.put("quick.cache.instance-id", "benchmark");
-		properties.put("quick.cache.providers.local.type", redis ? "none" : "caffeine");
-		properties.put("quick.cache.providers.remote.type", "redisson");
-		properties.put("quick.cache.policies.default.local-enabled", !redis);
-		properties.put("quick.cache.policies.default.remote-enabled", redis);
-		properties.put("quick.cache.policies.default.invalidation-enabled", false);
+    private static CacheGatewayBenchmarkSupport create(String backend, String host, int port) {
+        boolean redis = "redis".equals(backend);
+        Map<String, Object> properties = new LinkedHashMap<>();
+        properties.put("quick.cache.instance-id", "benchmark");
+        properties.put("quick.cache.providers.local.type", redis ? "none" : "caffeine");
+        properties.put("quick.cache.providers.remote.type", "redisson");
+        properties.put("quick.cache.policies.default.local-enabled", !redis);
+        properties.put("quick.cache.policies.default.remote-enabled", redis);
+        properties.put("quick.cache.policies.default.invalidation-enabled", false);
 
-		AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
-		context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("benchmark", properties));
-		context.register(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class);
-		if (redis) {
-			Config config = new Config();
-			config.useSingleServer().setAddress("redis://" + host + ":" + port);
-			context.registerBean("redissonClient", RedissonClient.class, () -> Redisson.create(config),
-					definition -> definition.setDestroyMethodName("shutdown"));
-		}
-		context.refresh();
-		return new CacheGatewayBenchmarkSupport(context);
-	}
+        AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
+        context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("benchmark", properties));
+        context.register(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class);
+        if (redis) {
+            Config config = new Config();
+            config.useSingleServer().setAddress("redis://" + host + ":" + port);
+            context.registerBean("redissonClient", RedissonClient.class, () -> Redisson.create(config),
+                    definition -> definition.setDestroyMethodName("shutdown"));
+        }
+        context.refresh();
+        return new CacheGatewayBenchmarkSupport(context);
+    }
 
-	Optional<String> syncGet() {
-		return syncGateway.get(GET_REQUEST);
-	}
+    Optional<String> syncGet() {
+        return syncGateway.get(GET_REQUEST);
+    }
 
-	CompletionStage<Optional<String>> asyncGet() {
-		return asyncGateway.get(GET_REQUEST);
-	}
+    CompletionStage<Optional<String>> asyncGet() {
+        return asyncGateway.get(GET_REQUEST);
+    }
 
-	Mono<String> reactiveGet() {
-		return reactiveGateway.get(GET_REQUEST);
-	}
+    Mono<String> reactiveGet() {
+        return reactiveGateway.get(GET_REQUEST);
+    }
 
-	@Override
-	public void close() {
-		context.close();
-	}
+    @Override
+    public void close() {
+        context.close();
+    }
 
 }

@@ -22,8 +22,8 @@ public class CachePolicyResolver {
         String actualPolicyName = (policyName == null || policyName.isBlank()) ? DEFAULT_POLICY_NAME : policyName;
         CachePolicyDefinition policy = policies.get(actualPolicyName);
         if (policy == null) {
-            throw new CacheConfigurationException("未找到缓存策略: " + actualPolicyName,
-                    null, Map.of("policyName", actualPolicyName));
+            throw new CacheConfigurationException("未找到缓存策略: " + actualPolicyName, null,
+                    Map.of("policyName", actualPolicyName));
         }
         return policy;
     }
@@ -31,4 +31,5 @@ public class CachePolicyResolver {
     public Map<String, CachePolicyDefinition> getPolicies() {
         return policies;
     }
+
 }

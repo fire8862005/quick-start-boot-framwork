@@ -10,8 +10,7 @@ import quick.start.boot.json.api.spi.JsonSubtypeRegistrar;
 /**
  * Netty JSON 多态子类型自动配置。
  * <p>
- * 该配置只负责补充 Netty {@code Message} 体系的命名子类型，
- * 不再承载任何通用 Jackson 序列化/反序列化配置。
+ * 该配置只负责补充 Netty {@code Message} 体系的命名子类型， 不再承载任何通用 Jackson 序列化/反序列化配置。
  */
 @Configuration(proxyBeanMethods = false)
 public class NettyMessageJsonSubtypeConfiguration {
@@ -23,4 +22,5 @@ public class NettyMessageJsonSubtypeConfiguration {
         // 避免 Netty 模块自己再维护一套 Jackson 多态基础设施。
         return new NettyMessageJsonSubtypeRegistrar(nettyProperties);
     }
+
 }

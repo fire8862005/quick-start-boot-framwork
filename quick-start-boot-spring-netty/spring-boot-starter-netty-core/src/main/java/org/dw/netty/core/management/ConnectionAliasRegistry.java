@@ -3,15 +3,13 @@ package org.dw.netty.core.management;
 /**
  * 连接别名注册表。
  * <p>
- * 这是框架内部基础设施，负责维护“业务别名命名空间 + 别名值”到真实 connectionId 的映射关系。
- * 具体别名维度与取值规则应由上层业务自行定义，
+ * 这是框架内部基础设施，负责维护“业务别名命名空间 + 别名值”到真实 connectionId 的映射关系。 具体别名维度与取值规则应由上层业务自行定义，
  * 框架层只提供通用别名索引能力。
  */
 public interface ConnectionAliasRegistry {
 
     /**
      * 绑定业务别名到真实连接ID。
-     *
      * @param aliasNamespace 别名命名空间
      * @param alias 别名值
      * @param connectionId 真实连接ID
@@ -21,7 +19,6 @@ public interface ConnectionAliasRegistry {
 
     /**
      * 解绑指定别名。
-     *
      * @param aliasNamespace 别名命名空间
      * @param alias 别名值
      * @return 是否解绑成功
@@ -30,17 +27,16 @@ public interface ConnectionAliasRegistry {
 
     /**
      * 解绑某个连接ID下挂载的全部别名。
-     *
      * @param connectionId 真实连接ID
      */
     void unbindAll(String connectionId);
 
     /**
      * 按“命名空间 + 别名值”解析真实连接ID。
-     *
      * @param aliasNamespace 别名命名空间
      * @param alias 别名值
      * @return 真实连接ID；若无法解析则返回 null
      */
     String resolveConnectionId(String aliasNamespace, String alias);
+
 }

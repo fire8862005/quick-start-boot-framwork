@@ -18,15 +18,16 @@ class MqttV5RegistryValidationTest {
     @Test
     void shouldFailWhenAdapterProtocolIdDuplicated() {
         assertThatThrownBy(() -> new MqttV5ProtocolAdapterRegistry(List.of(adapter("demo"), adapter("demo"))))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("重复的 MQTT V5 协议标识");
+            .isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("重复的 MQTT V5 协议标识");
     }
 
     @Test
     void shouldFailWhenHandlerPayloadTypeDuplicated() {
-        assertThatThrownBy(() -> new MqttV5ProtocolMessageHandlerRegistry(List.of(handler(String.class), handler(String.class))))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("重复的 MQTT V5 业务消息处理器类型");
+        assertThatThrownBy(
+                () -> new MqttV5ProtocolMessageHandlerRegistry(List.of(handler(String.class), handler(String.class))))
+            .isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("重复的 MQTT V5 业务消息处理器类型");
     }
 
     private static MqttV5BusinessProtocolAdapter<String> adapter(String protocolId) {
@@ -65,4 +66,5 @@ class MqttV5RegistryValidationTest {
             }
         };
     }
+
 }

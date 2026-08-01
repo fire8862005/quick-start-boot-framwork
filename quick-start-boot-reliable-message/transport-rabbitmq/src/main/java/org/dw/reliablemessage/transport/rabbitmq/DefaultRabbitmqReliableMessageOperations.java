@@ -16,7 +16,8 @@ public class DefaultRabbitmqReliableMessageOperations implements RabbitmqReliabl
     private final ReliableMessageGateway reliableMessageGateway;
 
     public DefaultRabbitmqReliableMessageOperations(ReliableMessageGateway reliableMessageGateway) {
-        this.reliableMessageGateway = Objects.requireNonNull(reliableMessageGateway, "reliableMessageGateway must not be null");
+        this.reliableMessageGateway = Objects.requireNonNull(reliableMessageGateway,
+                "reliableMessageGateway must not be null");
     }
 
     @Override
@@ -24,11 +25,9 @@ public class DefaultRabbitmqReliableMessageOperations implements RabbitmqReliabl
         Objects.requireNonNull(publishSpec, "publishSpec must not be null");
         RabbitmqSendContextHolder.set(new RabbitmqSendContextHolder.RabbitmqSendContext(publishSpec.getHeaders()));
         try {
-            return reliableMessageGateway.sendSync(
-                    publishSpec.toReliableMessage(),
-                    publishSpec.getTimeout()
-            );
-        } finally {
+            return reliableMessageGateway.sendSync(publishSpec.toReliableMessage(), publishSpec.getTimeout());
+        }
+        finally {
             RabbitmqSendContextHolder.clear();
         }
     }
@@ -39,8 +38,10 @@ public class DefaultRabbitmqReliableMessageOperations implements RabbitmqReliabl
         RabbitmqSendContextHolder.set(new RabbitmqSendContextHolder.RabbitmqSendContext(publishSpec.getHeaders()));
         try {
             return reliableMessageGateway.sendAsync(publishSpec.toReliableMessage());
-        } finally {
+        }
+        finally {
             RabbitmqSendContextHolder.clear();
         }
     }
+
 }

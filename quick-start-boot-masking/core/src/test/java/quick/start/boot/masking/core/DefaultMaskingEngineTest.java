@@ -43,34 +43,41 @@ class DefaultMaskingEngineTest {
     void shouldRejectMissingAndDuplicateComponents() {
         DefaultMaskingEngine engine = new DefaultMaskingEngine(List.of(), List.of());
         assertThatThrownBy(() -> engine.mask(request("secret", TestStrategy.class, TestPolicy.class)))
-                .isInstanceOf(MaskingConfigurationException.class).hasMessageNotContaining("secret");
+            .isInstanceOf(MaskingConfigurationException.class)
+            .hasMessageNotContaining("secret");
         assertThatThrownBy(() -> new DefaultMaskingEngine(List.of(new TestStrategy(), new TestStrategy()), List.of()))
-                .isInstanceOf(MaskingConfigurationException.class);
+            .isInstanceOf(MaskingConfigurationException.class);
         assertThatThrownBy(() -> new DefaultMaskingEngine(List.of(), List.of(new TestPolicy(), new TestPolicy())))
-                .isInstanceOf(MaskingConfigurationException.class);
+            .isInstanceOf(MaskingConfigurationException.class);
     }
 
     @Test
     void shouldWrapExecutionFailureWithoutLeakingValue() {
-        DefaultMaskingEngine engine = new DefaultMaskingEngine(List.of(new FailingStrategy()), List.of(new TestPolicy()));
+        DefaultMaskingEngine engine = new DefaultMaskingEngine(List.of(new FailingStrategy()),
+                List.of(new TestPolicy()));
         assertThatThrownBy(() -> engine.mask(request("secret", FailingStrategy.class, TestPolicy.class)))
-                .isInstanceOf(MaskingExecutionException.class).hasMessageNotContaining("secret");
+            .isInstanceOf(MaskingExecutionException.class)
+            .hasMessageNotContaining("secret");
     }
 
     @Test
     void shouldWrapPolicyFailureWithoutLeakingValue() {
-        DefaultMaskingEngine engine = new DefaultMaskingEngine(List.of(new TestStrategy()), List.of(new FailingPolicy()));
+        DefaultMaskingEngine engine = new DefaultMaskingEngine(List.of(new TestStrategy()),
+                List.of(new FailingPolicy()));
         assertThatThrownBy(() -> engine.mask(request("secret", TestStrategy.class, FailingPolicy.class)))
-                .isInstanceOf(MaskingExecutionException.class).hasMessageNotContaining("secret");
+            .isInstanceOf(MaskingExecutionException.class)
+            .hasMessageNotContaining("secret");
     }
 
     @Test
     void shouldRejectNullComponentTypesWithModuleException() {
         DefaultMaskingEngine engine = new DefaultMaskingEngine(List.of(new TestStrategy()), List.of(new TestPolicy()));
         assertThatThrownBy(() -> engine.mask(request("secret", null, TestPolicy.class)))
-                .isInstanceOf(MaskingConfigurationException.class).hasMessageNotContaining("secret");
+            .isInstanceOf(MaskingConfigurationException.class)
+            .hasMessageNotContaining("secret");
         assertThatThrownBy(() -> engine.mask(request("secret", TestStrategy.class, null)))
-                .isInstanceOf(MaskingConfigurationException.class).hasMessageNotContaining("secret");
+            .isInstanceOf(MaskingConfigurationException.class)
+            .hasMessageNotContaining("secret");
     }
 
     private MaskingRequest request(String value, Class<? extends MaskingStrategy> strategy,
@@ -78,14 +85,59 @@ class DefaultMaskingEngineTest {
         return new MaskingRequest(new MaskingContext(this, "value", value, strategy), policy);
     }
 
-    static class TestStrategy implements MaskingStrategy { public String mask(String value) { return "masked"; } }
-    static class TrackingStrategy implements MaskingStrategy {
-        private final AtomicBoolean invoked;
-        TrackingStrategy(AtomicBoolean invoked) { this.invoked = invoked; }
-        public String mask(String value) { invoked.set(true); return "masked"; }
+    static class TestStrategy implements MaskingStrategy {
+
+        public String mask(String value) {
+            return "masked";
+        }
+
     }
-    static class FailingStrategy implements MaskingStrategy { public String mask(String value) { throw new IllegalStateException(); } }
-    static class TestPolicy implements MaskingPolicy { public boolean shouldMask(MaskingContext context) { return true; } }
-    static class DeclinePolicy implements MaskingPolicy { public boolean shouldMask(MaskingContext context) { return false; } }
-    static class FailingPolicy implements MaskingPolicy { public boolean shouldMask(MaskingContext context) { throw new IllegalStateException(); } }
+
+    static class TrackingStrategy implements MaskingStrategy {
+
+        private final AtomicBoolean invoked;
+
+        TrackingStrategy(AtomicBoolean invoked) {
+            this.invoked = invoked;
+        }
+
+        public String mask(String value) {
+            invoked.set(true);
+            return "masked";
+        }
+
+    }
+
+    static class FailingStrategy implements MaskingStrategy {
+
+        public String mask(String value) {
+            throw new IllegalStateException();
+        }
+
+    }
+
+    static class TestPolicy implements MaskingPolicy {
+
+        public boolean shouldMask(MaskingContext context) {
+            return true;
+        }
+
+    }
+
+    static class DeclinePolicy implements MaskingPolicy {
+
+        public boolean shouldMask(MaskingContext context) {
+            return false;
+        }
+
+    }
+
+    static class FailingPolicy implements MaskingPolicy {
+
+        public boolean shouldMask(MaskingContext context) {
+            throw new IllegalStateException();
+        }
+
+    }
+
 }

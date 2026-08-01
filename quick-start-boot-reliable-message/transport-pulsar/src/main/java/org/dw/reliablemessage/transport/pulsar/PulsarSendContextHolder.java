@@ -29,4 +29,5 @@ final class PulsarSendContextHolder {
 
     record PulsarSendContext(Map<String, String> properties) {
     }
+
 }

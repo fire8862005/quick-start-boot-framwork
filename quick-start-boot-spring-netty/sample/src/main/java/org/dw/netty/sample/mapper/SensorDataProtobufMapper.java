@@ -37,4 +37,5 @@ public class SensorDataProtobufMapper implements ProtocolMessageMapper<MessagePr
     public int getOrder() {
         return 20;
     }
+
 }

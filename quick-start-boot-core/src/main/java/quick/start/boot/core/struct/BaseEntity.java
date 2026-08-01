@@ -7,7 +7,8 @@ import lombok.ToString;
 @Getter
 @EqualsAndHashCode(callSuper = false)
 @ToString
-public abstract class BaseEntity<E extends BaseEntity<E>>  {
+public abstract class BaseEntity<E extends BaseEntity<E>> {
+
     private static final long serialVersionUID = 1L;
 
     /** 记录唯一编号 */
@@ -17,4 +18,5 @@ public abstract class BaseEntity<E extends BaseEntity<E>>  {
         this.id = id;
         return (E) this;
     }
+
 }

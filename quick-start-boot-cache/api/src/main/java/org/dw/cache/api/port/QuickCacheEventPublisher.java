@@ -8,4 +8,5 @@ import org.dw.cache.api.model.QuickCacheEvent;
 public interface QuickCacheEventPublisher {
 
     void publish(QuickCacheEvent event);
+
 }

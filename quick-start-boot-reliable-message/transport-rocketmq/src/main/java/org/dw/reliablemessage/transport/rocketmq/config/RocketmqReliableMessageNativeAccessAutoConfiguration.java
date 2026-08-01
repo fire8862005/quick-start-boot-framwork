@@ -21,18 +21,18 @@ import org.springframework.util.ClassUtils;
 public class RocketmqReliableMessageNativeAccessAutoConfiguration {
 
     private static final String PRODUCER_MARKER = "org.dw.reliablemessage.starter.rocketmq.producer.ReliableMessageRocketmqProducerStarterMarker";
+
     private static final String CONSUMER_MARKER = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker";
 
     @Bean
     @ConditionalOnMissingBean
     public RocketmqNativeAccess rocketmqNativeAccess(ObjectProvider<RocketMQTemplate> rocketMQTemplateProvider,
-                                                     ObjectProvider<RocketMQProperties> rocketMQPropertiesProvider) {
+            ObjectProvider<RocketMQProperties> rocketMQPropertiesProvider) {
         ClassLoader classLoader = RocketmqReliableMessageNativeAccessAutoConfiguration.class.getClassLoader();
         boolean producerEnabled = ClassUtils.isPresent(PRODUCER_MARKER, classLoader);
         boolean consumerEnabled = ClassUtils.isPresent(CONSUMER_MARKER, classLoader);
-        return new DefaultRocketmqNativeAccess(
-                producerEnabled ? rocketMQTemplateProvider.getIfAvailable() : null,
-                (producerEnabled || consumerEnabled) ? rocketMQPropertiesProvider.getIfAvailable() : null
-        );
+        return new DefaultRocketmqNativeAccess(producerEnabled ? rocketMQTemplateProvider.getIfAvailable() : null,
+                (producerEnabled || consumerEnabled) ? rocketMQPropertiesProvider.getIfAvailable() : null);
     }
+
 }

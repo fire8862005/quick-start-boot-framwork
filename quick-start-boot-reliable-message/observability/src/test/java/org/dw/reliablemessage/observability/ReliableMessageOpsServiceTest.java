@@ -52,19 +52,11 @@ class ReliableMessageOpsServiceTest {
         ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
         when(orchestrator.pauseListener("listener-a")).thenReturn(ConsumerControlResult.ok("listener-paused"));
         when(orchestrator.resumeListener("listener-a")).thenReturn(ConsumerControlResult.ok("listener-resumed"));
-        ReliableMessageOpsService service = newService(
-                provider(orchestrator),
-                provider(mock(ReliableMessageListenerRegistrar.class)),
-                emptyProvider(),
-                emptyProvider(),
-                emptyProvider(),
-                emptyProvider(),
-                mock(ReliableMessageDigestGenerator.class),
-                mock(ReliableMessageRecordFactory.class),
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(ReliableMessageObservationCollector.NO_OP),
-                properties()
-        );
+        ReliableMessageOpsService service = newService(provider(orchestrator),
+                provider(mock(ReliableMessageListenerRegistrar.class)), emptyProvider(), emptyProvider(),
+                emptyProvider(), emptyProvider(), mock(ReliableMessageDigestGenerator.class),
+                mock(ReliableMessageRecordFactory.class), ReliableMessageTraceContextBridge.NO_OP,
+                provider(ReliableMessageObservationCollector.NO_OP), properties());
 
         assertThat(service.pauseListener("listener-a")).containsEntry("status", "ok");
         assertThat(service.resumeListener("listener-a")).containsEntry("status", "ok");
@@ -74,24 +66,15 @@ class ReliableMessageOpsServiceTest {
     void shouldExposeUnsupportedPauseResumeResult() {
         ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
         when(orchestrator.pauseListener("listener-a"))
-                .thenReturn(ConsumerControlResult.unsupported("listener-pause-resume-unsupported"));
-        ReliableMessageOpsService service = newService(
-                provider(orchestrator),
-                provider(mock(ReliableMessageListenerRegistrar.class)),
-                emptyProvider(),
-                emptyProvider(),
-                emptyProvider(),
-                emptyProvider(),
-                mock(ReliableMessageDigestGenerator.class),
-                mock(ReliableMessageRecordFactory.class),
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(ReliableMessageObservationCollector.NO_OP),
-                properties()
-        );
+            .thenReturn(ConsumerControlResult.unsupported("listener-pause-resume-unsupported"));
+        ReliableMessageOpsService service = newService(provider(orchestrator),
+                provider(mock(ReliableMessageListenerRegistrar.class)), emptyProvider(), emptyProvider(),
+                emptyProvider(), emptyProvider(), mock(ReliableMessageDigestGenerator.class),
+                mock(ReliableMessageRecordFactory.class), ReliableMessageTraceContextBridge.NO_OP,
+                provider(ReliableMessageObservationCollector.NO_OP), properties());
 
-        assertThat(service.pauseListener("listener-a"))
-                .containsEntry("status", "unsupported")
-                .containsEntry("message", "listener-pause-resume-unsupported");
+        assertThat(service.pauseListener("listener-a")).containsEntry("status", "unsupported")
+            .containsEntry("message", "listener-pause-resume-unsupported");
     }
 
     @Test
@@ -102,7 +85,8 @@ class ReliableMessageOpsServiceTest {
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
         org.dw.reliablemessage.api.model.ReliableMessage<TestPayload> replayMessage = buildMessage();
         ConsumerParkedRecord parkedRecord = buildParkedRecord();
-        RegisteredListener listener = buildRegisteredListener(ignored -> { });
+        RegisteredListener listener = buildRegisteredListener(ignored -> {
+        });
         ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
         when(registrar.getListenerRegistry()).thenReturn(new ListenerRegistry(List.of(listener)));
         when(consumerStateStore.findParkedRecord("parked-1")).thenReturn(Optional.of(parkedRecord));
@@ -111,24 +95,15 @@ class ReliableMessageOpsServiceTest {
         when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
         when(consumerStateStore.completeParkedReplay(eq("parked-1"), eq("claim-1"), any(), any())).thenReturn(true);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(replayMessage);
-        when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
-                .thenReturn(new ConsumerWorkRecord("work-1", "digest-1", "message-1", "topic-a", 0, "group-a", 1L,
-                        "TYPE", "DEFAULT", "reliable-message.parked-replay", "parked-replay-success", "{}",
-                        Instant.now(), 1, Instant.now()));
+        when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(),
+                anyInt(), anyString(), anyString()))
+            .thenReturn(new ConsumerWorkRecord("work-1", "digest-1", "message-1", "topic-a", 0, "group-a", 1L, "TYPE",
+                    "DEFAULT", "reliable-message.parked-replay", "parked-replay-success", "{}", Instant.now(), 1,
+                    Instant.now()));
 
-        ReliableMessageOpsService service = newService(
-                emptyProvider(),
-                provider(registrar),
-                emptyProvider(),
-                provider(consumerStateStore),
-                emptyProvider(),
-                emptyProvider(),
-                digestGenerator,
-                recordFactory,
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(observationCollector),
-                properties()
-        );
+        ReliableMessageOpsService service = newService(emptyProvider(), provider(registrar), emptyProvider(),
+                provider(consumerStateStore), emptyProvider(), emptyProvider(), digestGenerator, recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP, provider(observationCollector), properties());
 
         Map<String, Object> result = service.replayParked("parked-1");
 
@@ -147,7 +122,8 @@ class ReliableMessageOpsServiceTest {
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
         org.dw.reliablemessage.api.model.ReliableMessage<TestPayload> replayMessage = buildMessage();
         ConsumerParkedRecord parkedRecord = buildParkedRecord();
-        RegisteredListener listener = buildRegisteredListener(ignored -> { });
+        RegisteredListener listener = buildRegisteredListener(ignored -> {
+        });
         ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
         when(registrar.getListenerRegistry()).thenReturn(new ListenerRegistry(List.of(listener)));
         when(consumerStateStore.findParkedRecord("parked-1")).thenReturn(Optional.of(parkedRecord));
@@ -157,24 +133,13 @@ class ReliableMessageOpsServiceTest {
         when(consumerStateStore.completeParkedReplay(eq("parked-1"), eq("claim-1"), any(), any())).thenReturn(false);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(replayMessage);
 
-        ReliableMessageOpsService service = newService(
-                emptyProvider(),
-                provider(registrar),
-                emptyProvider(),
-                provider(consumerStateStore),
-                emptyProvider(),
-                emptyProvider(),
-                digestGenerator,
-                recordFactory,
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(observationCollector),
-                properties()
-        );
+        ReliableMessageOpsService service = newService(emptyProvider(), provider(registrar), emptyProvider(),
+                provider(consumerStateStore), emptyProvider(), emptyProvider(), digestGenerator, recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP, provider(observationCollector), properties());
 
         Map<String, Object> result = service.replayParked("parked-1");
 
-        assertThat(result).containsEntry("status", "fail")
-                .containsEntry("message", "parked-record-replay-failed");
+        assertThat(result).containsEntry("status", "fail").containsEntry("message", "parked-record-replay-failed");
         verify(consumerStateStore).completeParkedReplay(eq("parked-1"), eq("claim-1"), any(), any());
         verify(consumerStateStore).releaseParkedReplay(eq("parked-1"), any());
         verify(consumerStateStore, never()).markConsumerMessageConsumed("claim-1");
@@ -197,24 +162,14 @@ class ReliableMessageOpsServiceTest {
         when(consumerStateStore.tryAcquireParkedReplay(eq("parked-1"), any(), any(), any())).thenReturn(true);
         when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(buildMessage());
-        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString(), anyString()))
-                .thenReturn(new ConsumerWorkRecord("work-2", "", "", "topic-a", 0, "group-a", 1L,
-                        "", "", "reliable-message.parked-replay", "parked-replay-fail", "{}",
-                        Instant.now(), 1, Instant.now()));
+        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(),
+                anyString(), anyString(), anyString()))
+            .thenReturn(new ConsumerWorkRecord("work-2", "", "", "topic-a", 0, "group-a", 1L, "", "",
+                    "reliable-message.parked-replay", "parked-replay-fail", "{}", Instant.now(), 1, Instant.now()));
 
-        ReliableMessageOpsService service = newService(
-                emptyProvider(),
-                provider(registrar),
-                emptyProvider(),
-                provider(consumerStateStore),
-                emptyProvider(),
-                emptyProvider(),
-                digestGenerator,
-                recordFactory,
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(observationCollector),
-                properties()
-        );
+        ReliableMessageOpsService service = newService(emptyProvider(), provider(registrar), emptyProvider(),
+                provider(consumerStateStore), emptyProvider(), emptyProvider(), digestGenerator, recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP, provider(observationCollector), properties());
 
         Map<String, Object> result = service.replayParked("parked-1");
 
@@ -250,24 +205,16 @@ class ReliableMessageOpsServiceTest {
         when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
         when(consumerStateStore.completeParkedReplay(eq("parked-1"), eq("claim-1"), any(), any())).thenReturn(true);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(buildMessage());
-        when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString()))
-                .thenReturn(new ConsumerWorkRecord("work-3", "digest-1", "message-1", "topic-a", 0, "group-a", 1L,
-                        "TYPE", "DEFAULT", "reliable-message.parked-replay", "parked-replay-success", "{}",
-                        Instant.now(), 1, Instant.now()));
+        when(recordFactory.buildConsumerWorkRecord(any(), anyString(), anyInt(), anyString(), anyLong(), any(),
+                anyInt(), anyString(), anyString()))
+            .thenReturn(new ConsumerWorkRecord("work-3", "digest-1", "message-1", "topic-a", 0, "group-a", 1L, "TYPE",
+                    "DEFAULT", "reliable-message.parked-replay", "parked-replay-success", "{}", Instant.now(), 1,
+                    Instant.now()));
 
-        ReliableMessageOpsService service = newService(
-                emptyProvider(),
-                provider(registrar),
-                emptyProvider(),
-                provider(consumerStateStore),
-                emptyProvider(),
-                emptyProvider(),
-                digestGenerator,
-                recordFactory,
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(observationCollector),
-                properties(Duration.ofMillis(60))
-        );
+        ReliableMessageOpsService service = newService(emptyProvider(), provider(registrar), emptyProvider(),
+                provider(consumerStateStore), emptyProvider(), emptyProvider(), digestGenerator, recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP, provider(observationCollector),
+                properties(Duration.ofMillis(60)));
 
         Map<String, Object> result = service.replayParked("parked-1");
 
@@ -299,24 +246,15 @@ class ReliableMessageOpsServiceTest {
         });
         when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(buildMessage());
-        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString(), anyString()))
-                .thenReturn(new ConsumerWorkRecord("work-4", "", "", "topic-a", 0, "group-a", 1L,
-                        "", "", "reliable-message.parked-replay", "parked-replay-fail", "{}",
-                        Instant.now(), 1, Instant.now()));
+        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(),
+                anyString(), anyString(), anyString()))
+            .thenReturn(new ConsumerWorkRecord("work-4", "", "", "topic-a", 0, "group-a", 1L, "", "",
+                    "reliable-message.parked-replay", "parked-replay-fail", "{}", Instant.now(), 1, Instant.now()));
 
-        ReliableMessageOpsService service = newService(
-                emptyProvider(),
-                provider(registrar),
-                emptyProvider(),
-                provider(consumerStateStore),
-                emptyProvider(),
-                emptyProvider(),
-                digestGenerator,
-                recordFactory,
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(observationCollector),
-                properties(Duration.ofMillis(60))
-        );
+        ReliableMessageOpsService service = newService(emptyProvider(), provider(registrar), emptyProvider(),
+                provider(consumerStateStore), emptyProvider(), emptyProvider(), digestGenerator, recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP, provider(observationCollector),
+                properties(Duration.ofMillis(60)));
 
         Map<String, Object> result = service.replayParked("parked-1");
 
@@ -351,24 +289,15 @@ class ReliableMessageOpsServiceTest {
         });
         when(consumerStateStore.isConsumed("digest-1", "topic-a", "group-a")).thenReturn(false);
         when(digestGenerator.deserialize("{}", TestPayload.class)).thenReturn(buildMessage());
-        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(), anyString(), anyString(), anyString()))
-                .thenReturn(new ConsumerWorkRecord("work-5", "", "", "topic-a", 0, "group-a", 1L,
-                        "", "", "reliable-message.parked-replay", "parked-replay-fail", "{}",
-                        Instant.now(), 1, Instant.now()));
+        when(recordFactory.buildRawConsumerWorkRecord(anyString(), anyInt(), anyString(), anyLong(), any(), anyInt(),
+                anyString(), anyString(), anyString()))
+            .thenReturn(new ConsumerWorkRecord("work-5", "", "", "topic-a", 0, "group-a", 1L, "", "",
+                    "reliable-message.parked-replay", "parked-replay-fail", "{}", Instant.now(), 1, Instant.now()));
 
-        ReliableMessageOpsService service = newService(
-                emptyProvider(),
-                provider(registrar),
-                emptyProvider(),
-                provider(consumerStateStore),
-                emptyProvider(),
-                emptyProvider(),
-                digestGenerator,
-                recordFactory,
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(observationCollector),
-                properties(Duration.ofMillis(60))
-        );
+        ReliableMessageOpsService service = newService(emptyProvider(), provider(registrar), emptyProvider(),
+                provider(consumerStateStore), emptyProvider(), emptyProvider(), digestGenerator, recordFactory,
+                ReliableMessageTraceContextBridge.NO_OP, provider(observationCollector),
+                properties(Duration.ofMillis(60)));
 
         Map<String, Object> result = service.replayParked("parked-1");
 
@@ -385,9 +314,8 @@ class ReliableMessageOpsServiceTest {
         ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
         ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
         ReliableMessageBusinessExecutor executor = mock(ReliableMessageBusinessExecutor.class);
-        when(orchestrator.listenerSnapshots()).thenReturn(List.of(
-                new ConsumerRuntimeOrchestrator.ListenerRuntimeSnapshot("listener-a", true, false, 2, true, 1, null)
-        ));
+        when(orchestrator.listenerSnapshots()).thenReturn(List
+            .of(new ConsumerRuntimeOrchestrator.ListenerRuntimeSnapshot("listener-a", true, false, 2, true, 1, null)));
         when(producerLogStore.countProcessingBacklog()).thenReturn(5L);
         when(producerLogStore.countCompensationBacklog()).thenReturn(2L);
         when(executor.getQueueSize()).thenReturn(7);
@@ -396,49 +324,30 @@ class ReliableMessageOpsServiceTest {
         when(executor.getRejectedCount()).thenReturn(1L);
         when(consumerStateStore.findParkedRecords(any())).thenReturn(List.of(buildParkedRecord()));
 
-        ReliableMessageOpsService service = newService(
-                provider(orchestrator),
-                emptyProvider(),
-                emptyProvider(),
-                provider(consumerStateStore),
-                provider(producerLogStore),
-                provider(executor),
-                mock(ReliableMessageDigestGenerator.class),
-                mock(ReliableMessageRecordFactory.class),
-                ReliableMessageTraceContextBridge.NO_OP,
-                provider(ReliableMessageObservationCollector.NO_OP),
-                properties()
-        );
+        ReliableMessageOpsService service = newService(provider(orchestrator), emptyProvider(), emptyProvider(),
+                provider(consumerStateStore), provider(producerLogStore), provider(executor),
+                mock(ReliableMessageDigestGenerator.class), mock(ReliableMessageRecordFactory.class),
+                ReliableMessageTraceContextBridge.NO_OP, provider(ReliableMessageObservationCollector.NO_OP),
+                properties());
 
         assertThat(service.currentState()).containsEntry("status", "ok");
         assertThat(service.queryParked("digest-1", null, null, "PARKED", 20)).containsEntry("status", "ok");
     }
 
-    private ReliableMessageOpsService newService(
-            ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
+    private ReliableMessageOpsService newService(ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
             ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
             ObjectProvider<ReliableMessageCompensationService> compensationServiceProvider,
             ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
             ObjectProvider<ProducerLogStore> producerLogStoreProvider,
             ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
-            ReliableMessageDigestGenerator digestGenerator,
-            ReliableMessageRecordFactory recordFactory,
+            ReliableMessageDigestGenerator digestGenerator, ReliableMessageRecordFactory recordFactory,
             ReliableMessageTraceContextBridge traceContextBridge,
             ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
             ReliableMessageProperties properties) {
-        return new ReliableMessageOpsService(
-                orchestratorProvider,
-                listenerRegistrarProvider,
-                compensationServiceProvider,
-                consumerStateStoreProvider,
-                producerLogStoreProvider,
-                businessExecutorProvider,
-                digestGenerator,
-                recordFactory,
-                traceContextBridge,
-                observationCollectorProvider,
-                properties
-        );
+        return new ReliableMessageOpsService(orchestratorProvider, listenerRegistrarProvider,
+                compensationServiceProvider, consumerStateStoreProvider, producerLogStoreProvider,
+                businessExecutorProvider, digestGenerator, recordFactory, traceContextBridge,
+                observationCollectorProvider, properties);
     }
 
     private ReliableMessageProperties properties() {
@@ -452,53 +361,27 @@ class ReliableMessageOpsServiceTest {
     }
 
     private ConsumerParkedRecord buildParkedRecord() {
-        return new ConsumerParkedRecord(
-                "parked-1",
-                "claim-1",
-                "digest-1",
-                "message-1",
-                "topic-a",
-                0,
-                "group-a",
-                1L,
-                "listener-a",
-                "ORD-1",
-                "TYPE",
-                "DEFAULT",
-                "reliable-message.handle",
-                "boom",
-                "{}",
-                "",
-                "",
-                "",
-                null,
-                ConsumerParkedStatus.PARKED,
-                null,
-                Instant.now()
-        );
+        return new ConsumerParkedRecord("parked-1", "claim-1", "digest-1", "message-1", "topic-a", 0, "group-a", 1L,
+                "listener-a", "ORD-1", "TYPE", "DEFAULT", "reliable-message.handle", "boom", "{}", "", "", "", null,
+                ConsumerParkedStatus.PARKED, null, Instant.now());
     }
 
     private org.dw.reliablemessage.api.model.ReliableMessage<TestPayload> buildMessage() {
-        org.dw.reliablemessage.api.model.ReliableMessage<TestPayload> message =
-                org.dw.reliablemessage.api.model.ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1", new TestPayload("ORD-1"));
+        org.dw.reliablemessage.api.model.ReliableMessage<TestPayload> message = org.dw.reliablemessage.api.model.ReliableMessage
+            .of("topic-a", "TYPE", "DEFAULT", "ORD-1", new TestPayload("ORD-1"));
         message.setDigest("digest-1");
-        message.setHeader(new org.dw.reliablemessage.api.model.ReliableMessageHeader(
-                "message-1",
-                "message-1",
-                "source",
-                "127.0.0.1",
-                Instant.now()
-        ));
+        message.setHeader(new org.dw.reliablemessage.api.model.ReliableMessageHeader("message-1", "message-1", "source",
+                "127.0.0.1", Instant.now()));
         return message;
     }
 
     private RegisteredListener buildRegisteredListener(ListenerInvoker invoker) {
-        org.dw.reliablemessage.api.listener.ListenerDefinition definition =
-                org.dw.reliablemessage.api.listener.ListenerDefinition.forHandler("handler-a", TestPayload.class)
-                        .id("listener-a")
-                        .topic("topic-a")
-                        .group("group-a")
-                        .build();
+        org.dw.reliablemessage.api.listener.ListenerDefinition definition = org.dw.reliablemessage.api.listener.ListenerDefinition
+            .forHandler("handler-a", TestPayload.class)
+            .id("listener-a")
+            .topic("topic-a")
+            .group("group-a")
+            .build();
         return new RegisteredListener(definition, invoker);
     }
 
@@ -540,5 +423,7 @@ class ReliableMessageOpsServiceTest {
         public T getObject() {
             return value;
         }
+
     }
+
 }

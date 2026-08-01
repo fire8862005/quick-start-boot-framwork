@@ -12,8 +12,7 @@ public final class ReliableMessageProviderDetector {
 
     /**
      * 按当前 topic / subscriptionType 形态粗略识别 provider。
-     *
-     * @param topic            topic
+     * @param topic topic
      * @param subscriptionType subscriptionType
      * @return provider 名称
      */
@@ -32,4 +31,5 @@ public final class ReliableMessageProviderDetector {
         }
         return ReliableMessageProviders.KAFKA;
     }
+
 }

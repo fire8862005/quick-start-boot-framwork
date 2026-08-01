@@ -12,7 +12,7 @@ class ProtobufMagicFrameDecoderTest {
 
     @Test
     void shouldDecodeValidProtobufFrame() throws Exception {
-        byte[] rawPayload = new byte[] {0x11, 0x22, 0x33};
+        byte[] rawPayload = new byte[] { 0x11, 0x22, 0x33 };
         EmbeddedChannel channel = new EmbeddedChannel(new ProtobufMagicFrameDecoder(1024));
 
         assertThat(channel.writeInbound(Unpooled.wrappedBuffer(frame(rawPayload)))).isTrue();
@@ -20,7 +20,8 @@ class ProtobufMagicFrameDecoderTest {
         ByteBuf payload = channel.readInbound();
         try {
             assertThat(toBytes(payload)).containsExactly(rawPayload);
-        } finally {
+        }
+        finally {
             payload.release();
             channel.finishAndReleaseAll();
         }
@@ -30,9 +31,7 @@ class ProtobufMagicFrameDecoderTest {
     void shouldCloseChannelWhenMagicHeaderIsInvalid() {
         EmbeddedChannel channel = new EmbeddedChannel(new ProtobufMagicFrameDecoder());
 
-        channel.writeInbound(Unpooled.wrappedBuffer(new byte[] {
-                0x01, 0x02, 0, 0, 0, 1, 0x11
-        }));
+        channel.writeInbound(Unpooled.wrappedBuffer(new byte[] { 0x01, 0x02, 0, 0, 0, 1, 0x11 }));
 
         assertThat(channel.isActive()).isFalse();
         assertThat((Object) channel.readInbound()).isNull();
@@ -43,9 +42,8 @@ class ProtobufMagicFrameDecoderTest {
     void shouldCloseChannelWhenLengthIsNegative() {
         EmbeddedChannel channel = new EmbeddedChannel(new ProtobufMagicFrameDecoder());
 
-        channel.writeInbound(Unpooled.wrappedBuffer(new byte[] {
-                0x50, 0x42, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF
-        }));
+        channel.writeInbound(
+                Unpooled.wrappedBuffer(new byte[] { 0x50, 0x42, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF }));
 
         assertThat(channel.isActive()).isFalse();
         assertThat((Object) channel.readInbound()).isNull();
@@ -56,7 +54,7 @@ class ProtobufMagicFrameDecoderTest {
     void shouldCloseChannelWhenFrameLengthExceedsConfiguredLimit() {
         EmbeddedChannel channel = new EmbeddedChannel(new ProtobufMagicFrameDecoder(4));
 
-        channel.writeInbound(Unpooled.wrappedBuffer(frame(new byte[] {0x01, 0x02, 0x03, 0x04, 0x05})));
+        channel.writeInbound(Unpooled.wrappedBuffer(frame(new byte[] { 0x01, 0x02, 0x03, 0x04, 0x05 })));
 
         assertThat(channel.isActive()).isFalse();
         assertThat((Object) channel.readInbound()).isNull();
@@ -65,7 +63,7 @@ class ProtobufMagicFrameDecoderTest {
 
     @Test
     void shouldWaitForMoreBytesWhenFrameIsIncomplete() {
-        byte[] frame = frame(new byte[] {0x01, 0x02, 0x03});
+        byte[] frame = frame(new byte[] { 0x01, 0x02, 0x03 });
         EmbeddedChannel channel = new EmbeddedChannel(new ProtobufMagicFrameDecoder());
 
         assertThat(channel.writeInbound(Unpooled.wrappedBuffer(frame, 0, frame.length - 1))).isFalse();
@@ -75,7 +73,8 @@ class ProtobufMagicFrameDecoderTest {
         ByteBuf payload = channel.readInbound();
         try {
             assertThat(toBytes(payload)).containsExactly(0x01, 0x02, 0x03);
-        } finally {
+        }
+        finally {
             payload.release();
             channel.finishAndReleaseAll();
         }
@@ -98,4 +97,5 @@ class ProtobufMagicFrameDecoderTest {
         payload.readBytes(bytes);
         return bytes;
     }
+
 }

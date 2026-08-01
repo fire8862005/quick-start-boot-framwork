@@ -32,7 +32,8 @@ public class BenchmarkProcessorConfiguration {
     AbstractRequestProcessor<JsonBenchmarkRequestMessage, BenchmarkAckMessage> jsonBenchmarkRequestProcessor() {
         return new AbstractRequestProcessor<>() {
             @Override
-            protected BenchmarkAckMessage doProcessRequest(ChannelHandlerContext ctx, JsonBenchmarkRequestMessage request) {
+            protected BenchmarkAckMessage doProcessRequest(ChannelHandlerContext ctx,
+                    JsonBenchmarkRequestMessage request) {
                 BenchmarkAckMessage response = new BenchmarkAckMessage();
                 response.setRequestId(request.getId());
                 response.setPayloadSize(request.getPayload() == null ? 0 : request.getPayload().length());
@@ -74,4 +75,5 @@ public class BenchmarkProcessorConfiguration {
             }
         };
     }
+
 }

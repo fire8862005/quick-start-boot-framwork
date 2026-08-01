@@ -25,7 +25,7 @@ import org.springframework.data.mapping.context.MappingContext;
 class MongoReliableMessageIndexInitializerTest {
 
     @Test
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    @SuppressWarnings({ "rawtypes", "unchecked" })
     void shouldEnsureResolvedIndexesForConfiguredDocuments() throws Exception {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         MappingContext mappingContext = mock(MappingContext.class);
@@ -34,28 +34,25 @@ class MongoReliableMessageIndexInitializerTest {
         IndexOperations parkedIndexOps = mock(IndexOperations.class);
         MongoPersistentEntity processingEntity = mock(MongoPersistentEntity.class);
         MongoPersistentEntity parkedEntity = mock(MongoPersistentEntity.class);
-        MongoPersistentEntityIndexResolver.IndexDefinitionHolder processingIndex =
-                mock(MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
-        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex1 =
-                mock(MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
-        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex2 =
-                mock(MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
-        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex3 =
-                mock(MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
-        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex4 =
-                mock(MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
+        MongoPersistentEntityIndexResolver.IndexDefinitionHolder processingIndex = mock(
+                MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
+        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex1 = mock(
+                MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
+        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex2 = mock(
+                MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
+        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex3 = mock(
+                MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
+        MongoPersistentEntityIndexResolver.IndexDefinitionHolder parkedIndex4 = mock(
+                MongoPersistentEntityIndexResolver.IndexDefinitionHolder.class);
         when(mappingContext.getPersistentEntity(ProcessingMessageDocument.class)).thenReturn(processingEntity);
         when(mappingContext.getPersistentEntity(ConsumerParkedDocument.class)).thenReturn(parkedEntity);
         when(indexResolver.resolveIndexForEntity(processingEntity)).thenReturn(List.of(processingIndex));
-        when(indexResolver.resolveIndexForEntity(parkedEntity)).thenReturn(List.of(parkedIndex1, parkedIndex2, parkedIndex3, parkedIndex4));
+        when(indexResolver.resolveIndexForEntity(parkedEntity))
+            .thenReturn(List.of(parkedIndex1, parkedIndex2, parkedIndex3, parkedIndex4));
         when(mongoTemplate.indexOps(ProcessingMessageDocument.class)).thenReturn(processingIndexOps);
         when(mongoTemplate.indexOps(ConsumerParkedDocument.class)).thenReturn(parkedIndexOps);
-        MongoReliableMessageIndexInitializer initializer = new MongoReliableMessageIndexInitializer(
-                mongoTemplate,
-                mappingContext,
-                indexResolver,
-                List.of(ProcessingMessageDocument.class, ConsumerParkedDocument.class)
-        );
+        MongoReliableMessageIndexInitializer initializer = new MongoReliableMessageIndexInitializer(mongoTemplate,
+                mappingContext, indexResolver, List.of(ProcessingMessageDocument.class, ConsumerParkedDocument.class));
 
         initializer.afterPropertiesSet();
 
@@ -74,13 +71,9 @@ class MongoReliableMessageIndexInitializerTest {
         assertThat(processingIndex).isNotNull();
         assertThat(processingIndex.def()).isEqualTo("{'status': 1, 'createdAt': 1}");
         assertThat(parkedIndexes).isNotNull();
-        assertThat(parkedIndexes.value())
-                .extracting(CompoundIndex::def)
-                .containsExactlyInAnyOrder(
-                        "{'status': 1, 'createdAt': -1}",
-                        "{'digest': 1, 'status': 1, 'createdAt': -1}",
-                        "{'listenerId': 1, 'status': 1, 'createdAt': -1}",
-                        "{'groupId': 1, 'status': 1, 'createdAt': -1}"
-                );
+        assertThat(parkedIndexes.value()).extracting(CompoundIndex::def)
+            .containsExactlyInAnyOrder("{'status': 1, 'createdAt': -1}", "{'digest': 1, 'status': 1, 'createdAt': -1}",
+                    "{'listenerId': 1, 'status': 1, 'createdAt': -1}", "{'groupId': 1, 'status': 1, 'createdAt': -1}");
     }
+
 }

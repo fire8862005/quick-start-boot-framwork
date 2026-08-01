@@ -21,7 +21,6 @@ public interface TransportAcknowledgment {
 
     /**
      * 确认当前批次中到指定索引为止的消息，包含该索引。
-     *
      * @param index 批次内索引
      */
     default void acknowledgePrefix(int index) {
@@ -31,4 +30,5 @@ public interface TransportAcknowledgment {
         }
         throw new UnsupportedOperationException("当前 provider 不支持批内前缀 ack");
     }
+
 }

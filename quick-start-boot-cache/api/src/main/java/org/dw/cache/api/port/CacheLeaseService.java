@@ -8,6 +8,6 @@ import java.util.Optional;
  */
 public interface CacheLeaseService {
 
-	Optional<CacheLease> tryAcquire(String resourceKey, Duration leaseTime);
+    Optional<CacheLease> tryAcquire(String resourceKey, Duration leaseTime);
 
 }

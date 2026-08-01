@@ -11,12 +11,12 @@ import org.dw.cache.api.model.CacheValueType;
  */
 public interface CacheStore {
 
-	String storeName();
+    String storeName();
 
-	CacheStoreResult get(String storageKey, CacheValueType<?> valueType);
+    CacheStoreResult get(String storageKey, CacheValueType<?> valueType);
 
-	void put(String storageKey, CacheEntry entry, Duration ttl);
+    void put(String storageKey, CacheEntry entry, Duration ttl);
 
-	void evict(String storageKey);
+    void evict(String storageKey);
 
 }

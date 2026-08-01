@@ -39,22 +39,101 @@ import quick.start.boot.masking.jackson.MaskingJacksonModule;
 @AutoConfiguration(before = JacksonAutoConfiguration.class)
 public class MaskingAutoConfiguration {
 
-    @Bean @ConditionalOnMissingBean public IdCardMaskingStrategy idCardMaskingStrategy() { return new IdCardMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public MobilePhoneMaskingStrategy mobilePhoneMaskingStrategy() { return new MobilePhoneMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public AddressMaskingStrategy addressMaskingStrategy() { return new AddressMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public EmailMaskingStrategy emailMaskingStrategy() { return new EmailMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public BankCardMaskingStrategy bankCardMaskingStrategy() { return new BankCardMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public ChineseNameMaskingStrategy chineseNameMaskingStrategy() { return new ChineseNameMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public FixedPhoneMaskingStrategy fixedPhoneMaskingStrategy() { return new FixedPhoneMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public UserIdMaskingStrategy userIdMaskingStrategy() { return new UserIdMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public PasswordMaskingStrategy passwordMaskingStrategy() { return new PasswordMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public Ipv4MaskingStrategy ipv4MaskingStrategy() { return new Ipv4MaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public Ipv6MaskingStrategy ipv6MaskingStrategy() { return new Ipv6MaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public CarLicenseMaskingStrategy carLicenseMaskingStrategy() { return new CarLicenseMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public FirstCharacterMaskingStrategy firstCharacterMaskingStrategy() { return new FirstCharacterMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public EmptyStringMaskingStrategy emptyStringMaskingStrategy() { return new EmptyStringMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public NullMaskingStrategy nullMaskingStrategy() { return new NullMaskingStrategy(); }
-    @Bean @ConditionalOnMissingBean public AlwaysMaskingPolicy alwaysMaskingPolicy() { return new AlwaysMaskingPolicy(); }
+    @Bean
+    @ConditionalOnMissingBean
+    public IdCardMaskingStrategy idCardMaskingStrategy() {
+        return new IdCardMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public MobilePhoneMaskingStrategy mobilePhoneMaskingStrategy() {
+        return new MobilePhoneMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AddressMaskingStrategy addressMaskingStrategy() {
+        return new AddressMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public EmailMaskingStrategy emailMaskingStrategy() {
+        return new EmailMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public BankCardMaskingStrategy bankCardMaskingStrategy() {
+        return new BankCardMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public ChineseNameMaskingStrategy chineseNameMaskingStrategy() {
+        return new ChineseNameMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public FixedPhoneMaskingStrategy fixedPhoneMaskingStrategy() {
+        return new FixedPhoneMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public UserIdMaskingStrategy userIdMaskingStrategy() {
+        return new UserIdMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public PasswordMaskingStrategy passwordMaskingStrategy() {
+        return new PasswordMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public Ipv4MaskingStrategy ipv4MaskingStrategy() {
+        return new Ipv4MaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public Ipv6MaskingStrategy ipv6MaskingStrategy() {
+        return new Ipv6MaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public CarLicenseMaskingStrategy carLicenseMaskingStrategy() {
+        return new CarLicenseMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public FirstCharacterMaskingStrategy firstCharacterMaskingStrategy() {
+        return new FirstCharacterMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public EmptyStringMaskingStrategy emptyStringMaskingStrategy() {
+        return new EmptyStringMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public NullMaskingStrategy nullMaskingStrategy() {
+        return new NullMaskingStrategy();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public AlwaysMaskingPolicy alwaysMaskingPolicy() {
+        return new AlwaysMaskingPolicy();
+    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -73,8 +152,8 @@ public class MaskingAutoConfiguration {
         Map<Class<? extends MaskingStrategy>, MaskingStrategy> result = new LinkedHashMap<>();
         for (MaskingStrategy component : components) {
             @SuppressWarnings("unchecked")
-            Class<? extends MaskingStrategy> type =
-                    (Class<? extends MaskingStrategy>) AopUtils.getTargetClass(component);
+            Class<? extends MaskingStrategy> type = (Class<? extends MaskingStrategy>) AopUtils
+                .getTargetClass(component);
             if (result.putIfAbsent(type, component) != null) {
                 throw new MaskingConfigurationException("数据掩码策略重复注册：" + type.getName());
             }
@@ -86,12 +165,12 @@ public class MaskingAutoConfiguration {
         Map<Class<? extends MaskingPolicy>, MaskingPolicy> result = new LinkedHashMap<>();
         for (MaskingPolicy component : components) {
             @SuppressWarnings("unchecked")
-            Class<? extends MaskingPolicy> type =
-                    (Class<? extends MaskingPolicy>) AopUtils.getTargetClass(component);
+            Class<? extends MaskingPolicy> type = (Class<? extends MaskingPolicy>) AopUtils.getTargetClass(component);
             if (result.putIfAbsent(type, component) != null) {
                 throw new MaskingConfigurationException("数据掩码决策器重复注册：" + type.getName());
             }
         }
         return result;
     }
+
 }

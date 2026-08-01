@@ -46,4 +46,5 @@ public abstract class AbstractMessage implements Message {
     public String getTraceId() {
         return null;
     }
+
 }

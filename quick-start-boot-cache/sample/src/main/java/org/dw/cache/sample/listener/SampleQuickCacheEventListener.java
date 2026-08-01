@@ -23,4 +23,5 @@ public class SampleQuickCacheEventListener {
     public void onQuickCacheEvent(QuickCacheEvent event) {
         sampleCacheEventStore.record(event);
     }
+
 }

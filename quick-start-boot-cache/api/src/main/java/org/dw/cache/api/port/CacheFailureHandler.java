@@ -8,4 +8,5 @@ import org.dw.cache.api.model.CacheFailure;
 public interface CacheFailureHandler {
 
     void handle(CacheFailure failure);
+
 }

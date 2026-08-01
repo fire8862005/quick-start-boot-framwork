@@ -17,17 +17,20 @@ public class RedissonDistributedLock implements DistributedLock {
     }
 
     @Override
-    public <T> T tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Supplier<T> targetMethod) throws UnableToAcquireLockException {
+    public <T> T tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Supplier<T> targetMethod)
+            throws UnableToAcquireLockException {
         RLock lock = redissonClient.getLock(resourceName);
         try {
             if (!lock.tryLock(waitTimeMillis, leaseTimeMillis, TimeUnit.MILLISECONDS)) {
                 throw new UnableToAcquireLockException("Unable to acquire lock for resource: " + resourceName);
             }
             return targetMethod.get();
-        } catch (InterruptedException e) {
+        }
+        catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new UnableToAcquireLockException("Interrupted while waiting for lock", e);
-        } finally {
+        }
+        finally {
             if (lock.isLocked() && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
@@ -35,17 +38,20 @@ public class RedissonDistributedLock implements DistributedLock {
     }
 
     @Override
-    public void tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Runnable targetMethod) throws UnableToAcquireLockException {
+    public void tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Runnable targetMethod)
+            throws UnableToAcquireLockException {
         RLock lock = redissonClient.getLock(resourceName);
         try {
             if (!lock.tryLock(waitTimeMillis, leaseTimeMillis, TimeUnit.MILLISECONDS)) {
                 throw new UnableToAcquireLockException("Unable to acquire lock for resource: " + resourceName);
             }
             targetMethod.run();
-        } catch (InterruptedException e) {
+        }
+        catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new UnableToAcquireLockException("Interrupted while waiting for lock", e);
-        } finally {
+        }
+        finally {
             if (lock.isLocked() && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
@@ -58,7 +64,8 @@ public class RedissonDistributedLock implements DistributedLock {
         try {
             lock.lock(leaseTimeMillis, TimeUnit.MILLISECONDS);
             return targetMethod.get();
-        } finally {
+        }
+        finally {
             if (lock.isLocked() && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
@@ -71,10 +78,12 @@ public class RedissonDistributedLock implements DistributedLock {
         try {
             lock.lock(leaseTimeMillis, TimeUnit.MILLISECONDS);
             targetMethod.run();
-        } finally {
+        }
+        finally {
             if (lock.isLocked() && lock.isHeldByCurrentThread()) {
                 lock.unlock();
             }
         }
     }
+
 }

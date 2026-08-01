@@ -14,63 +14,63 @@ import org.dw.cache.api.port.CacheLease;
  */
 public final class CacheLeaseCoordinator {
 
-	private final ScheduledExecutorService scheduler;
+    private final ScheduledExecutorService scheduler;
 
-	private final LongAdder renewalFailures = new LongAdder();
+    private final LongAdder renewalFailures = new LongAdder();
 
-	public CacheLeaseCoordinator(ScheduledExecutorService scheduler) {
-		this.scheduler = scheduler;
-	}
+    public CacheLeaseCoordinator(ScheduledExecutorService scheduler) {
+        this.scheduler = scheduler;
+    }
 
-	public LeaseSession start(CacheLease lease, Duration leaseTime, Duration renewInterval) {
-		AtomicBoolean valid = new AtomicBoolean(true);
-		ScheduledFuture<?> renewal = scheduler.scheduleAtFixedRate(() -> {
-			try {
-				if (!lease.renew(leaseTime)) {
-					valid.set(false);
-					renewalFailures.increment();
-				}
-			}
-			catch (RuntimeException failure) {
-				valid.set(false);
-				renewalFailures.increment();
-			}
-		}, renewInterval.toMillis(), renewInterval.toMillis(), TimeUnit.MILLISECONDS);
-		return new LeaseSession(lease, renewal, valid);
-	}
+    public LeaseSession start(CacheLease lease, Duration leaseTime, Duration renewInterval) {
+        AtomicBoolean valid = new AtomicBoolean(true);
+        ScheduledFuture<?> renewal = scheduler.scheduleAtFixedRate(() -> {
+            try {
+                if (!lease.renew(leaseTime)) {
+                    valid.set(false);
+                    renewalFailures.increment();
+                }
+            }
+            catch (RuntimeException failure) {
+                valid.set(false);
+                renewalFailures.increment();
+            }
+        }, renewInterval.toMillis(), renewInterval.toMillis(), TimeUnit.MILLISECONDS);
+        return new LeaseSession(lease, renewal, valid);
+    }
 
-	public long renewalFailureCount() {
-		return renewalFailures.sum();
-	}
+    public long renewalFailureCount() {
+        return renewalFailures.sum();
+    }
 
-	public static final class LeaseSession implements AutoCloseable {
+    public static final class LeaseSession implements AutoCloseable {
 
-		private final CacheLease lease;
+        private final CacheLease lease;
 
-		private final ScheduledFuture<?> renewal;
+        private final ScheduledFuture<?> renewal;
 
-		private final AtomicBoolean valid;
+        private final AtomicBoolean valid;
 
-		private final AtomicBoolean closed = new AtomicBoolean();
+        private final AtomicBoolean closed = new AtomicBoolean();
 
-		private LeaseSession(CacheLease lease, ScheduledFuture<?> renewal, AtomicBoolean valid) {
-			this.lease = lease;
-			this.renewal = renewal;
-			this.valid = valid;
-		}
+        private LeaseSession(CacheLease lease, ScheduledFuture<?> renewal, AtomicBoolean valid) {
+            this.lease = lease;
+            this.renewal = renewal;
+            this.valid = valid;
+        }
 
-		public boolean valid() {
-			return valid.get();
-		}
+        public boolean valid() {
+            return valid.get();
+        }
 
-		@Override
-		public void close() {
-			if (!closed.compareAndSet(false, true))
-				return;
-			renewal.cancel(false);
-			lease.close();
-		}
+        @Override
+        public void close() {
+            if (!closed.compareAndSet(false, true))
+                return;
+            renewal.cancel(false);
+            lease.close();
+        }
 
-	}
+    }
 
 }

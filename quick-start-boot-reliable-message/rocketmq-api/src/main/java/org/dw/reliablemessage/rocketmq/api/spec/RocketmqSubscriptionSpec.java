@@ -10,10 +10,15 @@ import org.dw.reliablemessage.api.listener.ListenerDefinition;
 public final class RocketmqSubscriptionSpec {
 
     private final String topic;
+
     private final String tag;
+
     private final String consumerGroup;
+
     private final String messageGroup;
+
     private final Integer concurrency;
+
     private final Duration timeout;
 
     private RocketmqSubscriptionSpec(Builder builder) {
@@ -59,8 +64,8 @@ public final class RocketmqSubscriptionSpec {
 
     public ListenerDefinition toListenerDefinition(String beanName, Class<?> payloadType) {
         ListenerDefinition.Builder builder = ListenerDefinition.forHandler(beanName, payloadType)
-                .topic(destination().toTopic())
-                .group(consumerGroup);
+            .topic(destination().toTopic())
+            .group(consumerGroup);
         if (concurrency != null && concurrency > 0) {
             builder.concurrency(concurrency);
         }
@@ -82,11 +87,17 @@ public final class RocketmqSubscriptionSpec {
     }
 
     public static final class Builder {
+
         private String topic;
+
         private String tag;
+
         private String consumerGroup;
+
         private String messageGroup;
+
         private Integer concurrency;
+
         private Duration timeout;
 
         public Builder topic(String topic) {
@@ -122,5 +133,7 @@ public final class RocketmqSubscriptionSpec {
         public RocketmqSubscriptionSpec build() {
             return new RocketmqSubscriptionSpec(this);
         }
+
     }
+
 }

@@ -37,6 +37,7 @@ import io.netty.util.CharsetUtil;
 public class JsonDecodeDispatchBenchmark {
 
     private EmbeddedChannel channel;
+
     private byte[] payload;
 
     @Setup(Level.Trial)
@@ -49,10 +50,8 @@ public class JsonDecodeDispatchBenchmark {
             }
         });
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
-        channel = new EmbeddedChannel(
-                new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4),
-                new StringDecoder(CharsetUtil.UTF_8),
-                new org.dw.netty.common.codec.JsonToMessageDecoder(objectMapper),
+        channel = new EmbeddedChannel(new LengthFieldBasedFrameDecoder(1024 * 1024, 0, 4, 0, 4),
+                new StringDecoder(CharsetUtil.UTF_8), new org.dw.netty.common.codec.JsonToMessageDecoder(objectMapper),
                 new ChannelInboundHandlerAdapter() {
                     @Override
                     public void channelRead(ChannelHandlerContext ctx, Object msg) {
@@ -71,4 +70,5 @@ public class JsonDecodeDispatchBenchmark {
     public boolean decodeAndDispatch() {
         return channel.writeInbound(Unpooled.wrappedBuffer(payload.clone()));
     }
+
 }

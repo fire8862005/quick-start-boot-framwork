@@ -16,4 +16,5 @@ public enum InboundInterceptorFailurePolicy {
      * 钩子失败后记录日志与指标，并继续后续消息分发。
      */
     CONTINUE
+
 }

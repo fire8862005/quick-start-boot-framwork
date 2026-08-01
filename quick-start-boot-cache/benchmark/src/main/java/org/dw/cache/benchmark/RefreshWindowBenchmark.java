@@ -26,31 +26,31 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(1)
 public class RefreshWindowBenchmark {
 
-	private static final int OPERATIONS = 10_000;
+    private static final int OPERATIONS = 10_000;
 
-	@Benchmark
-	@OperationsPerInvocation(OPERATIONS)
-	public long highCardinality(WindowState state) {
-		for (int index = 0; index < OPERATIONS; index++) {
-			state.window.tryOpen("refresh-" + index, Duration.ofMinutes(1));
-		}
-		state.window.cleanUp();
-		return state.window.estimatedSize();
-	}
+    @Benchmark
+    @OperationsPerInvocation(OPERATIONS)
+    public long highCardinality(WindowState state) {
+        for (int index = 0; index < OPERATIONS; index++) {
+            state.window.tryOpen("refresh-" + index, Duration.ofMinutes(1));
+        }
+        state.window.cleanUp();
+        return state.window.estimatedSize();
+    }
 
-	@State(Scope.Thread)
-	public static class WindowState {
+    @State(Scope.Thread)
+    public static class WindowState {
 
-		@Param({ "1000" })
-		public long maximumSize;
+        @Param({ "1000" })
+        public long maximumSize;
 
-		private CaffeineRefreshWindow window;
+        private CaffeineRefreshWindow window;
 
-		@Setup(Level.Invocation)
-		public void setUp() {
-			window = new CaffeineRefreshWindow(maximumSize);
-		}
+        @Setup(Level.Invocation)
+        public void setUp() {
+            window = new CaffeineRefreshWindow(maximumSize);
+        }
 
-	}
+    }
 
 }

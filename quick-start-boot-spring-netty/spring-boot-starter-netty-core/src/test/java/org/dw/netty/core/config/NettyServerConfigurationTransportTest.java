@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Import;
 class NettyServerConfigurationTransportTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(TestConfiguration.class);
+        .withUserConfiguration(TestConfiguration.class);
 
     @Test
     void shouldCreateChannelInitializerWithoutOptionalTransportHandlers() {
@@ -61,5 +61,7 @@ class NettyServerConfigurationTransportTest {
         IdleStateEventHandler idleStateEventHandler() {
             return Mockito.mock(IdleStateEventHandler.class);
         }
+
     }
+
 }

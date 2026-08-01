@@ -18,16 +18,14 @@ class ConsumerFailureDecisionEngineTest {
     @Test
     void shouldKeepExistingFailurePoliciesWithoutSchedulingRetry() {
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.BLOCK, retryOptions(), 1).action())
-                .isEqualTo(ConsumerFailureDecision.Action.BLOCK);
+            .isEqualTo(ConsumerFailureDecision.Action.BLOCK);
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.PARK_AND_ADVANCE, retryOptions(), 1).action())
-                .isEqualTo(ConsumerFailureDecision.Action.PARK_AND_ADVANCE);
+            .isEqualTo(ConsumerFailureDecision.Action.PARK_AND_ADVANCE);
     }
 
     @Test
     void shouldScheduleRetryBeforeAttemptsExhausted() {
-        ConsumerFailureDecision decision = decisionEngine.decide(
-                ConsumerFailurePolicy.RETRY_THEN_BLOCK,
-                retryOptions(),
+        ConsumerFailureDecision decision = decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK, retryOptions(),
                 1);
 
         assertThat(decision.action()).isEqualTo(ConsumerFailureDecision.Action.SCHEDULE_RETRY);
@@ -38,31 +36,34 @@ class ConsumerFailureDecisionEngineTest {
     @Test
     void shouldFallbackToTerminalPolicyAfterRetryExhausted() {
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK, retryOptions(), 3).action())
-                .isEqualTo(ConsumerFailureDecision.Action.BLOCK);
+            .isEqualTo(ConsumerFailureDecision.Action.BLOCK);
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_PARK, retryOptions(), 3).action())
-                .isEqualTo(ConsumerFailureDecision.Action.PARK_AND_ADVANCE);
+            .isEqualTo(ConsumerFailureDecision.Action.PARK_AND_ADVANCE);
     }
 
     @Test
     void shouldCapExponentialBackoffAtMaxBackoff() {
-        ConsumerRetryOptions options = new ConsumerRetryOptions(10, Duration.ofSeconds(5), 3.0d, Duration.ofSeconds(30));
+        ConsumerRetryOptions options = new ConsumerRetryOptions(10, Duration.ofSeconds(5), 3.0d,
+                Duration.ofSeconds(30));
 
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK, options, 3).nextBackoff())
-                .isEqualTo(Duration.ofSeconds(30));
+            .isEqualTo(Duration.ofSeconds(30));
     }
 
     @Test
     void shouldCalculateExponentialBackoffSequence() {
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK, retryOptions(), 1).nextBackoff())
-                .isEqualTo(Duration.ofSeconds(1));
+            .isEqualTo(Duration.ofSeconds(1));
         assertThat(decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK, retryOptions(), 2).nextBackoff())
-                .isEqualTo(Duration.ofSeconds(2));
-        assertThat(decisionEngine.decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK,
-                        new ConsumerRetryOptions(5, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30)), 3).nextBackoff())
-                .isEqualTo(Duration.ofSeconds(4));
+            .isEqualTo(Duration.ofSeconds(2));
+        assertThat(decisionEngine
+            .decide(ConsumerFailurePolicy.RETRY_THEN_BLOCK,
+                    new ConsumerRetryOptions(5, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30)), 3)
+            .nextBackoff()).isEqualTo(Duration.ofSeconds(4));
     }
 
     private ConsumerRetryOptions retryOptions() {
         return new ConsumerRetryOptions(3, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30));
     }
+
 }

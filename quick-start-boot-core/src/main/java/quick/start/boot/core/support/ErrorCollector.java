@@ -44,7 +44,6 @@ public class ErrorCollector<K> {
 
     /**
      * 获取所有错误的字符串表示（按键排序）
-     *
      * @param keyToString 用于将键 K 转换为字符串的函数（例如 ObjectIdentifier::getValue）
      * @return 格式化的错误字符串
      */
@@ -53,15 +52,16 @@ public class ErrorCollector<K> {
             return "";
         }
 
-        return errors.entrySet().stream()
-                .filter(entry -> !entry.getValue().isEmpty())
-                .sorted(Map.Entry.comparingByKey(Comparator.comparing(keyToString)))
-                .map(entry -> {
-                    String keyStr = keyToString.apply(entry.getKey());
-                    String errorsStr = String.join(" ", entry.getValue());
-                    return "Key: " + keyStr + " - Errors: " + errorsStr;
-                })
-                .collect(Collectors.joining(" "));
+        return errors.entrySet()
+            .stream()
+            .filter(entry -> !entry.getValue().isEmpty())
+            .sorted(Map.Entry.comparingByKey(Comparator.comparing(keyToString)))
+            .map(entry -> {
+                String keyStr = keyToString.apply(entry.getKey());
+                String errorsStr = String.join(" ", entry.getValue());
+                return "Key: " + keyStr + " - Errors: " + errorsStr;
+            })
+            .collect(Collectors.joining(" "));
     }
 
     /**

@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 public class ConsumerSampleStateStore {
 
     private final List<String> events = new CopyOnWriteArrayList<>();
+
     private final ConcurrentHashMap<String, AtomicInteger> attempts = new ConcurrentHashMap<>();
 
     public void add(String event) {
@@ -31,4 +32,5 @@ public class ConsumerSampleStateStore {
     public List<String> events() {
         return List.copyOf(events);
     }
+
 }

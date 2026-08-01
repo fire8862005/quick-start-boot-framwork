@@ -7,8 +7,6 @@ package org.dw.netty.api.protocol;
  * @param messageExchangePattern 消息交换模式
  * @param businessMessageProtocol 是否进入统一业务消息分发链路
  */
-public record ProtocolMetadata(
-        String protocolName,
-        ProtocolMessageExchangePattern messageExchangePattern,
+public record ProtocolMetadata(String protocolName, ProtocolMessageExchangePattern messageExchangePattern,
         boolean businessMessageProtocol) {
 }

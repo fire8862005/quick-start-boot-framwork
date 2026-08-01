@@ -59,4 +59,5 @@ class ChatServiceTest {
         verify(sampleSessionService).sendMessageToUser("dw1", message);
         verify(sampleSessionService).sendMessageToUser("dw2", message);
     }
+
 }

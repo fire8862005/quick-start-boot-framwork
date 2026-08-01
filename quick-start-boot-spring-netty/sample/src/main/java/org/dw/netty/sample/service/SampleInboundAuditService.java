@@ -16,8 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例统一入站审计服务。
  * <p>
- * 仅用于演示应用层如何结合全局入站预处理钩子，对所有统一业务消息做统一审计记录。
- * 当前实现使用内存队列保存最近记录，方便示例测试和调试观察。
+ * 仅用于演示应用层如何结合全局入站预处理钩子，对所有统一业务消息做统一审计记录。 当前实现使用内存队列保存最近记录，方便示例测试和调试观察。
  */
 @Slf4j
 @Service
@@ -35,17 +34,12 @@ public class SampleInboundAuditService {
             return;
         }
 
-        AuditEntry entry = new AuditEntry(
-                message.getId(),
-                resolveMessageType(message),
-                NettyConnectionContext.currentConnectionId(ctx),
-                Instant.now().toEpochMilli());
+        AuditEntry entry = new AuditEntry(message.getId(), resolveMessageType(message),
+                NettyConnectionContext.currentConnectionId(ctx), Instant.now().toEpochMilli());
 
         auditEntries.addFirst(entry);
         trimIfNecessary();
-        log.debug("记录示例入站审计: messageId={}, messageType={}, connectionId={}",
-                entry.messageId(),
-                entry.messageType(),
+        log.debug("记录示例入站审计: messageId={}, messageType={}, connectionId={}", entry.messageId(), entry.messageType(),
                 entry.connectionId());
     }
 
@@ -70,10 +64,7 @@ public class SampleInboundAuditService {
     /**
      * 示例入站审计条目。
      */
-    public record AuditEntry(
-            String messageId,
-            String messageType,
-            String connectionId,
-            long timestamp) {
+    public record AuditEntry(String messageId, String messageType, String connectionId, long timestamp) {
     }
+
 }

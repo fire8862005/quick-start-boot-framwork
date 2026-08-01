@@ -23,4 +23,5 @@ public @interface QuickCacheConfig {
      * 默认命名策略。
      */
     String policy() default "";
+
 }

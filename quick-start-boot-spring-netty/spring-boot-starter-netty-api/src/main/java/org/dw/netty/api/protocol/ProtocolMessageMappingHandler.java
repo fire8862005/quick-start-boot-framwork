@@ -13,20 +13,20 @@ import io.netty.channel.SimpleChannelInboundHandler;
 public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<Object> {
 
     private final String protocolName;
+
     private final String mapperKey;
+
     private final ProtocolMessageMapperRegistry protocolMessageMapperRegistry;
 
-    public ProtocolMessageMappingHandler(String protocolName,
-                                         String mapperKey,
-                                         ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
+    public ProtocolMessageMappingHandler(String protocolName, String mapperKey,
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
         this.protocolName = protocolName;
         this.mapperKey = mapperKey;
         this.protocolMessageMapperRegistry = protocolMessageMapperRegistry;
     }
 
-    public ProtocolMessageMappingHandler(String protocolName,
-                                         String mapperKey,
-                                         ProtocolRuntimeContext protocolRuntimeContext) {
+    public ProtocolMessageMappingHandler(String protocolName, String mapperKey,
+            ProtocolRuntimeContext protocolRuntimeContext) {
         this(protocolName, mapperKey, protocolRuntimeContext.protocolMessageMapperRegistry());
     }
 
@@ -35,4 +35,5 @@ public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<O
         Message mapped = protocolMessageMapperRegistry.performExactlyOnce(protocolName, mapperKey, msg);
         ctx.fireChannelRead(mapped);
     }
+
 }

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV5SampleInboundInterceptor implements MqttV5InboundInterceptor {
+
     private final MqttV5SampleState state;
 
     public MqttV5SampleInboundInterceptor(MqttV5SampleState state) {
@@ -31,4 +32,5 @@ public class MqttV5SampleInboundInterceptor implements MqttV5InboundInterceptor 
         state.recordIntercepted();
         return envelope;
     }
+
 }

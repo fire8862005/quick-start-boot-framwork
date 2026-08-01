@@ -43,12 +43,10 @@ public class SampleCustomProtocolConfiguration {
      */
     @Bean(name = "sampleCustomProtocolDefinition")
     public org.dw.netty.api.protocol.ProtocolDefinition sampleCustomProtocolDefinition() {
-        return new AbstractProtocolDefinition(
-                CUSTOM_PROTOCOL,
-                ProtocolMessageExchangePattern.BUSINESS_MESSAGE,
-                true) {
+        return new AbstractProtocolDefinition(CUSTOM_PROTOCOL, ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true) {
             @Override
-            protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+            protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
                 // 自定义协议链路足够短，刻意保留“文本分帧 -> 字符串解码 -> 映射处理”三步，
                 // 方便读者看清新增协议最小需要哪些积木。
                 addHandler(pipeline, "customFrameDecoder",
@@ -59,7 +57,8 @@ public class SampleCustomProtocolConfiguration {
             }
 
             @Override
-            protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context) {
+            protected void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
             }
 
             @Override
@@ -75,4 +74,5 @@ public class SampleCustomProtocolConfiguration {
             }
         };
     }
+
 }

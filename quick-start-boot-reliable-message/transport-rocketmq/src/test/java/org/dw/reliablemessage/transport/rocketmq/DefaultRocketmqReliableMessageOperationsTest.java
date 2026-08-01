@@ -27,20 +27,20 @@ class DefaultRocketmqReliableMessageOperationsTest {
     void shouldDelegateSyncSendToReliableMessageGateway() {
         ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
         when(gateway.sendSync(any(ReliableMessage.class), any(Duration.class)))
-                .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
+            .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
         DefaultRocketmqReliableMessageOperations operations = new DefaultRocketmqReliableMessageOperations(gateway);
 
         operations.sendSync(RocketmqPublishSpec.<String>builder()
-                .topic("demo-topic")
-                .tag("order-paid")
-                .messageGroup("group-a")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .sourceSystem("test")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .topic("demo-topic")
+            .tag("order-paid")
+            .messageGroup("group-a")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .sourceSystem("test")
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<ReliableMessage<String>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
@@ -61,13 +61,13 @@ class DefaultRocketmqReliableMessageOperationsTest {
         DefaultRocketmqReliableMessageOperations operations = new DefaultRocketmqReliableMessageOperations(gateway);
 
         operations.sendSync(RocketmqPublishSpec.<String>builder()
-                .topic("demo-topic")
-                .type("ORDER_PAID")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .property("x-demo", "header")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .topic("demo-topic")
+            .type("ORDER_PAID")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .property("x-demo", "header")
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         assertThat(RocketmqSendContextHolder.get()).isNull();
     }
@@ -76,16 +76,17 @@ class DefaultRocketmqReliableMessageOperationsTest {
     void shouldDelegateAsyncSendToReliableMessageGateway() {
         ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
         when(gateway.sendAsync(any(ReliableMessage.class)))
-                .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", 0, 1L)));
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", 0, 1L)));
         DefaultRocketmqReliableMessageOperations operations = new DefaultRocketmqReliableMessageOperations(gateway);
 
         operations.sendAsync(RocketmqPublishSpec.<String>builder()
-                .topic("demo-topic")
-                .type("ORDER_PAID")
-                .messageKey("ORD-2")
-                .payload("payload")
-                .build());
+            .topic("demo-topic")
+            .type("ORDER_PAID")
+            .messageKey("ORD-2")
+            .payload("payload")
+            .build());
 
         verify(gateway).sendAsync(any(ReliableMessage.class));
     }
+
 }

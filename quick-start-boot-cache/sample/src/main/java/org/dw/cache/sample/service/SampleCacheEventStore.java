@@ -20,13 +20,12 @@ public class SampleCacheEventStore {
     private final CopyOnWriteArrayList<Map<String, Object>> recentEvents = new CopyOnWriteArrayList<>();
 
     public void record(QuickCacheEvent event) {
-        recentEvents.add(Map.of(
-                "type", event.type().name(),
-                "cacheKey", event.cacheKey() == null ? "" : event.cacheKey().toStorageKey(),
-                "policy", event.policyName() == null ? "" : event.policyName(),
-                "store", event.storeName() == null ? "" : event.storeName(),
-                "detail", event.detail() == null ? "" : event.detail(),
-                "failure", event.failure() == null ? "" : event.failure().getMessage()));
+        recentEvents.add(Map.of("type", event.type().name(), "cacheKey",
+                event.cacheKey() == null ? "" : event.cacheKey().toStorageKey(), "policy",
+                event.policyName() == null ? "" : event.policyName(), "store",
+                event.storeName() == null ? "" : event.storeName(), "detail",
+                event.detail() == null ? "" : event.detail(), "failure",
+                event.failure() == null ? "" : event.failure().getMessage()));
         while (recentEvents.size() > MAX_EVENTS) {
             recentEvents.remove(0);
         }
@@ -39,4 +38,5 @@ public class SampleCacheEventStore {
     public void clear() {
         recentEvents.clear();
     }
+
 }

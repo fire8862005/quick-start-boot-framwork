@@ -32,11 +32,8 @@ class DefaultConnectionServiceTest {
         when(channel.remoteAddress()).thenReturn(new InetSocketAddress("127.0.0.1", 9000));
         when(connectionDirectory.registerConnection("conn-1", "node-a", "/127.0.0.1:9000")).thenReturn(false);
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter);
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter);
 
         boolean registered = connectionService.registerConnection("conn-1", channel);
 
@@ -54,11 +51,8 @@ class DefaultConnectionServiceTest {
         when(localChannelRegistry.getChannel("conn-1")).thenReturn(channel);
         when(channel.isActive()).thenReturn(true);
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter);
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter);
 
         boolean sent = connectionService.sendMessage("conn-1", message);
 
@@ -77,11 +71,8 @@ class DefaultConnectionServiceTest {
         when(connectionDirectory.getNodeId("conn-2")).thenReturn("node-b");
         when(crossNodeMessageRouter.sendToRemote("conn-2", "node-b", message)).thenReturn(true);
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter);
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter);
 
         boolean sent = connectionService.sendMessage("conn-2", message);
 
@@ -103,11 +94,8 @@ class DefaultConnectionServiceTest {
         when(connectionDirectory.getAllNodeIds()).thenReturn(List.of("node-a", "node-b", "node-b", "node-c"));
         when(crossNodeMessageRouter.broadcastToRemote(List.of("node-b", "node-c"), message)).thenReturn(2);
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter);
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter);
 
         int deliveredCount = connectionService.broadcast(message);
 
@@ -128,12 +116,8 @@ class DefaultConnectionServiceTest {
         when(connectionDirectory.getAllConnectionIds()).thenThrow(new IllegalStateException("目录不可用"));
         when(connectionDirectory.getAllNodeIds()).thenReturn(List.of("node-a", "node-b"));
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter,
-                new NettyRuntimeMetricsRecorder(meterRegistry));
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter, new NettyRuntimeMetricsRecorder(meterRegistry));
 
         Map<String, Object> statistics = connectionService.getConnectionStatistics();
 
@@ -144,9 +128,9 @@ class DefaultConnectionServiceTest {
         assertThat(statistics).containsEntry("totalNodes", 2);
         assertThat(statistics).containsEntry("connectionIds", List.of("conn-1", "conn-2"));
         assertThat(meterRegistry.get("netty.connection.route.failures.total")
-                .tag("action", "directory_fallback")
-                .counter()
-                .count()).isEqualTo(1.0);
+            .tag("action", "directory_fallback")
+            .counter()
+            .count()).isEqualTo(1.0);
     }
 
     @Test
@@ -160,20 +144,16 @@ class DefaultConnectionServiceTest {
         when(connectionDirectory.getNodeId("conn-2")).thenReturn("node-b");
         when(crossNodeMessageRouter.sendToRemote("conn-2", "node-b", message)).thenReturn(false);
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter,
-                new NettyRuntimeMetricsRecorder(meterRegistry));
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter, new NettyRuntimeMetricsRecorder(meterRegistry));
 
         boolean sent = connectionService.sendMessage("conn-2", message);
 
         assertThat(sent).isFalse();
         assertThat(meterRegistry.get("netty.connection.route.failures.total")
-                .tag("action", "remote_send_failed")
-                .counter()
-                .count()).isEqualTo(1.0);
+            .tag("action", "remote_send_failed")
+            .counter()
+            .count()).isEqualTo(1.0);
     }
 
     @Test
@@ -186,19 +166,16 @@ class DefaultConnectionServiceTest {
         when(localChannelRegistry.getChannel("conn-3")).thenReturn(null);
         when(connectionDirectory.getNodeId("conn-3")).thenReturn(null);
 
-        DefaultConnectionService connectionService = new DefaultConnectionService(
-                "node-a",
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter,
-                new NettyRuntimeMetricsRecorder(meterRegistry));
+        DefaultConnectionService connectionService = new DefaultConnectionService("node-a", localChannelRegistry,
+                connectionDirectory, crossNodeMessageRouter, new NettyRuntimeMetricsRecorder(meterRegistry));
 
         boolean sent = connectionService.sendMessage("conn-3", message);
 
         assertThat(sent).isFalse();
         assertThat(meterRegistry.get("netty.connection.route.failures.total")
-                .tag("action", "connection_not_found")
-                .counter()
-                .count()).isEqualTo(1.0);
+            .tag("action", "connection_not_found")
+            .counter()
+            .count()).isEqualTo(1.0);
     }
+
 }

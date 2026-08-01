@@ -20,14 +20,9 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>
  * 验证 `custom` profile 下，应用可以通过公开协议 SPI 跑通一个最小自定义协议闭环。
  */
-@SpringBootTest(properties = {
-        "server.port=0",
-        "netty.server.port=9191",
-        "netty.metrics.enabled=false",
-        "netty.health-check-enabled=false",
-        "netty.connection.mode=SIMPLE",
-        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
-})
+@SpringBootTest(properties = { "server.port=0", "netty.server.port=9191", "netty.metrics.enabled=false",
+        "netty.health-check-enabled=false", "netty.connection.mode=SIMPLE",
+        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2" })
 @ActiveProfiles("custom")
 class SampleCustomProtocolProfileTest {
 
@@ -44,7 +39,7 @@ class SampleCustomProtocolProfileTest {
     @Test
     void shouldHandleCustomProtocolMessageThroughPublicSpi() throws Exception {
         try (Socket socket = new Socket("localhost", SAMPLE_CUSTOM_PORT);
-             OutputStream outputStream = socket.getOutputStream()) {
+                OutputStream outputStream = socket.getOutputStream()) {
             outputStream.write("example|7|hello custom profile\n".getBytes(StandardCharsets.UTF_8));
             outputStream.flush();
         }
@@ -59,4 +54,5 @@ class SampleCustomProtocolProfileTest {
         assertThat(message.getPriority()).isEqualTo(7);
         assertThat(message.getContent()).isEqualTo("hello custom profile");
     }
+
 }

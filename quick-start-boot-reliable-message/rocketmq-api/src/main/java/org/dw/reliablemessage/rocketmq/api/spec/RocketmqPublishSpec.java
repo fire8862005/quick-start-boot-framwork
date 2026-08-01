@@ -17,15 +17,25 @@ import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 public final class RocketmqPublishSpec<T> {
 
     private final String topic;
+
     private final String tag;
+
     private final String messageGroup;
+
     private final String type;
+
     private final String subtype;
+
     private final String messageKey;
+
     private final T payload;
+
     private final String sourceSystem;
+
     private final String businessDigest;
+
     private final Duration timeout;
+
     private final Map<String, String> properties;
 
     private RocketmqPublishSpec(Builder<T> builder) {
@@ -117,16 +127,27 @@ public final class RocketmqPublishSpec<T> {
     }
 
     public static final class Builder<T> {
+
         private String topic;
+
         private String tag;
+
         private String messageGroup;
+
         private String type;
+
         private String subtype = "DEFAULT";
+
         private String messageKey;
+
         private T payload;
+
         private String sourceSystem;
+
         private String businessDigest;
+
         private Duration timeout;
+
         private final Map<String, String> properties = new LinkedHashMap<>();
 
         public Builder<T> topic(String topic) {
@@ -171,7 +192,6 @@ public final class RocketmqPublishSpec<T> {
 
         /**
          * 声明稳定业务语义指纹，避免 expert API 重试时退回到 messageId / createdAt 兜底指纹。
-         *
          * @param businessDigest 业务语义指纹
          * @return builder
          */
@@ -186,7 +206,8 @@ public final class RocketmqPublishSpec<T> {
         }
 
         public Builder<T> property(String name, String value) {
-            this.properties.put(requireText(name, "property name must not be blank"), Objects.requireNonNullElse(value, ""));
+            this.properties.put(requireText(name, "property name must not be blank"),
+                    Objects.requireNonNullElse(value, ""));
             return this;
         }
 
@@ -201,5 +222,7 @@ public final class RocketmqPublishSpec<T> {
         public RocketmqPublishSpec<T> build() {
             return new RocketmqPublishSpec<>(this);
         }
+
     }
+
 }

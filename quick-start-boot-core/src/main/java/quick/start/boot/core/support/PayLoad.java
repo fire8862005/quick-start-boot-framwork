@@ -6,9 +6,11 @@ import quick.start.boot.core.enums.MsgDataEnums;
 import quick.start.boot.core.struct.MsgData;
 
 /**
- * <p>PayLoad .
+ * <p>
+ * PayLoad .
  *
- * <p>change history:
+ * <p>
+ * change history:
  *
  * <pre>
  * date         defect       person          comments
@@ -28,6 +30,7 @@ public interface PayLoad {
      * @return
      */
     int getLen();
+
     /**
      * 生成字节流
      * @return
@@ -51,4 +54,5 @@ public interface PayLoad {
      * @param dataMap
      */
     void parse(Map<String, Object> dataMap);
+
 }

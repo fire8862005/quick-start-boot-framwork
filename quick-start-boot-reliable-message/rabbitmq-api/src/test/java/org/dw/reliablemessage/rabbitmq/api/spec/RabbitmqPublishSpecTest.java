@@ -12,15 +12,16 @@ class RabbitmqPublishSpecTest {
     @Test
     void shouldCarryBusinessDigestToReliableMessage() {
         RabbitmqPublishSpec<String> spec = RabbitmqPublishSpec.<String>builder()
-                .exchange("order-exchange")
-                .routingKey("order.paid")
-                .type("ORDER_PAID")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .businessDigest("order-paid-ORD-1")
-                .build();
+            .exchange("order-exchange")
+            .routingKey("order.paid")
+            .type("ORDER_PAID")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .businessDigest("order-paid-ORD-1")
+            .build();
 
         assertThat(spec.getBusinessDigest()).isEqualTo("order-paid-ORD-1");
         assertThat(spec.toReliableMessage().getBusinessDigest()).isEqualTo("order-paid-ORD-1");
     }
+
 }

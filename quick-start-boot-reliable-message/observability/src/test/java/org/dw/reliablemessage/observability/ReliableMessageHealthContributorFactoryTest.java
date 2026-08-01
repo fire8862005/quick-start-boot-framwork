@@ -20,26 +20,25 @@ class ReliableMessageHealthContributorFactoryTest {
     void shouldReportCompensationDownWhenLastRunFailed() {
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         @SuppressWarnings("unchecked")
-        ObjectProvider<org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar> listenerRegistrarProvider = mock(ObjectProvider.class);
+        ObjectProvider<org.dw.reliablemessage.autoconfigure.ReliableMessageListenerRegistrar> listenerRegistrarProvider = mock(
+                ObjectProvider.class);
         @SuppressWarnings("unchecked")
-        ObjectProvider<org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerLifecycle> consumerLifecycleProvider = mock(ObjectProvider.class);
+        ObjectProvider<org.dw.reliablemessage.autoconfigure.ReliableMessageConsumerLifecycle> consumerLifecycleProvider = mock(
+                ObjectProvider.class);
         @SuppressWarnings("unchecked")
         ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider = mock(ObjectProvider.class);
         ReliableMessageCompensationLifecycle lifecycle = mock(ReliableMessageCompensationLifecycle.class);
         when(compensationLifecycleProvider.getIfAvailable()).thenReturn(lifecycle);
         when(lifecycle.getLastFailure()).thenReturn(new IllegalStateException("boom"));
 
-        CompositeHealthContributor contributor = (CompositeHealthContributor) ReliableMessageHealthContributorFactory.create(
-                applicationContext,
-                listenerRegistrarProvider,
-                consumerLifecycleProvider,
-                compensationLifecycleProvider
-        );
+        CompositeHealthContributor contributor = (CompositeHealthContributor) ReliableMessageHealthContributorFactory
+            .create(applicationContext, listenerRegistrarProvider, consumerLifecycleProvider,
+                    compensationLifecycleProvider);
 
         HealthIndicator compensation = (HealthIndicator) contributor.getContributor("compensation");
         assertThat(compensation.health().getStatus().getCode()).isEqualTo("DOWN");
-        assertThat(compensation.health().getDetails())
-                .containsEntry("reason", "compensation-last-run-failed")
-                .containsEntry("message", "boom");
+        assertThat(compensation.health().getDetails()).containsEntry("reason", "compensation-last-run-failed")
+            .containsEntry("message", "boom");
     }
+
 }

@@ -38,16 +38,17 @@ import org.testcontainers.utility.DockerImageName;
 class ReliableMessageSamplesEndToEndTest {
 
     private static final KafkaContainer KAFKA = new KafkaContainer(DockerImageName.parse("confluentinc/cp-kafka:7.6.1"))
-            .withStartupTimeout(Duration.ofSeconds(60));
+        .withStartupTimeout(Duration.ofSeconds(60));
+
     private static final MongoDBContainer MONGODB = new MongoDBContainer(DockerImageName.parse("mongo:7.0"))
-            .withStartupTimeout(Duration.ofSeconds(60));
+        .withStartupTimeout(Duration.ofSeconds(60));
 
     @Test
     void shouldDeliverMessagesFromProducerSampleToConsumerSample() throws Exception {
         ensureContainersStarted();
         try (OtlpCaptureServer otlpCaptureServer = new OtlpCaptureServer();
-             ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
-             ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
+                ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
+                ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
             HttpClient httpClient = HttpClient.newHttpClient();
             ObjectMapper objectMapper = producerContext.getBean(ObjectMapper.class);
             int producerPort = localPort(producerContext);
@@ -62,11 +63,13 @@ class ReliableMessageSamplesEndToEndTest {
                     Map.of("orderNo", "ORD-S-1", "content", "order-paid"));
             JsonNode asyncResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-sync",
                     Map.of("orderNo", "ORD-S-2", "content", "inventory-sync"));
-            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-notify",
+            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/inventory-notify",
                     Map.of("orderNo", "ORD-S-3", "content", "inventory-notify"));
             JsonNode expertResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid",
                     Map.of("orderNo", "ORD-S-4", "content", "expert-order-paid"));
-            JsonNode expertTimeoutResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid-timeout",
+            JsonNode expertTimeoutResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/expert/order-paid-timeout",
                     Map.of("orderNo", "ORD-S-5", "content", "expert-timeout"));
             JsonNode retryThenParkResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/retry-then-park",
                     Map.of("orderNo", "ORD-S-6", "content", "force-listener-failure"));
@@ -78,51 +81,43 @@ class ReliableMessageSamplesEndToEndTest {
             assertThat(expertTimeoutResult.path("success").asBoolean()).isTrue();
             assertThat(retryThenParkResult.path("success").asBoolean()).isTrue();
 
-            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 8, Duration.ofSeconds(30));
-            assertThat(extractEvents(consumerHealth))
-                    .contains(
-                            "annotated:ORD-S-1:order-paid",
-                            "handler:ORD-S-2:inventory-sync",
-                            "handler-subscription:ORD-S-3:inventory-notify",
-                            "annotated:ORD-S-4:expert-order-paid",
-                            "annotated:ORD-S-5:expert-timeout",
-                            "retry-then-park-attempt:ORD-S-6:1:force-listener-failure",
-                            "retry-then-park-attempt:ORD-S-6:2:force-listener-failure",
-                            "retry-then-park-attempt:ORD-S-6:3:force-listener-failure"
-                    );
+            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 8,
+                    Duration.ofSeconds(30));
+            assertThat(extractEvents(consumerHealth)).contains("annotated:ORD-S-1:order-paid",
+                    "handler:ORD-S-2:inventory-sync", "handler-subscription:ORD-S-3:inventory-notify",
+                    "annotated:ORD-S-4:expert-order-paid", "annotated:ORD-S-5:expert-timeout",
+                    "retry-then-park-attempt:ORD-S-6:1:force-listener-failure",
+                    "retry-then-park-attempt:ORD-S-6:2:force-listener-failure",
+                    "retry-then-park-attempt:ORD-S-6:3:force-listener-failure");
             assertThat(getJson(httpClient, objectMapper, "http://127.0.0.1:" + consumerPort + "/actuator/health")
-                    .path("components")
-                    .has("reliableMessage"))
-                    .isTrue();
-            assertThat(getJson(httpClient, objectMapper, "http://127.0.0.1:" + consumerPort + "/actuator/reliableMessageOps")
-                    .path("status")
-                    .asText())
-                    .isEqualTo("ok");
+                .path("components")
+                .has("reliableMessage")).isTrue();
+            assertThat(getJson(httpClient, objectMapper,
+                    "http://127.0.0.1:" + consumerPort + "/actuator/reliableMessageOps")
+                .path("status")
+                .asText()).isEqualTo("ok");
             JsonNode parkedRecords = awaitParkedRecords(httpClient, objectMapper,
                     "http://127.0.0.1:" + consumerPort + "/actuator/reliableMessageOps/parked?status=PARKED&limit=10",
-                    "reliable-message-demo-retry-then-park-group",
-                    Duration.ofSeconds(20));
-            assertThat(parkedRecords.path("items"))
-                    .anySatisfy(item -> {
-                        assertThat(item.path("groupId").asText()).isEqualTo("reliable-message-demo-retry-then-park-group");
-                        assertThat(item.path("listenerId").asText()).contains("retryThenPark");
-                        assertThat(item.path("status").asText()).isEqualTo("PARKED");
-                    });
+                    "reliable-message-demo-retry-then-park-group", Duration.ofSeconds(20));
+            assertThat(parkedRecords.path("items")).anySatisfy(item -> {
+                assertThat(item.path("groupId").asText()).isEqualTo("reliable-message-demo-retry-then-park-group");
+                assertThat(item.path("listenerId").asText()).contains("retryThenPark");
+                assertThat(item.path("status").asText()).isEqualTo("PARKED");
+            });
             assertThat(getText(httpClient, "http://127.0.0.1:" + producerPort + "/actuator/prometheus"))
-                    .contains("quick_reliable_message");
+                .contains("quick_reliable_message");
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + producerPort + "/actuator/metrics/quick.reliable.message.send.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + consumerPort + "/actuator/metrics/quick.reliable.message.consume.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             otlpCaptureServer.awaitRequests(1, Duration.ofSeconds(20));
-            assertThat(otlpCaptureServer.requests())
-                    .anySatisfy(request -> {
-                        assertThat(request.method()).isEqualTo("POST");
-                        assertThat(request.path()).isEqualTo("/v1/traces");
-                        assertThat(request.bodyLength()).isGreaterThan(0);
-                    });
+            assertThat(otlpCaptureServer.requests()).anySatisfy(request -> {
+                assertThat(request.method()).isEqualTo("POST");
+                assertThat(request.path()).isEqualTo("/v1/traces");
+                assertThat(request.bodyLength()).isGreaterThan(0);
+            });
         }
     }
 
@@ -137,24 +132,28 @@ class ReliableMessageSamplesEndToEndTest {
 
     private ConfigurableApplicationContext startProducerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessageProducerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(producerProperties("producer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(producerProperties("producer-sample-test", otlpCaptureServer)));
     }
 
     private ConfigurableApplicationContext startConsumerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessageConsumerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(sharedProperties("consumer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(sharedProperties("consumer-sample-test", otlpCaptureServer)));
     }
 
     private Map<String, Object> sharedProperties(String sourceSystem, OtlpCaptureServer otlpCaptureServer) {
         Map<String, Object> properties = new LinkedHashMap<>();
         properties.put("spring.kafka.bootstrap-servers", KAFKA.getBootstrapServers());
         properties.put("spring.kafka.consumer.auto-offset-reset", "earliest");
-        properties.put("spring.kafka.consumer.key-deserializer", "org.apache.kafka.common.serialization.StringDeserializer");
-        properties.put("spring.kafka.consumer.value-deserializer", "org.apache.kafka.common.serialization.StringDeserializer");
-        properties.put("spring.kafka.producer.key-serializer", "org.apache.kafka.common.serialization.StringSerializer");
-        properties.put("spring.kafka.producer.value-serializer", "org.apache.kafka.common.serialization.StringSerializer");
+        properties.put("spring.kafka.consumer.key-deserializer",
+                "org.apache.kafka.common.serialization.StringDeserializer");
+        properties.put("spring.kafka.consumer.value-deserializer",
+                "org.apache.kafka.common.serialization.StringDeserializer");
+        properties.put("spring.kafka.producer.key-serializer",
+                "org.apache.kafka.common.serialization.StringSerializer");
+        properties.put("spring.kafka.producer.value-serializer",
+                "org.apache.kafka.common.serialization.StringSerializer");
         properties.put("spring.data.mongodb.uri", MONGODB.getReplicaSetUrl("reliable_message_sample_test"));
         properties.put("server.port", "0");
         properties.put("quick.reliable-message.enabled", "true");
@@ -167,9 +166,12 @@ class ReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.publishers.inventoryNotify.type", "INVENTORY_NOTIFY");
         properties.put("quick.reliable-message.publishers.retryThenPark.type", "RETRY_THEN_PARK_SAMPLE");
         properties.put("quick.reliable-message.kafka.bindings.orderPaid.topic", "reliable-message-demo-order-paid");
-        properties.put("quick.reliable-message.kafka.bindings.inventorySync.topic", "reliable-message-demo-inventory-sync");
-        properties.put("quick.reliable-message.kafka.bindings.inventoryNotify.topic", "reliable-message-demo-inventory-notify");
-        properties.put("quick.reliable-message.kafka.bindings.retryThenPark.topic", "reliable-message-demo-retry-then-park");
+        properties.put("quick.reliable-message.kafka.bindings.inventorySync.topic",
+                "reliable-message-demo-inventory-sync");
+        properties.put("quick.reliable-message.kafka.bindings.inventoryNotify.topic",
+                "reliable-message-demo-inventory-notify");
+        properties.put("quick.reliable-message.kafka.bindings.retryThenPark.topic",
+                "reliable-message-demo-retry-then-park");
         properties.put("quick.reliable-message.kafka.publishers.orderPaid.binding", "orderPaid");
         properties.put("quick.reliable-message.kafka.publishers.inventorySync.binding", "inventorySync");
         properties.put("quick.reliable-message.kafka.publishers.inventoryNotify.binding", "inventoryNotify");
@@ -178,13 +180,17 @@ class ReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.subscriptions.orderPaid.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.orderPaid.timeout", "15s");
         properties.put("quick.reliable-message.kafka.subscriptions.orderPaid.binding", "orderPaid");
-        properties.put("quick.reliable-message.kafka.subscriptions.orderPaid.group", "reliable-message-demo-order-paid-group");
-        properties.put("quick.reliable-message.kafka.subscriptions.orderPaid.client-id-prefix", "order-paid-projection");
+        properties.put("quick.reliable-message.kafka.subscriptions.orderPaid.group",
+                "reliable-message-demo-order-paid-group");
+        properties.put("quick.reliable-message.kafka.subscriptions.orderPaid.client-id-prefix",
+                "order-paid-projection");
         properties.put("quick.reliable-message.subscriptions.inventoryNotify.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.inventoryNotify.timeout", "15s");
         properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.binding", "inventoryNotify");
-        properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.group", "reliable-message-demo-inventory-notify-group");
-        properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.client-id-prefix", "inventory-notify-consumer");
+        properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.group",
+                "reliable-message-demo-inventory-notify-group");
+        properties.put("quick.reliable-message.kafka.subscriptions.inventoryNotify.client-id-prefix",
+                "inventory-notify-consumer");
         properties.put("quick.reliable-message.subscriptions.retryThenPark.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.retryThenPark.timeout", "5s");
         properties.put("quick.reliable-message.subscriptions.retryThenPark.failure-policy", "RETRY_THEN_PARK");
@@ -193,8 +199,10 @@ class ReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.subscriptions.retryThenPark.retry.multiplier", "1.0");
         properties.put("quick.reliable-message.subscriptions.retryThenPark.retry.max-backoff", "100ms");
         properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.binding", "retryThenPark");
-        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.group", "reliable-message-demo-retry-then-park-group");
-        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.client-id-prefix", "retry-then-park-consumer");
+        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.group",
+                "reliable-message-demo-retry-then-park-group");
+        properties.put("quick.reliable-message.kafka.subscriptions.retryThenPark.client-id-prefix",
+                "retry-then-park-consumer");
         properties.put("quick.reliable-message.consumer.default-timeout", "5s");
         properties.put("quick.reliable-message.consumer.poll-timeout", "100ms");
         properties.put("quick.reliable-message.consumer.batch-commit-size", "1");
@@ -219,17 +227,16 @@ class ReliableMessageSamplesEndToEndTest {
     }
 
     /**
-     * sample 自身的 application.yml 固定了演示端口，测试阶段需要用命令行参数覆盖，
-     * 否则 SpringApplicationBuilder.properties(...) 只会以默认属性注入，优先级低于 application.yml。
-     *
+     * sample 自身的 application.yml 固定了演示端口，测试阶段需要用命令行参数覆盖， 否则
+     * SpringApplicationBuilder.properties(...) 只会以默认属性注入，优先级低于 application.yml。
      * @param properties 测试期覆盖属性
      * @return Spring Boot 命令行参数
      */
     private String[] asCommandLineArguments(Map<String, Object> properties) {
         return properties.entrySet()
-                .stream()
-                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
-                .toArray(String[]::new);
+            .stream()
+            .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+            .toArray(String[]::new);
     }
 
     private int localPort(ConfigurableApplicationContext context) {
@@ -241,10 +248,8 @@ class ReliableMessageSamplesEndToEndTest {
     private void awaitHealth(HttpClient httpClient, String url, Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 return;
             }
@@ -253,30 +258,27 @@ class ReliableMessageSamplesEndToEndTest {
         throw new AssertionError("健康检查未在超时时间内返回 200: " + url);
     }
 
-    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body) throws Exception {
+    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body)
+            throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                .build();
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+            .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private JsonNode getJson(HttpClient httpClient, ObjectMapper objectMapper, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private String getText(HttpClient httpClient, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return response.body();
     }
@@ -289,18 +291,13 @@ class ReliableMessageSamplesEndToEndTest {
         return total;
     }
 
-    private JsonNode awaitEvents(HttpClient httpClient,
-                                 ObjectMapper objectMapper,
-                                 String url,
-                                 int expectedSize,
-                                 Duration timeout) throws Exception {
+    private JsonNode awaitEvents(HttpClient httpClient, ObjectMapper objectMapper, String url, int expectedSize,
+            Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         JsonNode latest = objectMapper.createObjectNode();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
             latest = objectMapper.readTree(response.body());
             if (latest.path("events").size() >= expectedSize) {
@@ -312,11 +309,8 @@ class ReliableMessageSamplesEndToEndTest {
         return latest;
     }
 
-    private JsonNode awaitParkedRecords(HttpClient httpClient,
-                                        ObjectMapper objectMapper,
-                                        String url,
-                                        String expectedGroupId,
-                                        Duration timeout) throws Exception {
+    private JsonNode awaitParkedRecords(HttpClient httpClient, ObjectMapper objectMapper, String url,
+            String expectedGroupId, Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         JsonNode latest = objectMapper.createObjectNode();
         while (System.currentTimeMillis() < deadline) {
@@ -329,7 +323,7 @@ class ReliableMessageSamplesEndToEndTest {
             sleepSilently(100L);
         }
         assertThat(latest.path("items"))
-                .anySatisfy(item -> assertThat(item.path("groupId").asText()).isEqualTo(expectedGroupId));
+            .anySatisfy(item -> assertThat(item.path("groupId").asText()).isEqualTo(expectedGroupId));
         return latest;
     }
 
@@ -342,7 +336,8 @@ class ReliableMessageSamplesEndToEndTest {
     private void sleepSilently(long millis) {
         try {
             Thread.sleep(millis);
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
         }
     }
@@ -350,7 +345,9 @@ class ReliableMessageSamplesEndToEndTest {
     private static final class OtlpCaptureServer implements AutoCloseable {
 
         private final HttpServer httpServer;
+
         private final ExecutorService executorService;
+
         private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
 
         private OtlpCaptureServer() throws IOException {
@@ -362,12 +359,8 @@ class ReliableMessageSamplesEndToEndTest {
             });
             this.httpServer.createContext("/v1/traces", exchange -> {
                 byte[] body = exchange.getRequestBody().readAllBytes();
-                requests.add(new CapturedRequest(
-                        exchange.getRequestMethod(),
-                        exchange.getRequestURI().getPath(),
-                        exchange.getRequestHeaders().getFirst("Content-Type"),
-                        body.length
-                ));
+                requests.add(new CapturedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+                        exchange.getRequestHeaders().getFirst("Content-Type"), body.length));
                 exchange.sendResponseHeaders(200, -1);
                 exchange.close();
             });
@@ -391,7 +384,8 @@ class ReliableMessageSamplesEndToEndTest {
                 }
                 try {
                     Thread.sleep(100L);
-                } catch (InterruptedException interruptedException) {
+                }
+                catch (InterruptedException interruptedException) {
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -405,12 +399,9 @@ class ReliableMessageSamplesEndToEndTest {
             executorService.shutdownNow();
         }
 
-        private record CapturedRequest(
-                String method,
-                String path,
-                String contentType,
-                int bodyLength
-        ) {
+        private record CapturedRequest(String method, String path, String contentType, int bodyLength) {
         }
+
     }
+
 }

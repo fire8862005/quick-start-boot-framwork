@@ -17,7 +17,6 @@ public interface MessageTransportConsumerHandle {
 
     /**
      * 是否正在运行。
-     *
      * @return 运行状态
      */
     boolean isRunning();

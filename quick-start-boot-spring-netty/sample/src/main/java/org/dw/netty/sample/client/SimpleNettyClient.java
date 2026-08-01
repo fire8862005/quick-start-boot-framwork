@@ -22,12 +22,19 @@ import org.dw.netty.sample.message.LoginMessage;
 public class SimpleNettyClient {
 
     private final String host;
+
     private final int port;
+
     private Socket socket;
+
     private InputStream inputStream;
+
     private OutputStream outputStream;
+
     private final ObjectMapper objectMapper;
+
     private String username;
+
     private boolean connected = false;
 
     public SimpleNettyClient(String host, int port) {
@@ -45,7 +52,8 @@ public class SimpleNettyClient {
             System.out.println("已连接到服务器: " + host + ":" + port);
             // 接收线程单独后台运行，便于主线程继续交互式输入命令。
             startReceiveThread();
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             System.err.println("连接服务器失败: " + e.getMessage());
             disconnect();
             throw e;
@@ -67,7 +75,8 @@ public class SimpleNettyClient {
                 socket.close();
                 socket = null;
             }
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             System.err.println("断开连接时发生错误: " + e.getMessage());
         }
         System.out.println("已断开连接");
@@ -81,11 +90,13 @@ public class SimpleNettyClient {
                     String message = JsonFrameSupport.readFrameAsString(inputStream);
                     System.out.println("收到消息: " + message);
                 }
-            } catch (EOFException ignored) {
+            }
+            catch (EOFException ignored) {
                 if (connected) {
                     System.err.println("服务器已关闭连接");
                 }
-            } catch (Exception e) {
+            }
+            catch (Exception e) {
                 if (connected) {
                     System.err.println("接收消息时发生错误: " + e.getMessage());
                 }
@@ -153,7 +164,8 @@ public class SimpleNettyClient {
                     String[] parts = command.split(" ", 3);
                     if (parts.length >= 3) {
                         login(parts[1], parts[2]);
-                    } else {
+                    }
+                    else {
                         System.out.println("用法: login <username> <password>");
                     }
                     continue;
@@ -162,7 +174,8 @@ public class SimpleNettyClient {
                     String content = command.substring(5);
                     if (!content.isEmpty()) {
                         sendChatMessage(content, null);
-                    } else {
+                    }
+                    else {
                         System.out.println("用法: chat <content>");
                     }
                     continue;
@@ -171,16 +184,19 @@ public class SimpleNettyClient {
                     String[] parts = command.split(" ", 3);
                     if (parts.length >= 3) {
                         sendChatMessage(parts[2], parts[1]);
-                    } else {
+                    }
+                    else {
                         System.out.println("用法: private <target_user> <content>");
                     }
                     continue;
                 }
                 System.out.println("未知命令");
             }
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             System.err.println("发生错误: " + e.getMessage());
-        } finally {
+        }
+        finally {
             scanner.close();
         }
     }
@@ -198,10 +214,13 @@ public class SimpleNettyClient {
         try {
             client.connect();
             client.startInteractive();
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             System.err.println("客户端运行异常: " + e.getMessage());
-        } finally {
+        }
+        finally {
             client.disconnect();
         }
     }
+
 }

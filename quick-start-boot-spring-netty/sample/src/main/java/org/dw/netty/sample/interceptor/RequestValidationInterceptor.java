@@ -52,4 +52,5 @@ public class RequestValidationInterceptor implements OutboundMessageInterceptor<
         // 失败场景在 sample 中只记录日志，不做自动重试，避免示例逻辑过重。
         log.warn("登录消息发送失败: {}", message.getId());
     }
+
 }

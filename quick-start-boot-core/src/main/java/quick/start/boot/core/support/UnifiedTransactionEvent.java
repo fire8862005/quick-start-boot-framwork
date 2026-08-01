@@ -14,22 +14,30 @@ import quick.start.boot.core.enums.TransactionStatus;
  */
 @Getter
 public class UnifiedTransactionEvent extends ApplicationEvent {
-    
+
     private final TransactionStatus status;
+
     private final String handlerBean;
+
     private final String handlerMethod;
+
     private final Object[] methodArgs;
+
     private final Object result;
+
     private final Exception exception;
+
     private final Map<String, Object> extraParams;
+
     private final boolean async;
+
     private final String businessType;
+
     private final String transactionId;
-    
-    public UnifiedTransactionEvent(Object source, TransactionStatus status, String handlerBean,
-                                   String handlerMethod, Object[] methodArgs, Object result,
-                                   Exception exception, Map<String, Object> extraParams,
-                                   boolean async, String businessType) {
+
+    public UnifiedTransactionEvent(Object source, TransactionStatus status, String handlerBean, String handlerMethod,
+            Object[] methodArgs, Object result, Exception exception, Map<String, Object> extraParams, boolean async,
+            String businessType) {
         super(source);
         this.status = status;
         this.handlerBean = handlerBean;
@@ -40,9 +48,7 @@ public class UnifiedTransactionEvent extends ApplicationEvent {
         this.extraParams = extraParams;
         this.async = async;
         this.businessType = businessType;
-        this.transactionId = UnifiedTransactionConstants.TRANSACTION_ID_PREFIX
-                + System.currentTimeMillis()
-                + "_"
+        this.transactionId = UnifiedTransactionConstants.TRANSACTION_ID_PREFIX + System.currentTimeMillis() + "_"
                 + ThreadLocalRandom.current().nextInt(1000);
     }
 

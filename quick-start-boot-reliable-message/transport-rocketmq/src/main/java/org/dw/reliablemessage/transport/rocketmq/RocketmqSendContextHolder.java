@@ -26,4 +26,5 @@ public final class RocketmqSendContextHolder {
 
     public record RocketmqSendContext(Map<String, String> properties) {
     }
+
 }

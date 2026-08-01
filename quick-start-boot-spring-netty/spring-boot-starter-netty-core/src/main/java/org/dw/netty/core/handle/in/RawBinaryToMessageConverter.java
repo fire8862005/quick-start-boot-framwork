@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byte[]> {
 
     private final ProtocolMessageMapperRegistry mappers;
+
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public RawBinaryToMessageConverter(ProtocolMessageMapperRegistry mappers) {
@@ -36,13 +37,11 @@ public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byt
             throw new IllegalArgumentException("Raw binary payload cannot be null");
         }
         // binary 协议默认只暴露一个固定 mapperKey，具体把字节流翻成哪种业务消息完全交给 mapper 注册表决定。
-        Message message = mappers.performExactlyOnce(ProtocolNames.BINARY, BuiltinProtocolMapperKeys.RAW_BINARY_PAYLOAD, payload);
+        Message message = mappers.performExactlyOnce(ProtocolNames.BINARY, BuiltinProtocolMapperKeys.RAW_BINARY_PAYLOAD,
+                payload);
         if (nettyRuntimeMetricsRecorder != null) {
-            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
-                    ProtocolNames.BINARY,
-                    resolveMessageType(message),
-                    System.nanoTime() - startNanos,
-                    TimeUnit.NANOSECONDS);
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(ProtocolNames.BINARY, resolveMessageType(message),
+                    System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
         }
         ctx.fireChannelRead(message);
     }
@@ -60,4 +59,5 @@ public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byt
         Class<? extends Message> messageType = message.getMessageType();
         return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
+
 }

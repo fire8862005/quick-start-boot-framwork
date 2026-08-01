@@ -14,6 +14,7 @@ import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
 public class DefaultReliableMessageGateway implements ReliableMessageGateway {
 
     private final ReliableMessageDispatcher dispatcher;
+
     private final Duration defaultTimeout;
 
     public DefaultReliableMessageGateway(ReliableMessageDispatcher dispatcher, Duration defaultTimeout) {
@@ -35,4 +36,5 @@ public class DefaultReliableMessageGateway implements ReliableMessageGateway {
     public CompletableFuture<ReliableMessageSendResult> sendAsync(ReliableMessage<?> message) {
         return dispatcher.sendAsync(Objects.requireNonNull(message, "message must not be null"));
     }
+
 }

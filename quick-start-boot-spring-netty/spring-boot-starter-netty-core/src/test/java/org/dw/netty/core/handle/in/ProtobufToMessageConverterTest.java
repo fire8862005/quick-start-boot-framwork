@@ -12,16 +12,17 @@ class ProtobufToMessageConverterTest {
 
     @Test
     void shouldFailWhenEnvelopePayloadIsMissing() {
-        EmbeddedChannel channel = new EmbeddedChannel(new ProtobufToMessageConverter(new ProtocolMessageMapperRegistry()));
+        EmbeddedChannel channel = new EmbeddedChannel(
+                new ProtobufToMessageConverter(new ProtocolMessageMapperRegistry()));
 
         MessageProto.MessageEnvelope envelope = MessageProto.MessageEnvelope.newBuilder()
-                .setId("missing-payload")
-                .setTraceId("trace-1")
-                .setTimestamp(System.currentTimeMillis())
-                .build();
+            .setId("missing-payload")
+            .setTraceId("trace-1")
+            .setTimestamp(System.currentTimeMillis())
+            .build();
 
-        assertThatThrownBy(() -> channel.writeInbound(envelope))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("Unknown or missing payload");
+        assertThatThrownBy(() -> channel.writeInbound(envelope)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("Unknown or missing payload");
     }
+
 }

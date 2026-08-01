@@ -12,9 +12,8 @@ class MqttV5PropertiesValidatorTest {
         MqttV5Properties properties = validProperties();
         properties.getConnection().setUris(null);
 
-        assertThatThrownBy(() -> validate(properties))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("spring.mqtt.v5.connection.uris");
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("spring.mqtt.v5.connection.uris");
     }
 
     @Test
@@ -22,9 +21,8 @@ class MqttV5PropertiesValidatorTest {
         MqttV5Properties properties = validProperties();
         properties.getInbound().setClientId(" ");
 
-        assertThatThrownBy(() -> validate(properties))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("spring.mqtt.v5.inbound.client-id");
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("spring.mqtt.v5.inbound.client-id");
     }
 
     @Test
@@ -32,9 +30,8 @@ class MqttV5PropertiesValidatorTest {
         MqttV5Properties properties = validProperties();
         properties.getInbound().getSubscriptions().clear();
 
-        assertThatThrownBy(() -> validate(properties))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("spring.mqtt.v5.inbound.subscriptions");
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("spring.mqtt.v5.inbound.subscriptions");
     }
 
     @Test
@@ -42,9 +39,8 @@ class MqttV5PropertiesValidatorTest {
         MqttV5Properties properties = validProperties();
         properties.getOutbound().setClientId(properties.getInbound().getClientId());
 
-        assertThatThrownBy(() -> validate(properties))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("不能使用同一个 client-id");
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("不能使用同一个 client-id");
     }
 
     private static void validate(MqttV5Properties properties) {
@@ -53,7 +49,7 @@ class MqttV5PropertiesValidatorTest {
 
     private static MqttV5Properties validProperties() {
         MqttV5Properties properties = new MqttV5Properties();
-        properties.getConnection().setUris(new String[]{"tcp://localhost:1883"});
+        properties.getConnection().setUris(new String[] { "tcp://localhost:1883" });
         properties.getInbound().setClientId("v5-in");
         properties.getOutbound().setClientId("v5-out");
         MqttV5Properties.Subscription subscription = new MqttV5Properties.Subscription();
@@ -62,4 +58,5 @@ class MqttV5PropertiesValidatorTest {
         properties.getInbound().getSubscriptions().add(subscription);
         return properties;
     }
+
 }

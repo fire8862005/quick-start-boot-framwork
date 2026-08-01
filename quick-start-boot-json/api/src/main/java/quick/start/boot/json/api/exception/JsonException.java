@@ -14,4 +14,5 @@ public class JsonException extends BaseException {
     public JsonException(String errorCode, String message, Throwable cause) {
         super(errorCode, message, cause);
     }
+
 }

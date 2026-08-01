@@ -17,7 +17,6 @@ import quick.start.boot.core.support.BasePayLoad;
  */
 public class CalcUtil {
 
-
     /**
      * 字节转换为int
      * @param bytes
@@ -25,14 +24,14 @@ public class CalcUtil {
      * @return
      */
     public static int bytesToInt(byte[] bytes, boolean isLittleEndian) {
-        if (bytes.length == 1){
+        if (bytes.length == 1) {
             return bytes[0] & 0xff;
         }
-        if (bytes.length == 2){
-            return bytesToShort(bytes,isLittleEndian);
+        if (bytes.length == 2) {
+            return bytesToShort(bytes, isLittleEndian);
         }
-        if (bytes.length == 3){
-            return bytes3ToInt(bytes,isLittleEndian);
+        if (bytes.length == 3) {
+            return bytes3ToInt(bytes, isLittleEndian);
         }
         ByteBuffer buffer = ByteBuffer.wrap(bytes);
         buffer.order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
@@ -55,7 +54,8 @@ public class CalcUtil {
 
         if (isLittleEndian) {
             buffer.put(bytes).put((byte) 0); // 小端序补低位0
-        } else {
+        }
+        else {
             buffer.put((byte) 0).put(bytes); // 大端序补高位0
         }
         buffer.flip();
@@ -91,10 +91,8 @@ public class CalcUtil {
      * @param bytes
      * @return
      */
-    public static short bytesToShort(byte[] bytes,boolean isLittleEndian) {
-        return ByteBuffer.wrap(bytes)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .getShort();
+    public static short bytesToShort(byte[] bytes, boolean isLittleEndian) {
+        return ByteBuffer.wrap(bytes).order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN).getShort();
     }
 
     /**
@@ -103,11 +101,11 @@ public class CalcUtil {
      * @param isLittleEndian
      * @return
      */
-    public static byte[] shortToBytes(short value,boolean isLittleEndian) {
+    public static byte[] shortToBytes(short value, boolean isLittleEndian) {
         return ByteBuffer.allocate(2)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .putShort(value)
-                .array();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putShort(value)
+            .array();
     }
 
     /**
@@ -116,14 +114,12 @@ public class CalcUtil {
      * @param isLittleEndian
      * @return
      */
-    public static byte[] intToBytes(int value,boolean isLittleEndian) {
+    public static byte[] intToBytes(int value, boolean isLittleEndian) {
         return ByteBuffer.allocate(4)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .putInt(value)
-                .array();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putInt(value)
+            .array();
     }
-
-
 
     /**
      * int 转 3个字节
@@ -131,16 +127,12 @@ public class CalcUtil {
      * @param isLittleEndian
      * @return
      */
-    public static byte[] int3ToBytes(int value,boolean isLittleEndian) {
+    public static byte[] int3ToBytes(int value, boolean isLittleEndian) {
         ByteBuffer buffer = ByteBuffer.allocate(4)
-                .order(isLittleEndian ?  ByteOrder.LITTLE_ENDIAN:ByteOrder.BIG_ENDIAN)
-                .putInt(value);
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putInt(value);
         byte[] result = new byte[3];
-        System.arraycopy(
-                buffer.array(),
-                isLittleEndian ? 0 : 1,
-                result, 0, 3
-        );
+        System.arraycopy(buffer.array(), isLittleEndian ? 0 : 1, result, 0, 3);
         return result;
     }
 
@@ -150,11 +142,11 @@ public class CalcUtil {
      * @param isLittleEndian
      * @return
      */
-    public static byte[] floatToBytes(float value,boolean isLittleEndian) {
+    public static byte[] floatToBytes(float value, boolean isLittleEndian) {
         return ByteBuffer.allocate(4)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .putFloat(value)
-                .array();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putFloat(value)
+            .array();
     }
 
     /**
@@ -163,11 +155,11 @@ public class CalcUtil {
      * @param isLittleEndian
      * @return
      */
-    public static byte[] longToBytes(long value,boolean isLittleEndian) {
+    public static byte[] longToBytes(long value, boolean isLittleEndian) {
         return ByteBuffer.allocate(8)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .putLong(value)
-                .array();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putLong(value)
+            .array();
     }
 
     /**
@@ -178,23 +170,22 @@ public class CalcUtil {
      */
     public static byte[] doubleToBytes(double value, boolean isLittleEndian) {
         return ByteBuffer.allocate(8)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .putDouble(value)
-                .array();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putDouble(value)
+            .array();
     }
 
     public static byte[] charToBytes(char value, boolean isLittleEndian) {
         return ByteBuffer.allocate(2)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .putChar(value)
-                .array();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .putChar(value)
+            .array();
     }
-
 
     public static double bytesToDouble(byte[] value, boolean isLittleEndian) {
         return ByteBuffer.wrap(value)
-                .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
-                .getDouble();
+            .order(isLittleEndian ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN)
+            .getDouble();
     }
 
     /**
@@ -205,13 +196,13 @@ public class CalcUtil {
      * @return 提取的位组成的int值
      * @throws Exception
      */
-    public static int extractBitsToInt(Object obj, int startBit, int endBit,boolean isLittleEndian) throws Exception {
+    public static int extractBitsToInt(Object obj, int startBit, int endBit, boolean isLittleEndian) throws Exception {
         if (startBit < 0 || endBit < 0 || startBit > endBit) {
             throw new IllegalArgumentException("Invalid bit range");
         }
 
         // 获取对象的字节数组表示
-        byte[] bytes = objectToBytes(obj,isLittleEndian);
+        byte[] bytes = objectToBytes(obj, isLittleEndian);
 
         // 计算总位数
         int totalBits = bytes.length * 8;
@@ -225,9 +216,10 @@ public class CalcUtil {
         for (int i = 0; i < bitCount; i++) {
             int currentBit = startBit + i;
             int byteIndex;
-            if (isLittleEndian){
+            if (isLittleEndian) {
                 byteIndex = currentBit / 8; // 计算字节索引(小端序)
-            } else {
+            }
+            else {
                 byteIndex = bytes.length - 1 - (currentBit / 8); // 计算字节索引(大端序)
             }
             int bitInByte = currentBit % 8; // 计算字节内的位索引
@@ -274,21 +266,28 @@ public class CalcUtil {
 
         // 处理基本类型
         if (obj instanceof Integer) {
-            return intToBytes((Integer)obj,isLittleEndian);
-        } else if (obj instanceof Long) {
-            return longToBytes((Long)obj,isLittleEndian);
-        } else if (obj instanceof Short) {
-            return shortToBytes((Short)obj,isLittleEndian );
-        } else if (obj instanceof Byte) {
-            return new byte[]{(Byte) obj};
-        } else if (obj instanceof Float) {
-            return floatToBytes((Float)obj,isLittleEndian);
-        } else if (obj instanceof Double) {
-            return doubleToBytes((Double)obj,isLittleEndian);
-        } else if (obj instanceof Character) {
-            return charToBytes((Character) obj,isLittleEndian);
-        } else if (obj instanceof Boolean) {
-            return new byte[]{(byte) (((Boolean) obj) ? 1 : 0)};
+            return intToBytes((Integer) obj, isLittleEndian);
+        }
+        else if (obj instanceof Long) {
+            return longToBytes((Long) obj, isLittleEndian);
+        }
+        else if (obj instanceof Short) {
+            return shortToBytes((Short) obj, isLittleEndian);
+        }
+        else if (obj instanceof Byte) {
+            return new byte[] { (Byte) obj };
+        }
+        else if (obj instanceof Float) {
+            return floatToBytes((Float) obj, isLittleEndian);
+        }
+        else if (obj instanceof Double) {
+            return doubleToBytes((Double) obj, isLittleEndian);
+        }
+        else if (obj instanceof Character) {
+            return charToBytes((Character) obj, isLittleEndian);
+        }
+        else if (obj instanceof Boolean) {
+            return new byte[] { (byte) (((Boolean) obj) ? 1 : 0) };
         }
 
         // 处理自定义对象 - 使用反射获取所有字段的字节
@@ -296,7 +295,7 @@ public class CalcUtil {
         for (Field field : obj.getClass().getDeclaredFields()) {
             field.setAccessible(true);
             Object value = field.get(obj);
-            byte[] fieldBytes = objectToBytes(value,isLittleEndian);
+            byte[] fieldBytes = objectToBytes(value, isLittleEndian);
             buffer.put(fieldBytes);
         }
 
@@ -306,11 +305,10 @@ public class CalcUtil {
         return result;
     }
 
-
     public static byte[] hexStringToByteArray(String hexStr) {
 
-        if (hexStr != null){
-            hexStr = hexStr.replaceAll(" ","");
+        if (hexStr != null) {
+            hexStr = hexStr.replaceAll(" ", "");
         }
 
         if (hexStr == null || hexStr.length() % 2 != 0) {
@@ -322,7 +320,8 @@ public class CalcUtil {
         byte[] data = new byte[len / 2];
 
         for (int i = 0; i < len; i += 2) {
-            data[i / 2] = (byte) ((Character.digit(hexStr.charAt(i), 16) << 4) + Character.digit(hexStr.charAt(i+1), 16));
+            data[i / 2] = (byte) ((Character.digit(hexStr.charAt(i), 16) << 4)
+                    + Character.digit(hexStr.charAt(i + 1), 16));
         }
         return data;
     }
@@ -352,27 +351,34 @@ public class CalcUtil {
      * @return
      */
     @SneakyThrows
-    public static int getByteLen(Class<?> dataType){
+    public static int getByteLen(Class<?> dataType) {
         int total = 0;
-         if (dataType == byte.class || dataType == Byte.class){
+        if (dataType == byte.class || dataType == Byte.class) {
             total++;
-        } else if (dataType == boolean.class || dataType == Boolean.class){
+        }
+        else if (dataType == boolean.class || dataType == Boolean.class) {
             total++;
-        } else if (dataType == short.class || dataType == Short.class){
-            total+=2;
-        }  else if (dataType == int.class || dataType == Integer.class){
-            total+=4;
-        } else if (dataType == float.class || dataType == Float.class){
-            total+=4;
-        } else if (dataType == double.class || dataType == Double.class){
-            total+=8;
-        } else if (dataType == long.class || dataType == Long.class){
-            total+=8;
-        }  else if (BasePayLoad.class.isAssignableFrom(dataType)){
-             //判断是否为BasePayLoad 实现类
-             BasePayLoad basePayLoad = (BasePayLoad) dataType.newInstance();
-             total += basePayLoad.getLen();
-         }
+        }
+        else if (dataType == short.class || dataType == Short.class) {
+            total += 2;
+        }
+        else if (dataType == int.class || dataType == Integer.class) {
+            total += 4;
+        }
+        else if (dataType == float.class || dataType == Float.class) {
+            total += 4;
+        }
+        else if (dataType == double.class || dataType == Double.class) {
+            total += 8;
+        }
+        else if (dataType == long.class || dataType == Long.class) {
+            total += 8;
+        }
+        else if (BasePayLoad.class.isAssignableFrom(dataType)) {
+            // 判断是否为BasePayLoad 实现类
+            BasePayLoad basePayLoad = (BasePayLoad) dataType.newInstance();
+            total += basePayLoad.getLen();
+        }
         return total;
     }
 
@@ -395,7 +401,8 @@ public class CalcUtil {
                 sb.append(String.format("%02x", b));
             }
             return sb.toString();
-        } catch (NoSuchAlgorithmException e) {
+        }
+        catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e); // 不应该发生，因为MD5是标准的算法名
         }
     }
@@ -424,6 +431,5 @@ public class CalcUtil {
         }
         return str2;
     }
-
 
 }

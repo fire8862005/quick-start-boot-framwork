@@ -28,11 +28,12 @@ class MessageProcessorRegistryTest {
         registry.register(new TestProcessor());
 
         assertThatThrownBy(() -> registry.register(new DuplicateTestProcessor()))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(TestMessage.class.getName());
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(TestMessage.class.getName());
     }
 
     private static final class TestMessage extends AbstractMessage {
+
     }
 
     private static final class TestProcessor implements MessageProcessor<TestMessage> {
@@ -45,6 +46,7 @@ class MessageProcessorRegistryTest {
         public Class<TestMessage> getMessageType() {
             return TestMessage.class;
         }
+
     }
 
     private static final class DuplicateTestProcessor implements MessageProcessor<TestMessage> {
@@ -57,5 +59,7 @@ class MessageProcessorRegistryTest {
         public Class<TestMessage> getMessageType() {
             return TestMessage.class;
         }
+
     }
+
 }

@@ -13,20 +13,17 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 将 Protobuf Message 编码为带魔数和长度域的二进制帧。
  * <p>
- * 帧格式：
- * +--------+--------+------------------+
- * | Magic  | Length | Protobuf Payload |
- * | (2B)   | (4B)   | (N bytes)        |
- * +--------+--------+------------------+
+ * 帧格式： +--------+--------+------------------+ | Magic | Length | Protobuf Payload | |
+ * (2B) | (4B) | (N bytes) | +--------+--------+------------------+
  * <p>
- * Magic: `PB`，即 `0x50 0x42`
- * Length: payload.length (大端，4字节)
+ * Magic: `PB`，即 `0x50 0x42` Length: payload.length (大端，4字节)
  */
 @Slf4j
 @ChannelHandler.Sharable
 public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
 
     private static final byte MAGIC_0 = 0x50;
+
     private static final byte MAGIC_1 = 0x42;
 
     @Override
@@ -47,7 +44,6 @@ public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -58,4 +54,5 @@ public class ProtobufMagicEncoder extends MessageToByteEncoder<Message> {
         });
         ctx.fireExceptionCaught(cause);
     }
+
 }

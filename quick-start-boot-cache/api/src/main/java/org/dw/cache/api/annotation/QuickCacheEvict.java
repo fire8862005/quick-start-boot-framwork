@@ -33,4 +33,5 @@ public @interface QuickCacheEvict {
      * 前置条件，表达式返回 true 才执行删缓存。
      */
     String condition() default "";
+
 }

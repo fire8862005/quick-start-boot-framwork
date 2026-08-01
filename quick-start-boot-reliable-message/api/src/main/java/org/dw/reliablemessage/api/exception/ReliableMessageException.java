@@ -9,7 +9,9 @@ import java.util.Map;
 public class ReliableMessageException extends RuntimeException {
 
     private final String code;
+
     private final boolean retryable;
+
     private final Map<String, Object> context;
 
     public ReliableMessageException(String code, String message) {
@@ -20,8 +22,8 @@ public class ReliableMessageException extends RuntimeException {
         this(code, message, cause, false, Collections.emptyMap());
     }
 
-    public ReliableMessageException(String code, String message, Throwable cause,
-                                    boolean retryable, Map<String, Object> context) {
+    public ReliableMessageException(String code, String message, Throwable cause, boolean retryable,
+            Map<String, Object> context) {
         super(message, cause);
         this.code = code;
         this.retryable = retryable;
@@ -39,4 +41,5 @@ public class ReliableMessageException extends RuntimeException {
     public Map<String, Object> getContext() {
         return context;
     }
+
 }

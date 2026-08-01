@@ -34,11 +34,10 @@ public class PulsarReliableMessageProducerTransportAutoConfiguration {
     @ConditionalOnMissingBean
     @SuppressWarnings("unchecked")
     public MessageTransportSender reliablePulsarTransportSender(PulsarProducerFactory<?> producerFactory,
-                                                                ReliableMessageDigestGenerator digestGenerator,
-                                                                ObjectProvider<PulsarProducerBuilderHook> hooks,
-                                                                ReliableMessageTraceContextBridge traceContextBridge) {
-        return new PulsarMessageTransportSender((PulsarProducerFactory<String>) producerFactory,
-                digestGenerator, hooks.orderedStream().toList(), traceContextBridge);
+            ReliableMessageDigestGenerator digestGenerator, ObjectProvider<PulsarProducerBuilderHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
+        return new PulsarMessageTransportSender((PulsarProducerFactory<String>) producerFactory, digestGenerator,
+                hooks.orderedStream().toList(), traceContextBridge);
     }
 
     @Bean
@@ -51,7 +50,9 @@ public class PulsarReliableMessageProducerTransportAutoConfiguration {
     @Bean
     @ConditionalOnBean(ReliableMessageGateway.class)
     @ConditionalOnMissingBean
-    public PulsarReliableMessageOperations pulsarReliableMessageOperations(ReliableMessageGateway reliableMessageGateway) {
+    public PulsarReliableMessageOperations pulsarReliableMessageOperations(
+            ReliableMessageGateway reliableMessageGateway) {
         return new DefaultPulsarReliableMessageOperations(reliableMessageGateway);
     }
+
 }

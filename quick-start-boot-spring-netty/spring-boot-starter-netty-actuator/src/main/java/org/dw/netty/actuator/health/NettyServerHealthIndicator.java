@@ -11,8 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty服务器健康指示器
  * <p>
- * 为Spring Boot Actuator提供Netty服务器的健康状态信息。
- * 通过/actuator/health端点暴露服务状态，可用于外部监控系统。
+ * 为Spring Boot Actuator提供Netty服务器的健康状态信息。 通过/actuator/health端点暴露服务状态，可用于外部监控系统。
  *
  * @author praying
  * @date 2024/07/20
@@ -22,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class NettyServerHealthIndicator implements HealthIndicator {
 
     private final NettyServer nettyServer;
+
     private final ConnectionMessagingService connectionMessagingService;
 
     @Override
@@ -29,24 +29,22 @@ public class NettyServerHealthIndicator implements HealthIndicator {
         try {
             if (nettyServer.isRunning()) {
                 return Health.up()
-                        .withDetail("status", "running")
-                        .withDetail("connections", connectionMessagingService.getAllConnectionCount())
-                        .withDetail("port", nettyServer.getPort())
-                        .withDetail("host", nettyServer.getHost())
-                        .withDetail("startTime", nettyServer.getStartTime())
-                        .withDetail("uptime", (System.currentTimeMillis() - nettyServer.getStartTime()) / 1000 + "s")
-                        .build();
-            } else {
-                return Health.down()
-                        .withDetail("status", "stopped")
-                        .withDetail("message", "Netty服务器未运行")
-                        .build();
-            }
-        } catch (Exception e) {
-            log.error("获取Netty服务器健康状态时出错", e);
-            return Health.down()
-                    .withDetail("error", e.getMessage())
+                    .withDetail("status", "running")
+                    .withDetail("connections", connectionMessagingService.getAllConnectionCount())
+                    .withDetail("port", nettyServer.getPort())
+                    .withDetail("host", nettyServer.getHost())
+                    .withDetail("startTime", nettyServer.getStartTime())
+                    .withDetail("uptime", (System.currentTimeMillis() - nettyServer.getStartTime()) / 1000 + "s")
                     .build();
+            }
+            else {
+                return Health.down().withDetail("status", "stopped").withDetail("message", "Netty服务器未运行").build();
+            }
+        }
+        catch (Exception e) {
+            log.error("获取Netty服务器健康状态时出错", e);
+            return Health.down().withDetail("error", e.getMessage()).build();
         }
     }
+
 }

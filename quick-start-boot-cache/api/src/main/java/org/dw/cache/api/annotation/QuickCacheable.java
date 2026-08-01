@@ -38,4 +38,5 @@ public @interface QuickCacheable {
      * 后置条件，表达式返回 true 时不写入缓存。
      */
     String unless() default "";
+
 }

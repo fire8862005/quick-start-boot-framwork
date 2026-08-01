@@ -16,7 +16,6 @@ public interface NettyMessageService {
 
     /**
      * 注册连接。
-     *
      * @param connectionId 真实连接ID
      * @param channel 通道对象
      * @return 是否注册成功
@@ -25,7 +24,6 @@ public interface NettyMessageService {
 
     /**
      * 注销连接。
-     *
      * @param connectionId 真实连接ID
      * @return 是否注销成功
      */
@@ -33,7 +31,6 @@ public interface NettyMessageService {
 
     /**
      * 绑定业务别名到真实连接ID。
-     *
      * @param aliasNamespace 别名命名空间
      * @param alias 别名值
      * @param connectionId 真实连接ID
@@ -43,7 +40,6 @@ public interface NettyMessageService {
 
     /**
      * 解绑业务别名。
-     *
      * @param aliasNamespace 别名命名空间
      * @param alias 别名值
      * @return 是否解绑成功
@@ -52,7 +48,6 @@ public interface NettyMessageService {
 
     /**
      * 向指定真实连接发送消息。
-     *
      * @param connectionId 真实连接ID
      * @param message 消息对象
      */
@@ -60,7 +55,6 @@ public interface NettyMessageService {
 
     /**
      * 按业务别名发送消息。
-     *
      * @param aliasNamespace 别名命名空间
      * @param alias 别名值
      * @param message 消息对象
@@ -69,14 +63,12 @@ public interface NettyMessageService {
 
     /**
      * 广播消息给所有客户端。
-     *
      * @param message 消息对象
      */
     void broadcastMessage(Message message);
 
     /**
      * 向多个指定真实连接发送消息。
-     *
      * @param connectionIds 真实连接ID列表
      * @param message 消息对象
      */
@@ -84,22 +76,20 @@ public interface NettyMessageService {
 
     /**
      * 获取当前活动连接数。
-     *
      * @return 活动连接数
      */
     int getActiveConnectionCount();
 
     /**
      * 获取所有活动连接的真实连接ID列表。
-     *
      * @return 连接标识符列表
      */
     List<String> getAllConnectionIds();
 
     /**
      * 获取连接统计信息。
-     *
      * @return 统计信息
      */
     Map<String, Object> getConnectionStatistics();
+
 }

@@ -29,12 +29,9 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 连接管理配置类。
  * <p>
- * 当前连接层已拆分为：
- * - `LocalChannelRegistry`：本地 `connectionId -> Channel`
- * - `ConnectionDirectory`：连接目录查询
- * - `ConnectionAliasRegistry`：业务别名绑定
- * - `CrossNodeMessageRouter`：远端节点投递
- * - `DefaultConnectionService`：供上层组合使用的注册与消息服务
+ * 当前连接层已拆分为： - `LocalChannelRegistry`：本地 `connectionId -> Channel` -
+ * `ConnectionDirectory`：连接目录查询 - `ConnectionAliasRegistry`：业务别名绑定 -
+ * `CrossNodeMessageRouter`：远端节点投递 - `DefaultConnectionService`：供上层组合使用的注册与消息服务
  *
  * @author praying
  * @date 2024/08/28
@@ -74,8 +71,7 @@ public class ConnectionConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(ConnectionDirectory.class)
-    public ConnectionDirectory connectionDirectory(
-            NettyProperties nettyProperties,
+    public ConnectionDirectory connectionDirectory(NettyProperties nettyProperties,
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
             @Qualifier("nettyResolvedNodeId") String nodeId) {
 
@@ -104,24 +100,17 @@ public class ConnectionConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(DefaultConnectionService.class)
-    public DefaultConnectionService defaultConnectionService(
-            NettyProperties nettyProperties,
-            @Qualifier("nettyResolvedNodeId") String nodeId,
-            LocalChannelRegistry localChannelRegistry,
-            ConnectionDirectory connectionDirectory,
-            CrossNodeMessageRouter crossNodeMessageRouter,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public DefaultConnectionService defaultConnectionService(NettyProperties nettyProperties,
+            @Qualifier("nettyResolvedNodeId") String nodeId, LocalChannelRegistry localChannelRegistry,
+            ConnectionDirectory connectionDirectory, CrossNodeMessageRouter crossNodeMessageRouter,
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         if (nettyProperties.getConnection().getMode() == ConnectionMode.DISTRIBUTED
                 && crossNodeMessageRouter instanceof NoopCrossNodeMessageRouter) {
             throw new IllegalStateException("DISTRIBUTED mode requires a real CrossNodeMessageRouter bean");
         }
         log.info("配置组合式连接服务");
-        return new DefaultConnectionService(
-                nodeId,
-                localChannelRegistry,
-                connectionDirectory,
-                crossNodeMessageRouter,
+        return new DefaultConnectionService(nodeId, localChannelRegistry, connectionDirectory, crossNodeMessageRouter,
                 nettyRuntimeMetricsRecorder);
     }
 
@@ -130,8 +119,7 @@ public class ConnectionConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean(ConnectionAliasRegistry.class)
-    public ConnectionAliasRegistry connectionAliasRegistry(
-            NettyProperties nettyProperties,
+    public ConnectionAliasRegistry connectionAliasRegistry(NettyProperties nettyProperties,
             ObjectProvider<StringRedisTemplate> redisTemplateProvider) {
 
         ConnectionMode connectionMode = nettyProperties.getConnection().getMode();
@@ -166,4 +154,5 @@ public class ConnectionConfiguration {
         log.info("配置默认跨节点消息路由器 (no-op)");
         return new NoopCrossNodeMessageRouter();
     }
+
 }

@@ -47,8 +47,11 @@ import org.testcontainers.utility.DockerImageName;
 class RocketmqReliableMessageSamplesEndToEndTest {
 
     private static final int NAMESRV_HOST_PORT = 19876;
+
     private static final int BROKER_HOST_PORT = 19111;
+
     private static final Network NETWORK = Network.newNetwork();
+
     private static final String BROKER_CONF = """
             brokerClusterName=DefaultCluster
             brokerName=broker-a
@@ -62,31 +65,36 @@ class RocketmqReliableMessageSamplesEndToEndTest {
             brokerIP1=127.0.0.1
             """;
 
-    private static final GenericContainer<?> NAMESRV = new GenericContainer<>(DockerImageName.parse("apache/rocketmq:5.3.3"))
-            .withNetwork(NETWORK)
-            .withNetworkAliases("rmqnamesrv")
-            .withExposedPorts(9876)
-            .withCreateContainerCmdModifier(cmd -> cmd.withHostConfig(resolveHostConfig(cmd.getHostConfig())
-                    .withPortBindings(new PortBinding(Ports.Binding.bindPort(NAMESRV_HOST_PORT), new ExposedPort(9876)))))
-            .withCommand("sh", "mqnamesrv")
-            .withStartupTimeout(Duration.ofSeconds(90));
-    private static final GenericContainer<?> BROKER = new GenericContainer<>(DockerImageName.parse("apache/rocketmq:5.3.3"))
-            .withNetwork(NETWORK)
-            .withExposedPorts(BROKER_HOST_PORT)
-            .withCreateContainerCmdModifier(cmd -> cmd.withHostConfig(resolveHostConfig(cmd.getHostConfig())
-                    .withPortBindings(new PortBinding(Ports.Binding.bindPort(BROKER_HOST_PORT), new ExposedPort(BROKER_HOST_PORT)))))
-            .withCopyToContainer(Transferable.of(BROKER_CONF), "/home/rocketmq/rocketmq-5.3.3/conf/broker.conf")
-            .withCommand("sh", "mqbroker", "-n", "rmqnamesrv:9876", "-c", "/home/rocketmq/rocketmq-5.3.3/conf/broker.conf")
-            .withStartupTimeout(Duration.ofSeconds(120));
+    private static final GenericContainer<?> NAMESRV = new GenericContainer<>(
+            DockerImageName.parse("apache/rocketmq:5.3.3"))
+        .withNetwork(NETWORK)
+        .withNetworkAliases("rmqnamesrv")
+        .withExposedPorts(9876)
+        .withCreateContainerCmdModifier(cmd -> cmd.withHostConfig(resolveHostConfig(cmd.getHostConfig())
+            .withPortBindings(new PortBinding(Ports.Binding.bindPort(NAMESRV_HOST_PORT), new ExposedPort(9876)))))
+        .withCommand("sh", "mqnamesrv")
+        .withStartupTimeout(Duration.ofSeconds(90));
+
+    private static final GenericContainer<?> BROKER = new GenericContainer<>(
+            DockerImageName.parse("apache/rocketmq:5.3.3"))
+        .withNetwork(NETWORK)
+        .withExposedPorts(BROKER_HOST_PORT)
+        .withCreateContainerCmdModifier(
+                cmd -> cmd.withHostConfig(resolveHostConfig(cmd.getHostConfig()).withPortBindings(
+                        new PortBinding(Ports.Binding.bindPort(BROKER_HOST_PORT), new ExposedPort(BROKER_HOST_PORT)))))
+        .withCopyToContainer(Transferable.of(BROKER_CONF), "/home/rocketmq/rocketmq-5.3.3/conf/broker.conf")
+        .withCommand("sh", "mqbroker", "-n", "rmqnamesrv:9876", "-c", "/home/rocketmq/rocketmq-5.3.3/conf/broker.conf")
+        .withStartupTimeout(Duration.ofSeconds(120));
+
     private static final MongoDBContainer MONGODB = new MongoDBContainer(DockerImageName.parse("mongo:7.0"))
-            .withStartupTimeout(Duration.ofSeconds(60));
+        .withStartupTimeout(Duration.ofSeconds(60));
 
     @Test
     void shouldDeliverMessagesFromProducerSampleToConsumerSample() throws Exception {
         ensureContainersStarted();
         try (OtlpCaptureServer otlpCaptureServer = new OtlpCaptureServer();
-             ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
-             ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
+                ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
+                ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
             HttpClient httpClient = HttpClient.newHttpClient();
             ObjectMapper objectMapper = producerContext.getBean(ObjectMapper.class);
             int producerPort = localPort(producerContext);
@@ -101,11 +109,13 @@ class RocketmqReliableMessageSamplesEndToEndTest {
                     Map.of("orderNo", "ORD-Q-1", "content", "order-paid"));
             JsonNode asyncResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-sync",
                     Map.of("orderNo", "ORD-Q-2", "content", "inventory-sync"));
-            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-notify",
+            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/inventory-notify",
                     Map.of("orderNo", "ORD-Q-3", "content", "inventory-notify"));
             JsonNode expertResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid",
                     Map.of("orderNo", "ORD-Q-4", "content", "expert-order-paid"));
-            JsonNode groupedResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid-group",
+            JsonNode groupedResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/expert/order-paid-group",
                     Map.of("orderNo", "ORD-Q-5", "content", "expert-group"));
 
             assertThat(syncResult.path("success").asBoolean()).isTrue();
@@ -114,30 +124,25 @@ class RocketmqReliableMessageSamplesEndToEndTest {
             assertThat(expertResult.path("success").asBoolean()).isTrue();
             assertThat(groupedResult.path("success").asBoolean()).isTrue();
 
-            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5, Duration.ofSeconds(35));
-            assertThat(extractEvents(consumerHealth))
-                    .contains(
-                            "annotated:ORD-Q-1:order-paid",
-                            "handler:ORD-Q-2:inventory-sync",
-                            "handler-subscription:ORD-Q-3:inventory-notify",
-                            "annotated:ORD-Q-4:expert-order-paid",
-                            "annotated:ORD-Q-5:expert-group"
-                    );
+            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5,
+                    Duration.ofSeconds(35));
+            assertThat(extractEvents(consumerHealth)).contains("annotated:ORD-Q-1:order-paid",
+                    "handler:ORD-Q-2:inventory-sync", "handler-subscription:ORD-Q-3:inventory-notify",
+                    "annotated:ORD-Q-4:expert-order-paid", "annotated:ORD-Q-5:expert-group");
             assertThat(getText(httpClient, "http://127.0.0.1:" + producerPort + "/actuator/prometheus"))
-                    .contains("quick_reliable_message");
+                .contains("quick_reliable_message");
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + producerPort + "/actuator/metrics/quick.reliable.message.send.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + consumerPort + "/actuator/metrics/quick.reliable.message.consume.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             otlpCaptureServer.awaitRequests(1, Duration.ofSeconds(20));
-            assertThat(otlpCaptureServer.requests())
-                    .anySatisfy(request -> {
-                        assertThat(request.method()).isEqualTo("POST");
-                        assertThat(request.path()).isEqualTo("/v1/traces");
-                        assertThat(request.bodyLength()).isGreaterThan(0);
-                    });
+            assertThat(otlpCaptureServer.requests()).anySatisfy(request -> {
+                assertThat(request.method()).isEqualTo("POST");
+                assertThat(request.path()).isEqualTo("/v1/traces");
+                assertThat(request.bodyLength()).isGreaterThan(0);
+            });
         }
     }
 
@@ -159,14 +164,14 @@ class RocketmqReliableMessageSamplesEndToEndTest {
 
     private ConfigurableApplicationContext startProducerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessageRocketmqProducerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(producerProperties("rocketmq-producer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(producerProperties("rocketmq-producer-sample-test", otlpCaptureServer)));
     }
 
     private ConfigurableApplicationContext startConsumerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessageRocketmqConsumerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(sharedProperties("rocketmq-consumer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(sharedProperties("rocketmq-consumer-sample-test", otlpCaptureServer)));
     }
 
     private Map<String, Object> sharedProperties(String sourceSystem, OtlpCaptureServer otlpCaptureServer) {
@@ -185,9 +190,11 @@ class RocketmqReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.publishers.inventoryNotify.type", "INVENTORY_NOTIFY");
         properties.put("quick.reliable-message.rocketmq.bindings.orderPaid.topic", "reliable-message-demo-order-paid");
         properties.put("quick.reliable-message.rocketmq.bindings.orderPaid.tag", "order-paid");
-        properties.put("quick.reliable-message.rocketmq.bindings.inventorySync.topic", "reliable-message-demo-inventory-sync");
+        properties.put("quick.reliable-message.rocketmq.bindings.inventorySync.topic",
+                "reliable-message-demo-inventory-sync");
         properties.put("quick.reliable-message.rocketmq.bindings.inventorySync.tag", "inventory-sync");
-        properties.put("quick.reliable-message.rocketmq.bindings.inventoryNotify.topic", "reliable-message-demo-inventory-notify");
+        properties.put("quick.reliable-message.rocketmq.bindings.inventoryNotify.topic",
+                "reliable-message-demo-inventory-notify");
         properties.put("quick.reliable-message.rocketmq.bindings.inventoryNotify.tag", "inventory-notify");
         properties.put("quick.reliable-message.rocketmq.publishers.orderPaid.binding", "orderPaid");
         properties.put("quick.reliable-message.rocketmq.publishers.inventorySync.binding", "inventorySync");
@@ -195,11 +202,13 @@ class RocketmqReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.subscriptions.orderPaid.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.orderPaid.timeout", "15s");
         properties.put("quick.reliable-message.rocketmq.subscriptions.orderPaid.binding", "orderPaid");
-        properties.put("quick.reliable-message.rocketmq.subscriptions.orderPaid.consumer-group", "reliable-message-demo-order-paid-group");
+        properties.put("quick.reliable-message.rocketmq.subscriptions.orderPaid.consumer-group",
+                "reliable-message-demo-order-paid-group");
         properties.put("quick.reliable-message.subscriptions.inventoryNotify.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.inventoryNotify.timeout", "15s");
         properties.put("quick.reliable-message.rocketmq.subscriptions.inventoryNotify.binding", "inventoryNotify");
-        properties.put("quick.reliable-message.rocketmq.subscriptions.inventoryNotify.consumer-group", "reliable-message-demo-inventory-notify-group");
+        properties.put("quick.reliable-message.rocketmq.subscriptions.inventoryNotify.consumer-group",
+                "reliable-message-demo-inventory-notify-group");
         properties.put("quick.reliable-message.consumer.auto-startup", "true");
         properties.put("quick.reliable-message.consumer.default-timeout", "5s");
         properties.put("quick.reliable-message.consumer.batch-commit-size", "1");
@@ -221,9 +230,9 @@ class RocketmqReliableMessageSamplesEndToEndTest {
 
     private String[] asCommandLineArguments(Map<String, Object> properties) {
         return properties.entrySet()
-                .stream()
-                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
-                .toArray(String[]::new);
+            .stream()
+            .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+            .toArray(String[]::new);
     }
 
     private int localPort(ConfigurableApplicationContext context) {
@@ -235,10 +244,8 @@ class RocketmqReliableMessageSamplesEndToEndTest {
     private void awaitHealth(HttpClient httpClient, String url, Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 return;
             }
@@ -247,30 +254,27 @@ class RocketmqReliableMessageSamplesEndToEndTest {
         throw new AssertionError("健康检查未在超时时间内返回 200: " + url);
     }
 
-    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body) throws Exception {
+    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body)
+            throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                .build();
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+            .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private JsonNode getJson(HttpClient httpClient, ObjectMapper objectMapper, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private String getText(HttpClient httpClient, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return response.body();
     }
@@ -283,18 +287,13 @@ class RocketmqReliableMessageSamplesEndToEndTest {
         return total;
     }
 
-    private JsonNode awaitEvents(HttpClient httpClient,
-                                 ObjectMapper objectMapper,
-                                 String url,
-                                 int expectedSize,
-                                 Duration timeout) throws Exception {
+    private JsonNode awaitEvents(HttpClient httpClient, ObjectMapper objectMapper, String url, int expectedSize,
+            Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         JsonNode latest = objectMapper.createObjectNode();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
             latest = objectMapper.readTree(response.body());
             if (latest.path("events").size() >= expectedSize) {
@@ -315,7 +314,8 @@ class RocketmqReliableMessageSamplesEndToEndTest {
     private static void sleepSilently(long millis) {
         try {
             Thread.sleep(millis);
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
         }
     }
@@ -323,7 +323,9 @@ class RocketmqReliableMessageSamplesEndToEndTest {
     private static final class OtlpCaptureServer implements AutoCloseable {
 
         private final HttpServer httpServer;
+
         private final ExecutorService executorService;
+
         private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
 
         private OtlpCaptureServer() throws IOException {
@@ -335,12 +337,8 @@ class RocketmqReliableMessageSamplesEndToEndTest {
             });
             this.httpServer.createContext("/v1/traces", exchange -> {
                 byte[] body = exchange.getRequestBody().readAllBytes();
-                requests.add(new CapturedRequest(
-                        exchange.getRequestMethod(),
-                        exchange.getRequestURI().getPath(),
-                        exchange.getRequestHeaders().getFirst("Content-Type"),
-                        body.length
-                ));
+                requests.add(new CapturedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+                        exchange.getRequestHeaders().getFirst("Content-Type"), body.length));
                 exchange.sendResponseHeaders(200, -1);
                 exchange.close();
             });
@@ -373,12 +371,9 @@ class RocketmqReliableMessageSamplesEndToEndTest {
             executorService.shutdownNow();
         }
 
-        private record CapturedRequest(
-                String method,
-                String path,
-                String contentType,
-                int bodyLength
-        ) {
+        private record CapturedRequest(String method, String path, String contentType, int bodyLength) {
         }
+
     }
+
 }

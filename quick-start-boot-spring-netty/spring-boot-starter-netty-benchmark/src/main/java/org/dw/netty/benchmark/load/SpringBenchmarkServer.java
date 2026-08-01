@@ -18,12 +18,13 @@ import io.micrometer.core.instrument.MeterRegistry;
 public class SpringBenchmarkServer implements AutoCloseable {
 
     private final ConfigurableApplicationContext applicationContext;
+
     private final NettyServer nettyServer;
+
     private final MeterRegistry meterRegistry;
 
-    private SpringBenchmarkServer(ConfigurableApplicationContext applicationContext,
-                                  NettyServer nettyServer,
-                                  MeterRegistry meterRegistry) {
+    private SpringBenchmarkServer(ConfigurableApplicationContext applicationContext, NettyServer nettyServer,
+            MeterRegistry meterRegistry) {
         this.applicationContext = applicationContext;
         this.nettyServer = nettyServer;
         this.meterRegistry = meterRegistry;
@@ -49,12 +50,10 @@ public class SpringBenchmarkServer implements AutoCloseable {
         properties.put("benchmark.mode", scenario.mode().propertyValue());
 
         ConfigurableApplicationContext context = new SpringApplicationBuilder(NettyBenchmarkApplication.class)
-                .web(WebApplicationType.NONE)
-                .properties(properties)
-                .run();
-        return new SpringBenchmarkServer(
-                context,
-                context.getBean(NettyServer.class),
+            .web(WebApplicationType.NONE)
+            .properties(properties)
+            .run();
+        return new SpringBenchmarkServer(context, context.getBean(NettyServer.class),
                 context.getBean(MeterRegistry.class));
     }
 
@@ -74,4 +73,5 @@ public class SpringBenchmarkServer implements AutoCloseable {
     public void close() {
         applicationContext.close();
     }
+
 }

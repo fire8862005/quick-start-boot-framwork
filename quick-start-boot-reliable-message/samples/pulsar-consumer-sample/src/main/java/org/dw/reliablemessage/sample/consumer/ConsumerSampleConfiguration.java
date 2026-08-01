@@ -17,21 +17,23 @@ public class ConsumerSampleConfiguration {
     @Bean
     public ListenerDefinition inventorySyncListenerDefinition() {
         return PulsarSubscriptionSpec.builder()
-                .tenant("public")
-                .namespace("default")
-                .topic("demo-inventory-sync")
-                .subscriptionName("inventory-sync-sub")
-                .subscriptionType(PulsarSubscriptionType.SHARED)
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(15))
-                .build()
-                .toListenerDefinition("inventorySyncHandler", InventorySyncHandler.InventorySyncPayload.class);
+            .tenant("public")
+            .namespace("default")
+            .topic("demo-inventory-sync")
+            .subscriptionName("inventory-sync-sub")
+            .subscriptionType(PulsarSubscriptionType.SHARED)
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(15))
+            .build()
+            .toListenerDefinition("inventorySyncHandler", InventorySyncHandler.InventorySyncPayload.class);
     }
 
     @Bean
     public ListenerDefinition inventoryNotifyListenerDefinition() {
-        return ListenerDefinition.forHandler("inventoryNotifyHandler", InventoryNotifyHandler.InventoryNotifyPayload.class)
-                .subscription("inventoryNotify")
-                .build();
+        return ListenerDefinition
+            .forHandler("inventoryNotifyHandler", InventoryNotifyHandler.InventoryNotifyPayload.class)
+            .subscription("inventoryNotify")
+            .build();
     }
+
 }

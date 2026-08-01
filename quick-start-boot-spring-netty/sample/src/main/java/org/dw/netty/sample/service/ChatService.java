@@ -11,8 +11,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 聊天服务类。
  * <p>
- * 仅负责 Sample 聊天消息的私聊发送与群聊广播，
- * 在线状态查询统一收口到 {@link SampleSessionService}，避免继续在聊天服务中混入只读状态聚合职责。
+ * 仅负责 Sample 聊天消息的私聊发送与群聊广播， 在线状态查询统一收口到
+ * {@link SampleSessionService}，避免继续在聊天服务中混入只读状态聚合职责。
  *
  * @author praying
  * @date 2024/06/26
@@ -26,7 +26,6 @@ public class ChatService {
 
     /**
      * 发送私聊消息。
-     *
      * @param message 聊天消息
      * @return 是否发送成功
      */
@@ -38,8 +37,7 @@ public class ChatService {
 
         String targetUser = message.getTargetUser();
         if (sampleSessionService.sendMessageToUser(targetUser, message)) {
-            log.debug("发送私聊消息: from={}, to={}, messageId={}",
-                    message.getUsername(), targetUser, message.getId());
+            log.debug("发送私聊消息: from={}, to={}, messageId={}", message.getUsername(), targetUser, message.getId());
             return true;
         }
 
@@ -49,7 +47,6 @@ public class ChatService {
 
     /**
      * 广播消息。
-     *
      * @param chatMessage 聊天消息
      */
     public void broadcastMessage(ChatMessage chatMessage) {
@@ -64,7 +61,8 @@ public class ChatService {
                 sampleSessionService.sendMessageToUser(user, chatMessage);
             }
         }
-        log.debug("广播聊天消息: from={}, count={}, messageId={}",
-                chatMessage.getUsername(), onlineUsersSnapshot.size(), chatMessage.getId());
+        log.debug("广播聊天消息: from={}, count={}, messageId={}", chatMessage.getUsername(), onlineUsersSnapshot.size(),
+                chatMessage.getId());
     }
+
 }

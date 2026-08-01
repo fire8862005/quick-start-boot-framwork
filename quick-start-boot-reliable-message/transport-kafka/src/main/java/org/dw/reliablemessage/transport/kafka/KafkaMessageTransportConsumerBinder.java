@@ -36,18 +36,18 @@ import org.springframework.kafka.support.Acknowledgment;
 /**
  * Kafka 消费绑定器。
  * <p>
- * Kafka 相关的容器创建、ack 转换和再均衡桥接都放在 transport 层，
- * core 层只消费统一的 batch/ack SPI。
+ * Kafka 相关的容器创建、ack 转换和再均衡桥接都放在 transport 层， core 层只消费统一的 batch/ack SPI。
  */
 public class KafkaMessageTransportConsumerBinder implements MessageTransportConsumerBinder {
 
     private final ConsumerFactory<String, String> consumerFactory;
+
     private final Duration pollTimeout;
+
     private final List<KafkaConsumerContainerHook> hooks;
 
-    public KafkaMessageTransportConsumerBinder(ConsumerFactory<String, String> consumerFactory,
-                                              Duration pollTimeout,
-                                              List<KafkaConsumerContainerHook> hooks) {
+    public KafkaMessageTransportConsumerBinder(ConsumerFactory<String, String> consumerFactory, Duration pollTimeout,
+            List<KafkaConsumerContainerHook> hooks) {
         this.consumerFactory = consumerFactory;
         this.pollTimeout = pollTimeout;
         this.hooks = hooks;
@@ -60,21 +60,17 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
 
     @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
-                                                     MessageTransportBatchListener batchListener,
-                                                     TransportConsumerRebalanceListener rebalanceListener) {
+            MessageTransportBatchListener batchListener, TransportConsumerRebalanceListener rebalanceListener) {
         List<MessageTransportConsumerHandle> handles = new ArrayList<>();
         for (RegisteredListener listener : registry.listeners()) {
             handles.add(new KafkaMessageTransportConsumerHandle(
-                    createContainer(listener, batchListener, rebalanceListener)
-            ));
+                    createContainer(listener, batchListener, rebalanceListener)));
         }
         return handles;
     }
 
-    private ConcurrentMessageListenerContainer<String, String> createContainer(
-            RegisteredListener registeredListener,
-            MessageTransportBatchListener batchListener,
-            TransportConsumerRebalanceListener rebalanceListener) {
+    private ConcurrentMessageListenerContainer<String, String> createContainer(RegisteredListener registeredListener,
+            MessageTransportBatchListener batchListener, TransportConsumerRebalanceListener rebalanceListener) {
         String topic = registeredListener.definition().getTopic();
         String group = registeredListener.definition().getGroup();
         ContainerProperties containerProperties = new ContainerProperties(registeredListener.definition().getTopic());
@@ -86,35 +82,31 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         }
         containerProperties.setPollTimeout(pollTimeout.toMillis());
         containerProperties.setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
-        containerProperties.setConsumerRebalanceListener(new KafkaTransportRebalanceListener(
-                registeredListener.definition().getGroup(), rebalanceListener
-        ));
-        containerProperties.setMessageListener((BatchAcknowledgingConsumerAwareMessageListener<String, String>) (records, acknowledgment, consumer) -> {
-            batchListener.onBatch(registeredListener, new TransportMessageBatch(
-                    mapRecords(records),
-                    new KafkaTransportAcknowledgment(acknowledgment)
-            ));
-        });
+        containerProperties.setConsumerRebalanceListener(
+                new KafkaTransportRebalanceListener(registeredListener.definition().getGroup(), rebalanceListener));
+        containerProperties
+            .setMessageListener((BatchAcknowledgingConsumerAwareMessageListener<String, String>) (records,
+                    acknowledgment, consumer) -> {
+                batchListener.onBatch(registeredListener, new TransportMessageBatch(mapRecords(records),
+                        new KafkaTransportAcknowledgment(acknowledgment)));
+            });
 
-        ConcurrentMessageListenerContainer<String, String> container =
-                new ConcurrentMessageListenerContainer<>(consumerFactory, containerProperties);
+        ConcurrentMessageListenerContainer<String, String> container = new ConcurrentMessageListenerContainer<>(
+                consumerFactory, containerProperties);
         container.setConcurrency(registeredListener.definition().getConcurrency());
         container.setBeanName("reliableMessageContainer-" + registeredListener.definition().getId());
         for (KafkaConsumerContainerHook hook : hooks) {
             hook.customize(container, registeredListener.definition());
         }
-        validateContainerInvariants(container, topic, group, clientIdPrefix, registeredListener.definition().getConcurrency());
+        validateContainerInvariants(container, topic, group, clientIdPrefix,
+                registeredListener.definition().getConcurrency());
         return container;
     }
 
-    private void validateContainerInvariants(ConcurrentMessageListenerContainer<String, String> container,
-                                             String topic,
-                                             String group,
-                                             String clientIdPrefix,
-                                             int concurrency) {
+    private void validateContainerInvariants(ConcurrentMessageListenerContainer<String, String> container, String topic,
+            String group, String clientIdPrefix, int concurrency) {
         ContainerProperties properties = container.getContainerProperties();
-        if (properties.getTopics() == null
-                || properties.getTopics().length != 1
+        if (properties.getTopics() == null || properties.getTopics().length != 1
                 || !topic.equals(properties.getTopics()[0])) {
             throw new IllegalStateException("KafkaConsumerContainerHook 不允许修改监听 topic");
         }
@@ -143,14 +135,8 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
     private List<TransportMessageRecord> mapRecords(List<ConsumerRecord<String, String>> records) {
         List<TransportMessageRecord> mapped = new ArrayList<>(records.size());
         for (ConsumerRecord<String, String> record : records) {
-            mapped.add(new TransportMessageRecord(
-                    record.topic(),
-                    record.partition(),
-                    record.offset(),
-                    null,
-                    record.value(),
-                    mapAttributes(record)
-            ));
+            mapped.add(new TransportMessageRecord(record.topic(), record.partition(), record.offset(), null,
+                    record.value(), mapAttributes(record)));
         }
         return mapped;
     }
@@ -169,6 +155,7 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
     private static final class KafkaMessageTransportConsumerHandle implements MessageTransportConsumerHandle {
 
         private final MessageListenerContainer container;
+
         private volatile boolean paused;
 
         private KafkaMessageTransportConsumerHandle(MessageListenerContainer container) {
@@ -213,6 +200,7 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         public boolean isPaused() {
             return paused;
         }
+
     }
 
     private static final class KafkaTransportAcknowledgment implements TransportAcknowledgment {
@@ -237,6 +225,7 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         public void acknowledgePrefix(int index) {
             acknowledgment.acknowledge(index);
         }
+
     }
 
     private static final class KafkaTransportSeekableConsumer implements TransportSeekableConsumer {
@@ -258,19 +247,18 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         @Override
         public TransportConsumerPosition position(TransportTopicPartition partition) {
             return new TransportConsumerPosition(
-                    consumer.position(new TopicPartition(partition.topic(), partition.partition())),
-                    null
-            );
+                    consumer.position(new TopicPartition(partition.topic(), partition.partition())), null);
         }
+
     }
 
     private static final class KafkaTransportRebalanceListener implements ConsumerAwareRebalanceListener {
 
         private final String groupId;
+
         private final TransportConsumerRebalanceListener delegate;
 
-        private KafkaTransportRebalanceListener(String groupId,
-                                               TransportConsumerRebalanceListener delegate) {
+        private KafkaTransportRebalanceListener(String groupId, TransportConsumerRebalanceListener delegate) {
             this.groupId = groupId;
             this.delegate = delegate;
         }
@@ -278,15 +266,21 @@ public class KafkaMessageTransportConsumerBinder implements MessageTransportCons
         @Override
         public void onPartitionsAssigned(Consumer<?, ?> consumer, Collection<TopicPartition> partitions) {
             delegate.onPartitionsAssigned(new KafkaTransportSeekableConsumer(consumer),
-                    partitions.stream().map(partition -> new TransportTopicPartition(partition.topic(), partition.partition())).toList(),
+                    partitions.stream()
+                        .map(partition -> new TransportTopicPartition(partition.topic(), partition.partition()))
+                        .toList(),
                     groupId);
         }
 
         @Override
         public void onPartitionsRevokedAfterCommit(Consumer<?, ?> consumer, Collection<TopicPartition> partitions) {
             delegate.onPartitionsRevokedAfterCommit(new KafkaTransportSeekableConsumer(consumer),
-                    partitions.stream().map(partition -> new TransportTopicPartition(partition.topic(), partition.partition())).toList(),
+                    partitions.stream()
+                        .map(partition -> new TransportTopicPartition(partition.topic(), partition.partition()))
+                        .toList(),
                     groupId);
         }
+
     }
+
 }

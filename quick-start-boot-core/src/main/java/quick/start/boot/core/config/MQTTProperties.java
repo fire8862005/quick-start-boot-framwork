@@ -100,7 +100,7 @@ public class MQTTProperties {
      */
     private String sslCertPassword;
 
-// ------------------------------------------------------extend properties
+    // ------------------------------------------------------extend properties
     /**
      * 最大消息大小（字节）
      */
@@ -109,7 +109,7 @@ public class MQTTProperties {
     /**
      * 允许的主题列表
      */
-    private String[] allowedTopics = {"#/+"};
+    private String[] allowedTopics = { "#/+" };
 
     /**
      * 每秒最大消息数
@@ -120,4 +120,5 @@ public class MQTTProperties {
      * 最大客户端连接数量
      */
     private int maxClientSize = 1000;
+
 }

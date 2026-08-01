@@ -9,14 +9,14 @@ import io.netty.handler.codec.MessageToByteEncoder;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * 将 byte[] 或 ByteBuf 编码为 Raw Binary 帧：
- * [Magic:2B][Length:4B][Payload:N]
+ * 将 byte[] 或 ByteBuf 编码为 Raw Binary 帧： [Magic:2B][Length:4B][Payload:N]
  */
 @Slf4j
 @ChannelHandler.Sharable
 public class RawBinaryEncoder extends MessageToByteEncoder<Object> {
 
     private static final byte MAGIC_0 = (byte) 0xB1;
+
     private static final byte MAGIC_1 = (byte) 0xB2;
 
     @Override
@@ -25,23 +25,25 @@ public class RawBinaryEncoder extends MessageToByteEncoder<Object> {
 
         if (msg instanceof byte[]) {
             payload = (byte[]) msg;
-        } else if (msg instanceof ByteBuf) {
+        }
+        else if (msg instanceof ByteBuf) {
             ByteBuf buf = (ByteBuf) msg;
             payload = new byte[buf.readableBytes()];
             buf.readBytes(payload);
-        } else {
-            throw new IllegalArgumentException("RawBinaryEncoder only supports byte[] or ByteBuf, got: " + msg.getClass());
+        }
+        else {
+            throw new IllegalArgumentException(
+                    "RawBinaryEncoder only supports byte[] or ByteBuf, got: " + msg.getClass());
         }
 
         out.writeByte(MAGIC_0);
         out.writeByte(MAGIC_1);
-        out.writeInt(payload.length);      // 大端
+        out.writeInt(payload.length); // 大端
         out.writeBytes(payload);
     }
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -52,4 +54,5 @@ public class RawBinaryEncoder extends MessageToByteEncoder<Object> {
         });
         ctx.fireExceptionCaught(cause);
     }
+
 }

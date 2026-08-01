@@ -19,7 +19,7 @@ public interface ObjectUtil {
             for (Field f : fieldList) {
                 f.setAccessible(true);
             }
-            return fieldList.toArray(new Field[]{});
+            return fieldList.toArray(new Field[] {});
         });
         for (Field f : fields) {
             try {
@@ -27,13 +27,13 @@ public interface ObjectUtil {
                 if (o == null) {
                     f.set(_new, f.get(origin));
                 }
-            } catch (IllegalAccessException e) {
+            }
+            catch (IllegalAccessException e) {
                 throw new RuntimeException(e);
             }
         }
         return _new;
     }
-
 
     public static <T> T copyFields(Object origin, T _new, List<String> ignoreFields) {
         Class<?> originClass = origin.getClass();
@@ -48,7 +48,7 @@ public interface ObjectUtil {
             for (Field f : fieldList) {
                 f.setAccessible(true);
             }
-            return fieldList.toArray(new Field[]{});
+            return fieldList.toArray(new Field[] {});
         });
 
         // 获取目标对象的所有字段
@@ -60,7 +60,7 @@ public interface ObjectUtil {
             for (Field f : fieldList) {
                 f.setAccessible(true);
             }
-            return fieldList.toArray(new Field[]{});
+            return fieldList.toArray(new Field[] {});
         });
 
         // 复制字段值
@@ -76,12 +76,13 @@ public interface ObjectUtil {
                     // 如果目标对象中存在同名字段且不在忽略列表中，则复制值
                     newField.set(_new, originField.get(origin));
                 }
-            } catch (IllegalAccessException e) {
+            }
+            catch (IllegalAccessException e) {
                 throw new RuntimeException(e);
             }
         }
 
         return _new;
     }
-}
 
+}

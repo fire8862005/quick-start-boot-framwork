@@ -13,28 +13,28 @@ import org.junit.jupiter.api.Test;
 
 class CacheChangeSignalHubTest {
 
-	@Test
-	void shouldWakeAsyncWaiterWhenBusPublishesKeyChange() throws Exception {
-		AtomicReference<CacheInvalidationListener> listener = new AtomicReference<>();
-		var bus = new org.dw.cache.api.port.CacheInvalidationBus() {
-			@Override
-			public void publish(CacheInvalidationEvent event) {
-				listener.get().onInvalidate(event);
-			}
+    @Test
+    void shouldWakeAsyncWaiterWhenBusPublishesKeyChange() throws Exception {
+        AtomicReference<CacheInvalidationListener> listener = new AtomicReference<>();
+        var bus = new org.dw.cache.api.port.CacheInvalidationBus() {
+            @Override
+            public void publish(CacheInvalidationEvent event) {
+                listener.get().onInvalidate(event);
+            }
 
-			@Override
-			public void addListener(CacheInvalidationListener value) {
-				listener.set(value);
-			}
-		};
-		var scheduler = Executors.newSingleThreadScheduledExecutor();
-		CacheChangeSignalHub hub = new CacheChangeSignalHub(bus, scheduler);
+            @Override
+            public void addListener(CacheInvalidationListener value) {
+                listener.set(value);
+            }
+        };
+        var scheduler = Executors.newSingleThreadScheduledExecutor();
+        CacheChangeSignalHub hub = new CacheChangeSignalHub(bus, scheduler);
 
-		var changed = hub.awaitAsync("quick-cache:data:users:42", Duration.ofSeconds(1));
-		bus.publish(new CacheInvalidationEvent("other", "users", "quick-cache:data:users:42"));
+        var changed = hub.awaitAsync("quick-cache:data:users:42", Duration.ofSeconds(1));
+        bus.publish(new CacheInvalidationEvent("other", "users", "quick-cache:data:users:42"));
 
-		assertThat(changed.toCompletableFuture().get(1, TimeUnit.SECONDS)).isTrue();
-		scheduler.shutdownNow();
-	}
+        assertThat(changed.toCompletableFuture().get(1, TimeUnit.SECONDS)).isTrue();
+        scheduler.shutdownNow();
+    }
 
 }

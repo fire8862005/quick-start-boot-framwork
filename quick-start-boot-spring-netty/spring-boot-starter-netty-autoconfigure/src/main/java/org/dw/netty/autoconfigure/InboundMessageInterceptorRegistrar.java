@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class InboundMessageInterceptorRegistrar implements ApplicationContextAware, InitializingBean {
 
     private final InboundMessageInterceptorRegistry registry;
+
     private ApplicationContext applicationContext;
 
     public InboundMessageInterceptorRegistrar(InboundMessageInterceptorRegistry registry) {
@@ -36,27 +37,27 @@ public class InboundMessageInterceptorRegistrar implements ApplicationContextAwa
 
     @Override
     public void afterPropertiesSet() {
-        Map<String, InboundMessageInterceptor> interceptors =
-                applicationContext.getBeansOfType(InboundMessageInterceptor.class);
-        interceptors.forEach((beanName, interceptor) ->
-                registry.register(new ApiInboundMessageInterceptorAdapter(beanName, interceptor)));
+        Map<String, InboundMessageInterceptor> interceptors = applicationContext
+            .getBeansOfType(InboundMessageInterceptor.class);
+        interceptors.forEach((beanName, interceptor) -> registry
+            .register(new ApiInboundMessageInterceptorAdapter(beanName, interceptor)));
 
         log.info("Registered {} inbound message interceptors", registry.size());
         if (log.isDebugEnabled() && registry.size() > 0) {
-            registry.snapshot().forEach((messageType, delegates) ->
-                    delegates.forEach(delegate -> log.debug("inbound interceptors: {} -> {}",
-                            messageType.getSimpleName(),
-                            delegate.name())));
+            registry.snapshot()
+                .forEach((messageType, delegates) -> delegates.forEach(delegate -> log
+                    .debug("inbound interceptors: {} -> {}", messageType.getSimpleName(), delegate.name())));
         }
     }
 
     /**
      * 把公开 SPI 适配为框架内部统一模型。
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
+    @SuppressWarnings({ "rawtypes", "unchecked" })
     private static final class ApiInboundMessageInterceptorAdapter implements InboundMessageInterceptorDelegate {
 
         private final String beanName;
+
         private final InboundMessageInterceptor delegate;
 
         private ApiInboundMessageInterceptorAdapter(String beanName, InboundMessageInterceptor delegate) {
@@ -93,5 +94,7 @@ public class InboundMessageInterceptorRegistrar implements ApplicationContextAwa
         public int getOrder() {
             return delegate.getOrder();
         }
+
     }
+
 }

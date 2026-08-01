@@ -35,4 +35,5 @@ public interface InboundMessageInterceptor<T extends Message> extends Ordered {
     default int getOrder() {
         return 0;
     }
+
 }

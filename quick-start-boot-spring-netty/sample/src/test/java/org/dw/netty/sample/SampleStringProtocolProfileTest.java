@@ -19,14 +19,9 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>
  * 验证 `string` profile 下，内置 string 协议可以把换行文本帧分发到公开 StringMessage 处理器。
  */
-@SpringBootTest(properties = {
-        "server.port=0",
-        "netty.server.port=9292",
-        "netty.metrics.enabled=false",
-        "netty.health-check-enabled=false",
-        "netty.connection.mode=SIMPLE",
-        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
-})
+@SpringBootTest(properties = { "server.port=0", "netty.server.port=9292", "netty.metrics.enabled=false",
+        "netty.health-check-enabled=false", "netty.connection.mode=SIMPLE",
+        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2" })
 @ActiveProfiles("string")
 class SampleStringProtocolProfileTest {
 
@@ -43,7 +38,7 @@ class SampleStringProtocolProfileTest {
     @Test
     void shouldHandleStringProtocolMessageThroughPublicMessageType() throws Exception {
         try (Socket socket = new Socket("localhost", SAMPLE_STRING_PORT);
-             OutputStream outputStream = socket.getOutputStream()) {
+                OutputStream outputStream = socket.getOutputStream()) {
             outputStream.write("hello string profile\n".getBytes(StandardCharsets.UTF_8));
             outputStream.flush();
         }
@@ -56,4 +51,5 @@ class SampleStringProtocolProfileTest {
         assertThat(sampleStringProtocolRecorder.snapshot()).hasSize(1);
         assertThat(sampleStringProtocolRecorder.snapshot().get(0).getContent()).isEqualTo("hello string profile");
     }
+
 }

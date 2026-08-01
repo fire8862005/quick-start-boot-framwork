@@ -8,16 +8,20 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * 通用本地缓存服务（线程安全、Spring 管理、泛型支持）
- * <p>GenericLocalCacheByMapService - 全局缓存管理器，用于缓存远程调用信息
+ * <p>
+ * GenericLocalCacheByMapService - 全局缓存管理器，用于缓存远程调用信息
  *
- * <p>避免多次调用RPC 接口获取同一标识符的数据
+ * <p>
+ * 避免多次调用RPC 接口获取同一标识符的数据
  *
- * <p>使用方式：Spring Configuration + @Bean 注册本类
+ * <p>
+ * 使用方式：Spring Configuration + @Bean 注册本类
  *
  * @param <K> 缓存键类型
  * @param <V> 缓存值类型
  *
- * <p>change history:
+ * <p>
+ * change history:
  *
  */
 @Slf4j
@@ -61,7 +65,8 @@ public class GenericLocalCacheByMapService<K, V> {
             if (value != null) {
                 cache.put(key, value);
                 log.debug("Cached value for key: {}", key);
-            }else {
+            }
+            else {
                 cache.put(key, (V) NULL_PLACEHOLDER);
             }
 
@@ -85,4 +90,5 @@ public class GenericLocalCacheByMapService<K, V> {
     public int size() {
         return cache.size();
     }
+
 }

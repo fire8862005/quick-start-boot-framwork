@@ -35,15 +35,14 @@ public class ReliableMessageCommonAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ReliableMessageDigestGenerator reliableMessageDigestGenerator(ObjectMapper objectMapper,
-                                                                         ReliableMessageMapper messageMapper) {
+            ReliableMessageMapper messageMapper) {
         return new ReliableMessageDigestGenerator(objectMapper, messageMapper);
     }
 
     @Bean
     @ConditionalOnMissingBean
     public ReliableMessageNormalizer reliableMessageNormalizer(ReliableMessageDigestGenerator digestGenerator,
-                                                               ReliableMessageMapper messageMapper,
-                                                               ReliableMessageProperties properties) {
+            ReliableMessageMapper messageMapper, ReliableMessageProperties properties) {
         return new ReliableMessageNormalizer(digestGenerator, messageMapper, properties.getSourceSystem());
     }
 
@@ -75,10 +74,14 @@ public class ReliableMessageCommonAutoConfiguration {
 
         @ConditionalOnMissingClass("org.dw.reliablemessage.observability.OpenTelemetryReliableMessageTraceContextBridge")
         static class ObservabilityModuleMissing {
+
         }
 
         @ConditionalOnProperty(prefix = "quick.reliable-message.observability", name = "enabled", havingValue = "false")
         static class ObservabilityDisabled {
+
         }
+
     }
+
 }

@@ -22,4 +22,5 @@ public class RabbitmqAggregateOrderPaidListener {
 
     public record AggregateOrderPaidPayload(String orderNo, String content) {
     }
+
 }

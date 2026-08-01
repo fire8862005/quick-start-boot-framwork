@@ -22,105 +22,105 @@ import org.springframework.context.annotation.Configuration;
 
 class QuickCacheAutoConfigurationTest {
 
-	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-		.withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-		.withUserConfiguration(TestConfiguration.class);
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(TestConfiguration.class);
 
-	@Test
-	void shouldCreateGatewayAndLocalStoreWithoutRedisson() {
-		contextRunner.run(context -> {
-			assertThat(context).hasSingleBean(QuickCacheGateway.class);
-			assertThat(context).hasBean("localCacheStore");
-			assertThat(context).doesNotHaveBean("remoteCacheStore");
-			assertThat(context.getBean("localCacheStore", CacheStore.class).storeName()).isEqualTo("caffeine");
-		});
-	}
+    @Test
+    void shouldCreateGatewayAndLocalStoreWithoutRedisson() {
+        contextRunner.run(context -> {
+            assertThat(context).hasSingleBean(QuickCacheGateway.class);
+            assertThat(context).hasBean("localCacheStore");
+            assertThat(context).doesNotHaveBean("remoteCacheStore");
+            assertThat(context.getBean("localCacheStore", CacheStore.class).storeName()).isEqualTo("caffeine");
+        });
+    }
 
-	@Test
-	void shouldCreateRemoteStoreWhenRedissonClientIsPresent() {
-		contextRunner.withUserConfiguration(RedissonConfiguration.class).run(context -> {
-			assertThat(context).hasSingleBean(RedissonClient.class);
-			assertThat(context).hasBean("remoteCacheStore");
-		});
-	}
+    @Test
+    void shouldCreateRemoteStoreWhenRedissonClientIsPresent() {
+        contextRunner.withUserConfiguration(RedissonConfiguration.class).run(context -> {
+            assertThat(context).hasSingleBean(RedissonClient.class);
+            assertThat(context).hasBean("remoteCacheStore");
+        });
+    }
 
-	@Test
-	void shouldSupportRemoteOnlyMode() {
-		new ApplicationContextRunner()
-			.withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-			.withPropertyValues("quick.cache.providers.local.type=none",
-					"quick.cache.policies.default.local-enabled=false")
-			.withUserConfiguration(RedissonConfiguration.class)
-			.run(context -> {
-				assertThat(context).doesNotHaveBean("localCacheStore");
-				assertThat(context).hasBean("remoteCacheStore");
-			});
-	}
+    @Test
+    void shouldSupportRemoteOnlyMode() {
+        new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+            .withPropertyValues("quick.cache.providers.local.type=none",
+                    "quick.cache.policies.default.local-enabled=false")
+            .withUserConfiguration(RedissonConfiguration.class)
+            .run(context -> {
+                assertThat(context).doesNotHaveBean("localCacheStore");
+                assertThat(context).hasBean("remoteCacheStore");
+            });
+    }
 
-	@Test
-	void shouldRespectCustomLocalStoreBean() {
-		contextRunner.withUserConfiguration(CustomStoreConfiguration.class)
-			.run(context -> assertThat(context.getBean("localCacheStore", CacheStore.class).storeName())
-				.isEqualTo("custom-local"));
-	}
+    @Test
+    void shouldRespectCustomLocalStoreBean() {
+        contextRunner.withUserConfiguration(CustomStoreConfiguration.class)
+            .run(context -> assertThat(context.getBean("localCacheStore", CacheStore.class).storeName())
+                .isEqualTo("custom-local"));
+    }
 
-	@Configuration(proxyBeanMethods = false)
-	static class TestConfiguration {
+    @Configuration(proxyBeanMethods = false)
+    static class TestConfiguration {
 
-		@Bean
-		SampleFacade sampleFacade(@Qualifier("localCacheStore") CacheStore localCacheStore) {
-			return new SampleFacade(localCacheStore);
-		}
+        @Bean
+        SampleFacade sampleFacade(@Qualifier("localCacheStore") CacheStore localCacheStore) {
+            return new SampleFacade(localCacheStore);
+        }
 
-	}
+    }
 
-	static class SampleFacade {
+    static class SampleFacade {
 
-		SampleFacade(CacheStore ignored) {
-		}
+        SampleFacade(CacheStore ignored) {
+        }
 
-	}
+    }
 
-	@Configuration(proxyBeanMethods = false)
-	static class RedissonConfiguration {
+    @Configuration(proxyBeanMethods = false)
+    static class RedissonConfiguration {
 
-		@Bean
-		RedissonClient redissonClient() {
-			RedissonClient redissonClient = mock(RedissonClient.class);
-			@SuppressWarnings("unchecked")
-			RTopic topic = mock(RTopic.class);
-			when(redissonClient.getTopic(org.mockito.ArgumentMatchers.anyString())).thenReturn(topic);
-			return redissonClient;
-		}
+        @Bean
+        RedissonClient redissonClient() {
+            RedissonClient redissonClient = mock(RedissonClient.class);
+            @SuppressWarnings("unchecked")
+            RTopic topic = mock(RTopic.class);
+            when(redissonClient.getTopic(org.mockito.ArgumentMatchers.anyString())).thenReturn(topic);
+            return redissonClient;
+        }
 
-	}
+    }
 
-	@Configuration(proxyBeanMethods = false)
-	static class CustomStoreConfiguration {
+    @Configuration(proxyBeanMethods = false)
+    static class CustomStoreConfiguration {
 
-		@Bean("localCacheStore")
-		LocalCacheStore customLocalStore() {
-			return new LocalCacheStore() {
-				@Override
-				public String storeName() {
-					return "custom-local";
-				}
+        @Bean("localCacheStore")
+        LocalCacheStore customLocalStore() {
+            return new LocalCacheStore() {
+                @Override
+                public String storeName() {
+                    return "custom-local";
+                }
 
-				@Override
-				public CacheStoreResult get(String storageKey, CacheValueType<?> valueType) {
-					return CacheStoreResult.miss();
-				}
+                @Override
+                public CacheStoreResult get(String storageKey, CacheValueType<?> valueType) {
+                    return CacheStoreResult.miss();
+                }
 
-				@Override
-				public void put(String storageKey, CacheEntry entry, java.time.Duration ttl) {
-				}
+                @Override
+                public void put(String storageKey, CacheEntry entry, java.time.Duration ttl) {
+                }
 
-				@Override
-				public void evict(String storageKey) {
-				}
-			};
-		}
+                @Override
+                public void evict(String storageKey) {
+                }
+            };
+        }
 
-	}
+    }
 
 }

@@ -12,4 +12,5 @@ public class ReliableMessageRabbitmqConsumerSampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(ReliableMessageRabbitmqConsumerSampleApplication.class, args);
     }
+
 }

@@ -4,8 +4,8 @@ package org.dw.netty.benchmark;
  * benchmark 场景协议类型。
  */
 public enum BenchmarkProtocol {
-    JSON("json"),
-    STRING("string");
+
+    JSON("json"), STRING("string");
 
     private final String propertyValue;
 
@@ -16,4 +16,5 @@ public enum BenchmarkProtocol {
     public String propertyValue() {
         return propertyValue;
     }
+
 }

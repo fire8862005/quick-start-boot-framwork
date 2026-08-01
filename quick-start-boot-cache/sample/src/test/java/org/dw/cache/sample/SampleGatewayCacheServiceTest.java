@@ -35,4 +35,5 @@ class SampleGatewayCacheServiceTest {
         assertThat(second).isNotNull();
         assertThat(sampleStockRepository.stats().get("loadCount")).isEqualTo(1);
     }
+
 }

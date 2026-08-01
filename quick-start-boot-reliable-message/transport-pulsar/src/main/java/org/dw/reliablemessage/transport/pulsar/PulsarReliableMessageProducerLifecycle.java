@@ -6,12 +6,12 @@ import org.springframework.context.SmartLifecycle;
 /**
  * Pulsar producer 生命周期。
  * <p>
- * Pulsar 发送端没有像 KafkaTemplate 那样需要显式预热的 producer bean，
- * 这里主要用于和框架统一生命周期排序保持一致。
+ * Pulsar 发送端没有像 KafkaTemplate 那样需要显式预热的 producer bean， 这里主要用于和框架统一生命周期排序保持一致。
  */
 public class PulsarReliableMessageProducerLifecycle implements SmartLifecycle {
 
     private final PulsarClient pulsarClient;
+
     private volatile boolean running;
 
     public PulsarReliableMessageProducerLifecycle(PulsarClient pulsarClient) {
@@ -45,4 +45,5 @@ public class PulsarReliableMessageProducerLifecycle implements SmartLifecycle {
     public int getPhase() {
         return 1000;
     }
+
 }

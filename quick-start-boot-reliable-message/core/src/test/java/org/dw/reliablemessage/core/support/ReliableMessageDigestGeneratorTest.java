@@ -43,21 +43,11 @@ class ReliableMessageDigestGeneratorTest {
     void shouldIgnoreVolatileHeaderFieldsWhenUsingFallbackDigest() {
         ReliableMessageDigestGenerator digestGenerator = newDigestGenerator();
         ReliableMessage<String> first = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1", "payload");
-        first.setHeader(new ReliableMessageHeader(
-                "message-1",
-                "message-1",
-                "source",
-                "127.0.0.1",
-                Instant.parse("2026-03-23T00:00:00Z")
-        ));
+        first.setHeader(new ReliableMessageHeader("message-1", "message-1", "source", "127.0.0.1",
+                Instant.parse("2026-03-23T00:00:00Z")));
         ReliableMessage<String> second = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1", "payload");
-        second.setHeader(new ReliableMessageHeader(
-                "message-2",
-                "message-2",
-                "source",
-                "127.0.0.1",
-                Instant.parse("2026-03-23T00:01:00Z")
-        ));
+        second.setHeader(new ReliableMessageHeader("message-2", "message-2", "source", "127.0.0.1",
+                Instant.parse("2026-03-23T00:01:00Z")));
 
         assertThat(digestGenerator.generate(first)).isEqualTo(digestGenerator.generate(second));
     }
@@ -66,44 +56,27 @@ class ReliableMessageDigestGeneratorTest {
     void shouldKeepFallbackDigestPayloadSemanticsStable() {
         ReliableMessageDigestGenerator digestGenerator = newDigestGenerator();
         ReliableMessage<String> message = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1", "payload");
-        message.setHeader(new ReliableMessageHeader(
-                "message-1",
-                "source-message-1",
-                "source",
-                "127.0.0.1",
-                Instant.parse("2026-03-23T00:00:00Z")
-        ));
+        message.setHeader(new ReliableMessageHeader("message-1", "source-message-1", "source", "127.0.0.1",
+                Instant.parse("2026-03-23T00:00:00Z")));
 
         assertThat(digestGenerator.generate(message))
-                .isEqualTo("88edbf590ede52fa6696399f53fdbb409c5c0fd9aa0cf86b1ae65f0d85ffc0e8");
+            .isEqualTo("88edbf590ede52fa6696399f53fdbb409c5c0fd9aa0cf86b1ae65f0d85ffc0e8");
     }
 
     @Test
     void shouldKeepHeaderBodyAndPayloadTypeWhenDeserializingTypedMessage() {
         ReliableMessageDigestGenerator digestGenerator = newDigestGenerator();
-        ReliableMessage<SamplePayload> source = ReliableMessage.of(
-                "topic-a",
-                "TYPE",
-                "DEFAULT",
-                "ORD-1",
-                new SamplePayload("created", 7)
-        );
-        ReliableMessageHeader header = new ReliableMessageHeader(
-                "message-1",
-                "source-message-1",
-                "source",
-                "127.0.0.1",
-                Instant.parse("2026-03-23T00:00:00Z")
-        );
+        ReliableMessage<SamplePayload> source = ReliableMessage.of("topic-a", "TYPE", "DEFAULT", "ORD-1",
+                new SamplePayload("created", 7));
+        ReliableMessageHeader header = new ReliableMessageHeader("message-1", "source-message-1", "source", "127.0.0.1",
+                Instant.parse("2026-03-23T00:00:00Z"));
         source.setStatus(ReliableMessageStatus.NORMAL);
         source.setDigest("existing-digest");
         source.setBusinessDigest("business-digest");
         source.setHeader(header);
 
-        ReliableMessage<SamplePayload> typedMessage = digestGenerator.deserialize(
-                digestGenerator.serialize(source),
-                SamplePayload.class
-        );
+        ReliableMessage<SamplePayload> typedMessage = digestGenerator.deserialize(digestGenerator.serialize(source),
+                SamplePayload.class);
 
         assertThat(typedMessage.getTopic()).isEqualTo("topic-a");
         assertThat(typedMessage.getType()).isEqualTo("TYPE");
@@ -130,4 +103,5 @@ class ReliableMessageDigestGeneratorTest {
 
     private record SamplePayload(String name, int quantity) {
     }
+
 }

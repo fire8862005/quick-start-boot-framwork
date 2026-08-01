@@ -21,4 +21,5 @@ public abstract class AbstractBinaryProtocolDefinition extends AbstractProtocolD
     public Object buildErrorResponse(ProtocolErrorContext context) {
         return ProtocolErrorResponseSupport.buildRawBinaryFrame(context);
     }
+
 }

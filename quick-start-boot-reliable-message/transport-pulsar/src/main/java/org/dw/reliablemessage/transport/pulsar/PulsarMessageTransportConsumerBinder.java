@@ -50,12 +50,13 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
     private static final Pattern PARTITION_SUFFIX = Pattern.compile(".*-partition-(\\d+)$");
 
     private final PulsarConsumerFactory<String> consumerFactory;
+
     private final Duration pollTimeout;
+
     private final List<PulsarConsumerBuilderHook> hooks;
 
-    public PulsarMessageTransportConsumerBinder(PulsarConsumerFactory<String> consumerFactory,
-                                                Duration pollTimeout,
-                                                List<PulsarConsumerBuilderHook> hooks) {
+    public PulsarMessageTransportConsumerBinder(PulsarConsumerFactory<String> consumerFactory, Duration pollTimeout,
+            List<PulsarConsumerBuilderHook> hooks) {
         this.consumerFactory = consumerFactory;
         this.pollTimeout = pollTimeout;
         this.hooks = hooks;
@@ -68,8 +69,7 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
 
     @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
-                                                     MessageTransportBatchListener batchListener,
-                                                     TransportConsumerRebalanceListener rebalanceListener) {
+            MessageTransportBatchListener batchListener, TransportConsumerRebalanceListener rebalanceListener) {
         List<MessageTransportConsumerHandle> handles = new ArrayList<>();
         for (RegisteredListener listener : registry.listeners()) {
             handles.add(new PulsarMessageTransportConsumerHandle(listener, batchListener, rebalanceListener));
@@ -80,19 +80,27 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
     private final class PulsarMessageTransportConsumerHandle implements MessageTransportConsumerHandle {
 
         private final RegisteredListener listener;
+
         private final MessageTransportBatchListener batchListener;
+
         private final TransportConsumerRebalanceListener rebalanceListener;
+
         private final List<Consumer<String>> consumers = new CopyOnWriteArrayList<>();
+
         private final List<AtomicReference<TransportConsumerPosition>> positions = new CopyOnWriteArrayList<>();
+
         private final AtomicBoolean running = new AtomicBoolean(false);
+
         private final AtomicBoolean paused = new AtomicBoolean(false);
+
         private final AtomicReference<Throwable> fatalError = new AtomicReference<>();
+
         private final Object pauseMonitor = new Object();
+
         private ExecutorService executor;
 
         private PulsarMessageTransportConsumerHandle(RegisteredListener listener,
-                                                     MessageTransportBatchListener batchListener,
-                                                     TransportConsumerRebalanceListener rebalanceListener) {
+                MessageTransportBatchListener batchListener, TransportConsumerRebalanceListener rebalanceListener) {
             this.listener = listener;
             this.batchListener = batchListener;
             this.rebalanceListener = rebalanceListener;
@@ -115,12 +123,11 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 consumers.add(consumer);
                 positions.add(positionRef);
                 if (shouldUseFrameworkCursorRestore(listener.definition())) {
-                    TransportTopicPartition topicPartition = new TransportTopicPartition(listener.definition().getTopic(), parsePartition(listener.definition().getTopic()));
+                    TransportTopicPartition topicPartition = new TransportTopicPartition(
+                            listener.definition().getTopic(), parsePartition(listener.definition().getTopic()));
                     rebalanceListener.onPartitionsAssigned(
                             new PulsarTransportSeekableConsumer(listener.definition().getId(), consumer, positionRef),
-                            List.of(topicPartition),
-                            listener.definition().getGroup()
-                    );
+                            List.of(topicPartition), listener.definition().getGroup());
                 }
                 executor.submit(() -> pollLoop(consumer, positionRef));
             }
@@ -187,21 +194,15 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                     String topic = message.getTopicName();
                     int partition = parsePartition(topic);
                     String cursor = serializeMessageId(message.getMessageId());
-                    batchListener.onBatch(
-                            listener,
-                            new TransportMessageBatch(
-                                    List.of(new TransportMessageRecord(
-                                            topic,
-                                            partition,
-                                            null,
-                                            cursor,
-                                            message.getValue(),
-                                            message.getProperties() == null ? Map.of() : Map.copyOf(message.getProperties())
-                                    )),
-                                    new PulsarTransportAcknowledgment(listener.definition().getId(), consumer, message, positionRef)
-                            )
-                    );
-                } catch (Exception exception) {
+                    batchListener
+                        .onBatch(listener, new TransportMessageBatch(
+                                List.of(new TransportMessageRecord(topic, partition, null, cursor, message.getValue(),
+                                        message.getProperties() == null ? Map.of()
+                                                : Map.copyOf(message.getProperties()))),
+                                new PulsarTransportAcknowledgment(listener.definition().getId(), consumer, message,
+                                        positionRef)));
+                }
+                catch (Exception exception) {
                     if (!running.get()) {
                         return;
                     }
@@ -213,23 +214,18 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
 
         private Consumer<String> createConsumer(ListenerDefinition definition) {
             List<ConsumerBuilderCustomizer<String>> customizers = hooks.stream()
-                    .<ConsumerBuilderCustomizer<String>>map(hook -> builder ->
-                            hook.customize(new DefaultPulsarConsumerBuilderAccess(builder, definition)))
-                    .toList();
+                .<ConsumerBuilderCustomizer<String>>map(
+                        hook -> builder -> hook.customize(new DefaultPulsarConsumerBuilderAccess(builder, definition)))
+                .toList();
             List<ConsumerBuilderCustomizer<String>> frameworkCustomizers = new ArrayList<>(customizers);
             frameworkCustomizers.add(builder -> {
                 // Hook 可以补充 builder 级横切能力，但订阅身份必须以框架解析结果为准。
                 builder.topic(definition.getTopic())
-                        .subscriptionName(definition.getGroup())
-                        .subscriptionType(resolveSubscriptionType(definition));
+                    .subscriptionName(definition.getGroup())
+                    .subscriptionType(resolveSubscriptionType(definition));
             });
-            return consumerFactory.createConsumer(
-                    Schema.STRING,
-                    List.of(definition.getTopic()),
-                    definition.getGroup(),
-                    Map.of(),
-                    frameworkCustomizers
-            );
+            return consumerFactory.createConsumer(Schema.STRING, List.of(definition.getTopic()), definition.getGroup(),
+                    Map.of(), frameworkCustomizers);
         }
 
         private boolean shouldUseFrameworkCursorRestore(ListenerDefinition definition) {
@@ -249,10 +245,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 case "FAILOVER" -> SubscriptionType.Failover;
                 case "KEY_SHARED" -> SubscriptionType.Key_Shared;
                 default -> throw new ReliableMessageConfigurationException(
-                        "未知的 Pulsar subscriptionType: " + configuredType,
-                        null,
-                        Map.of("listenerId", listener.definition().getId(), "subscriptionType", configuredType)
-                );
+                        "未知的 Pulsar subscriptionType: " + configuredType, null,
+                        Map.of("listenerId", listener.definition().getId(), "subscriptionType", configuredType));
             };
         }
 
@@ -267,9 +261,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         }
 
         /**
-         * Pulsar 没有像 Kafka container 那样的现成 pause/resume 句柄，
-         * 这里采用“保留 consumer 与分配关系，只暂停继续 receive”的软暂停语义，
-         * 这样 pause 期间在途业务处理仍可继续 ack，不会因为关闭 consumer 造成额外重复投递。
+         * Pulsar 没有像 Kafka container 那样的现成 pause/resume 句柄， 这里采用“保留 consumer 与分配关系，只暂停继续
+         * receive”的软暂停语义， 这样 pause 期间在途业务处理仍可继续 ack，不会因为关闭 consumer 造成额外重复投递。
          */
         private void waitIfPaused() {
             while (running.get() && paused.get()) {
@@ -279,7 +272,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                     }
                     try {
                         pauseMonitor.wait(Math.max(50L, pollTimeout.toMillis()));
-                    } catch (InterruptedException interruptedException) {
+                    }
+                    catch (InterruptedException interruptedException) {
                         Thread.currentThread().interrupt();
                         return;
                     }
@@ -288,18 +282,12 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         }
 
         private ExecutorService createExecutor(int concurrency) {
-            return new ThreadPoolExecutor(
-                    concurrency,
-                    concurrency,
-                    60L,
-                    TimeUnit.SECONDS,
-                    new LinkedBlockingQueue<>(Math.max(1, concurrency)),
-                    runnable -> {
+            return new ThreadPoolExecutor(concurrency, concurrency, 60L, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>(Math.max(1, concurrency)), runnable -> {
                         Thread thread = new Thread(runnable, "reliable-message-pulsar-consumer");
                         thread.setDaemon(true);
                         return thread;
-                    }
-            );
+                    });
         }
 
         private void cleanupResources(boolean awaitTermination) {
@@ -307,13 +295,11 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 Consumer<String> consumer = consumers.get(index);
                 AtomicReference<TransportConsumerPosition> positionRef = positions.get(index);
                 if (awaitTermination && shouldUseFrameworkCursorRestore(listener.definition())) {
-                    TransportTopicPartition topicPartition =
-                            new TransportTopicPartition(listener.definition().getTopic(), parsePartition(listener.definition().getTopic()));
+                    TransportTopicPartition topicPartition = new TransportTopicPartition(
+                            listener.definition().getTopic(), parsePartition(listener.definition().getTopic()));
                     rebalanceListener.onPartitionsRevokedAfterCommit(
                             new PulsarTransportSeekableConsumer(listener.definition().getId(), consumer, positionRef),
-                            List.of(topicPartition),
-                            listener.definition().getGroup()
-                    );
+                            List.of(topicPartition), listener.definition().getGroup());
                 }
                 closeQuietly(consumer);
             }
@@ -323,7 +309,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
                 if (awaitTermination) {
                     try {
                         currentExecutor.awaitTermination(3, TimeUnit.SECONDS);
-                    } catch (InterruptedException interruptedException) {
+                    }
+                    catch (InterruptedException interruptedException) {
                         Thread.currentThread().interrupt();
                     }
                 }
@@ -332,11 +319,11 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             positions.clear();
             executor = null;
         }
+
     }
 
     private void validateDefinition(ListenerDefinition definition) {
-        if (definition.getConcurrency() > 1
-                && !"SHARED".equalsIgnoreCase(definition.getSubscriptionType())
+        if (definition.getConcurrency() > 1 && !"SHARED".equalsIgnoreCase(definition.getSubscriptionType())
                 && !"KEY_SHARED".equalsIgnoreCase(definition.getSubscriptionType())) {
             throw new ReliableMessageConfigurationException("Pulsar 并发大于 1 时，subscriptionType 必须是 SHARED 或 KEY_SHARED");
         }
@@ -357,7 +344,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
     private MessageId deserializeMessageId(String cursor) throws PulsarClientException {
         try {
             return MessageId.fromByteArray(Base64.getDecoder().decode(cursor.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.io.IOException exception) {
+        }
+        catch (java.io.IOException exception) {
             throw new PulsarClientException(exception.getMessage(), exception);
         }
     }
@@ -365,21 +353,23 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
     private void closeQuietly(Consumer<String> consumer) {
         try {
             consumer.close();
-        } catch (Exception ignored) {
+        }
+        catch (Exception ignored) {
         }
     }
 
     private final class PulsarTransportAcknowledgment implements TransportAcknowledgment {
 
         private final String listenerId;
+
         private final Consumer<String> consumer;
+
         private final Message<String> message;
+
         private final AtomicReference<TransportConsumerPosition> positionRef;
 
-        private PulsarTransportAcknowledgment(String listenerId,
-                                              Consumer<String> consumer,
-                                              Message<String> message,
-                                              AtomicReference<TransportConsumerPosition> positionRef) {
+        private PulsarTransportAcknowledgment(String listenerId, Consumer<String> consumer, Message<String> message,
+                AtomicReference<TransportConsumerPosition> positionRef) {
             this.listenerId = listenerId;
             this.consumer = consumer;
             this.message = message;
@@ -395,22 +385,25 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             try {
                 consumer.acknowledge(message);
                 positionRef.set(new TransportConsumerPosition(null, serializeMessageId(message.getMessageId())));
-            } catch (PulsarClientException exception) {
+            }
+            catch (PulsarClientException exception) {
                 throw new ReliableMessageConfigurationException("Pulsar acknowledge 失败", exception,
                         Map.of("listenerId", listenerId));
             }
         }
+
     }
 
     private final class PulsarTransportSeekableConsumer implements TransportSeekableConsumer {
 
         private final String listenerId;
+
         private final Consumer<String> consumer;
+
         private final AtomicReference<TransportConsumerPosition> positionRef;
 
-        private PulsarTransportSeekableConsumer(String listenerId,
-                                                Consumer<String> consumer,
-                                                AtomicReference<TransportConsumerPosition> positionRef) {
+        private PulsarTransportSeekableConsumer(String listenerId, Consumer<String> consumer,
+                AtomicReference<TransportConsumerPosition> positionRef) {
             this.listenerId = listenerId;
             this.consumer = consumer;
             this.positionRef = positionRef;
@@ -424,7 +417,8 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
             try {
                 consumer.seek(deserializeMessageId(position.cursor()));
                 positionRef.set(position);
-            } catch (PulsarClientException exception) {
+            }
+            catch (PulsarClientException exception) {
                 throw new ReliableMessageConfigurationException("Pulsar seek 失败", exception,
                         Map.of("listenerId", listenerId));
             }
@@ -434,11 +428,11 @@ public class PulsarMessageTransportConsumerBinder implements MessageTransportCon
         public TransportConsumerPosition position(TransportTopicPartition partition) {
             return positionRef.get();
         }
+
     }
 
-    private record DefaultPulsarConsumerBuilderAccess(
-            org.apache.pulsar.client.api.ConsumerBuilder<String> builder,
-            ListenerDefinition definition
-    ) implements PulsarConsumerBuilderAccess {
+    private record DefaultPulsarConsumerBuilderAccess(org.apache.pulsar.client.api.ConsumerBuilder<String> builder,
+            ListenerDefinition definition) implements PulsarConsumerBuilderAccess {
     }
+
 }

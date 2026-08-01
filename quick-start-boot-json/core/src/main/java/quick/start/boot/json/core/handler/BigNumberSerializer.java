@@ -19,6 +19,7 @@ public class BigNumberSerializer extends NumberSerializer {
     public static final BigNumberSerializer INSTANCE = new BigNumberSerializer(Number.class);
 
     private static final long MAX_SAFE_INTEGER = 9007199254740991L;
+
     private static final long MIN_SAFE_INTEGER = -9007199254740991L;
 
     public BigNumberSerializer(Class<? extends Number> rawType) {
@@ -35,4 +36,5 @@ public class BigNumberSerializer extends NumberSerializer {
         }
         gen.writeString(value.toString());
     }
+
 }

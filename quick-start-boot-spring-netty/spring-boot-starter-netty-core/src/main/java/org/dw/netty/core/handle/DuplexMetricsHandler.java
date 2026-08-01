@@ -16,8 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 入站监控处理器
  * <p>
- * 收集入站消息的监控指标，如消息数量、大小、处理时间等。
- * 这些指标可用于系统监控、性能分析和告警。
+ * 收集入站消息的监控指标，如消息数量、大小、处理时间等。 这些指标可用于系统监控、性能分析和告警。
  *
  * @author praying
  * @date 2024/07/02
@@ -30,24 +29,26 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
      * 监控配置属性
      */
     private final NettyProperties.MetricsProperties metricsProperties;
+
     private final Counter bytesRead;
+
     private final Counter bytesWritten;
 
-    public DuplexMetricsHandler(
-            NettyProperties nettyProperties,
-            MeterRegistry meterRegistry,
+    public DuplexMetricsHandler(NettyProperties nettyProperties, MeterRegistry meterRegistry,
             ConnectionMessagingService connectionMessagingService) {
-        Gauge.builder("netty.connections.total", connectionMessagingService, ConnectionMessagingService::getAllConnectionCount)
-                .description("The number of total Netty connections")
-                .register(meterRegistry);
+        Gauge
+            .builder("netty.connections.total", connectionMessagingService,
+                    ConnectionMessagingService::getAllConnectionCount)
+            .description("The number of total Netty connections")
+            .register(meterRegistry);
 
         this.bytesRead = Counter.builder("netty.bytes.read")
-                .description("The total number of bytes read from Netty channels")
-                .register(meterRegistry);
+            .description("The total number of bytes read from Netty channels")
+            .register(meterRegistry);
 
         this.bytesWritten = Counter.builder("netty.bytes.written")
-                .description("The total number of bytes written to Netty channels")
-                .register(meterRegistry);
+            .description("The total number of bytes written to Netty channels")
+            .register(meterRegistry);
         this.metricsProperties = nettyProperties.getMetrics();
     }
 
@@ -62,7 +63,8 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
                 bytesRead.increment(((ByteBuf) msg).readableBytes());
             }
             super.channelRead(ctx, msg);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("监控指标收集异常 (channelRead): {}", e.getMessage(), e);
             ctx.fireExceptionCaught(e);
         }
@@ -79,9 +81,11 @@ public class DuplexMetricsHandler extends ChannelDuplexHandler {
                 bytesWritten.increment(((ByteBuf) msg).readableBytes());
             }
             super.write(ctx, msg, promise);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("监控指标收集异常 (write): {}", e.getMessage(), e);
             ctx.fireExceptionCaught(e);
         }
     }
+
 }

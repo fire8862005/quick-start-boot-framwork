@@ -8,7 +8,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 @SpringBootApplication
 public class MqttV3SampleApplication {
+
     public static void main(String[] args) {
         SpringApplication.run(MqttV3SampleApplication.class, args);
     }
+
 }

@@ -13,15 +13,19 @@ import org.springframework.context.SmartLifecycle;
 public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
 
     private final ReliableMessageCompensationService compensationService;
+
     private final ScheduledExecutorService scheduledExecutorService;
+
     private final ReliableMessageProperties properties;
+
     private volatile boolean running;
+
     private volatile ScheduledFuture<?> scheduledFuture;
+
     private volatile Throwable lastFailure;
 
     public ReliableMessageCompensationLifecycle(ReliableMessageCompensationService compensationService,
-                                                ScheduledExecutorService scheduledExecutorService,
-                                                ReliableMessageProperties properties) {
+            ScheduledExecutorService scheduledExecutorService, ReliableMessageProperties properties) {
         this.compensationService = compensationService;
         this.scheduledExecutorService = scheduledExecutorService;
         this.properties = properties;
@@ -33,12 +37,8 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
             return;
         }
         long interval = properties.getCompensation().getScanInterval().toMillis();
-        this.scheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(
-                this::safeScanAndCompensate,
-                interval,
-                interval,
-                TimeUnit.MILLISECONDS
-        );
+        this.scheduledFuture = scheduledExecutorService.scheduleWithFixedDelay(this::safeScanAndCompensate, interval,
+                interval, TimeUnit.MILLISECONDS);
         lastFailure = null;
         running = true;
     }
@@ -57,10 +57,7 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
 
     @Override
     public boolean isRunning() {
-        return running
-                && scheduledFuture != null
-                && !scheduledFuture.isCancelled()
-                && !scheduledFuture.isDone();
+        return running && scheduledFuture != null && !scheduledFuture.isCancelled() && !scheduledFuture.isDone();
     }
 
     @Override
@@ -81,8 +78,10 @@ public class ReliableMessageCompensationLifecycle implements SmartLifecycle {
         try {
             compensationService.scanAndCompensate();
             lastFailure = null;
-        } catch (Throwable throwable) {
+        }
+        catch (Throwable throwable) {
             lastFailure = throwable;
         }
     }
+
 }

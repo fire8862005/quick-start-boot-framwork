@@ -6,14 +6,8 @@ import org.dw.mqtt.common.support.MqttQosValidator;
 /**
  * MQTT V3 入站报文。
  */
-public record MqttV3InboundEnvelope(
-        String clientId,
-        String topic,
-        byte[] payload,
-        int qos,
-        boolean retained,
-        int messageId,
-        Instant receivedAt) {
+public record MqttV3InboundEnvelope(String clientId, String topic, byte[] payload, int qos, boolean retained,
+        int messageId, Instant receivedAt) {
 
     public MqttV3InboundEnvelope {
         if (topic == null || topic.isBlank()) {

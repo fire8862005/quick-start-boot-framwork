@@ -26,10 +26,12 @@ public class ReliableMessageBenchmarkProperties {
      * benchmark 发送主题。
      */
     private String topic = "reliable-message-benchmark";
+
     /**
      * benchmark 消费组。
      */
     private String group = "reliable-message-benchmark-group";
+
     /**
      * benchmark 监听器并发度。
      */
@@ -56,8 +58,8 @@ public class ReliableMessageBenchmarkProperties {
     }
 
     public void setListenerConcurrency(int listenerConcurrency) {
-        this.listenerConcurrency = requirePositive(
-                listenerConcurrency,
+        this.listenerConcurrency = requirePositive(listenerConcurrency,
                 "quick.reliable-message.benchmark.listener-concurrency");
     }
+
 }

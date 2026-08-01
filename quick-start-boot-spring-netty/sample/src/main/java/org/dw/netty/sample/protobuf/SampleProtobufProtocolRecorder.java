@@ -32,4 +32,5 @@ public class SampleProtobufProtocolRecorder {
     public void clear() {
         receivedMessages.clear();
     }
+
 }

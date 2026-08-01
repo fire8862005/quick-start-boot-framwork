@@ -20,4 +20,5 @@ public class RabbitmqAggregateSampleStateStore {
     public List<String> snapshot() {
         return List.copyOf(events);
     }
+
 }

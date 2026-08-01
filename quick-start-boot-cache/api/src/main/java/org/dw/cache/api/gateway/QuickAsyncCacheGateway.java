@@ -14,12 +14,12 @@ import org.dw.cache.api.port.AsyncCacheValueLoader;
  */
 public interface QuickAsyncCacheGateway {
 
-	<T> CompletionStage<Optional<T>> get(QuickCacheGetRequest<T> request);
+    <T> CompletionStage<Optional<T>> get(QuickCacheGetRequest<T> request);
 
-	<T> CompletionStage<T> getOrLoad(QuickCacheLoadRequest<T> request, AsyncCacheValueLoader<T> loader);
+    <T> CompletionStage<T> getOrLoad(QuickCacheLoadRequest<T> request, AsyncCacheValueLoader<T> loader);
 
-	<T> CompletionStage<Void> put(QuickCachePutRequest<T> request);
+    <T> CompletionStage<Void> put(QuickCachePutRequest<T> request);
 
-	CompletionStage<Void> evict(QuickCacheEvictRequest request);
+    CompletionStage<Void> evict(QuickCacheEvictRequest request);
 
 }

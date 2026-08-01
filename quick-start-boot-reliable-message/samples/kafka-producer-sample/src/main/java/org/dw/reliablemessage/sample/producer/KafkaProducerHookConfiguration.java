@@ -11,8 +11,7 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Kafka producer Hook 示例配置。
  * <p>
- * 这里演示当统一主路径和 Kafka expert API 还覆盖不到某项横切能力时，
- * 如何通过受控 Hook 在框架主链路内部补充 Kafka record 定制。
+ * 这里演示当统一主路径和 Kafka expert API 还覆盖不到某项横切能力时， 如何通过受控 Hook 在框架主链路内部补充 Kafka record 定制。
  */
 @Configuration
 public class KafkaProducerHookConfiguration {
@@ -28,9 +27,10 @@ public class KafkaProducerHookConfiguration {
     static class SampleKafkaProducerRecordHook implements KafkaProducerRecordHook {
 
         @Override
-        public void customize(ProducerRecord<String, String> record,
-                              ReliableMessage<?> message) {
+        public void customize(ProducerRecord<String, String> record, ReliableMessage<?> message) {
             record.headers().add("x-reliable-message-sample", "kafka-producer-sample".getBytes(StandardCharsets.UTF_8));
         }
+
     }
+
 }

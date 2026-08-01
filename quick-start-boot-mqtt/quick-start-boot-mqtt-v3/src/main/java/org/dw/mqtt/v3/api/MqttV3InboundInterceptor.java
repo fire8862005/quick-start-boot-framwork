@@ -6,6 +6,7 @@ import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
  * MQTT v3 入站拦截器。
  */
 public interface MqttV3InboundInterceptor {
+
     default int getOrder() {
         return 0;
     }
@@ -15,4 +16,5 @@ public interface MqttV3InboundInterceptor {
     }
 
     MqttV3InboundEnvelope intercept(MqttV3InboundEnvelope envelope) throws Exception;
+
 }

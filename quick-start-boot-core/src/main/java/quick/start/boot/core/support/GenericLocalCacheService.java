@@ -11,37 +11,37 @@
 // @Slf4j
 // public class GenericLocalCacheService<K, V> {
 //
-//     private final Cache<K, V> cache;
+// private final Cache<K, V> cache;
 //
-//     public GenericLocalCacheService(long maximumSize, long expireAfterWriteMinutes) {
-//         this.cache = Caffeine.newBuilder()
-//             .maximumSize(maximumSize)
-//             .expireAfterWrite(expireAfterWriteMinutes, TimeUnit.MINUTES)
-//             .build();
-//     }
+// public GenericLocalCacheService(long maximumSize, long expireAfterWriteMinutes) {
+// this.cache = Caffeine.newBuilder()
+// .maximumSize(maximumSize)
+// .expireAfterWrite(expireAfterWriteMinutes, TimeUnit.MINUTES)
+// .build();
+// }
 //
-//     public V get(K key, Supplier<V> supplier) {
-//         return cache.get(key, k -> {
-//             log.debug("Cache miss for key: {}", k);
-//             V value = supplier.get();
-//             if (value != null) {
-//                 log.debug("Cached value for key: {}", k);
-//             }
-//             return value;
-//         });
-//     }
+// public V get(K key, Supplier<V> supplier) {
+// return cache.get(key, k -> {
+// log.debug("Cache miss for key: {}", k);
+// V value = supplier.get();
+// if (value != null) {
+// log.debug("Cached value for key: {}", k);
+// }
+// return value;
+// });
+// }
 //
-//     public void evict(K key) {
-//         cache.invalidate(key);
-//         log.debug("Evicted cache for key: {}", key);
-//     }
+// public void evict(K key) {
+// cache.invalidate(key);
+// log.debug("Evicted cache for key: {}", key);
+// }
 //
-//     public void evictAll() {
-//         cache.invalidateAll();
-//         log.debug("Evicted all cache entries");
-//     }
+// public void evictAll() {
+// cache.invalidateAll();
+// log.debug("Evicted all cache entries");
+// }
 //
-//     public long size() {
-//         return cache.estimatedSize();
-//     }
+// public long size() {
+// return cache.estimatedSize();
+// }
 // }

@@ -33,15 +33,11 @@ public final class ReliableMessageSendMetadataHolder {
      * @param deadAfter publisher 级死信时长快照
      * @param maxRetryTimes publisher 级最大重试次数快照
      */
-    public record SendMetadata(
-            String publisher,
-            String provider,
-            Duration readyResendDelay,
-            Duration deadAfter,
-            Integer maxRetryTimes
-    ) {
+    public record SendMetadata(String publisher, String provider, Duration readyResendDelay, Duration deadAfter,
+            Integer maxRetryTimes) {
         public SendMetadata(String publisher, String provider) {
             this(publisher, provider, null, null, null);
         }
     }
+
 }

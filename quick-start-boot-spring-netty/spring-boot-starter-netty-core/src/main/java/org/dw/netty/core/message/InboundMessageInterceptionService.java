@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 public class InboundMessageInterceptionService {
 
     private final InboundMessageInterceptorRegistry registry;
+
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public InboundMessageInterceptionService(InboundMessageInterceptorRegistry registry) {
@@ -25,7 +26,7 @@ public class InboundMessageInterceptionService {
     }
 
     public InboundMessageInterceptionService(InboundMessageInterceptorRegistry registry,
-                                             NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.registry = registry;
         this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
     }
@@ -56,58 +57,46 @@ public class InboundMessageInterceptionService {
                     throw new IllegalStateException("Inbound interceptor must not return null: " + interceptor.name());
                 }
                 current = next;
-            } catch (Exception ex) {
+            }
+            catch (Exception ex) {
                 recordInboundInterceptorFailure(ctx, interceptor, currentType);
                 if (interceptor.failurePolicy() == InboundInterceptorFailurePolicy.CONTINUE) {
                     // CONTINUE 表示记录失败但不阻断分发，常用于审计、打点等非强制拦截器。
                     Message finalCurrent = current;
-                    MdcUtils.withContext(ctx, () -> log.warn(
-                            "入站预处理钩子执行失败但继续分发: interceptor={}, messageType={}, messageId={}, reason={}",
-                            interceptor.name(),
-                            currentType.getSimpleName(),
-                            finalCurrent.getId(),
-                            ex.getMessage(),
-                            ex));
+                    MdcUtils.withContext(ctx,
+                            () -> log.warn("入站预处理钩子执行失败但继续分发: interceptor={}, messageType={}, messageId={}, reason={}",
+                                    interceptor.name(), currentType.getSimpleName(), finalCurrent.getId(),
+                                    ex.getMessage(), ex));
                     continue;
                 }
                 Message finalCurrent = current;
                 // BLOCK 策略则把异常原样抛回上游，交给统一异常处理链决定是否回包或断连。
-                MdcUtils.withContext(ctx, () -> log.warn(
-                        "入站预处理钩子执行失败并阻断分发: interceptor={}, messageType={}, messageId={}, reason={}",
-                        interceptor.name(),
-                        currentType.getSimpleName(),
-                        finalCurrent.getId(),
-                        ex.getMessage(),
-                        ex));
+                MdcUtils.withContext(ctx,
+                        () -> log.warn("入站预处理钩子执行失败并阻断分发: interceptor={}, messageType={}, messageId={}, reason={}",
+                                interceptor.name(), currentType.getSimpleName(), finalCurrent.getId(), ex.getMessage(),
+                                ex));
                 throw ex;
             }
         }
         return current;
     }
 
-    private void recordInboundInterceptor(ChannelHandlerContext ctx,
-                                          InboundMessageInterceptorDelegate interceptor,
-                                          Class<? extends Message> messageType) {
+    private void recordInboundInterceptor(ChannelHandlerContext ctx, InboundMessageInterceptorDelegate interceptor,
+            Class<? extends Message> messageType) {
         if (nettyRuntimeMetricsRecorder == null) {
             return;
         }
-        nettyRuntimeMetricsRecorder.recordInboundInterceptor(
-                resolveProtocol(ctx),
-                interceptor.name(),
+        nettyRuntimeMetricsRecorder.recordInboundInterceptor(resolveProtocol(ctx), interceptor.name(),
                 messageType.getSimpleName());
     }
 
     private void recordInboundInterceptorFailure(ChannelHandlerContext ctx,
-                                                 InboundMessageInterceptorDelegate interceptor,
-                                                 Class<? extends Message> messageType) {
+            InboundMessageInterceptorDelegate interceptor, Class<? extends Message> messageType) {
         if (nettyRuntimeMetricsRecorder == null) {
             return;
         }
-        nettyRuntimeMetricsRecorder.recordInboundInterceptorFailure(
-                resolveProtocol(ctx),
-                interceptor.name(),
-                messageType.getSimpleName(),
-                interceptor.failurePolicy().name());
+        nettyRuntimeMetricsRecorder.recordInboundInterceptorFailure(resolveProtocol(ctx), interceptor.name(),
+                messageType.getSimpleName(), interceptor.failurePolicy().name());
     }
 
     private String resolveProtocol(ChannelHandlerContext ctx) {
@@ -117,4 +106,5 @@ public class InboundMessageInterceptionService {
     private Class<? extends Message> resolveMessageType(Message message) {
         return message.getMessageType() == null ? message.getClass() : message.getMessageType();
     }
+
 }

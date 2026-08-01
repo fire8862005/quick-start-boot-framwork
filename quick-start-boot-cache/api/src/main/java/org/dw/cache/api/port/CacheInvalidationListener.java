@@ -9,4 +9,5 @@ import org.dw.cache.api.model.CacheInvalidationEvent;
 public interface CacheInvalidationListener {
 
     void onInvalidate(CacheInvalidationEvent event);
+
 }

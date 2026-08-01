@@ -25,10 +25,8 @@ public final class ProtocolErrorResponseSupport {
         String responseBody = buildErrorJson(context);
         byte[] contentBytes = responseBody.getBytes(StandardCharsets.UTF_8);
         ByteBuf content = Unpooled.wrappedBuffer(contentBytes);
-        FullHttpResponse response = new DefaultFullHttpResponse(
-                HttpVersion.HTTP_1_1,
-                resolveHttpStatus(context.errorCode()),
-                content);
+        FullHttpResponse response = new DefaultFullHttpResponse(HttpVersion.HTTP_1_1,
+                resolveHttpStatus(context.errorCode()), content);
         response.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json; charset=UTF-8");
         response.headers().setInt(HttpHeaderNames.CONTENT_LENGTH, contentBytes.length);
         return response;
@@ -55,9 +53,9 @@ public final class ProtocolErrorResponseSupport {
 
     public static ByteBuf buildProtobufFrame(ProtocolErrorContext context) {
         MessageProto.ErrorResponse.Builder errorBuilder = MessageProto.ErrorResponse.newBuilder()
-                .setCode(defaultText(context.errorCode()))
-                .setMessage(defaultText(context.errorMessage()))
-                .setExceptionId(defaultText(context.exceptionId()));
+            .setCode(defaultText(context.errorCode()))
+            .setMessage(defaultText(context.errorMessage()))
+            .setExceptionId(defaultText(context.exceptionId()));
         if (hasText(context.requestId())) {
             errorBuilder.setRequestId(context.requestId());
         }
@@ -65,11 +63,11 @@ public final class ProtocolErrorResponseSupport {
             errorBuilder.setRequestType(context.requestType());
         }
         MessageProto.MessageEnvelope envelope = MessageProto.MessageEnvelope.newBuilder()
-                .setId(hasText(context.requestId()) ? context.requestId() : defaultText(context.exceptionId()))
-                .setTraceId(defaultText(context.exceptionId()))
-                .setTimestamp(System.currentTimeMillis())
-                .setError(errorBuilder.build())
-                .build();
+            .setId(hasText(context.requestId()) ? context.requestId() : defaultText(context.exceptionId()))
+            .setTraceId(defaultText(context.exceptionId()))
+            .setTimestamp(System.currentTimeMillis())
+            .setError(errorBuilder.build())
+            .build();
         byte[] payload = envelope.toByteArray();
         ByteBuf out = Unpooled.buffer(6 + payload.length);
         out.writeByte(0x50);
@@ -82,11 +80,19 @@ public final class ProtocolErrorResponseSupport {
     public static String buildErrorJson(ProtocolErrorContext context) {
         StringBuilder builder = new StringBuilder();
         builder.append('{')
-                .append("\"messageType\":\"error\",")
-                .append("\"timestamp\":").append(System.currentTimeMillis()).append(',')
-                .append("\"errorCode\":\"").append(escapeJson(context.errorCode())).append("\",")
-                .append("\"message\":\"").append(escapeJson(context.errorMessage())).append("\",")
-                .append("\"exceptionId\":\"").append(escapeJson(context.exceptionId())).append('"');
+            .append("\"messageType\":\"error\",")
+            .append("\"timestamp\":")
+            .append(System.currentTimeMillis())
+            .append(',')
+            .append("\"errorCode\":\"")
+            .append(escapeJson(context.errorCode()))
+            .append("\",")
+            .append("\"message\":\"")
+            .append(escapeJson(context.errorMessage()))
+            .append("\",")
+            .append("\"exceptionId\":\"")
+            .append(escapeJson(context.exceptionId()))
+            .append('"');
         if (hasText(context.requestId())) {
             builder.append(',').append("\"requestId\":\"").append(escapeJson(context.requestId())).append('"');
         }
@@ -124,10 +130,7 @@ public final class ProtocolErrorResponseSupport {
         if (value == null) {
             return "";
         }
-        return value
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("\r", "\\r")
-                .replace("\n", "\\n");
+        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n");
     }
+
 }

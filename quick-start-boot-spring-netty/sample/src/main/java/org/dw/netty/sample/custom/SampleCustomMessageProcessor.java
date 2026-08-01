@@ -28,4 +28,5 @@ public class SampleCustomMessageProcessor extends AbstractCommandProcessor<Examp
         sampleCustomProtocolRecorder.record(message);
         log.info("收到 custom 协议业务消息: content={}, priority={}", message.getContent(), message.getPriority());
     }
+
 }

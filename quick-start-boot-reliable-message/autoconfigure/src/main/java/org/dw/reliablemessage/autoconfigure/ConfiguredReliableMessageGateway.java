@@ -19,12 +19,14 @@ import org.dw.reliablemessage.core.support.ReliableMessageProviderDetector;
 public class ConfiguredReliableMessageGateway implements ReliableMessageGateway {
 
     private final ReliableMessageGateway delegate;
+
     private final ReliableMessagePublisherResolver publisherResolver;
+
     private final PublisherBusinessDigestResolver businessDigestResolver;
 
     public ConfiguredReliableMessageGateway(ReliableMessageGateway delegate,
-                                            ReliableMessagePublisherResolver publisherResolver,
-                                            PublisherBusinessDigestResolver businessDigestResolver) {
+            ReliableMessagePublisherResolver publisherResolver,
+            PublisherBusinessDigestResolver businessDigestResolver) {
         this.delegate = delegate;
         this.publisherResolver = publisherResolver;
         this.businessDigestResolver = businessDigestResolver;
@@ -49,46 +51,40 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
     public <T> ReliableMessageSendResult sendSync(String publisherName, String messageKey, T payload) {
         ResolvedPublisherDefinition publisher = publisherResolver.resolveRequired(publisherName);
         ReliableMessage<T> message = buildMessage(publisher, messageKey, payload);
-        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
-                publisherName,
-                ReliableMessageProviderDetector.detect(publisher.topic(), ""),
-                publisher.readyResendDelay(),
-                publisher.deadAfter(),
-                publisher.maxRetryTimes()
-        ));
+        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(publisherName,
+                ReliableMessageProviderDetector.detect(publisher.topic(), ""), publisher.readyResendDelay(),
+                publisher.deadAfter(), publisher.maxRetryTimes()));
         try {
             if (publisher.syncTimeout() != null) {
                 return delegate.sendSync(message, publisher.syncTimeout());
             }
             return delegate.sendSync(message);
-        } finally {
+        }
+        finally {
             ReliableMessageSendMetadataHolder.clear();
         }
     }
 
     @Override
-    public <T> CompletableFuture<ReliableMessageSendResult> sendAsync(String publisherName, String messageKey, T payload) {
+    public <T> CompletableFuture<ReliableMessageSendResult> sendAsync(String publisherName, String messageKey,
+            T payload) {
         ResolvedPublisherDefinition publisher = publisherResolver.resolveRequired(publisherName);
         ReliableMessage<T> message = buildMessage(publisher, messageKey, payload);
-        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(
-                publisherName,
-                ReliableMessageProviderDetector.detect(publisher.topic(), ""),
-                publisher.readyResendDelay(),
-                publisher.deadAfter(),
-                publisher.maxRetryTimes()
-        ));
+        ReliableMessageSendMetadataHolder.set(new ReliableMessageSendMetadataHolder.SendMetadata(publisherName,
+                ReliableMessageProviderDetector.detect(publisher.topic(), ""), publisher.readyResendDelay(),
+                publisher.deadAfter(), publisher.maxRetryTimes()));
         try {
             return delegate.sendAsync(message);
-        } finally {
+        }
+        finally {
             ReliableMessageSendMetadataHolder.clear();
         }
     }
 
-    private <T> ReliableMessage<T> buildMessage(ResolvedPublisherDefinition publisher,
-                                                String messageKey,
-                                                T payload) {
+    private <T> ReliableMessage<T> buildMessage(ResolvedPublisherDefinition publisher, String messageKey, T payload) {
         String key = requireText(messageKey, "messageKey must not be blank");
-        ReliableMessage<T> message = ReliableMessage.of(publisher.topic(), publisher.type(), publisher.subtype(), key, payload);
+        ReliableMessage<T> message = ReliableMessage.of(publisher.topic(), publisher.type(), publisher.subtype(), key,
+                payload);
         if (!publisher.sourceSystem().isBlank()) {
             message.setHeader(new ReliableMessageHeader(null, null, publisher.sourceSystem(), null, Instant.now()));
         }
@@ -104,4 +100,5 @@ public class ConfiguredReliableMessageGateway implements ReliableMessageGateway 
         }
         return value.trim();
     }
+
 }

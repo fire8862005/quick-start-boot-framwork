@@ -18,4 +18,5 @@ public class JsonBenchmarkRequestMessage extends AbstractMessage {
     public void setPayload(String payload) {
         this.payload = payload;
     }
+
 }

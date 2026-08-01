@@ -38,8 +38,8 @@ public class RecoverableConsumerParkedReplayCompletionStrategy implements Consum
             return false;
         }
         if (!markClaimConsumed(command.claimId(), now)) {
-            throw new IllegalStateException("停车记录已完成，但停车 claim 状态已变化: parkedId="
-                    + command.parkedId() + ", claimId=" + command.claimId());
+            throw new IllegalStateException(
+                    "停车记录已完成，但停车 claim 状态已变化: parkedId=" + command.parkedId() + ", claimId=" + command.claimId());
         }
         return true;
     }
@@ -49,31 +49,28 @@ public class RecoverableConsumerParkedReplayCompletionStrategy implements Consum
     }
 
     private boolean markParkedRecordReplayed(String parkedId, String replayOwner, Instant replayedAt) {
-        Query query = Query.query(Criteria.where("_id").is(parkedId)
-                .and("status").is(ConsumerParkedStatus.PARKED.name())
-                .and("replayOwner").is(replayOwner));
-        Update update = new Update()
-                .set("status", ConsumerParkedStatus.REPLAYED.name())
-                .set("replayedAt", replayedAt)
-                .unset("replayOwner")
-                .unset("replayStartedAt");
-        return mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class)
-                .getModifiedCount() > 0;
+        Query query = Query.query(Criteria.where("_id")
+            .is(parkedId)
+            .and("status")
+            .is(ConsumerParkedStatus.PARKED.name())
+            .and("replayOwner")
+            .is(replayOwner));
+        Update update = new Update().set("status", ConsumerParkedStatus.REPLAYED.name())
+            .set("replayedAt", replayedAt)
+            .unset("replayOwner")
+            .unset("replayStartedAt");
+        return mongoTemplate.updateFirst(query, update, ConsumerParkedDocument.class).getModifiedCount() > 0;
     }
 
     private boolean markClaimConsumed(String claimId, Instant completedAt) {
-        UpdateResult claimUpdateResult = mongoTemplate.updateFirst(
-                claimParkedQuery(claimId),
-                new Update()
-                        .set("state", ConsumerMessageState.CONSUMED.name())
-                        .set("updatedAt", completedAt),
-                ConsumerMessageDocument.class
-        );
+        UpdateResult claimUpdateResult = mongoTemplate.updateFirst(claimParkedQuery(claimId),
+                new Update().set("state", ConsumerMessageState.CONSUMED.name()).set("updatedAt", completedAt),
+                ConsumerMessageDocument.class);
         return claimUpdateResult.getModifiedCount() > 0;
     }
 
     private Query claimParkedQuery(String claimId) {
-        return Query.query(Criteria.where("_id").is(claimId)
-                .and("state").is(ConsumerMessageState.PARKED.name()));
+        return Query.query(Criteria.where("_id").is(claimId).and("state").is(ConsumerMessageState.PARKED.name()));
     }
+
 }

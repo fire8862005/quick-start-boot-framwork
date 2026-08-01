@@ -9,20 +9,20 @@ import java.time.Duration;
  */
 public record CacheStoreResult(boolean hit, CacheEntry entry, Duration remainingTtl) {
 
-	public CacheStoreResult {
-		if (hit && entry == null) {
-			throw new IllegalArgumentException("缓存命中时条目不能为空");
-		}
-		if (!hit && (entry != null || remainingTtl != null)) {
-			throw new IllegalArgumentException("缓存未命中时不能携带条目或剩余有效期");
-		}
-	}
+    public CacheStoreResult {
+        if (hit && entry == null) {
+            throw new IllegalArgumentException("缓存命中时条目不能为空");
+        }
+        if (!hit && (entry != null || remainingTtl != null)) {
+            throw new IllegalArgumentException("缓存未命中时不能携带条目或剩余有效期");
+        }
+    }
 
-	public static CacheStoreResult miss() {
-		return new CacheStoreResult(false, null, null);
-	}
+    public static CacheStoreResult miss() {
+        return new CacheStoreResult(false, null, null);
+    }
 
-	public static CacheStoreResult hit(CacheEntry entry, Duration remainingTtl) {
-		return new CacheStoreResult(true, entry, remainingTtl);
-	}
+    public static CacheStoreResult hit(CacheEntry entry, Duration remainingTtl) {
+        return new CacheStoreResult(true, entry, remainingTtl);
+    }
 }

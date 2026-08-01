@@ -58,7 +58,8 @@ public class RedisConnectionAliasRegistry implements ConnectionAliasRegistry {
         }
 
         redisTemplate.delete(aliasKey);
-        redisTemplate.opsForSet().remove(buildConnectionAliasSetKey(connectionId), buildAliasMarker(aliasNamespace, alias));
+        redisTemplate.opsForSet()
+            .remove(buildConnectionAliasSetKey(connectionId), buildAliasMarker(aliasNamespace, alias));
         return true;
     }
 
@@ -92,12 +93,8 @@ public class RedisConnectionAliasRegistry implements ConnectionAliasRegistry {
     }
 
     private boolean isValidAlias(String aliasNamespace, String alias, String connectionId) {
-        return aliasNamespace != null
-                && !aliasNamespace.isBlank()
-                && alias != null
-                && !alias.isBlank()
-                && connectionId != null
-                && !connectionId.isBlank();
+        return aliasNamespace != null && !aliasNamespace.isBlank() && alias != null && !alias.isBlank()
+                && connectionId != null && !connectionId.isBlank();
     }
 
     private String buildAliasKey(String aliasNamespace, String alias) {
@@ -111,4 +108,5 @@ public class RedisConnectionAliasRegistry implements ConnectionAliasRegistry {
     private String buildConnectionAliasSetKey(String connectionId) {
         return CONNECTION_ALIAS_SET_PREFIX + connectionId;
     }
+
 }

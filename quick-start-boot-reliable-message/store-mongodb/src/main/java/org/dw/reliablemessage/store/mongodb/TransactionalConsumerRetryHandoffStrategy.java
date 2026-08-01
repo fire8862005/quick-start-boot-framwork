@@ -34,14 +34,15 @@ public class TransactionalConsumerRetryHandoffStrategy implements ConsumerRetryH
     @Override
     public boolean handoff(ConsumerRetryHandoffCommand command) {
         try (ClientSession session = mongoTemplate.getMongoDatabaseFactory()
-                .getSession(ClientSessionOptions.builder().causallyConsistent(true).build())) {
+            .getSession(ClientSessionOptions.builder().causallyConsistent(true).build())) {
             session.startTransaction();
             try {
                 MongoOperations operations = mongoTemplate.withSession(session);
                 boolean handedOff = handoff(command, operations);
                 session.commitTransaction();
                 return handedOff;
-            } catch (RuntimeException exception) {
+            }
+            catch (RuntimeException exception) {
                 session.abortTransaction();
                 throw exception;
             }
@@ -51,14 +52,14 @@ public class TransactionalConsumerRetryHandoffStrategy implements ConsumerRetryH
     private boolean handoff(ConsumerRetryHandoffCommand command, MongoOperations operations) {
         Instant now = command.handoffAt() == null ? Instant.now() : command.handoffAt();
         UpdateResult claimUpdateResult = operations.updateFirst(
-                Query.query(Criteria.where("_id").is(command.claimId())
-                        .and("state").is(ConsumerMessageState.PROCESSING.name())
-                        .and("claimOwner").is(command.claimOwner() == null ? "" : command.claimOwner())),
-                new Update()
-                        .set("state", ConsumerMessageState.RETRY_WAITING.name())
-                        .set("updatedAt", now),
-                ConsumerMessageDocument.class
-        );
+                Query.query(Criteria.where("_id")
+                    .is(command.claimId())
+                    .and("state")
+                    .is(ConsumerMessageState.PROCESSING.name())
+                    .and("claimOwner")
+                    .is(command.claimOwner() == null ? "" : command.claimOwner())),
+                new Update().set("state", ConsumerMessageState.RETRY_WAITING.name()).set("updatedAt", now),
+                ConsumerMessageDocument.class);
         if (claimUpdateResult.getModifiedCount() == 0) {
             return false;
         }
@@ -66,4 +67,5 @@ public class TransactionalConsumerRetryHandoffStrategy implements ConsumerRetryH
         operations.save(ConsumerBlockDocument.fromRecord(command.blockRecord()));
         return true;
     }
+
 }

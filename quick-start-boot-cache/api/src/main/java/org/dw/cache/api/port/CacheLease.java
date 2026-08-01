@@ -7,13 +7,13 @@ import java.time.Duration;
  */
 public interface CacheLease extends AutoCloseable {
 
-	String resourceKey();
+    String resourceKey();
 
-	String ownerToken();
+    String ownerToken();
 
-	boolean renew(Duration leaseTime);
+    boolean renew(Duration leaseTime);
 
-	@Override
-	void close();
+    @Override
+    void close();
 
 }

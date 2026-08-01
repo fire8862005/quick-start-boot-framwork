@@ -19,6 +19,7 @@ import quick.start.boot.masking.api.exception.MaskingExecutionException;
 public final class DefaultMaskingEngine implements MaskingEngine {
 
     private final Map<Class<? extends MaskingStrategy>, MaskingStrategy> strategies;
+
     private final Map<Class<? extends MaskingPolicy>, MaskingPolicy> policies;
 
     public DefaultMaskingEngine(Collection<? extends MaskingStrategy> strategies,
@@ -47,8 +48,8 @@ public final class DefaultMaskingEngine implements MaskingEngine {
             throw new MaskingConfigurationException("数据掩码策略类型不能为空，属性：" + context.propertyName());
         }
         if (request.policyType() == null) {
-            throw new MaskingConfigurationException("数据掩码决策器类型不能为空，属性：" + context.propertyName()
-                    + "，策略：" + context.strategyType().getName());
+            throw new MaskingConfigurationException(
+                    "数据掩码决策器类型不能为空，属性：" + context.propertyName() + "，策略：" + context.strategyType().getName());
         }
 
         MaskingPolicy policy = policies.get(request.policyType());
@@ -65,7 +66,8 @@ public final class DefaultMaskingEngine implements MaskingEngine {
                 return context.value();
             }
             return strategy.mask(context.value());
-        } catch (RuntimeException exception) {
+        }
+        catch (RuntimeException exception) {
             throw new MaskingExecutionException(message(context, request.policyType(), "数据掩码执行失败"), exception);
         }
     }
@@ -102,8 +104,8 @@ public final class DefaultMaskingEngine implements MaskingEngine {
     }
 
     private String message(MaskingContext context, Class<? extends MaskingPolicy> policyType, String reason) {
-        return reason + "，属性：" + context.propertyName()
-                + "，策略：" + context.strategyType().getName()
-                + "，决策器：" + policyType.getName();
+        return reason + "，属性：" + context.propertyName() + "，策略：" + context.strategyType().getName() + "，决策器："
+                + policyType.getName();
     }
+
 }

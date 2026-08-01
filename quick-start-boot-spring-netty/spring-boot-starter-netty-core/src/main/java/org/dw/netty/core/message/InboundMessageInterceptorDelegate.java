@@ -37,4 +37,5 @@ public interface InboundMessageInterceptorDelegate extends Ordered {
      * 当前钩子失败后的处理策略。
      */
     InboundInterceptorFailurePolicy failurePolicy();
+
 }

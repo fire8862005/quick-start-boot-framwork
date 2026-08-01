@@ -27,31 +27,30 @@ public interface DistributedLock {
 
     /**
      * 尝试获取锁并执行目标方法。
-     *
-     * @param resourceName   锁的名称
+     * @param resourceName 锁的名称
      * @param waitTimeMillis 等待时间，毫秒（超时放弃获锁，抛出UnableToAcquireLockException）
      * @param leaseTimeMillis 持锁时间，毫秒（超时自动释放）
      * @param targetMethod 目标方法
      * @return 目标方法执行结果
      * @throws UnableToAcquireLockException 如果无法获取锁则抛出此异常
      */
-    <T> T tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Supplier<T> targetMethod) throws UnableToAcquireLockException;
+    <T> T tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Supplier<T> targetMethod)
+            throws UnableToAcquireLockException;
 
     /**
      * 尝试获取锁并执行目标方法。
-     *
-     * @param resourceName   锁的名称
+     * @param resourceName 锁的名称
      * @param waitTimeMillis 等待时间，毫秒（超时放弃获锁，抛出UnableToAcquireLockException）
      * @param leaseTimeMillis 持锁时间，毫秒（超时自动释放）
      * @param targetMethod 目标方法
      * @throws UnableToAcquireLockException 如果无法获取锁则抛出此异常
      */
-    void tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Runnable targetMethod) throws UnableToAcquireLockException;
+    void tryLock(String resourceName, long waitTimeMillis, long leaseTimeMillis, Runnable targetMethod)
+            throws UnableToAcquireLockException;
 
     /**
      * 获取锁并执行目标方法。
-     *
-     * @param resourceName   锁的名称
+     * @param resourceName 锁的名称
      * @param leaseTimeMillis 持锁时间，毫秒（超时自动释放）
      * @param targetMethod 目标方法
      * @return 目标方法执行结果
@@ -60,10 +59,10 @@ public interface DistributedLock {
 
     /**
      * 获取锁并执行目标方法。
-     *
-     * @param resourceName   锁的名称
+     * @param resourceName 锁的名称
      * @param leaseTimeMillis 持锁时间，毫秒（超时自动释放）
      * @param targetMethod 目标方法
      */
     void lock(String resourceName, long leaseTimeMillis, Runnable targetMethod);
+
 }

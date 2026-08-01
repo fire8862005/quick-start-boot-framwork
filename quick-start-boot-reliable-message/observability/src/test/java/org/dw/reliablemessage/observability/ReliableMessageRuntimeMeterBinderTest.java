@@ -29,7 +29,8 @@ class ReliableMessageRuntimeMeterBinderTest {
         ApplicationContext applicationContext = mock(ApplicationContext.class);
         when(applicationContext.getBeansOfType(org.springframework.context.SmartLifecycle.class)).thenReturn(Map.of());
         ReliableMessageListenerRegistrar registrar = mock(ReliableMessageListenerRegistrar.class);
-        when(registrar.getListenerRegistry()).thenReturn(new org.dw.reliablemessage.core.listener.ListenerRegistry(List.of()));
+        when(registrar.getListenerRegistry())
+            .thenReturn(new org.dw.reliablemessage.core.listener.ListenerRegistry(List.of()));
         ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
         when(orchestrator.getInFlightTaskCount()).thenReturn(3);
         when(orchestrator.getBlockedListenerCount()).thenReturn(1);
@@ -43,15 +44,10 @@ class ReliableMessageRuntimeMeterBinderTest {
         when(producerLogStore.countProcessingBacklog()).thenReturn(9L);
         when(producerLogStore.countCompensationBacklog()).thenReturn(5L);
 
-        ReliableMessageRuntimeMeterBinder binder = new ReliableMessageRuntimeMeterBinder(
-                applicationContext,
-                provider(registrar),
-                provider(orchestrator),
-                provider(executor),
-                provider(producerLogStore),
+        ReliableMessageRuntimeMeterBinder binder = new ReliableMessageRuntimeMeterBinder(applicationContext,
+                provider(registrar), provider(orchestrator), provider(executor), provider(producerLogStore),
                 provider(mock(ReliableMessageConsumerLifecycle.class)),
-                provider(mock(ReliableMessageCompensationLifecycle.class))
-        );
+                provider(mock(ReliableMessageCompensationLifecycle.class)));
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
 
         binder.bindTo(meterRegistry);
@@ -60,9 +56,12 @@ class ReliableMessageRuntimeMeterBinderTest {
         assertThat(meterRegistry.get("quick.reliable.message.business.active.count").gauge().value()).isEqualTo(4.0D);
         assertThat(meterRegistry.get("quick.reliable.message.business.pool.size").gauge().value()).isEqualTo(6.0D);
         assertThat(meterRegistry.get("quick.reliable.message.business.rejected.total").gauge().value()).isEqualTo(2.0D);
-        assertThat(meterRegistry.get("quick.reliable.message.consumer.blocked.listener.count").gauge().value()).isEqualTo(1.0D);
-        assertThat(meterRegistry.get("quick.reliable.message.consumer.blocked.partition.count").gauge().value()).isEqualTo(2.0D);
-        assertThat(meterRegistry.get("quick.reliable.message.producer.processing.backlog").gauge().value()).isEqualTo(9.0D);
+        assertThat(meterRegistry.get("quick.reliable.message.consumer.blocked.listener.count").gauge().value())
+            .isEqualTo(1.0D);
+        assertThat(meterRegistry.get("quick.reliable.message.consumer.blocked.partition.count").gauge().value())
+            .isEqualTo(2.0D);
+        assertThat(meterRegistry.get("quick.reliable.message.producer.processing.backlog").gauge().value())
+            .isEqualTo(9.0D);
         assertThat(meterRegistry.get("quick.reliable.message.compensation.backlog").gauge().value()).isEqualTo(5.0D);
     }
 
@@ -97,5 +96,7 @@ class ReliableMessageRuntimeMeterBinderTest {
         public T getObject() {
             return value;
         }
+
     }
+
 }

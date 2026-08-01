@@ -10,8 +10,11 @@ import org.dw.mqtt.v5.model.MqttV5Subscription;
  * MQTT V5 入站生命周期管理器。
  */
 public class MqttV5TransportLifecycle implements SmartLifecycle {
+
     private final MqttV5RawClient rawClient;
+
     private final MqttV5Properties properties;
+
     private volatile boolean running;
 
     public MqttV5TransportLifecycle(MqttV5RawClient rawClient, MqttV5Properties properties) {
@@ -25,9 +28,11 @@ public class MqttV5TransportLifecycle implements SmartLifecycle {
             return;
         }
         if (properties.getInbound().isEnabled()) {
-            List<MqttV5Subscription> subscriptions = properties.getInbound().getSubscriptions().stream()
-                    .map(each -> new MqttV5Subscription(each.getTopic(), each.getQos()))
-                    .toList();
+            List<MqttV5Subscription> subscriptions = properties.getInbound()
+                .getSubscriptions()
+                .stream()
+                .map(each -> new MqttV5Subscription(each.getTopic(), each.getQos()))
+                .toList();
             rawClient.subscribe(subscriptions);
         }
         running = true;
@@ -56,4 +61,5 @@ public class MqttV5TransportLifecycle implements SmartLifecycle {
     public int getPhase() {
         return Integer.MAX_VALUE;
     }
+
 }

@@ -13,8 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例登录应用服务。
  * <p>
- * 负责承接 Sample 登录消息对应的账号认证、会话登记和响应拼装逻辑，
- * 避免将这些业务规则继续放在 Netty 处理器中。
+ * 负责承接 Sample 登录消息对应的账号认证、会话登记和响应拼装逻辑， 避免将这些业务规则继续放在 Netty 处理器中。
  */
 @Slf4j
 @Service
@@ -22,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 public class SampleLoginApplicationService {
 
     private final SampleAccountService sampleAccountService;
+
     private final SampleSessionService sampleSessionService;
 
     /**
@@ -39,30 +39,24 @@ public class SampleLoginApplicationService {
         }
 
         try {
-            UserSession session = sampleSessionService.registerLoginSession(
-                    message.getUsername(),
-                    connectionId,
-                    message.getClientType(),
-                    message.getClientVersion(),
-                    message.getDeviceId());
+            UserSession session = sampleSessionService.registerLoginSession(message.getUsername(), connectionId,
+                    message.getClientType(), message.getClientVersion(), message.getDeviceId());
             return ResponseMessage.success(buildSuccessData(message, session), message.getId());
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("处理示例登录失败", e);
             return ResponseMessage.error("500", "登录失败: " + e.getMessage(), message.getId());
         }
     }
 
     private Map<String, Object> buildSuccessData(LoginMessage message, UserSession session) {
-        return Map.of(
-                "messageId", message.getId(),
-                "timestamp", System.currentTimeMillis(),
-                "username", message.getUsername(),
-                "clientType", message.getClientType(),
-                "sessionId", session.getSessionId(),
+        return Map.of("messageId", message.getId(), "timestamp", System.currentTimeMillis(), "username",
+                message.getUsername(), "clientType", message.getClientType(), "sessionId", session.getSessionId(),
                 "onlineUsers", sampleSessionService.getOnlineUsers());
     }
 
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
+
 }

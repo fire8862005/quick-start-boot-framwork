@@ -33,4 +33,5 @@ public @interface QuickCachePut {
      * 前置条件，表达式返回 true 才执行写缓存。
      */
     String condition() default "";
+
 }

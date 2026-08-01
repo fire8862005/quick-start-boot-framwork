@@ -20,4 +20,5 @@ public class AggregateSampleStateStore {
     public List<String> snapshot() {
         return List.copyOf(events);
     }
+
 }

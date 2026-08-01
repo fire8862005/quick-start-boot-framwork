@@ -17,7 +17,8 @@ public class StableHashUtils {
     private static final ThreadLocal<MessageDigest> SHA256_DIGEST = ThreadLocal.withInitial(() -> {
         try {
             return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException e) {
+        }
+        catch (NoSuchAlgorithmException e) {
             throw new RuntimeException("SHA-256 not available", e);
         }
     });
@@ -31,14 +32,12 @@ public class StableHashUtils {
         }
 
         StringJoiner joiner = new StringJoiner("&");
-        attrs.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .forEach(e -> {
-                    String key = e.getKey();
-                    Object value = e.getValue();
-                    String valueStr = value != null ? normalizeValue(value) : "null";
-                    joiner.add(key + "=" + valueStr);
-                });
+        attrs.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> {
+            String key = e.getKey();
+            Object value = e.getValue();
+            String valueStr = value != null ? normalizeValue(value) : "null";
+            joiner.add(key + "=" + valueStr);
+        });
 
         String joined = joiner.toString();
         byte[] input = joined.getBytes(StandardCharsets.UTF_8);
@@ -58,11 +57,14 @@ public class StableHashUtils {
         // 这里简单处理常见类型
         if (value instanceof Number || value instanceof Boolean || value instanceof Character) {
             return value.toString();
-        } else if (value instanceof String) {
+        }
+        else if (value instanceof String) {
             return "\"" + value + "\""; // 字符串加引号，避免歧义
-        } else if (value instanceof Enum) {
+        }
+        else if (value instanceof Enum) {
             return value.getClass().getSimpleName() + "." + ((Enum<?>) value).name();
-        } else {
+        }
+        else {
             // 其他对象：使用类名 + toString()，避免暴露内存地址
             return value.getClass().getSimpleName() + "@" + Integer.toHexString(value.hashCode());
         }
@@ -81,4 +83,5 @@ public class StableHashUtils {
         }
         return new String(hexChars);
     }
+
 }

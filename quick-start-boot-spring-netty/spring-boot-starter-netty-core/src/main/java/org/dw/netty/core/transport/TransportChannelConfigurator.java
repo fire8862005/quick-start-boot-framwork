@@ -20,23 +20,25 @@ import lombok.extern.slf4j.Slf4j;
 public class TransportChannelConfigurator {
 
     private final NettyProperties nettyProperties;
+
     private final SslContext sslContext;
+
     private final SimpleConnectionIdHandler connectionIdHandler;
+
     private final InboundLoggingHandler inboundLoggingHandler;
+
     private final DuplexMetricsHandler duplexMetricsHandler;
+
     private final HealthCheckHandler healthCheckHandler;
+
     private final ThrottleHandler throttleHandler;
+
     private final IdleStateEventHandler idleStateEventHandler;
 
-    public TransportChannelConfigurator(
-            NettyProperties nettyProperties,
-            SslContext sslContext,
-            SimpleConnectionIdHandler connectionIdHandler,
-            InboundLoggingHandler inboundLoggingHandler,
-            DuplexMetricsHandler duplexMetricsHandler,
-            HealthCheckHandler healthCheckHandler,
-            ThrottleHandler throttleHandler,
-            IdleStateEventHandler idleStateEventHandler) {
+    public TransportChannelConfigurator(NettyProperties nettyProperties, SslContext sslContext,
+            SimpleConnectionIdHandler connectionIdHandler, InboundLoggingHandler inboundLoggingHandler,
+            DuplexMetricsHandler duplexMetricsHandler, HealthCheckHandler healthCheckHandler,
+            ThrottleHandler throttleHandler, IdleStateEventHandler idleStateEventHandler) {
         this.nettyProperties = nettyProperties;
         this.sslContext = sslContext;
         this.connectionIdHandler = connectionIdHandler;
@@ -74,7 +76,8 @@ public class TransportChannelConfigurator {
         if (nettyProperties.getThrottle().isEnabled()) {
             if (throttleHandler == null) {
                 log.warn("Throttle is enabled but no ThrottleHandler bean is available");
-            } else {
+            }
+            else {
                 PipelineUtil.addHandler(channel.pipeline(), "throttle", throttleHandler);
             }
         }
@@ -82,7 +85,8 @@ public class TransportChannelConfigurator {
         if (nettyProperties.getLogging().isEnabled()) {
             if (inboundLoggingHandler == null) {
                 log.warn("Inbound logging is enabled but no InboundLoggingHandler bean is available");
-            } else {
+            }
+            else {
                 PipelineUtil.addHandler(channel.pipeline(), "inboundLogging", inboundLoggingHandler);
             }
         }
@@ -90,7 +94,8 @@ public class TransportChannelConfigurator {
         if (nettyProperties.getMetrics().isEnabled()) {
             if (duplexMetricsHandler == null) {
                 log.warn("Metrics is enabled but no DuplexMetricsHandler bean is available");
-            } else {
+            }
+            else {
                 PipelineUtil.addHandler(channel.pipeline(), "inboundMetrics", duplexMetricsHandler);
             }
         }
@@ -98,7 +103,8 @@ public class TransportChannelConfigurator {
         if (nettyProperties.isHealthCheckEnabled()) {
             if (healthCheckHandler == null) {
                 log.warn("Health check is enabled but no HealthCheckHandler bean is available");
-            } else {
+            }
+            else {
                 PipelineUtil.addHandler(channel.pipeline(), "httpHealthCheck", healthCheckHandler);
             }
         }
@@ -116,4 +122,5 @@ public class TransportChannelConfigurator {
                 new IdleStateHandler(reader, writer, all, TimeUnit.SECONDS));
         PipelineUtil.addHandler(channel.pipeline(), "idleEventHandler", idleStateEventHandler);
     }
+
 }

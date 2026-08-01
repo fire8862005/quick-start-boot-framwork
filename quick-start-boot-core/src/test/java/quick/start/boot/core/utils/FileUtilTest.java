@@ -32,9 +32,13 @@ class FileUtilTest {
     @AfterEach
     void cleanup() throws Exception {
         if (tempDir != null) {
-            Files.walk(tempDir)
-                    .sorted(Comparator.reverseOrder())
-                    .forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignore) {} });
+            Files.walk(tempDir).sorted(Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                }
+                catch (Exception ignore) {
+                }
+            });
         }
     }
 
@@ -51,9 +55,9 @@ class FileUtilTest {
 
         // 获取生成的分片文件
         List<Path> parts = Files.list(tempDir)
-                .filter(p -> p.getFileName().toString().startsWith("app.log.part"))
-                .sorted()
-                .toList();
+            .filter(p -> p.getFileName().toString().startsWith("app.log.part"))
+            .sorted()
+            .toList();
 
         assertThat(tempDir.resolve("app.log.part01")).exists();
         assertThat(tempDir.resolve("app.log.part02")).exists();
@@ -63,13 +67,10 @@ class FileUtilTest {
 
         // 将所有分片合并为一个字符串，检查是否与原始内容相同
         StringBuilder merged = new StringBuilder();
-        for (Path p : parts) merged.append(Files.readString(p, StandardCharsets.UTF_8));
-        assertThat(merged.toString()).isEqualTo("x".repeat(250));  // 确保分割后的内容一致
+        for (Path p : parts)
+            merged.append(Files.readString(p, StandardCharsets.UTF_8));
+        assertThat(merged.toString()).isEqualTo("x".repeat(250)); // 确保分割后的内容一致
     }
-
-
-
-
 
     // ============== 基础用例：压缩 ==============
     @Test
@@ -101,16 +102,11 @@ class FileUtilTest {
             f.toFile().setLastModified(System.currentTimeMillis() + i * 1000); // 越大越新
         }
 
-        FileUtil util = new FileUtil(new FileUtil.Options()
-                .largeThresholdBytes(1)
-                .keepLatest(3)
-                .verbose(true));
+        FileUtil util = new FileUtil(new FileUtil.Options().largeThresholdBytes(1).keepLatest(3).verbose(true));
 
         util.cleanLargeLogs(tempDir.toFile());
 
-        List<String> remaining = Files.list(tempDir)
-                .map(p -> p.getFileName().toString())
-                .toList();
+        List<String> remaining = Files.list(tempDir).map(p -> p.getFileName().toString()).toList();
 
         assertThat(remaining).containsExactlyInAnyOrder("app.3.log", "app.4.log", "app.5.log");
     }
@@ -127,11 +123,10 @@ class FileUtilTest {
         a.toFile().setLastModified(old);
         b.toFile().setLastModified(old);
 
-        FileUtil.Options opt = new FileUtil.Options()
-                .compressDaysAgo(7)
-                .gzWithDate(gzWithDate)
-                .parallelism(parallelism)
-                .verbose(true);
+        FileUtil.Options opt = new FileUtil.Options().compressDaysAgo(7)
+            .gzWithDate(gzWithDate)
+            .parallelism(parallelism)
+            .verbose(true);
 
         new FileUtil(opt).compressOldLogs(tempDir.toFile());
 
@@ -139,7 +134,8 @@ class FileUtilTest {
             String date = new SimpleDateFormat("yyyyMMdd").format(new Date());
             assertThat(tempDir.resolve("oldA.log." + date + ".gz")).exists();
             assertThat(tempDir.resolve("oldB.log." + date + ".gz")).exists();
-        } else {
+        }
+        else {
             assertThat(tempDir.resolve("oldA.log.gz")).exists();
             assertThat(tempDir.resolve("oldB.log.gz")).exists();
         }
@@ -148,12 +144,7 @@ class FileUtilTest {
     }
 
     static Stream<Arguments> gzipCases() {
-        return Stream.of(
-                Arguments.of(false, 1),
-                Arguments.of(true, 1),
-                Arguments.of(false, 2),
-                Arguments.of(true, 4)
-        );
+        return Stream.of(Arguments.of(false, 1), Arguments.of(true, 1), Arguments.of(false, 2), Arguments.of(true, 4));
     }
 
     // ============== 参数化：清理 groupByPrefix × keepLatest ==============
@@ -169,36 +160,26 @@ class FileUtilTest {
             job.toFile().setLastModified(2_000_000L + i);
         }
 
-        FileUtil.Options opt = new FileUtil.Options()
-                .groupByPrefix(groupByPrefix)
-                .keepLatest(keepLatest)
-                .largeThresholdBytes(1)
-                .verbose(true);
+        FileUtil.Options opt = new FileUtil.Options().groupByPrefix(groupByPrefix)
+            .keepLatest(keepLatest)
+            .largeThresholdBytes(1)
+            .verbose(true);
 
         new FileUtil(opt).cleanLargeLogs(tempDir.toFile());
 
-        List<String> remains = Files.list(tempDir)
-                .map(p -> p.getFileName().toString())
-                .sorted()
-                .toList();
+        List<String> remains = Files.list(tempDir).map(p -> p.getFileName().toString()).sorted().toList();
 
         if (groupByPrefix) {
-            assertThat(remains.stream().filter(n -> n.startsWith("app.")))
-                    .hasSize(Math.min(keepLatest, 5));
-            assertThat(remains.stream().filter(n -> n.startsWith("job.")))
-                    .hasSize(Math.min(keepLatest, 5));
-        } else {
+            assertThat(remains.stream().filter(n -> n.startsWith("app."))).hasSize(Math.min(keepLatest, 5));
+            assertThat(remains.stream().filter(n -> n.startsWith("job."))).hasSize(Math.min(keepLatest, 5));
+        }
+        else {
             assertThat(remains).hasSize(Math.min(keepLatest, 10));
         }
     }
 
     static Stream<Arguments> cleanCases() {
-        return Stream.of(
-                Arguments.of(true, 3),
-                Arguments.of(true, 1),
-                Arguments.of(false, 3),
-                Arguments.of(false, 7)
-        );
+        return Stream.of(Arguments.of(true, 3), Arguments.of(true, 1), Arguments.of(false, 3), Arguments.of(false, 7));
     }
 
     // ============== 参数化：dryRun 不应修改任何东西 ==============
@@ -209,13 +190,12 @@ class FileUtilTest {
         Files.writeString(log, "hello\nworld\n");
         log.toFile().setLastModified(System.currentTimeMillis() - 10L * 24 * 3600 * 1000);
 
-        FileUtil util = new FileUtil(new FileUtil.Options()
-                .dryRun(true)
-                .verbose(true)
-                .partSizeBytes(5)
-                .compressDaysAgo(7)
-                .largeThresholdBytes(1)
-                .keepLatest(1));
+        FileUtil util = new FileUtil(new FileUtil.Options().dryRun(true)
+            .verbose(true)
+            .partSizeBytes(5)
+            .compressDaysAgo(7)
+            .largeThresholdBytes(1)
+            .keepLatest(1));
 
         switch (op) {
             case "split" -> util.splitLargeLog(log.toFile(), 5);
@@ -225,21 +205,15 @@ class FileUtilTest {
         }
 
         // 不应出现 .partXX
-        assertThat(Files.list(tempDir)
-                .anyMatch(p -> p.getFileName().toString().contains(".part"))).isFalse();
+        assertThat(Files.list(tempDir).anyMatch(p -> p.getFileName().toString().contains(".part"))).isFalse();
         // 不应出现 .gz
-        assertThat(Files.list(tempDir)
-                .anyMatch(p -> p.getFileName().toString().endsWith(".gz"))).isFalse();
+        assertThat(Files.list(tempDir).anyMatch(p -> p.getFileName().toString().endsWith(".gz"))).isFalse();
         // 源文件仍在
         assertThat(log).exists();
     }
 
     static Stream<Arguments> dryRunOps() {
-        return Stream.of(
-                Arguments.of("split"),
-                Arguments.of("compress"),
-                Arguments.of("clean")
-        );
+        return Stream.of(Arguments.of("split"), Arguments.of("compress"), Arguments.of("clean"));
     }
 
     // ============== 参数化：split 按行对齐 ==============
@@ -255,18 +229,15 @@ class FileUtilTest {
         Files.writeString(logFile, originalContent, StandardCharsets.UTF_8);
 
         // 测试禁用换行对齐
-        FileUtil util = new FileUtil(new FileUtil.Options()
-                .partSizeBytes(60)
-                .alignOnNewline(false)
-                .verbose(true));
+        FileUtil util = new FileUtil(new FileUtil.Options().partSizeBytes(60).alignOnNewline(false).verbose(true));
 
         util.splitLargeLog(logFile.toFile(), 60L);
 
         // 获取生成的分片文件
         List<Path> parts = Files.list(tempDir)
-                .filter(p -> p.getFileName().toString().startsWith("app.log.part"))
-                .sorted()
-                .toList();
+            .filter(p -> p.getFileName().toString().startsWith("app.log.part"))
+            .sorted()
+            .toList();
 
         // 验证分片大小严格按60字节分割（除了最后一个）
         for (int i = 0; i < parts.size() - 1; i++) {
@@ -282,7 +253,6 @@ class FileUtilTest {
         assertThat(merged.toString()).isEqualTo(originalContent);
     }
 
-
     static Stream<Arguments> splitCases() {
         return Stream.of(Arguments.of(true), Arguments.of(false));
     }
@@ -295,10 +265,7 @@ class FileUtilTest {
         Files.writeString(log, text, StandardCharsets.UTF_8);
         log.toFile().setLastModified(System.currentTimeMillis() - 9L * 24 * 3600 * 1000);
 
-        FileUtil util = new FileUtil(new FileUtil.Options()
-                .compressDaysAgo(7)
-                .gzWithDate(true)
-                .verbose(true));
+        FileUtil util = new FileUtil(new FileUtil.Options().compressDaysAgo(7).gzWithDate(true).verbose(true));
 
         util.compressOldLogs(tempDir.toFile());
 
@@ -312,5 +279,5 @@ class FileUtilTest {
             assertThat(s).isEqualTo(text);
         }
     }
-}
 
+}

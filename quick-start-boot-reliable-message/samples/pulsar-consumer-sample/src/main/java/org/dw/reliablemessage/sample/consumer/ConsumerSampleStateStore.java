@@ -20,4 +20,5 @@ public class ConsumerSampleStateStore {
     public List<String> events() {
         return List.copyOf(events);
     }
+
 }

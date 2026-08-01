@@ -18,8 +18,11 @@ import quick.start.boot.masking.api.MaskingStrategy;
 final class MaskingValueSerializer extends JsonSerializer<Object> {
 
     private final MaskingEngine maskingEngine;
+
     private final String propertyName;
+
     private final Class<? extends MaskingStrategy> strategyType;
+
     private final Class<? extends MaskingPolicy> policyType;
 
     MaskingValueSerializer(MaskingEngine maskingEngine, String propertyName,
@@ -33,8 +36,7 @@ final class MaskingValueSerializer extends JsonSerializer<Object> {
     @Override
     public void serialize(Object value, JsonGenerator generator, SerializerProvider serializers) throws IOException {
         String source = (String) value;
-        MaskingContext context = new MaskingContext(
-                generator.currentValue(), propertyName, source, strategyType);
+        MaskingContext context = new MaskingContext(generator.currentValue(), propertyName, source, strategyType);
         String result = maskingEngine.mask(new MaskingRequest(context, policyType));
         if (result == null) {
             generator.writeNull();
@@ -42,4 +44,5 @@ final class MaskingValueSerializer extends JsonSerializer<Object> {
         }
         generator.writeString(result);
     }
+
 }

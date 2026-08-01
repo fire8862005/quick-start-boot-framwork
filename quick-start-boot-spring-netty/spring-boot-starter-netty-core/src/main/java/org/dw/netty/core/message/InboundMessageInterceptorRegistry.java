@@ -32,26 +32,21 @@ public class InboundMessageInterceptorRegistry {
             throw new IllegalArgumentException("interceptor messageType must not be null");
         }
         interceptors.add(interceptor);
-        log.debug("Registered inbound interceptor {} -> {}, policy={}, order={}",
-                messageType.getSimpleName(),
-                interceptor.name(),
-                interceptor.failurePolicy(),
-                interceptor.getOrder());
+        log.debug("Registered inbound interceptor {} -> {}, policy={}, order={}", messageType.getSimpleName(),
+                interceptor.name(), interceptor.failurePolicy(), interceptor.getOrder());
     }
 
     /**
      * 返回按顺序排列的钩子快照。
      */
     public List<InboundMessageInterceptorDelegate> orderedInterceptors() {
-        return interceptors.stream()
-                .sorted((left, right) -> {
-                    int orderCompare = Integer.compare(left.getOrder(), right.getOrder());
-                    if (orderCompare != 0) {
-                        return orderCompare;
-                    }
-                    return left.name().compareTo(right.name());
-                })
-                .toList();
+        return interceptors.stream().sorted((left, right) -> {
+            int orderCompare = Integer.compare(left.getOrder(), right.getOrder());
+            if (orderCompare != 0) {
+                return orderCompare;
+            }
+            return left.name().compareTo(right.name());
+        }).toList();
     }
 
     /**
@@ -66,9 +61,8 @@ public class InboundMessageInterceptorRegistry {
      */
     public Map<Class<? extends Message>, List<InboundMessageInterceptorDelegate>> snapshot() {
         return orderedInterceptors().stream()
-                .collect(Collectors.groupingBy(
-                        InboundMessageInterceptorDelegate::messageType,
-                        LinkedHashMap::new,
-                        Collectors.toList()));
+            .collect(Collectors.groupingBy(InboundMessageInterceptorDelegate::messageType, LinkedHashMap::new,
+                    Collectors.toList()));
     }
+
 }

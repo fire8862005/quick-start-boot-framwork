@@ -38,7 +38,6 @@ public class MessageToStringEncoder extends MessageToMessageEncoder<Message> {
      * 编码方法
      * <p>
      * 将指定基类 {@link Message}对象编码为String
-     *
      * @param ctx 通道处理上下文
      * @param msg 输入的Message对象
      * @param out 输出列表，编码后的String将被添加到这个列表
@@ -52,8 +51,8 @@ public class MessageToStringEncoder extends MessageToMessageEncoder<Message> {
         // 获取消息内容
         String result = objectMapper.writeValueAsString(msg);
         if (log.isDebugEnabled()) {
-            log.debug("完整序列化消息: [连接={}, 消息ID={}, 类型={}]",
-                    connectionId, msg.getId(), msg.getMessageType().getSimpleName());
+            log.debug("完整序列化消息: [连接={}, 消息ID={}, 类型={}]", connectionId, msg.getId(),
+                    msg.getMessageType().getSimpleName());
         }
         // 添加到输出列表
         out.add(result);
@@ -61,7 +60,6 @@ public class MessageToStringEncoder extends MessageToMessageEncoder<Message> {
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -72,4 +70,5 @@ public class MessageToStringEncoder extends MessageToMessageEncoder<Message> {
         });
         ctx.fireExceptionCaught(cause);
     }
+
 }

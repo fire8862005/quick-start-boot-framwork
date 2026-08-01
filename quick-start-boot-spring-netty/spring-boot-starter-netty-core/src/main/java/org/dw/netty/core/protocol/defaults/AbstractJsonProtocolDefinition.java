@@ -21,4 +21,5 @@ public abstract class AbstractJsonProtocolDefinition extends AbstractProtocolDef
     public Object buildErrorResponse(ProtocolErrorContext context) {
         return ProtocolErrorResponseSupport.buildJsonFrame(context);
     }
+
 }

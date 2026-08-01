@@ -23,15 +23,16 @@ import org.springframework.util.ClassUtils;
 public class PulsarReliableMessageNativeAccessAutoConfiguration {
 
     private static final String PRODUCER_MARKER = "org.dw.reliablemessage.starter.pulsar.producer.ReliableMessagePulsarProducerStarterMarker";
+
     private static final String CONSUMER_MARKER = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker";
 
     @Bean
     @ConditionalOnMissingBean
     @SuppressWarnings("unchecked")
     public PulsarNativeAccess pulsarNativeAccess(ObjectProvider<PulsarTemplate<?>> pulsarTemplateProvider,
-                                                 ObjectProvider<PulsarProducerFactory<?>> producerFactoryProvider,
-                                                 ObjectProvider<PulsarConsumerFactory<?>> consumerFactoryProvider,
-                                                 ObjectProvider<PulsarClient> pulsarClientProvider) {
+            ObjectProvider<PulsarProducerFactory<?>> producerFactoryProvider,
+            ObjectProvider<PulsarConsumerFactory<?>> consumerFactoryProvider,
+            ObjectProvider<PulsarClient> pulsarClientProvider) {
         ClassLoader classLoader = PulsarReliableMessageNativeAccessAutoConfiguration.class.getClassLoader();
         boolean producerEnabled = ClassUtils.isPresent(PRODUCER_MARKER, classLoader);
         boolean consumerEnabled = ClassUtils.isPresent(CONSUMER_MARKER, classLoader);
@@ -39,7 +40,7 @@ public class PulsarReliableMessageNativeAccessAutoConfiguration {
                 producerEnabled ? (PulsarTemplate<String>) pulsarTemplateProvider.getIfAvailable() : null,
                 producerEnabled ? (PulsarProducerFactory<String>) producerFactoryProvider.getIfAvailable() : null,
                 consumerEnabled ? (PulsarConsumerFactory<String>) consumerFactoryProvider.getIfAvailable() : null,
-                pulsarClientProvider.getIfAvailable()
-        );
+                pulsarClientProvider.getIfAvailable());
     }
+
 }

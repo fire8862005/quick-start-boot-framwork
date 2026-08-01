@@ -18,29 +18,29 @@ import org.dw.cache.api.port.CacheValueLoader;
  */
 public final class CacheLoadExecutor {
 
-	private final ExecutorService executorService;
+    private final ExecutorService executorService;
 
-	public CacheLoadExecutor(ExecutorService executorService) {
-		this.executorService = Objects.requireNonNull(executorService, "回源执行器不能为空");
-	}
+    public CacheLoadExecutor(ExecutorService executorService) {
+        this.executorService = Objects.requireNonNull(executorService, "回源执行器不能为空");
+    }
 
-	public <T> T execute(CacheValueLoader<T> loader, Duration timeout) throws Exception {
-		var future = executorService.submit(loader::load);
-		try {
-			return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
-		}
-		catch (TimeoutException timeoutException) {
-			future.cancel(true);
-			throw timeoutException;
-		}
-		catch (ExecutionException executionException) {
-			Throwable cause = executionException.getCause();
-			if (cause instanceof RuntimeException runtimeException)
-				throw runtimeException;
-			if (cause instanceof Error error)
-				throw error;
-			throw new IllegalStateException("缓存回源执行失败", cause);
-		}
-	}
+    public <T> T execute(CacheValueLoader<T> loader, Duration timeout) throws Exception {
+        var future = executorService.submit(loader::load);
+        try {
+            return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+        }
+        catch (TimeoutException timeoutException) {
+            future.cancel(true);
+            throw timeoutException;
+        }
+        catch (ExecutionException executionException) {
+            Throwable cause = executionException.getCause();
+            if (cause instanceof RuntimeException runtimeException)
+                throw runtimeException;
+            if (cause instanceof Error error)
+                throw error;
+            throw new IllegalStateException("缓存回源执行失败", cause);
+        }
+    }
 
 }

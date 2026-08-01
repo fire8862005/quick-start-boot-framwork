@@ -10,4 +10,5 @@ public class CacheLockException extends QuickCacheException {
     public CacheLockException(String message, Throwable cause, Map<String, Object> context) {
         super("CACHE_LOCK_ERROR", true, message, cause, context);
     }
+
 }

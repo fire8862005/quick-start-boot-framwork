@@ -76,22 +76,22 @@ public class AutoConvertProcessor extends CodegenProcessorSupport {
         }
 
         AnnotationSpec mapperAnnotation = AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapper"))
-                .addMember("componentModel", "$S", "spring")
-                .addMember("unmappedTargetPolicy", "$T.ERROR", ClassName.get("org.mapstruct", "ReportingPolicy"))
-                .build();
+            .addMember("componentModel", "$S", "spring")
+            .addMember("unmappedTargetPolicy", "$T.ERROR", ClassName.get("org.mapstruct", "ReportingPolicy"))
+            .build();
         MethodSpec convertMethod = MethodSpec.methodBuilder("convertTo" + targetElement.getSimpleName())
-                .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
-                .returns(mapperTypeName(targetElement))
-                .addParameter(mapperTypeName(sourceElement), "source")
-                .build();
+            .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+            .returns(mapperTypeName(targetElement))
+            .addParameter(mapperTypeName(sourceElement), "source")
+            .build();
         TypeSpec mapperType = TypeSpec.interfaceBuilder(mapperName)
-                .addModifiers(Modifier.PUBLIC)
-                .addAnnotation(mapperAnnotation)
-                .addMethod(convertMethod)
-                .build();
+            .addModifiers(Modifier.PUBLIC)
+            .addAnnotation(mapperAnnotation)
+            .addMethod(convertMethod)
+            .build();
         JavaFile javaFile = JavaFile.builder(generatedPackage(sourceElement), mapperType)
-                .skipJavaLangImports(true)
-                .build();
+            .skipJavaLangImports(true)
+            .build();
         writeJavaFile(markerElement, javaFile, "生成 MapStruct 转换器失败");
     }
 
@@ -101,4 +101,5 @@ public class AutoConvertProcessor extends CodegenProcessorSupport {
         }
         return ClassName.get(typeElement);
     }
+
 }

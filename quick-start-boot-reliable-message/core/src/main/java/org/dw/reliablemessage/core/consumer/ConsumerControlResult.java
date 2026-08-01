@@ -18,8 +18,8 @@ public record ConsumerControlResult(Status status, String message) {
     }
 
     public enum Status {
-        OK,
-        NOT_FOUND,
-        UNSUPPORTED
+
+        OK, NOT_FOUND, UNSUPPORTED
+
     }
 }

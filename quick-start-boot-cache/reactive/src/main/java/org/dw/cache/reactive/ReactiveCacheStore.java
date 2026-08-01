@@ -11,12 +11,12 @@ import reactor.core.publisher.Mono;
 /** 响应式缓存存储端口。 */
 public interface ReactiveCacheStore {
 
-	String storeName();
+    String storeName();
 
-	Mono<CacheStoreResult> get(String storageKey, CacheValueType<?> valueType);
+    Mono<CacheStoreResult> get(String storageKey, CacheValueType<?> valueType);
 
-	Mono<Void> put(String storageKey, CacheEntry entry, Duration ttl);
+    Mono<Void> put(String storageKey, CacheEntry entry, Duration ttl);
 
-	Mono<Void> evict(String storageKey);
+    Mono<Void> evict(String storageKey);
 
 }

@@ -23,29 +23,29 @@ import org.openjdk.jmh.annotations.Warmup;
 @Fork(1)
 public class SingleFlightContentionBenchmark {
 
-	@Benchmark
-	public SingleFlightBenchmarkSupport.Result sameKeyWave(ContentionState state) {
-		return state.support.runWave();
-	}
+    @Benchmark
+    public SingleFlightBenchmarkSupport.Result sameKeyWave(ContentionState state) {
+        return state.support.runWave();
+    }
 
-	@State(Scope.Benchmark)
-	public static class ContentionState {
+    @State(Scope.Benchmark)
+    public static class ContentionState {
 
-		@Param({ "32" })
-		public int concurrency;
+        @Param({ "32" })
+        public int concurrency;
 
-		private SingleFlightBenchmarkSupport support;
+        private SingleFlightBenchmarkSupport support;
 
-		@Setup
-		public void setUp() {
-			support = new SingleFlightBenchmarkSupport(concurrency);
-		}
+        @Setup
+        public void setUp() {
+            support = new SingleFlightBenchmarkSupport(concurrency);
+        }
 
-		@TearDown
-		public void tearDown() {
-			support.close();
-		}
+        @TearDown
+        public void tearDown() {
+            support.close();
+        }
 
-	}
+    }
 
 }

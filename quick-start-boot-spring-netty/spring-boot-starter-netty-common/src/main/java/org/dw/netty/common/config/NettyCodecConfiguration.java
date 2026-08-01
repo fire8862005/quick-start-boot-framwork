@@ -22,9 +22,7 @@ import io.netty.util.CharsetUtil;
 /**
  * Netty编解码器自动配置类
  * <p>
- * 负责按当前协议装配编解码器：
- * - `string`：行帧 + 字符串解码/编码 + Message 映射
- * - `json`：长度字段帧 + JSON 序列化/反序列化
+ * 负责按当前协议装配编解码器： - `string`：行帧 + 字符串解码/编码 + Message 映射 - `json`：长度字段帧 + JSON 序列化/反序列化
  * 其他协议的编解码器由各自协议定义在 core 层继续补齐。
  */
 @Configuration
@@ -72,17 +70,16 @@ public class NettyCodecConfiguration {
     public StringDecoder stringLineDecoder() {
         return new StringDecoder(CharsetUtil.UTF_8);
     }
-    
+
     /**
      * 创建JSON到消息解码器
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.JSON)
-    public JsonToMessageDecoder jsonToMessageDecoder(
-            ObjectMapper objectMapper,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public JsonToMessageDecoder jsonToMessageDecoder(ObjectMapper objectMapper,
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
         // 统一复用全局 ObjectMapper，避免 Netty JSON 链路和 Spring MVC JSON 链路出现两套规则。
         return new JsonToMessageDecoder(objectMapper, nettyRuntimeMetricsRecorder);
     }
@@ -96,7 +93,7 @@ public class NettyCodecConfiguration {
     public MessageToJsonEncoder messageToJsonEncoder(ObjectMapper objectMapper) {
         return new MessageToJsonEncoder(objectMapper);
     }
-    
+
     /**
      * 创建消息到字符串编码器
      */
@@ -107,17 +104,16 @@ public class NettyCodecConfiguration {
         // 目前 string 协议仍借助 ObjectMapper 做对象到字符串的兜底转换。
         return new MessageToStringEncoder(objectMapper);
     }
-    
+
     /**
      * 创建字符串到消息解码器
      */
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnNettyProtocol(ProtocolNames.STRING)
-    public StringToMessageDecoder stringToMessageDecoder(
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public StringToMessageDecoder stringToMessageDecoder(@org.springframework.beans.factory.annotation.Autowired(
+            required = false) NettyMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new StringToMessageDecoder(nettyRuntimeMetricsRecorder);
     }
 
-} 
+}

@@ -62,4 +62,5 @@ class SampleChatApplicationServiceTest {
         assertThat(replyPlan.getResponseMessage().isSuccess()).isFalse();
         assertThat(replyPlan.getResponseMessage().getMessage()).isEqualTo("参数错误: 目标用户不在线");
     }
+
 }

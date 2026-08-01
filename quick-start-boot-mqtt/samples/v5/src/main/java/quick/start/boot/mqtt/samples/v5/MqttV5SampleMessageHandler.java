@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV5SampleMessageHandler implements MqttV5ProtocolMessageHandler<MqttV5SampleMessage> {
+
     private final MqttV5SampleState state;
 
     public MqttV5SampleMessageHandler(MqttV5SampleState state) {
@@ -24,4 +25,5 @@ public class MqttV5SampleMessageHandler implements MqttV5ProtocolMessageHandler<
     public void handle(MqttV5SampleMessage payload, MqttV5InboundEnvelope envelope) {
         state.record(payload, envelope);
     }
+
 }

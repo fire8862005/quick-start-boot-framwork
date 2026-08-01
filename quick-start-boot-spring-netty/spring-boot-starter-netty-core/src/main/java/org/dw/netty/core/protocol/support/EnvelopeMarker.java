@@ -5,5 +5,7 @@ import org.dw.quickstart.boot.codegen.annotation.GenerateProtobufPayloadExtracto
 
 @GenerateProtobufPayloadExtractor(MessageProto.MessageEnvelope.class)
 public final class EnvelopeMarker {
+
     // 仅用于触发编译期生成 payload 提取器。
+
 }

@@ -9,8 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例响应分发服务。
  * <p>
- * 负责将 Sample 业务层生成的响应投递方案转换为具体的 Netty 发送动作，
- * 让消息处理器只保留最薄的一层接入适配职责。
+ * 负责将 Sample 业务层生成的响应投递方案转换为具体的 Netty 发送动作， 让消息处理器只保留最薄的一层接入适配职责。
  */
 @Slf4j
 @Service
@@ -46,4 +45,5 @@ public class SampleReplyDispatchService {
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
+
 }

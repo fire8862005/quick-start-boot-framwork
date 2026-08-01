@@ -7,13 +7,8 @@ import java.util.List;
 /**
  * 时延统计。
  */
-public record ReliableMessageLatencyMetrics(
-        double meanMillis,
-        double p50Millis,
-        double p95Millis,
-        double p99Millis,
-        double maxMillis
-) {
+public record ReliableMessageLatencyMetrics(double meanMillis, double p50Millis, double p95Millis, double p99Millis,
+        double maxMillis) {
 
     public static ReliableMessageLatencyMetrics fromNanos(List<Long> latenciesNanos) {
         if (latenciesNanos.isEmpty()) {
@@ -22,13 +17,8 @@ public record ReliableMessageLatencyMetrics(
         List<Long> sorted = new ArrayList<>(latenciesNanos);
         Collections.sort(sorted);
         double meanMillis = sorted.stream().mapToDouble(value -> value / 1_000_000D).average().orElse(0D);
-        return new ReliableMessageLatencyMetrics(
-                meanMillis,
-                percentile(sorted, 0.50D),
-                percentile(sorted, 0.95D),
-                percentile(sorted, 0.99D),
-                sorted.get(sorted.size() - 1) / 1_000_000D
-        );
+        return new ReliableMessageLatencyMetrics(meanMillis, percentile(sorted, 0.50D), percentile(sorted, 0.95D),
+                percentile(sorted, 0.99D), sorted.get(sorted.size() - 1) / 1_000_000D);
     }
 
     private static double percentile(List<Long> sortedLatencies, double percentile) {

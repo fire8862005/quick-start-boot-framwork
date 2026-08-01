@@ -12,6 +12,7 @@ import org.dw.mqtt.v5.model.MqttV5InboundEnvelope;
  * MQTT V5 入站载荷与主题白名单校验拦截器。
  */
 public class MqttV5PayloadValidationInterceptor implements MqttV5InboundInterceptor {
+
     private final MqttV5Properties properties;
 
     public MqttV5PayloadValidationInterceptor(MqttV5Properties properties) {
@@ -26,14 +27,21 @@ public class MqttV5PayloadValidationInterceptor implements MqttV5InboundIntercep
     @Override
     public MqttV5InboundEnvelope intercept(MqttV5InboundEnvelope envelope) {
         if (envelope.payload().length > properties.getInbound().getMaxPayloadSize()) {
-            throw new MqttException("MQTT_V5_PAYLOAD_TOO_LARGE", MqttExceptionCategory.PROTOCOL, false, "MQTT V5 消息载荷超过最大限制", null, Map.of("topic", envelope.topic(), "payloadSize", envelope.payload().length));
+            throw new MqttException("MQTT_V5_PAYLOAD_TOO_LARGE", MqttExceptionCategory.PROTOCOL, false,
+                    "MQTT V5 消息载荷超过最大限制", null,
+                    Map.of("topic", envelope.topic(), "payloadSize", envelope.payload().length));
         }
         if (!properties.getInbound().getAllowedTopicPatterns().isEmpty()) {
-            boolean matched = properties.getInbound().getAllowedTopicPatterns().stream().anyMatch(pattern -> MqttTopicPatternMatcher.matches(envelope.topic(), pattern));
+            boolean matched = properties.getInbound()
+                .getAllowedTopicPatterns()
+                .stream()
+                .anyMatch(pattern -> MqttTopicPatternMatcher.matches(envelope.topic(), pattern));
             if (!matched) {
-                throw new MqttException("MQTT_V5_TOPIC_NOT_ALLOWED", MqttExceptionCategory.PROTOCOL, false, "MQTT V5 主题未通过白名单校验", null, Map.of("topic", envelope.topic()));
+                throw new MqttException("MQTT_V5_TOPIC_NOT_ALLOWED", MqttExceptionCategory.PROTOCOL, false,
+                        "MQTT V5 主题未通过白名单校验", null, Map.of("topic", envelope.topic()));
             }
         }
         return envelope;
     }
+
 }

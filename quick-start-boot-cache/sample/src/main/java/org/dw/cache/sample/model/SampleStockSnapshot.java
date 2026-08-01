@@ -7,9 +7,5 @@ import java.time.Instant;
  * <p>
  * 用于演示编程式 {@code QuickCacheGateway} 以及版本化键策略。
  */
-public record SampleStockSnapshot(
-        Long skuId,
-        Integer stock,
-        String source,
-        Instant refreshedAt) {
+public record SampleStockSnapshot(Long skuId, Integer stock, String source, Instant refreshedAt) {
 }

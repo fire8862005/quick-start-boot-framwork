@@ -25,8 +25,11 @@ import io.netty.channel.embedded.EmbeddedChannel;
 public class MessageDispatchServiceBenchmark {
 
     private MessageDispatchService messageDispatchService;
+
     private ChannelHandlerContext channelHandlerContext;
+
     private BenchmarkDispatchMessage benchmarkDispatchMessage;
+
     private EmbeddedChannel embeddedChannel;
 
     @Setup
@@ -49,5 +52,7 @@ public class MessageDispatchServiceBenchmark {
     }
 
     private static final class BenchmarkDispatchMessage extends org.dw.netty.api.message.AbstractMessage {
+
     }
+
 }

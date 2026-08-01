@@ -14,7 +14,6 @@ public interface PulsarReliableMessageOperations {
 
     /**
      * 按 Pulsar 发布规格同步发送。
-     *
      * @param publishSpec Pulsar 发布规格
      * @return 发送结果
      */
@@ -22,9 +21,9 @@ public interface PulsarReliableMessageOperations {
 
     /**
      * 按 Pulsar 发布规格异步发送。
-     *
      * @param publishSpec Pulsar 发布规格
      * @return 异步发送结果
      */
     CompletableFuture<ReliableMessageSendResult> sendAsync(PulsarPublishSpec<?> publishSpec);
+
 }

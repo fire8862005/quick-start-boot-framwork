@@ -31,11 +31,11 @@ class MongoReliableMessageStoreAutoConfigurationTest {
 
         assertThat(stateStore).isInstanceOf(MongoConsumerStateStore.class);
         assertThat(ReflectionTestUtils.getField(stateStore, "retryHandoffStrategy"))
-                .isInstanceOf(RecoverableConsumerRetryHandoffStrategy.class);
+            .isInstanceOf(RecoverableConsumerRetryHandoffStrategy.class);
         assertThat(ReflectionTestUtils.getField(stateStore, "parkedReplayCompletionStrategy"))
-                .isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
+            .isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
         assertThat(output).contains("retry handoff strategy: recoverable")
-                .contains("does not require Mongo transaction");
+            .contains("does not require Mongo transaction");
     }
 
     @Test
@@ -48,11 +48,11 @@ class MongoReliableMessageStoreAutoConfigurationTest {
 
         assertThat(stateStore).isInstanceOf(MongoConsumerStateStore.class);
         assertThat(ReflectionTestUtils.getField(stateStore, "retryHandoffStrategy"))
-                .isInstanceOf(TransactionalConsumerRetryHandoffStrategy.class);
+            .isInstanceOf(TransactionalConsumerRetryHandoffStrategy.class);
         assertThat(ReflectionTestUtils.getField(stateStore, "parkedReplayCompletionStrategy"))
-                .isInstanceOf(TransactionalConsumerParkedReplayCompletionStrategy.class);
+            .isInstanceOf(TransactionalConsumerParkedReplayCompletionStrategy.class);
         assertThat(output).contains("Mongo consistency mode: transactional")
-                .contains("requires Mongo replica set or sharded cluster transaction support");
+            .contains("requires Mongo replica set or sharded cluster transaction support");
     }
 
     @Test
@@ -65,10 +65,11 @@ class MongoReliableMessageStoreAutoConfigurationTest {
 
         assertThat(stateStore).isInstanceOf(MongoConsumerStateStore.class);
         assertThat(ReflectionTestUtils.getField(stateStore, "retryHandoffStrategy"))
-                .isInstanceOf(TransactionalConsumerRetryHandoffStrategy.class);
+            .isInstanceOf(TransactionalConsumerRetryHandoffStrategy.class);
         assertThat(ReflectionTestUtils.getField(stateStore, "parkedReplayCompletionStrategy"))
-                .isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
+            .isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
         assertThat(output).contains("retry handoff strategy: transactional")
-                .contains("requires Mongo replica set or sharded cluster transaction support");
+            .contains("requires Mongo replica set or sharded cluster transaction support");
     }
+
 }

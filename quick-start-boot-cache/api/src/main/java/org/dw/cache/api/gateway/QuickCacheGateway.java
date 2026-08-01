@@ -32,4 +32,5 @@ public interface QuickCacheGateway {
      * 删除缓存。
      */
     void evict(QuickCacheEvictRequest request);
+
 }

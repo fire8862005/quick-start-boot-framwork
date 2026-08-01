@@ -40,7 +40,6 @@ public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
      * 解码方法
      * <p>
      * 将String解码为StringMessage对象
-     *
      * @param ctx 通道处理上下文
      * @param msg 输入的String
      * @param out 输出列表，解码后的消息将被添加到这个列表
@@ -56,15 +55,11 @@ public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
         StringMessage message = new StringMessage(msg);
 
         if (log.isDebugEnabled()) {
-            log.debug("解码字符串消息: [连接={}, 长度={}]",
-                    connectionId, msg.length());
+            log.debug("解码字符串消息: [连接={}, 长度={}]", connectionId, msg.length());
         }
         if (nettyRuntimeMetricsRecorder != null) {
-            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
-                    ProtocolNames.STRING,
-                    StringMessage.class.getSimpleName(),
-                    System.nanoTime() - startNanos,
-                    TimeUnit.NANOSECONDS);
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(ProtocolNames.STRING,
+                    StringMessage.class.getSimpleName(), System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
         }
 
         // 添加到输出列表
@@ -73,7 +68,6 @@ public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -84,4 +78,5 @@ public class StringToMessageDecoder extends MessageToMessageDecoder<String> {
         });
         ctx.fireExceptionCaught(cause);
     }
-} 
+
+}

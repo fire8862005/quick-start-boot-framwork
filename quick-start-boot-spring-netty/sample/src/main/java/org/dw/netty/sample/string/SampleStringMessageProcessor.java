@@ -27,4 +27,5 @@ public class SampleStringMessageProcessor extends AbstractCommandProcessor<Strin
         sampleStringProtocolRecorder.record(message);
         log.info("收到 string 协议业务消息: content={}", message.getContent());
     }
+
 }

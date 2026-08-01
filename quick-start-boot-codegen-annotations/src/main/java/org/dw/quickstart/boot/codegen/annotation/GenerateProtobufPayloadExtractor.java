@@ -18,4 +18,5 @@ public @interface GenerateProtobufPayloadExtractor {
      * 包含 oneof payload 字段的 protobuf envelope 类型。
      */
     Class<?> value();
+
 }

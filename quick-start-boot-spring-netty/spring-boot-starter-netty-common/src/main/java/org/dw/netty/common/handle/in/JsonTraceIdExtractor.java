@@ -24,4 +24,5 @@ public class JsonTraceIdExtractor extends AbstractTraceContextHandler {
         }
         throw new IllegalStateException("Expected Message, but got: " + msg.getClass());
     }
+
 }

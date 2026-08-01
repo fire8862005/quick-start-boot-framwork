@@ -23,4 +23,5 @@ public class BenchmarkMessageHandler implements ReliableMessageHandler<Benchmark
             messageTracker.recordHandled(payload);
         }
     }
+
 }

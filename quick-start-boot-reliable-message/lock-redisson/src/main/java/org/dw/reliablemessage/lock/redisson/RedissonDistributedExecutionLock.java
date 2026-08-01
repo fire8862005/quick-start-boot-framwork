@@ -24,7 +24,8 @@ public class RedissonDistributedExecutionLock implements DistributedExecutionLoc
         try {
             RLock lock = redissonClient.getLock(lockName);
             return lock.tryLock(waitMillis, leaseMillis, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
             return false;
         }
@@ -49,4 +50,5 @@ public class RedissonDistributedExecutionLock implements DistributedExecutionLoc
             lock.unlock();
         }
     }
+
 }

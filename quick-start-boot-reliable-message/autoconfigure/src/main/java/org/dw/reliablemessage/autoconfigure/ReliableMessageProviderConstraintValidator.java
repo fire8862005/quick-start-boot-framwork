@@ -14,9 +14,8 @@ import org.springframework.util.StringUtils;
 /**
  * provider 约束校验器。
  * <p>
- * 当前框架约束同一应用至多接入一个 reliable-message provider。
- * 这里仅检查 reliable-message 自己的 transport SPI Bean，不扫描 KafkaTemplate、RabbitTemplate
- * 等底层基础设施，避免业务自用 MQ 客户端导致 provider 误判。
+ * 当前框架约束同一应用至多接入一个 reliable-message provider。 这里仅检查 reliable-message 自己的 transport SPI
+ * Bean，不扫描 KafkaTemplate、RabbitTemplate 等底层基础设施，避免业务自用 MQ 客户端导致 provider 误判。
  */
 public class ReliableMessageProviderConstraintValidator implements SmartInitializingSingleton {
 
@@ -38,11 +37,11 @@ public class ReliableMessageProviderConstraintValidator implements SmartInitiali
     private Set<String> detectActiveProviders() {
         Set<String> activeProviders = new LinkedHashSet<>();
         applicationContext.getBeansOfType(MessageTransportSender.class, false, false)
-                .values()
-                .forEach(sender -> addProvider(activeProviders, sender.provider()));
+            .values()
+            .forEach(sender -> addProvider(activeProviders, sender.provider()));
         applicationContext.getBeansOfType(MessageTransportConsumerBinder.class, false, false)
-                .values()
-                .forEach(binder -> addProvider(activeProviders, binder.provider()));
+            .values()
+            .forEach(binder -> addProvider(activeProviders, binder.provider()));
         return activeProviders;
     }
 
@@ -52,4 +51,5 @@ public class ReliableMessageProviderConstraintValidator implements SmartInitiali
         }
         activeProviders.add(provider.trim());
     }
+
 }

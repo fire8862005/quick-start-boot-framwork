@@ -25,6 +25,7 @@ import org.springframework.util.ReflectionUtils;
 public class QuickCacheAspect {
 
     private static final ThreadLocal<Boolean> CACHE_BYPASS = new ThreadLocal<>();
+
     private final CacheOperationExecutor cacheOperationExecutor;
 
     public QuickCacheAspect(CacheOperationExecutor cacheOperationExecutor) {
@@ -38,9 +39,7 @@ public class QuickCacheAspect {
             return joinPoint.proceed();
         }
         Method method = resolveMethod(joinPoint);
-        return cacheOperationExecutor.executeCacheable(method,
-                joinPoint.getArgs(),
-                joinPoint::proceed,
+        return cacheOperationExecutor.executeCacheable(method, joinPoint.getArgs(), joinPoint::proceed,
                 buildRefreshCallback(joinPoint, method));
     }
 
@@ -65,7 +64,8 @@ public class QuickCacheAspect {
         return AopUtils.getMostSpecificMethod(interfaceMethod, joinPoint.getTarget().getClass());
     }
 
-    private CacheOperationExecutor.InvocationCallback buildRefreshCallback(ProceedingJoinPoint joinPoint, Method targetMethod) {
+    private CacheOperationExecutor.InvocationCallback buildRefreshCallback(ProceedingJoinPoint joinPoint,
+            Method targetMethod) {
         Object proxy = joinPoint.getThis();
         Method invocableMethod = AopUtils.selectInvocableMethod(targetMethod, proxy.getClass());
         Object[] args = joinPoint.getArgs().clone();
@@ -75,7 +75,8 @@ public class QuickCacheAspect {
             CACHE_BYPASS.set(true);
             try {
                 return invocableMethod.invoke(proxy, args);
-            } catch (InvocationTargetException invocationTargetException) {
+            }
+            catch (InvocationTargetException invocationTargetException) {
                 Throwable targetException = invocationTargetException.getTargetException();
                 if (targetException instanceof Exception exception) {
                     throw exception;
@@ -84,9 +85,11 @@ public class QuickCacheAspect {
                     throw error;
                 }
                 throw new IllegalStateException(targetException);
-            } finally {
+            }
+            finally {
                 CACHE_BYPASS.remove();
             }
         };
     }
+
 }

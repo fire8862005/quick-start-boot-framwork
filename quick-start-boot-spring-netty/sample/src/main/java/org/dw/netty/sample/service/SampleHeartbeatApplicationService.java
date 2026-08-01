@@ -12,8 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例心跳应用服务。
  * <p>
- * 负责承接 Sample 心跳消息对应的客户端状态刷新、clientId 绑定和回包策略，
- * 让处理器只负责读取连接上下文并执行最终发送。
+ * 负责承接 Sample 心跳消息对应的客户端状态刷新、clientId 绑定和回包策略， 让处理器只负责读取连接上下文并执行最终发送。
  */
 @Slf4j
 @Service
@@ -21,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 public class SampleHeartbeatApplicationService {
 
     private final SampleClientStateService sampleClientStateService;
+
     private final SampleSessionService sampleSessionService;
 
     /**
@@ -31,14 +31,12 @@ public class SampleHeartbeatApplicationService {
         try {
             updateClientState(message);
             aliasBound = bindClientAlias(message, connectionId);
-            return buildReplyPlan(message, aliasBound, ResponseMessage.success(
-                    Map.of(
-                            "messageId", message.getId(),
-                            "timestamp", System.currentTimeMillis(),
-                            "serverTime", System.currentTimeMillis(),
-                            "status", "alive"),
-                    message.getId()));
-        } catch (Exception e) {
+            return buildReplyPlan(message, aliasBound,
+                    ResponseMessage.success(Map.of("messageId", message.getId(), "timestamp",
+                            System.currentTimeMillis(), "serverTime", System.currentTimeMillis(), "status", "alive"),
+                            message.getId()));
+        }
+        catch (Exception e) {
             log.error("处理示例心跳消息失败", e);
             return buildReplyPlan(message, aliasBound,
                     ResponseMessage.error("400", "处理心跳失败: " + e.getMessage(), getRequestId(message)));
@@ -66,7 +64,8 @@ public class SampleHeartbeatApplicationService {
         return sampleSessionService.bindClientConnection(message.getClientId(), connectionId);
     }
 
-    private SampleReplyPlan buildReplyPlan(HeartbeatMessage message, boolean aliasBound, ResponseMessage responseMessage) {
+    private SampleReplyPlan buildReplyPlan(HeartbeatMessage message, boolean aliasBound,
+            ResponseMessage responseMessage) {
         if (aliasBound && message != null && hasText(message.getClientId())) {
             return SampleReplyPlan.clientAlias(message.getClientId(), responseMessage);
         }
@@ -80,4 +79,5 @@ public class SampleHeartbeatApplicationService {
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
+
 }

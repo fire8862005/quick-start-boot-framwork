@@ -15,6 +15,7 @@ import org.springframework.context.event.EventListener;
 public class QuickCacheMetricsListener {
 
     private final MeterRegistry meterRegistry;
+
     private final Map<String, Counter> counters = new ConcurrentHashMap<>();
 
     public QuickCacheMetricsListener(MeterRegistry meterRegistry) {
@@ -26,11 +27,14 @@ public class QuickCacheMetricsListener {
         String cacheName = event.cacheKey() == null ? "unknown" : event.cacheKey().cacheName();
         String store = event.storeName() == null ? "none" : event.storeName();
         String key = event.type().name() + ":" + cacheName + ":" + store;
-        counters.computeIfAbsent(key, ignored -> Counter.builder("quick.cache.events")
-                .tag("type", event.type().name().toLowerCase())
-                .tag("cache", cacheName)
-                .tag("store", store)
-                .register(meterRegistry))
-                .increment();
+        counters
+            .computeIfAbsent(key,
+                    ignored -> Counter.builder("quick.cache.events")
+                        .tag("type", event.type().name().toLowerCase())
+                        .tag("cache", cacheName)
+                        .tag("store", store)
+                        .register(meterRegistry))
+            .increment();
     }
+
 }

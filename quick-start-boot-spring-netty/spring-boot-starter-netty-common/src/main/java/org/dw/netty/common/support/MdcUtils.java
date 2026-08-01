@@ -14,6 +14,7 @@ import io.netty.util.AttributeKey;
 public final class MdcUtils {
 
     private static final String TRACE_ID_KEY = ChannelAttributes.TRACE_ID.name();
+
     private static final String CONNECTION_ID_KEY = ChannelAttributes.CONNECTION_ID.name();
 
     private MdcUtils() {
@@ -22,8 +23,7 @@ public final class MdcUtils {
 
     /**
      * 在当前线程 MDC 中注入连接上下文，并执行操作
-     *
-     * @param ctx    ChannelHandlerContext（用于获取 Channel Attributes）
+     * @param ctx ChannelHandlerContext（用于获取 Channel Attributes）
      * @param action 要执行的操作（通常是日志记录或业务逻辑）
      */
     public static void withConnectionContext(ChannelHandlerContext ctx, Runnable action) {
@@ -35,12 +35,14 @@ public final class MdcUtils {
                 closeables.add(MDC.putCloseable(CONNECTION_ID_KEY, connId));
             }
             action.run();
-        } finally {
+        }
+        finally {
             closeables.forEach(c -> {
                 try {
                     c.close();
                     // 使用异步线程时再开启
-                } catch (Exception ignored) {
+                }
+                catch (Exception ignored) {
                     // 忽略清理异常，避免掩盖主逻辑异常
                 }
             });
@@ -49,8 +51,7 @@ public final class MdcUtils {
 
     /**
      * 在当前线程 MDC 中注入连接上下文，并执行操作
-     *
-     * @param ctx    ChannelHandlerContext（用于获取 Channel Attributes）
+     * @param ctx ChannelHandlerContext（用于获取 Channel Attributes）
      * @param action 要执行的操作（通常是日志记录或业务逻辑）
      */
     public static void withTraceContext(ChannelHandlerContext ctx, Runnable action) {
@@ -64,13 +65,15 @@ public final class MdcUtils {
                 // TTLContext.put(TRACE_ID_KEY, traceId);
             }
             action.run();
-        } finally {
+        }
+        finally {
             closeables.forEach(c -> {
                 try {
                     c.close();
                     // 使用异步线程时再开启
                     // TTLContext.remove(TRACE_ID_KEY);
-                } catch (Exception ignored) {
+                }
+                catch (Exception ignored) {
                     // 忽略清理异常，避免掩盖主逻辑异常
                 }
             });
@@ -89,11 +92,13 @@ public final class MdcUtils {
                 closeables.add(MDC.putCloseable(CONNECTION_ID_KEY, connId));
             }
             return supplier.get();
-        } finally {
+        }
+        finally {
             closeables.forEach(c -> {
                 try {
                     c.close();
-                } catch (Exception ignored) {
+                }
+                catch (Exception ignored) {
                 }
             });
         }
@@ -113,13 +118,15 @@ public final class MdcUtils {
                 // TTLContext.put(TRACE_ID_KEY, traceId);
             }
             return supplier.get();
-        } finally {
+        }
+        finally {
             closeables.forEach(c -> {
                 try {
                     c.close();
                     // 使用异步线程时再开启
                     // TTLContext.remove(TRACE_ID_KEY);
-                } catch (Exception ignored) {
+                }
+                catch (Exception ignored) {
                 }
             });
         }
@@ -127,8 +134,7 @@ public final class MdcUtils {
 
     /**
      * 在当前线程 MDC 中注入连接上下文，并执行操作
-     *
-     * @param ctx    ChannelHandlerContext（用于获取 Channel Attributes）
+     * @param ctx ChannelHandlerContext（用于获取 Channel Attributes）
      * @param action 要执行的操作（通常是日志记录或业务逻辑）
      */
     public static void withContext(ChannelHandlerContext ctx, Runnable action) {
@@ -144,12 +150,14 @@ public final class MdcUtils {
                 closeables.add(MDC.putCloseable(TRACE_ID_KEY, traceId));
             }
             action.run();
-        } finally {
+        }
+        finally {
             closeables.forEach(c -> {
                 try {
                     c.close();
                     // 使用异步线程时再开启
-                } catch (Exception ignored) {
+                }
+                catch (Exception ignored) {
                     // 忽略清理异常，避免掩盖主逻辑异常
                 }
             });
@@ -175,13 +183,15 @@ public final class MdcUtils {
                 // TTLContext.put(TRACE_ID_KEY, traceId);
             }
             return supplier.get();
-        } finally {
+        }
+        finally {
             closeables.forEach(c -> {
                 try {
                     c.close();
                     // 使用异步线程时再开启
                     // TTLContext.remove(TRACE_ID_KEY);
-                } catch (Exception ignored) {
+                }
+                catch (Exception ignored) {
                 }
             });
         }

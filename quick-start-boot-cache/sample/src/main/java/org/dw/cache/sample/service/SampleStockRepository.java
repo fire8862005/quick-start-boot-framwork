@@ -17,7 +17,9 @@ import org.springframework.stereotype.Component;
 public class SampleStockRepository {
 
     private final ConcurrentHashMap<Long, Integer> stocks = new ConcurrentHashMap<>();
+
     private final AtomicInteger loadCount = new AtomicInteger();
+
     private final AtomicInteger saveCount = new AtomicInteger();
 
     public SampleStockRepository() {
@@ -45,10 +47,7 @@ public class SampleStockRepository {
     }
 
     public Map<String, Object> stats() {
-        return Map.of(
-                "loadCount", loadCount.get(),
-                "saveCount", saveCount.get(),
-                "knownStocks", stocks.size());
+        return Map.of("loadCount", loadCount.get(), "saveCount", saveCount.get(), "knownStocks", stocks.size());
     }
 
     /**
@@ -61,4 +60,5 @@ public class SampleStockRepository {
         loadCount.set(0);
         saveCount.set(0);
     }
+
 }

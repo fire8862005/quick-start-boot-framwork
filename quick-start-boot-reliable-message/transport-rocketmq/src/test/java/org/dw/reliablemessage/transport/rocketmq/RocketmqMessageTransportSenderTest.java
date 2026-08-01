@@ -43,21 +43,12 @@ class RocketmqMessageTransportSenderTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         doAnswer(invocation -> {
             SendCallback callback = invocation.getArgument(1);
-            callback.onSuccess(new SendResult(
-                    SendStatus.SEND_OK,
-                    "msg-1",
-                    "offset-msg-1",
-                    new MessageQueue("demo-topic", "broker-a", 2),
-                    9L
-            ));
+            callback.onSuccess(new SendResult(SendStatus.SEND_OK, "msg-1", "offset-msg-1",
+                    new MessageQueue("demo-topic", "broker-a", 2), 9L));
             return null;
         }).when(producer).send(any(Message.class), any(SendCallback.class));
-        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(
-                template,
-                digestGenerator,
-                List.of(),
-                ReliableMessageTraceContextBridge.NO_OP
-        );
+        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(template, digestGenerator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
         ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic&tag=order-paid",
                 "TYPE", "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
@@ -70,7 +61,8 @@ class RocketmqMessageTransportSenderTest {
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(producer).send(messageCaptor.capture(), any(SendCallback.class));
         assertThat(messageCaptor.getValue().getBody()).isEqualTo("{\"demo\":true}".getBytes(StandardCharsets.UTF_8));
-        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageAttributeKeys.DIGEST.name())).isEqualTo("digest-a");
+        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageAttributeKeys.DIGEST.name()))
+            .isEqualTo("digest-a");
     }
 
     @Test
@@ -82,23 +74,15 @@ class RocketmqMessageTransportSenderTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         doAnswer(invocation -> {
             SendCallback callback = invocation.getArgument(3);
-            callback.onSuccess(new SendResult(
-                    SendStatus.SEND_OK,
-                    "msg-1",
-                    "offset-msg-1",
-                    new MessageQueue("demo-topic", "broker-a", 0),
-                    3L
-            ));
+            callback.onSuccess(new SendResult(SendStatus.SEND_OK, "msg-1", "offset-msg-1",
+                    new MessageQueue("demo-topic", "broker-a", 0), 3L));
             return null;
         }).when(producer).send(any(Message.class), any(), eq("group-a"), any(SendCallback.class));
-        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(
-                template,
-                digestGenerator,
-                List.of(),
-                ReliableMessageTraceContextBridge.NO_OP
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic&tag=order-paid&messageGroup=group-a",
-                "TYPE", "DEFAULT", "key-a", "payload");
+        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(template, digestGenerator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rocketmq://destination?topic=demo-topic&tag=order-paid&messageGroup=group-a", "TYPE", "DEFAULT",
+                "key-a", "payload");
         message.setDigest("digest-a");
 
         sender.send(message).join();
@@ -115,24 +99,15 @@ class RocketmqMessageTransportSenderTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         doAnswer(invocation -> {
             SendCallback callback = invocation.getArgument(1);
-            callback.onSuccess(new SendResult(
-                    SendStatus.SEND_OK,
-                    "msg-1",
-                    "offset-msg-1",
-                    new MessageQueue("demo-topic", "broker-a", 1),
-                    1L
-            ));
+            callback.onSuccess(new SendResult(SendStatus.SEND_OK, "msg-1", "offset-msg-1",
+                    new MessageQueue("demo-topic", "broker-a", 1), 1L));
             return null;
         }).when(producer).send(any(Message.class), any(SendCallback.class));
         RocketmqProducerMessageHook hook = (mqMessage, source) -> mqMessage.putUserProperty("x-custom", "yes");
-        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(
-                template,
-                digestGenerator,
-                List.of(hook),
-                ReliableMessageTraceContextBridge.NO_OP
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic",
-                "TYPE", "DEFAULT", "key-a", "payload");
+        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(template, digestGenerator,
+                List.of(hook), ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic", "TYPE",
+                "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
         sender.send(message).join();
@@ -151,45 +126,37 @@ class RocketmqMessageTransportSenderTest {
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         doAnswer(invocation -> {
             SendCallback callback = invocation.getArgument(1);
-            callback.onSuccess(new SendResult(
-                    SendStatus.SEND_OK,
-                    "msg-1",
-                    "offset-msg-1",
-                    new MessageQueue("demo-topic", "broker-a", 1),
-                    1L
-            ));
+            callback.onSuccess(new SendResult(SendStatus.SEND_OK, "msg-1", "offset-msg-1",
+                    new MessageQueue("demo-topic", "broker-a", 1), 1L));
             return null;
         }).when(producer).send(any(Message.class), any(SendCallback.class));
         ReliableMessageTraceContextBridge traceContextBridge = new ReliableMessageTraceContextBridge() {
             @Override
             public java.util.Map<String, String> captureCurrentContext() {
-                return java.util.Map.of(
-                        ReliableMessageTraceLogKeys.TRACE_PARENT, "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
-                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rocket"
-                );
+                return java.util.Map.of(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                        "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
+                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rocket");
             }
         };
-        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(
-                template,
-                digestGenerator,
+        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(template, digestGenerator,
                 List.of((mqMessage, source) -> {
                     mqMessage.putUserProperty(ReliableMessageAttributeKeys.DIGEST.name(), "tampered");
                     mqMessage.putUserProperty(ReliableMessageTraceLogKeys.TRACE_PARENT, "tampered-trace");
-                }),
-                traceContextBridge
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic",
-                "TYPE", "DEFAULT", "key-a", "payload");
+                }), traceContextBridge);
+        ReliableMessage<String> message = ReliableMessage.of("rocketmq://destination?topic=demo-topic", "TYPE",
+                "DEFAULT", "key-a", "payload");
         message.setDigest("digest-a");
 
         sender.send(message).join();
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(producer).send(messageCaptor.capture(), any(SendCallback.class));
-        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageAttributeKeys.DIGEST.name())).isEqualTo("digest-a");
+        assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageAttributeKeys.DIGEST.name()))
+            .isEqualTo("digest-a");
         assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageTraceLogKeys.TRACE_PARENT))
-                .isEqualTo("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
+            .isEqualTo("00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01");
         assertThat(messageCaptor.getValue().getUserProperty(ReliableMessageTraceLogKeys.TRACE_STATE))
-                .isEqualTo("vendor=rocket");
+            .isEqualTo("vendor=rocket");
     }
+
 }

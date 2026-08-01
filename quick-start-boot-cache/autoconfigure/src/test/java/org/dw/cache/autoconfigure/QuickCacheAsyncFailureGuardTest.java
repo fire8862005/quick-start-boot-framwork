@@ -21,9 +21,9 @@ class QuickCacheAsyncFailureGuardTest {
     private final RecordingGuard recordingGuard = new RecordingGuard();
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-            .withUserConfiguration(FailureConfiguration.class)
-            .withBean(CacheGuard.class, () -> recordingGuard);
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(FailureConfiguration.class)
+        .withBean(CacheGuard.class, () -> recordingGuard);
 
     @Test
     void shouldReportFailureWhenCompletionStageCompletesExceptionally() {
@@ -32,7 +32,8 @@ class QuickCacheAsyncFailureGuardTest {
 
             try {
                 service.fail("42").toCompletableFuture().join();
-            } catch (CompletionException ignored) {
+            }
+            catch (CompletionException ignored) {
             }
 
             assertThat(recordingGuard.failureCount).isEqualTo(1);
@@ -47,6 +48,7 @@ class QuickCacheAsyncFailureGuardTest {
         FailingAsyncService failingAsyncService() {
             return new FailingAsyncService();
         }
+
     }
 
     @QuickCacheConfig(cacheName = "async-failure")
@@ -56,10 +58,13 @@ class QuickCacheAsyncFailureGuardTest {
         public CompletionStage<String> fail(String id) {
             return CompletableFuture.failedStage(new IllegalStateException("boom"));
         }
+
     }
 
     static class RecordingGuard implements CacheGuard {
+
         private int successCount;
+
         private int failureCount;
 
         @Override
@@ -76,5 +81,7 @@ class QuickCacheAsyncFailureGuardTest {
         public void onFailure(String resourceName, Throwable failure) {
             failureCount++;
         }
+
     }
+
 }

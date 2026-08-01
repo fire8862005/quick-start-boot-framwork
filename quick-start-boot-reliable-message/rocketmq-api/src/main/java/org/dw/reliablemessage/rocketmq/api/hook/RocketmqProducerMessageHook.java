@@ -10,9 +10,9 @@ public interface RocketmqProducerMessageHook {
 
     /**
      * 自定义即将发送到 RocketMQ 的消息。
-     *
      * @param message RocketMQ 消息
-     * @param source  框架标准化后的可靠消息
+     * @param source 框架标准化后的可靠消息
      */
     void customize(Message message, ReliableMessage<?> source);
+
 }

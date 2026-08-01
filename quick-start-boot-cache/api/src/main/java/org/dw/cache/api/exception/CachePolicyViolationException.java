@@ -10,4 +10,5 @@ public class CachePolicyViolationException extends QuickCacheException {
     public CachePolicyViolationException(String message, Throwable cause, Map<String, Object> context) {
         super("CACHE_POLICY_VIOLATION", false, message, cause, context);
     }
+
 }

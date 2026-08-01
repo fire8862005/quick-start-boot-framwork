@@ -11,10 +11,10 @@ import java.time.Duration;
  */
 public interface CacheRefreshWindow {
 
-	/**
-	 * 尝试打开指定缓存键的刷新窗口。
-	 * @return 当前调用是否获得刷新资格
-	 */
-	boolean tryOpen(String storageKey, Duration cooldown);
+    /**
+     * 尝试打开指定缓存键的刷新窗口。
+     * @return 当前调用是否获得刷新资格
+     */
+    boolean tryOpen(String storageKey, Duration cooldown);
 
 }

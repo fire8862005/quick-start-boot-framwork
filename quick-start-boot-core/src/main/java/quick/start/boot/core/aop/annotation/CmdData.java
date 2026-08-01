@@ -21,6 +21,7 @@ import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
+
 /**
  * 指令数据
  */
@@ -28,6 +29,7 @@ import java.lang.annotation.Target;
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)
 public @interface CmdData {
+
     /**
      * 最小长度
      */
@@ -49,7 +51,8 @@ public @interface CmdData {
     int bitStart() default 0;
 
     /**
-     *取哪个属性的位运算
+     * 取哪个属性的位运算
      */
     String bitName() default "";
+
 }

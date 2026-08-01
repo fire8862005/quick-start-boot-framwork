@@ -20,4 +20,5 @@ public class SampleRequestException extends RuntimeException {
     public Map<String, Object> getResponseBody() {
         return responseBody;
     }
+
 }

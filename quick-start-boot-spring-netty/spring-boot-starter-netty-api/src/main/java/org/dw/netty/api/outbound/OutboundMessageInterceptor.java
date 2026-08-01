@@ -23,4 +23,5 @@ public interface OutboundMessageInterceptor<T extends Message> {
     default int getOrder() {
         return 0;
     }
+
 }

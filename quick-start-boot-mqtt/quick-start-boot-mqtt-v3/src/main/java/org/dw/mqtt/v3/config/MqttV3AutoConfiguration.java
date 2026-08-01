@@ -32,6 +32,7 @@ import org.dw.mqtt.v3.transport.paho.MqttV3PahoRawClient;
 @AutoConfiguration
 @EnableConfigurationProperties(MqttV3Properties.class)
 public class MqttV3AutoConfiguration {
+
     @Bean
     @ConditionalOnMissingBean
     public MqttV3PropertiesValidator mqttV3PropertiesValidator(MqttV3Properties properties) {
@@ -64,13 +65,15 @@ public class MqttV3AutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttV3ProtocolAdapterRegistry mqttV3ProtocolAdapterRegistry(ObjectProvider<MqttV3BusinessProtocolAdapter<?>> adapters) {
+    public MqttV3ProtocolAdapterRegistry mqttV3ProtocolAdapterRegistry(
+            ObjectProvider<MqttV3BusinessProtocolAdapter<?>> adapters) {
         return new MqttV3ProtocolAdapterRegistry(adapters.orderedStream().toList());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttV3ProtocolMessageHandlerRegistry mqttV3ProtocolMessageHandlerRegistry(ObjectProvider<MqttV3ProtocolMessageHandler<?>> handlers) {
+    public MqttV3ProtocolMessageHandlerRegistry mqttV3ProtocolMessageHandlerRegistry(
+            ObjectProvider<MqttV3ProtocolMessageHandler<?>> handlers) {
         return new MqttV3ProtocolMessageHandlerRegistry(handlers.orderedStream().toList());
     }
 
@@ -83,9 +86,8 @@ public class MqttV3AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public MqttV3InboundDispatchService mqttV3InboundDispatchService(MqttV3ProtocolAdapterRegistry adapterRegistry,
-                                                                           MqttV3ProtocolMessageHandlerRegistry handlerRegistry,
-                                                                           ObjectProvider<MqttV3InboundInterceptor> interceptors,
-                                                                           MqttV3InboundFailureHandler failureHandler) {
+            MqttV3ProtocolMessageHandlerRegistry handlerRegistry, ObjectProvider<MqttV3InboundInterceptor> interceptors,
+            MqttV3InboundFailureHandler failureHandler) {
         List<MqttV3InboundInterceptor> interceptorList = new ArrayList<>(interceptors.orderedStream().toList());
         return new MqttV3InboundDispatchService(adapterRegistry, handlerRegistry, interceptorList, failureHandler);
     }
@@ -93,14 +95,15 @@ public class MqttV3AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public MqttV3RawClient mqttV3RawClient(MqttV3Properties properties,
-                                    MqttV3InboundDispatchService inboundDispatchService,
-                                    MqttExceptionTranslator exceptionTranslator) throws Exception {
+            MqttV3InboundDispatchService inboundDispatchService, MqttExceptionTranslator exceptionTranslator)
+            throws Exception {
         return new MqttV3PahoRawClient(properties, inboundDispatchService, exceptionTranslator);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttV3ProtocolGateway mqttV3ProtocolGateway(MqttV3ProtocolAdapterRegistry adapterRegistry, MqttV3RawClient rawClient) {
+    public MqttV3ProtocolGateway mqttV3ProtocolGateway(MqttV3ProtocolAdapterRegistry adapterRegistry,
+            MqttV3RawClient rawClient) {
         return new MqttV3ProtocolGateway(adapterRegistry, rawClient);
     }
 
@@ -109,4 +112,5 @@ public class MqttV3AutoConfiguration {
     public MqttV3TransportLifecycle mqttV3TransportLifecycle(MqttV3RawClient rawClient, MqttV3Properties properties) {
         return new MqttV3TransportLifecycle(rawClient, properties);
     }
+
 }

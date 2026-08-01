@@ -14,8 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例命令服务。
  * <p>
- * 负责 Sample HTTP 命令接口所需的业务编排、参数校验与错误响应构造，
- * 与纯查询场景解耦，避免继续堆叠在单一门面中。
+ * 负责 Sample HTTP 命令接口所需的业务编排、参数校验与错误响应构造， 与纯查询场景解耦，避免继续堆叠在单一门面中。
  */
 @Slf4j
 @Service
@@ -23,7 +22,9 @@ import lombok.extern.slf4j.Slf4j;
 public class SampleCommandService {
 
     private final ChatService chatService;
+
     private final SampleAccountService sampleAccountService;
+
     private final SampleSessionService sampleSessionService;
 
     /**
@@ -37,19 +38,10 @@ public class SampleCommandService {
 
         ChatMessage chatMessage = new ChatMessage(sender, content, targetUser);
         if (!chatService.sendPrivateMessage(chatMessage)) {
-            throw badRequest(
-                    "目标用户不在线",
-                    Map.of(
-                            "sender", sender,
-                            "targetUser", targetUser));
+            throw badRequest("目标用户不在线", Map.of("sender", sender, "targetUser", targetUser));
         }
-        return Map.of(
-                "success", true,
-                "message", "消息发送成功",
-                "sender", sender,
-                "targetUser", targetUser,
-                "messageId", chatMessage.getId(),
-                "timestamp", System.currentTimeMillis());
+        return Map.of("success", true, "message", "消息发送成功", "sender", sender, "targetUser", targetUser, "messageId",
+                chatMessage.getId(), "timestamp", System.currentTimeMillis());
     }
 
     /**
@@ -62,11 +54,8 @@ public class SampleCommandService {
 
         ChatMessage chatMessage = new ChatMessage(username, content);
         chatService.broadcastMessage(chatMessage);
-        return Map.of(
-                "success", true,
-                "message", "广播消息发送成功",
-                "messageId", chatMessage.getId(),
-                "timestamp", System.currentTimeMillis());
+        return Map.of("success", true, "message", "广播消息发送成功", "messageId", chatMessage.getId(), "timestamp",
+                System.currentTimeMillis());
     }
 
     /**
@@ -75,22 +64,14 @@ public class SampleCommandService {
     public Map<String, Object> forceLogout(String username) {
         validateHasText(username, "用户名不能为空");
 
-        ResponseMessage logoutMessage = ResponseMessage.success(
-                Map.of(
-                        "type", "force_logout",
-                        "reason", "管理员强制下线",
-                        "timestamp", System.currentTimeMillis()));
+        ResponseMessage logoutMessage = ResponseMessage
+            .success(Map.of("type", "force_logout", "reason", "管理员强制下线", "timestamp", System.currentTimeMillis()));
         if (!sampleSessionService.sendMessageToUser(username, logoutMessage)) {
-            throw badRequest(
-                    "示例用户不在线",
-                    Map.of("username", username));
+            throw badRequest("示例用户不在线", Map.of("username", username));
         }
         sampleSessionService.logout(username);
-        return Map.of(
-                "success", true,
-                "message", "用户已强制下线",
-                "username", username,
-                "timestamp", System.currentTimeMillis());
+        return Map.of("success", true, "message", "用户已强制下线", "username", username, "timestamp",
+                System.currentTimeMillis());
     }
 
     /**
@@ -99,9 +80,7 @@ public class SampleCommandService {
     public Map<String, Object> mockLogin(String username) {
         String password = sampleAccountService.getSamplePassword(username);
         if (password == null) {
-            throw badRequest(
-                    "示例账号不存在",
-                    Map.of("supportedUsers", sampleAccountService.getSupportedUsernames()));
+            throw badRequest("示例账号不存在", Map.of("supportedUsers", sampleAccountService.getSupportedUsernames()));
         }
 
         LoginMessage loginMessage = new LoginMessage(username, password);
@@ -109,14 +88,9 @@ public class SampleCommandService {
         sampleSessionService.registerMockSession(username, "web", "1.0.0", "test-device");
         log.info("模拟用户 {} 登录成功并登记示例会话", username);
 
-        return Map.of(
-                "success", true,
-                "message", "测试登录消息已广播，示例会话已登记",
-                "username", username,
-                "password", password,
-                "messageId", loginMessage.getId(),
-                "timestamp", System.currentTimeMillis(),
-                "note", "真正的登录应由客户端直接发送登录消息到Netty服务器");
+        return Map.of("success", true, "message", "测试登录消息已广播，示例会话已登记", "username", username, "password", password,
+                "messageId", loginMessage.getId(), "timestamp", System.currentTimeMillis(), "note",
+                "真正的登录应由客户端直接发送登录消息到Netty服务器");
     }
 
     /**
@@ -141,4 +115,5 @@ public class SampleCommandService {
         responseBody.put("timestamp", System.currentTimeMillis());
         return new SampleRequestException(responseBody);
     }
+
 }

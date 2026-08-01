@@ -25,8 +25,8 @@ import lombok.extern.slf4j.Slf4j;
  * 这是特定于 JSON 协议的入站处理器。它位于 {@link LengthFieldBasedFrameDecoder} 之后。
  * <p>
  * 由于 ObjectMapper 已通过 {@link NettyMessageJsonSubtypeConfiguration} 补充了 Message 多态子类型注册，
- * 此解码器无需任何复杂的逻辑。它只需简单地调用 {@code objectMapper.readValue} 并指定基类 {@link Message}，
- * Jackson 会自动根据 JSON 中的 "messageType" 字段来实例化正确的子类。
+ * 此解码器无需任何复杂的逻辑。它只需简单地调用 {@code objectMapper.readValue} 并指定基类 {@link Message}， Jackson
+ * 会自动根据 JSON 中的 "messageType" 字段来实例化正确的子类。
  *
  * @author praying
  * @date 2024/03/22
@@ -37,6 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
 
     private final ObjectMapper objectMapper;
+
     private final NettyMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public JsonToMessageDecoder(ObjectMapper objectMapper) {
@@ -53,21 +54,17 @@ public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
         log.debug("【解码器】收到原始JSON字符串: {}", in);
         Message message = objectMapper.readValue(in, Message.class);
         String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-        log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={},]",
-                connectionId, message.getMessageType().getSimpleName(), message.getId());
+        log.debug("【解码器】成功解析为Message: [连接={}, 类型={}, 消息ID={},]", connectionId, message.getMessageType().getSimpleName(),
+                message.getId());
         if (nettyRuntimeMetricsRecorder != null) {
-            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
-                    ProtocolNames.JSON,
-                    resolveMessageType(message),
-                    System.nanoTime() - startNanos,
-                    TimeUnit.NANOSECONDS);
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(ProtocolNames.JSON, resolveMessageType(message),
+                    System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
         }
         out.add(message);
     }
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -83,4 +80,5 @@ public class JsonToMessageDecoder extends MessageToMessageDecoder<String> {
         Class<? extends Message> messageType = message.getMessageType();
         return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
-} 
+
+}

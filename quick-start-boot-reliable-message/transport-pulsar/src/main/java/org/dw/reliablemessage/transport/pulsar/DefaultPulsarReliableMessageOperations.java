@@ -28,7 +28,8 @@ public class DefaultPulsarReliableMessageOperations implements PulsarReliableMes
                 return reliableMessageGateway.sendSync(publishSpec.toReliableMessage(), publishSpec.getTimeout());
             }
             return reliableMessageGateway.sendSync(publishSpec.toReliableMessage());
-        } finally {
+        }
+        finally {
             PulsarSendContextHolder.clear();
         }
     }
@@ -38,8 +39,10 @@ public class DefaultPulsarReliableMessageOperations implements PulsarReliableMes
         PulsarSendContextHolder.set(new PulsarSendContextHolder.PulsarSendContext(publishSpec.getProperties()));
         try {
             return reliableMessageGateway.sendAsync(publishSpec.toReliableMessage());
-        } finally {
+        }
+        finally {
             PulsarSendContextHolder.clear();
         }
     }
+
 }

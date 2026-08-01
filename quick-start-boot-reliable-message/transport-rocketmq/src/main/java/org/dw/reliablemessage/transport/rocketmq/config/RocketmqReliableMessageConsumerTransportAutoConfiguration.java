@@ -18,16 +18,17 @@ import org.springframework.context.annotation.Bean;
  */
 @AutoConfiguration
 @AutoConfigureAfter(name = "org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration")
-@ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker")
+@ConditionalOnClass(
+        name = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker")
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RocketmqReliableMessageConsumerTransportAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(RocketMQProperties.class)
     @ConditionalOnMissingBean
-    public MessageTransportConsumerBinder rocketmqMessageTransportConsumerBinder(
-            RocketMQProperties rocketMQProperties,
+    public MessageTransportConsumerBinder rocketmqMessageTransportConsumerBinder(RocketMQProperties rocketMQProperties,
             ObjectProvider<RocketmqConsumerHook> hooks) {
         return new RocketmqMessageTransportConsumerBinder(rocketMQProperties, hooks.orderedStream().toList());
     }
+
 }

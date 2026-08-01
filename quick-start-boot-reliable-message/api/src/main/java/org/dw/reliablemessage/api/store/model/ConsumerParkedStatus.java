@@ -14,4 +14,5 @@ public enum ConsumerParkedStatus {
      * 当前消息已经通过人工回放完成处理。
      */
     REPLAYED
+
 }

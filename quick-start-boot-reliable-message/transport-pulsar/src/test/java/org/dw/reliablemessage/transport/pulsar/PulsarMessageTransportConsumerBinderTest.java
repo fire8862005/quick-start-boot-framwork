@@ -50,31 +50,30 @@ import org.springframework.pulsar.core.PulsarConsumerFactory;
 class PulsarMessageTransportConsumerBinderTest {
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     void shouldApplySubscriptionTypeAndOverrideHookMutation() throws Exception {
         PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
         Consumer<String> consumer = mock(Consumer.class);
         ConsumerBuilder<String> consumerBuilder = mock(ConsumerBuilder.class);
         ArgumentCaptor<List<ConsumerBuilderCustomizer<String>>> customizersCaptor = ArgumentCaptor.forClass(List.class);
-        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), customizersCaptor.capture()))
-                .thenReturn(consumer);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()),
+                customizersCaptor.capture()))
+            .thenReturn(consumer);
         when(consumer.receive(anyInt(), any(java.util.concurrent.TimeUnit.class))).thenReturn(null);
         when(consumerBuilder.topic(anyString())).thenReturn(consumerBuilder);
         when(consumerBuilder.subscriptionName(anyString())).thenReturn(consumerBuilder);
         when(consumerBuilder.subscriptionType(any(SubscriptionType.class))).thenReturn(consumerBuilder);
-        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
-                consumerFactory,
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(consumerFactory,
                 Duration.ofMillis(50),
                 List.of(access -> access.builder()
-                        .topic("persistent://public/default/evil-topic")
-                        .subscriptionName("evil-subscription")
-                        .subscriptionType(SubscriptionType.Exclusive))
-        );
-        MessageTransportConsumerHandle handle = binder.bind(
-                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), message -> { }))),
-                (listener, batch) -> { },
-                new NoOpRebalanceListener()
-        ).get(0);
+                    .topic("persistent://public/default/evil-topic")
+                    .subscriptionName("evil-subscription")
+                    .subscriptionType(SubscriptionType.Exclusive)));
+        MessageTransportConsumerHandle handle = binder
+            .bind(new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), message -> {
+            }))), (listener, batch) -> {
+            }, new NoOpRebalanceListener())
+            .get(0);
 
         handle.start();
         handle.stop();
@@ -94,20 +93,18 @@ class PulsarMessageTransportConsumerBinderTest {
     void shouldMarkHandleAsStoppedWhenPollLoopFails() throws Exception {
         PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
         Consumer<String> consumer = mock(Consumer.class);
-        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), anyList()))
-                .thenReturn(consumer);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()),
+                anyList()))
+            .thenReturn(consumer);
         when(consumer.receive(anyInt(), any(java.util.concurrent.TimeUnit.class)))
-                .thenThrow(new IllegalStateException("poll-failed"));
-        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
-                consumerFactory,
-                Duration.ofMillis(50),
-                List.of()
-        );
-        MessageTransportConsumerHandle handle = binder.bind(
-                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), message -> { }))),
-                (listener, batch) -> { },
-                new NoOpRebalanceListener()
-        ).get(0);
+            .thenThrow(new IllegalStateException("poll-failed"));
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(consumerFactory,
+                Duration.ofMillis(50), List.of());
+        MessageTransportConsumerHandle handle = binder
+            .bind(new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), message -> {
+            }))), (listener, batch) -> {
+            }, new NoOpRebalanceListener())
+            .get(0);
 
         handle.start();
         waitUntilStopped(handle, Duration.ofSeconds(2));
@@ -117,43 +114,38 @@ class PulsarMessageTransportConsumerBinderTest {
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     void shouldMapPulsarPropertiesIntoTransportAttributes() throws Exception {
         PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
         Consumer<String> consumer = mock(Consumer.class);
         Message<String> message = mock(Message.class);
         MessageId messageId = mock(MessageId.class);
-        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), anyList()))
-                .thenReturn(consumer);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()),
+                anyList()))
+            .thenReturn(consumer);
         when(message.getTopicName()).thenReturn("persistent://public/default/demo-order-paid");
         when(message.getMessageId()).thenReturn(messageId);
-        when(messageId.toByteArray()).thenReturn(new byte[]{1, 2, 3});
+        when(messageId.toByteArray()).thenReturn(new byte[] { 1, 2, 3 });
         when(message.getValue()).thenReturn("{\"demo\":true}");
-        when(message.getProperties()).thenReturn(Map.of(
-                ReliableMessageTraceLogKeys.TRACE_PARENT, "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01",
-                ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar",
-                ReliableMessageAttributeKeys.DIGEST.name(), "digest-p"
-        ));
+        when(message.getProperties()).thenReturn(Map.of(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01", ReliableMessageTraceLogKeys.TRACE_STATE,
+                "vendor=pulsar", ReliableMessageAttributeKeys.DIGEST.name(), "digest-p"));
         when(consumer.receive(anyInt(), any(TimeUnit.class))).thenReturn(message).thenAnswer(invocation -> {
             Thread.sleep(50L);
             return null;
         });
-        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
-                consumerFactory,
-                Duration.ofMillis(20),
-                List.of()
-        );
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(consumerFactory,
+                Duration.ofMillis(20), List.of());
         AtomicReference<TransportMessageRecord> recordRef = new AtomicReference<>();
         CountDownLatch latch = new CountDownLatch(1);
         MessageTransportBatchListener batchListener = (listener, batch) -> {
             recordRef.set(batch.records().get(0));
             latch.countDown();
         };
-        MessageTransportConsumerHandle handle = binder.bind(
-                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), rm -> { }))),
-                batchListener,
-                new NoOpRebalanceListener()
-        ).get(0);
+        MessageTransportConsumerHandle handle = binder
+            .bind(new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), rm -> {
+            }))), batchListener, new NoOpRebalanceListener())
+            .get(0);
 
         handle.start();
 
@@ -161,46 +153,43 @@ class PulsarMessageTransportConsumerBinderTest {
         handle.stop();
         assertThat(recordRef.get()).isNotNull();
         assertThat(recordRef.get().attributes())
-                .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
-                        "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01")
-                .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar")
-                .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-p");
+            .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                    "00-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-ffffffffffffffff-01")
+            .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=pulsar")
+            .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-p");
     }
 
     @Test
-    @SuppressWarnings({"unchecked", "rawtypes"})
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     void shouldKeepConsumerAliveForInflightAckWhenPaused() throws Exception {
         PulsarConsumerFactory<String> consumerFactory = mock(PulsarConsumerFactory.class);
         Consumer<String> consumer = mock(Consumer.class);
         Message<String> message = mock(Message.class);
         MessageId messageId = mock(MessageId.class);
-        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()), anyList()))
-                .thenReturn(consumer);
+        when(consumerFactory.createConsumer(eq(Schema.STRING), anyList(), anyString(), eq(java.util.Map.of()),
+                anyList()))
+            .thenReturn(consumer);
         when(message.getTopicName()).thenReturn("persistent://public/default/demo-order-paid");
         when(message.getMessageId()).thenReturn(messageId);
-        when(messageId.toByteArray()).thenReturn(new byte[]{9, 9, 9});
+        when(messageId.toByteArray()).thenReturn(new byte[] { 9, 9, 9 });
         when(message.getValue()).thenReturn("{\"demo\":true}");
         when(message.getProperties()).thenReturn(Map.of());
         when(consumer.receive(anyInt(), any(TimeUnit.class))).thenReturn(message).thenAnswer(invocation -> {
             Thread.sleep(50L);
             return null;
         });
-        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(
-                consumerFactory,
-                Duration.ofMillis(20),
-                List.of()
-        );
+        PulsarMessageTransportConsumerBinder binder = new PulsarMessageTransportConsumerBinder(consumerFactory,
+                Duration.ofMillis(20), List.of());
         AtomicReference<TransportMessageBatch> batchRef = new AtomicReference<>();
         CountDownLatch latch = new CountDownLatch(1);
         MessageTransportBatchListener batchListener = (listener, batch) -> {
             batchRef.set(batch);
             latch.countDown();
         };
-        MessageTransportConsumerHandle handle = binder.bind(
-                new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), rm -> { }))),
-                batchListener,
-                new NoOpRebalanceListener()
-        ).get(0);
+        MessageTransportConsumerHandle handle = binder
+            .bind(new ListenerRegistry(List.of(new RegisteredListener(sharedListenerDefinition(), rm -> {
+            }))), batchListener, new NoOpRebalanceListener())
+            .get(0);
 
         handle.start();
 
@@ -222,13 +211,13 @@ class PulsarMessageTransportConsumerBinderTest {
 
     private ListenerDefinition sharedListenerDefinition() {
         return ListenerDefinition.builder(ListenerMode.HANDLER_BEAN, "demoHandler", String.class)
-                .id("demoListener")
-                .topic("persistent://public/default/demo-order-paid")
-                .group("order-paid-sub")
-                .subscriptionType("SHARED")
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(15))
-                .build();
+            .id("demoListener")
+            .topic("persistent://public/default/demo-order-paid")
+            .group("order-paid-sub")
+            .subscriptionType("SHARED")
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(15))
+            .build();
     }
 
     private void waitUntilStopped(MessageTransportConsumerHandle handle, Duration timeout) throws InterruptedException {
@@ -246,14 +235,14 @@ class PulsarMessageTransportConsumerBinderTest {
 
         @Override
         public void onPartitionsAssigned(TransportSeekableConsumer consumer,
-                                         java.util.Collection<TransportTopicPartition> partitions,
-                                         String groupId) {
+                java.util.Collection<TransportTopicPartition> partitions, String groupId) {
         }
 
         @Override
         public void onPartitionsRevokedAfterCommit(TransportSeekableConsumer consumer,
-                                                   java.util.Collection<TransportTopicPartition> partitions,
-                                                   String groupId) {
+                java.util.Collection<TransportTopicPartition> partitions, String groupId) {
         }
+
     }
+
 }

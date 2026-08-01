@@ -8,7 +8,9 @@ import org.dw.mqtt.v5.model.MqttV5InboundEnvelope;
  * MQTT V5 入站失败事件。
  */
 public class MqttV5InboundFailureEvent extends ApplicationEvent {
+
     private final MqttV5InboundEnvelope envelope;
+
     private final MqttException failure;
 
     public MqttV5InboundFailureEvent(Object source, MqttV5InboundEnvelope envelope, MqttException failure) {
@@ -24,4 +26,5 @@ public class MqttV5InboundFailureEvent extends ApplicationEvent {
     public MqttException getFailure() {
         return failure;
     }
+
 }

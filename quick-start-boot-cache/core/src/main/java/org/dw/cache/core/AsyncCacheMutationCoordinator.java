@@ -20,56 +20,56 @@ import org.dw.cache.core.support.NoopCacheStore;
  */
 public final class AsyncCacheMutationCoordinator {
 
-	private final CacheStore localStore;
+    private final CacheStore localStore;
 
-	private final AsyncCacheStore remoteStore;
+    private final AsyncCacheStore remoteStore;
 
-	private final CacheInvalidationBus invalidationBus;
+    private final CacheInvalidationBus invalidationBus;
 
-	private final String instanceId;
+    private final String instanceId;
 
-	public AsyncCacheMutationCoordinator(CacheStore localStore, AsyncCacheStore remoteStore,
-			CacheInvalidationBus invalidationBus, String instanceId) {
-		this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
-		this.remoteStore = remoteStore == null ? new NoopAsyncCacheStore() : remoteStore;
-		this.invalidationBus = invalidationBus == null ? new NoopCacheInvalidationBus() : invalidationBus;
-		this.instanceId = instanceId;
-	}
+    public AsyncCacheMutationCoordinator(CacheStore localStore, AsyncCacheStore remoteStore,
+            CacheInvalidationBus invalidationBus, String instanceId) {
+        this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
+        this.remoteStore = remoteStore == null ? new NoopAsyncCacheStore() : remoteStore;
+        this.invalidationBus = invalidationBus == null ? new NoopCacheInvalidationBus() : invalidationBus;
+        this.instanceId = instanceId;
+    }
 
-	public CompletionStage<Void> put(CacheKey key, Object value, CachePolicyDefinition policy) {
-		if (value == null && !policy.isCacheNullValues()) {
-			return evict(key, policy);
-		}
-		long now = System.currentTimeMillis();
-		CacheEntry entry = value == null ? CacheEntry.nullValue(now) : CacheEntry.of(value, now);
-		if (!policy.getLogicalExpireAfter().isZero()) {
-			entry = entry.withLogicalExpiry(now + policy.getLogicalExpireAfter().toMillis());
-		}
-		CacheEntry finalEntry = entry;
-		Duration ttl = value == null ? policy.getNullValueTimeToLive() : policy.getTimeToLive();
-		CompletionStage<Void> remote = policy.isRemoteEnabled() ? remoteStore.put(key.toStorageKey(), entry, ttl)
-				: CompletableFuture.completedFuture(null);
-		return remote.thenRun(() -> {
-			if (policy.isLocalEnabled())
-				localStore.put(key.toStorageKey(), finalEntry, ttl);
-			publish(key, policy);
-		});
-	}
+    public CompletionStage<Void> put(CacheKey key, Object value, CachePolicyDefinition policy) {
+        if (value == null && !policy.isCacheNullValues()) {
+            return evict(key, policy);
+        }
+        long now = System.currentTimeMillis();
+        CacheEntry entry = value == null ? CacheEntry.nullValue(now) : CacheEntry.of(value, now);
+        if (!policy.getLogicalExpireAfter().isZero()) {
+            entry = entry.withLogicalExpiry(now + policy.getLogicalExpireAfter().toMillis());
+        }
+        CacheEntry finalEntry = entry;
+        Duration ttl = value == null ? policy.getNullValueTimeToLive() : policy.getTimeToLive();
+        CompletionStage<Void> remote = policy.isRemoteEnabled() ? remoteStore.put(key.toStorageKey(), entry, ttl)
+                : CompletableFuture.completedFuture(null);
+        return remote.thenRun(() -> {
+            if (policy.isLocalEnabled())
+                localStore.put(key.toStorageKey(), finalEntry, ttl);
+            publish(key, policy);
+        });
+    }
 
-	public CompletionStage<Void> evict(CacheKey key, CachePolicyDefinition policy) {
-		CompletionStage<Void> remote = policy.isRemoteEnabled() ? remoteStore.evict(key.toStorageKey())
-				: CompletableFuture.completedFuture(null);
-		return remote.thenRun(() -> {
-			if (policy.isLocalEnabled())
-				localStore.evict(key.toStorageKey());
-			publish(key, policy);
-		});
-	}
+    public CompletionStage<Void> evict(CacheKey key, CachePolicyDefinition policy) {
+        CompletionStage<Void> remote = policy.isRemoteEnabled() ? remoteStore.evict(key.toStorageKey())
+                : CompletableFuture.completedFuture(null);
+        return remote.thenRun(() -> {
+            if (policy.isLocalEnabled())
+                localStore.evict(key.toStorageKey());
+            publish(key, policy);
+        });
+    }
 
-	private void publish(CacheKey key, CachePolicyDefinition policy) {
-		if (policy.isInvalidationEnabled() && policy.isRemoteEnabled()) {
-			invalidationBus.publish(new CacheInvalidationEvent(instanceId, key.cacheName(), key.toStorageKey()));
-		}
-	}
+    private void publish(CacheKey key, CachePolicyDefinition policy) {
+        if (policy.isInvalidationEnabled() && policy.isRemoteEnabled()) {
+            invalidationBus.publish(new CacheInvalidationEvent(instanceId, key.cacheName(), key.toStorageKey()));
+        }
+    }
 
 }

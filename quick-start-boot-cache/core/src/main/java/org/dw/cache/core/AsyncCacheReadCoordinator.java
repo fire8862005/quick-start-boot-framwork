@@ -17,49 +17,49 @@ import org.dw.cache.core.support.NoopCacheStore;
  */
 public final class AsyncCacheReadCoordinator {
 
-	private final CacheStore localStore;
+    private final CacheStore localStore;
 
-	private final AsyncCacheStore remoteStore;
+    private final AsyncCacheStore remoteStore;
 
-	public AsyncCacheReadCoordinator(CacheStore localStore, AsyncCacheStore remoteStore) {
-		this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
-		this.remoteStore = remoteStore == null ? new NoopAsyncCacheStore() : remoteStore;
-	}
+    public AsyncCacheReadCoordinator(CacheStore localStore, AsyncCacheStore remoteStore) {
+        this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
+        this.remoteStore = remoteStore == null ? new NoopAsyncCacheStore() : remoteStore;
+    }
 
-	public <T> CompletionStage<ReadResult<T>> read(QuickCacheGetRequest<T> request, CachePolicyDefinition policy) {
-		if (policy.isLocalEnabled()) {
-			CacheStoreResult local = localStore.get(request.cacheKey().toStorageKey(), request.valueType());
-			if (local.hit()) {
-				return CompletableFuture.completedFuture(unwrap(local));
-			}
-		}
-		if (!policy.isRemoteEnabled()) {
-			return CompletableFuture.completedFuture(ReadResult.miss());
-		}
-		return remoteStore.get(request.cacheKey().toStorageKey(), request.valueType()).thenApply(remote -> {
-			if (!remote.hit()) {
-				return ReadResult.miss();
-			}
-			if (policy.isLocalEnabled() && remote.remainingTtl() != null) {
-				localStore.put(request.cacheKey().toStorageKey(), remote.entry(), remote.remainingTtl());
-			}
-			return unwrap(remote);
-		});
-	}
+    public <T> CompletionStage<ReadResult<T>> read(QuickCacheGetRequest<T> request, CachePolicyDefinition policy) {
+        if (policy.isLocalEnabled()) {
+            CacheStoreResult local = localStore.get(request.cacheKey().toStorageKey(), request.valueType());
+            if (local.hit()) {
+                return CompletableFuture.completedFuture(unwrap(local));
+            }
+        }
+        if (!policy.isRemoteEnabled()) {
+            return CompletableFuture.completedFuture(ReadResult.miss());
+        }
+        return remoteStore.get(request.cacheKey().toStorageKey(), request.valueType()).thenApply(remote -> {
+            if (!remote.hit()) {
+                return ReadResult.miss();
+            }
+            if (policy.isLocalEnabled() && remote.remainingTtl() != null) {
+                localStore.put(request.cacheKey().toStorageKey(), remote.entry(), remote.remainingTtl());
+            }
+            return unwrap(remote);
+        });
+    }
 
-	@SuppressWarnings("unchecked")
-	private <T> ReadResult<T> unwrap(CacheStoreResult result) {
-		CacheEntry entry = result.entry();
-		T value = entry.isNullValue() ? null : (T) entry.getValue();
-		return new ReadResult<>(true, value, entry, result.remainingTtl(),
-				entry.isLogicalExpired(System.currentTimeMillis()));
-	}
+    @SuppressWarnings("unchecked")
+    private <T> ReadResult<T> unwrap(CacheStoreResult result) {
+        CacheEntry entry = result.entry();
+        T value = entry.isNullValue() ? null : (T) entry.getValue();
+        return new ReadResult<>(true, value, entry, result.remainingTtl(),
+                entry.isLogicalExpired(System.currentTimeMillis()));
+    }
 
-	public record ReadResult<T>(boolean hit, T value, CacheEntry entry, java.time.Duration remainingTtl,
-			boolean refreshSuggested) {
-		public static <T> ReadResult<T> miss() {
-			return new ReadResult<>(false, null, null, null, false);
-		}
-	}
+    public record ReadResult<T>(boolean hit, T value, CacheEntry entry, java.time.Duration remainingTtl,
+            boolean refreshSuggested) {
+        public static <T> ReadResult<T> miss() {
+            return new ReadResult<>(false, null, null, null, false);
+        }
+    }
 
 }

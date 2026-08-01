@@ -31,4 +31,5 @@ public class ReliableMessageShutdownCoordinator implements DisposableBean {
             executor.awaitTermination(10, TimeUnit.SECONDS);
         }
     }
+
 }

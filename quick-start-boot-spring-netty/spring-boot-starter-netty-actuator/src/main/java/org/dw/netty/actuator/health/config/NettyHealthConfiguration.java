@@ -16,11 +16,9 @@ import org.springframework.context.annotation.Configuration;
 /**
  * Netty健康检查自动配置类
  * <p>
- * 配置Netty服务器的健康检查指示器，用于集成Spring Boot Actuator。
- * 通过Actuator的/health端点暴露Netty服务器和连接的健康状态。
+ * 配置Netty服务器的健康检查指示器，用于集成Spring Boot Actuator。 通过Actuator的/health端点暴露Netty服务器和连接的健康状态。
  * <p>
- * 注意：此配置类不再提供NettyHealthController，因为已经通过HttpHealthCheckHandler
- * 处理了直接发送到Netty端口的健康检查请求。
+ * 注意：此配置类不再提供NettyHealthController，因为已经通过HttpHealthCheckHandler 处理了直接发送到Netty端口的健康检查请求。
  *
  * @author praying
  * @date 2024/7/10
@@ -32,21 +30,18 @@ import org.springframework.context.annotation.Configuration;
 public class NettyHealthConfiguration {
 
     /**
-     * 配置Netty服务器健康指示器
-     * 用于Spring Boot Actuator集成
+     * 配置Netty服务器健康指示器 用于Spring Boot Actuator集成
      */
     @Bean
     @ConditionalOnMissingBean(name = "nettyServerHealthIndicator")
     @ConditionalOnEnabledHealthIndicator("netty")
-    public HealthIndicator nettyServerHealthIndicator(
-            NettyServer nettyServer,
+    public HealthIndicator nettyServerHealthIndicator(NettyServer nettyServer,
             ConnectionMessagingService connectionMessagingService) {
         return new NettyServerHealthIndicator(nettyServer, connectionMessagingService);
     }
 
     /**
-     * 配置Netty连接健康指示器
-     * 用于Spring Boot Actuator集成
+     * 配置Netty连接健康指示器 用于Spring Boot Actuator集成
      */
     @Bean
     @ConditionalOnBean(ConnectionMessagingService.class)
@@ -55,4 +50,5 @@ public class NettyHealthConfiguration {
     public HealthIndicator nettyConnectionHealthIndicator(ConnectionMessagingService connectionMessagingService) {
         return new NettyConnectionHealthIndicator(connectionMessagingService);
     }
+
 }

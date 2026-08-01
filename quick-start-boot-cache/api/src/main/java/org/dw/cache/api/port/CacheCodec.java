@@ -8,8 +8,8 @@ import org.dw.cache.api.model.CacheValueType;
  */
 public interface CacheCodec {
 
-	byte[] encode(CacheEntry entry);
+    byte[] encode(CacheEntry entry);
 
-	CacheEntry decode(byte[] bytes, CacheValueType<?> valueType);
+    CacheEntry decode(byte[] bytes, CacheValueType<?> valueType);
 
 }

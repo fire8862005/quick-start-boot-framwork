@@ -28,4 +28,5 @@ public enum ConsumerBlockState {
         }
         return ConsumerBlockState.valueOf(value.trim().toUpperCase());
     }
+
 }

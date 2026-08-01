@@ -19,7 +19,9 @@ import lombok.extern.slf4j.Slf4j;
 public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<Object> {
 
     private final String protocolName;
+
     private final String mapperKey;
+
     private final ProtocolMessageMapperRegistry protocolMessageMapperRegistry;
 
     @Override
@@ -35,9 +37,10 @@ public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<O
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         MdcUtils.withContext(ctx, () -> {
-            log.error("【连接异常】协议消息映射处理器异常: protocol={}, mapperKey={}, message={}",
-                    protocolName, mapperKey, cause.getMessage(), cause);
+            log.error("【连接异常】协议消息映射处理器异常: protocol={}, mapperKey={}, message={}", protocolName, mapperKey,
+                    cause.getMessage(), cause);
         });
         ctx.fireExceptionCaught(cause);
     }
+
 }

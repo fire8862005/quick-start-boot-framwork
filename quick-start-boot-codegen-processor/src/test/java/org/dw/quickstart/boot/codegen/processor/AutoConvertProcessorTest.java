@@ -15,15 +15,14 @@ class AutoConvertProcessorTest {
 
     @Test
     void shouldGenerateMapStructMapperForSourceAndTargetTypes() throws Exception {
-        Compilation compilation = javac()
-                .withProcessors(new AutoConvertProcessor())
-                .compile(sourceDto(), targetDo(), autoConvertMarker());
+        Compilation compilation = javac().withProcessors(new AutoConvertProcessor())
+            .compile(sourceDto(), targetDo(), autoConvertMarker());
 
         assertThat(compilation).succeeded();
         String generatedSource = compilation.generatedSourceFile("example.generated.UserDtoMapper")
-                .orElseThrow()
-                .getCharContent(false)
-                .toString();
+            .orElseThrow()
+            .getCharContent(false)
+            .toString();
         assertThat(generatedSource).contains("@Mapper(");
         assertThat(generatedSource).contains("componentModel = \"spring\"");
         assertThat(generatedSource).contains("unmappedTargetPolicy = ReportingPolicy.ERROR");
@@ -32,9 +31,8 @@ class AutoConvertProcessorTest {
 
     @Test
     void shouldFailWhenAutoConvertMarkerIsNotClassOrInterface() {
-        Compilation compilation = javac()
-                .withProcessors(new AutoConvertProcessor())
-                .compile(sourceDto(), targetDo(), invalidMarker());
+        Compilation compilation = javac().withProcessors(new AutoConvertProcessor())
+            .compile(sourceDto(), targetDo(), invalidMarker());
 
         assertThat(compilation).failed();
         assertThat(compilation).hadErrorContaining("@AutoConvert 只能标记类或接口");
@@ -42,15 +40,14 @@ class AutoConvertProcessorTest {
 
     @Test
     void shouldGenerateMapperForGenericSourceAndTargetTypes() throws Exception {
-        Compilation compilation = javac()
-                .withProcessors(new AutoConvertProcessor(), new MappingProcessor())
-                .compile(genericSource(), genericTarget(), genericAutoConvertMarker());
+        Compilation compilation = javac().withProcessors(new AutoConvertProcessor(), new MappingProcessor())
+            .compile(genericSource(), genericTarget(), genericAutoConvertMarker());
 
         assertThat(compilation).succeeded();
         String generatedSource = compilation.generatedSourceFile("example.generated.SourceEnvelopeMapper")
-                .orElseThrow()
-                .getCharContent(false)
-                .toString();
+            .orElseThrow()
+            .getCharContent(false)
+            .toString();
         assertThat(generatedSource).contains("public interface SourceEnvelopeMapper");
         assertThat(generatedSource).contains("TargetEnvelope convertToTargetEnvelope(SourceEnvelope source);");
     }

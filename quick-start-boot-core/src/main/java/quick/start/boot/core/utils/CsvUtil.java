@@ -29,7 +29,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class CsvUtil {
+
     private static final Logger log = LoggerFactory.getLogger(CsvUtil.class);
+
     private static final char DEFAULT_SEPARATOR = CSVWriter.DEFAULT_SEPARATOR;
 
     /**
@@ -77,14 +79,14 @@ public class CsvUtil {
             HeaderColumnNameMappingStrategy<T> strategy = new HeaderColumnNameMappingStrategy<>();
             strategy.setType(clazz);
 
-            return new CsvToBeanBuilder<T>(reader)
-                    .withSeparator(separator)
-                    .withQuoteChar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
-                    .withMappingStrategy(strategy)
-                    .withFieldAsNull(CSVReaderNullFieldIndicator.BOTH)
-                    .build()
-                    .parse();
-        } catch (IOException e) {
+            return new CsvToBeanBuilder<T>(reader).withSeparator(separator)
+                .withQuoteChar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
+                .withMappingStrategy(strategy)
+                .withFieldAsNull(CSVReaderNullFieldIndicator.BOTH)
+                .build()
+                .parse();
+        }
+        catch (IOException e) {
             log.error("Failed to read csv file: {}", filePath, e);
             throw new RuntimeException(e);
         }
@@ -112,21 +114,21 @@ public class CsvUtil {
                 strategy.setType((Class<? extends T>) list.get(0).getClass());
                 strategy.setColumnMapping(header);
 
-                beanToCsv = new StatefulBeanToCsvBuilder<T>(writer)
-                        .withMappingStrategy(strategy)
-                        .withSeparator(separator)
-                        .withQuotechar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
-                        .build();
-            } else {
-                beanToCsv = new StatefulBeanToCsvBuilder<T>(writer)
-                        .withSeparator(separator)
-                        .withQuotechar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
-                        .withOrderedResults(true)
-                        .build();
+                beanToCsv = new StatefulBeanToCsvBuilder<T>(writer).withMappingStrategy(strategy)
+                    .withSeparator(separator)
+                    .withQuotechar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
+                    .build();
+            }
+            else {
+                beanToCsv = new StatefulBeanToCsvBuilder<T>(writer).withSeparator(separator)
+                    .withQuotechar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
+                    .withOrderedResults(true)
+                    .build();
             }
 
             beanToCsv.write(list);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("Failed to write csv file: {}", filePath, e);
             throw new RuntimeException(e);
         }
@@ -144,16 +146,17 @@ public class CsvUtil {
             HeaderColumnNameMappingStrategy<T> strategy = new HeaderColumnNameMappingStrategy<>();
             strategy.setType(clazz);
 
-            return new CsvToBeanBuilder<T>(reader)
-                    .withSeparator(separator)
-                    .withQuoteChar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
-                    .withMappingStrategy(strategy)
-                    .withFieldAsNull(CSVReaderNullFieldIndicator.BOTH)
-                    .build()
-                    .parse();
-        } catch (IOException e) {
+            return new CsvToBeanBuilder<T>(reader).withSeparator(separator)
+                .withQuoteChar(CSVWriter.DEFAULT_QUOTE_CHARACTER)
+                .withMappingStrategy(strategy)
+                .withFieldAsNull(CSVReaderNullFieldIndicator.BOTH)
+                .build()
+                .parse();
+        }
+        catch (IOException e) {
             log.error("Failed to read csv from input stream.", e);
             throw new RuntimeException(e);
         }
     }
+
 }

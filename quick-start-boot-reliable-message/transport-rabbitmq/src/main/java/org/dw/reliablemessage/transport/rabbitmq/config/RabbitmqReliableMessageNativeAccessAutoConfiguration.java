@@ -22,18 +22,18 @@ import org.springframework.util.ClassUtils;
 public class RabbitmqReliableMessageNativeAccessAutoConfiguration {
 
     private static final String PRODUCER_MARKER = "org.dw.reliablemessage.starter.rabbitmq.producer.ReliableMessageRabbitmqProducerStarterMarker";
+
     private static final String CONSUMER_MARKER = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker";
 
     @Bean
     @ConditionalOnMissingBean
     public RabbitmqNativeAccess rabbitmqNativeAccess(ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
-                                                     ObjectProvider<ConnectionFactory> connectionFactoryProvider) {
+            ObjectProvider<ConnectionFactory> connectionFactoryProvider) {
         ClassLoader classLoader = RabbitmqReliableMessageNativeAccessAutoConfiguration.class.getClassLoader();
         boolean producerEnabled = ClassUtils.isPresent(PRODUCER_MARKER, classLoader);
         boolean consumerEnabled = ClassUtils.isPresent(CONSUMER_MARKER, classLoader);
-        return new DefaultRabbitmqNativeAccess(
-                producerEnabled ? rabbitTemplateProvider.getIfAvailable() : null,
-                (producerEnabled || consumerEnabled) ? connectionFactoryProvider.getIfAvailable() : null
-        );
+        return new DefaultRabbitmqNativeAccess(producerEnabled ? rabbitTemplateProvider.getIfAvailable() : null,
+                (producerEnabled || consumerEnabled) ? connectionFactoryProvider.getIfAvailable() : null);
     }
+
 }

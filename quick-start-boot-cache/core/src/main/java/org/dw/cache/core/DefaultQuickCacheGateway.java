@@ -26,245 +26,245 @@ import org.dw.cache.core.support.NoopCacheLeaseService;
  */
 public class DefaultQuickCacheGateway implements QuickCacheGateway {
 
-	private final CacheReadCoordinator readCoordinator;
+    private final CacheReadCoordinator readCoordinator;
 
-	private final CacheWriteCoordinator writeCoordinator;
+    private final CacheWriteCoordinator writeCoordinator;
 
-	private final CachePolicyResolver policyResolver;
+    private final CachePolicyResolver policyResolver;
 
-	private final SyncSingleFlight singleFlight;
+    private final SyncSingleFlight singleFlight;
 
-	private final CacheLeaseService leaseService;
+    private final CacheLeaseService leaseService;
 
-	private final CacheLeaseCoordinator leaseCoordinator;
+    private final CacheLeaseCoordinator leaseCoordinator;
 
-	private final CacheRefreshCoordinator refreshCoordinator;
+    private final CacheRefreshCoordinator refreshCoordinator;
 
-	private final CacheChangeSignalHub changeSignals;
+    private final CacheChangeSignalHub changeSignals;
 
-	private final CacheLoadExecutor loadExecutor;
+    private final CacheLoadExecutor loadExecutor;
 
-	private final ReentrantLock waitLock = new ReentrantLock();
+    private final ReentrantLock waitLock = new ReentrantLock();
 
-	private final Condition cacheChanged = waitLock.newCondition();
+    private final Condition cacheChanged = waitLock.newCondition();
 
-	public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
-			CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
-			CacheLeaseCoordinator leaseCoordinator) {
-		this(readCoordinator, writeCoordinator, policyResolver, singleFlight, leaseService, leaseCoordinator, null,
-				null, null);
-	}
+    public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
+            CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
+            CacheLeaseCoordinator leaseCoordinator) {
+        this(readCoordinator, writeCoordinator, policyResolver, singleFlight, leaseService, leaseCoordinator, null,
+                null, null);
+    }
 
-	public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
-			CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
-			CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator) {
-		this(readCoordinator, writeCoordinator, policyResolver, singleFlight, leaseService, leaseCoordinator,
-				refreshCoordinator, null, null);
-	}
+    public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
+            CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
+            CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator) {
+        this(readCoordinator, writeCoordinator, policyResolver, singleFlight, leaseService, leaseCoordinator,
+                refreshCoordinator, null, null);
+    }
 
-	public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
-			CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
-			CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator,
-			CacheChangeSignalHub changeSignals) {
-		this(readCoordinator, writeCoordinator, policyResolver, singleFlight, leaseService, leaseCoordinator,
-				refreshCoordinator, changeSignals, null);
-	}
+    public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
+            CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
+            CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator,
+            CacheChangeSignalHub changeSignals) {
+        this(readCoordinator, writeCoordinator, policyResolver, singleFlight, leaseService, leaseCoordinator,
+                refreshCoordinator, changeSignals, null);
+    }
 
-	public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
-			CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
-			CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator,
-			CacheChangeSignalHub changeSignals, CacheLoadExecutor loadExecutor) {
-		this.readCoordinator = readCoordinator;
-		this.writeCoordinator = writeCoordinator;
-		this.policyResolver = policyResolver;
-		this.singleFlight = singleFlight;
-		this.leaseService = leaseService == null ? new NoopCacheLeaseService() : leaseService;
-		this.leaseCoordinator = leaseCoordinator;
-		this.refreshCoordinator = refreshCoordinator;
-		this.changeSignals = changeSignals;
-		this.loadExecutor = loadExecutor;
-	}
+    public DefaultQuickCacheGateway(CacheReadCoordinator readCoordinator, CacheWriteCoordinator writeCoordinator,
+            CachePolicyResolver policyResolver, SyncSingleFlight singleFlight, CacheLeaseService leaseService,
+            CacheLeaseCoordinator leaseCoordinator, CacheRefreshCoordinator refreshCoordinator,
+            CacheChangeSignalHub changeSignals, CacheLoadExecutor loadExecutor) {
+        this.readCoordinator = readCoordinator;
+        this.writeCoordinator = writeCoordinator;
+        this.policyResolver = policyResolver;
+        this.singleFlight = singleFlight;
+        this.leaseService = leaseService == null ? new NoopCacheLeaseService() : leaseService;
+        this.leaseCoordinator = leaseCoordinator;
+        this.refreshCoordinator = refreshCoordinator;
+        this.changeSignals = changeSignals;
+        this.loadExecutor = loadExecutor;
+    }
 
-	@Override
-	public <T> Optional<T> get(QuickCacheGetRequest<T> request) {
-		return readCoordinator.read(request, policyResolver.resolve(request.policyName())).asOptional();
-	}
+    @Override
+    public <T> Optional<T> get(QuickCacheGetRequest<T> request) {
+        return readCoordinator.read(request, policyResolver.resolve(request.policyName())).asOptional();
+    }
 
-	@Override
-	public <T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader) {
-		return getOrLoad(request, loader, value -> true);
-	}
+    @Override
+    public <T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader) {
+        return getOrLoad(request, loader, value -> true);
+    }
 
-	<T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, Predicate<T> cacheDecision) {
-		return getOrLoad(request, loader, loader, cacheDecision);
-	}
+    <T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, Predicate<T> cacheDecision) {
+        return getOrLoad(request, loader, loader, cacheDecision);
+    }
 
-	<T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, CacheValueLoader<T> refreshLoader,
-			Predicate<T> cacheDecision) {
-		CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-		QuickCacheGetRequest<T> getRequest = new QuickCacheGetRequest<>(request.cacheKey(), request.policyName(),
-				request.valueType());
-		CacheReadCoordinator.ReadResult<T> cached = readCoordinator.read(getRequest, policy);
-		if (cached.hit()) {
-			if (cached.refreshSuggested() && refreshCoordinator != null) {
-				refreshCoordinator.submit(request.cacheKey().toStorageKey(), policy.getRefreshCooldown(),
-						() -> refresh(request, refreshLoader, cacheDecision, policy));
-			}
-			return cached.value();
-		}
-		try {
-			return singleFlight.execute(request.cacheKey().toStorageKey(),
-					() -> loadWithLease(request, getRequest, loader, cacheDecision, policy));
-		}
-		catch (RuntimeException exception) {
-			throw exception;
-		}
-		catch (Exception exception) {
-			throw new IllegalStateException("缓存回源失败", exception);
-		}
-	}
+    <T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, CacheValueLoader<T> refreshLoader,
+            Predicate<T> cacheDecision) {
+        CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        QuickCacheGetRequest<T> getRequest = new QuickCacheGetRequest<>(request.cacheKey(), request.policyName(),
+                request.valueType());
+        CacheReadCoordinator.ReadResult<T> cached = readCoordinator.read(getRequest, policy);
+        if (cached.hit()) {
+            if (cached.refreshSuggested() && refreshCoordinator != null) {
+                refreshCoordinator.submit(request.cacheKey().toStorageKey(), policy.getRefreshCooldown(),
+                        () -> refresh(request, refreshLoader, cacheDecision, policy));
+            }
+            return cached.value();
+        }
+        try {
+            return singleFlight.execute(request.cacheKey().toStorageKey(),
+                    () -> loadWithLease(request, getRequest, loader, cacheDecision, policy));
+        }
+        catch (RuntimeException exception) {
+            throw exception;
+        }
+        catch (Exception exception) {
+            throw new IllegalStateException("缓存回源失败", exception);
+        }
+    }
 
-	private <T> void refresh(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, Predicate<T> cacheDecision,
-			CachePolicyDefinition policy) {
-		try {
-			singleFlight.execute(request.cacheKey().toStorageKey(), () -> {
-				CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
-				try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
-						policy.getLeaseRenewInterval())) {
-					T value = executeLoader(request, loader, policy);
-					if (session.valid() && cacheDecision.test(value)) {
-						writeCoordinator.put(request.cacheKey(), request.policyName(), value, policy);
-						signalCacheChanged();
-					}
-					return value;
-				}
-			});
-		}
-		catch (RuntimeException exception) {
-			throw exception;
-		}
-		catch (Exception exception) {
-			throw new IllegalStateException("缓存后台刷新失败", exception);
-		}
-	}
+    private <T> void refresh(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, Predicate<T> cacheDecision,
+            CachePolicyDefinition policy) {
+        try {
+            singleFlight.execute(request.cacheKey().toStorageKey(), () -> {
+                CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
+                try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
+                        policy.getLeaseRenewInterval())) {
+                    T value = executeLoader(request, loader, policy);
+                    if (session.valid() && cacheDecision.test(value)) {
+                        writeCoordinator.put(request.cacheKey(), request.policyName(), value, policy);
+                        signalCacheChanged();
+                    }
+                    return value;
+                }
+            });
+        }
+        catch (RuntimeException exception) {
+            throw exception;
+        }
+        catch (Exception exception) {
+            throw new IllegalStateException("缓存后台刷新失败", exception);
+        }
+    }
 
-	@Override
-	public <T> void put(QuickCachePutRequest<T> request) {
-		CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-		CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
-		try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
-				policy.getLeaseRenewInterval())) {
-			if (session.valid())
-				writeCoordinator.put(request.cacheKey(), request.policyName(), request.value(), policy);
-			signalCacheChanged();
-		}
-	}
+    @Override
+    public <T> void put(QuickCachePutRequest<T> request) {
+        CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
+        try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
+                policy.getLeaseRenewInterval())) {
+            if (session.valid())
+                writeCoordinator.put(request.cacheKey(), request.policyName(), request.value(), policy);
+            signalCacheChanged();
+        }
+    }
 
-	@Override
-	public void evict(QuickCacheEvictRequest request) {
-		CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-		CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
-		try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
-				policy.getLeaseRenewInterval())) {
-			if (session.valid())
-				writeCoordinator.evict(request.cacheKey(), request.policyName(), policy);
-			signalCacheChanged();
-		}
-	}
+    @Override
+    public void evict(QuickCacheEvictRequest request) {
+        CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
+        try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
+                policy.getLeaseRenewInterval())) {
+            if (session.valid())
+                writeCoordinator.evict(request.cacheKey(), request.policyName(), policy);
+            signalCacheChanged();
+        }
+    }
 
-	private <T> T loadWithLease(QuickCacheLoadRequest<T> request, QuickCacheGetRequest<T> getRequest,
-			CacheValueLoader<T> loader, Predicate<T> cacheDecision, CachePolicyDefinition policy) {
-		long deadline = System.nanoTime() + policy.getLeaseAcquireTimeout().toNanos();
-		while (System.nanoTime() < deadline) {
-			Optional<CacheLease> lease = leaseService.tryAcquire(request.cacheKey().toLeaseKey(),
-					policy.getLeaseTime());
-			if (lease.isPresent()) {
-				try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease.get(),
-						policy.getLeaseTime(), policy.getLeaseRenewInterval())) {
-					CacheReadCoordinator.ReadResult<T> retry = readCoordinator.read(getRequest, policy);
-					if (retry.hit()) {
-						return retry.value();
-					}
-					T value = executeLoader(request, loader, policy);
-					if (session.valid() && cacheDecision.test(value)) {
-						writeCoordinator.put(request.cacheKey(), request.policyName(), value, policy);
-						signalCacheChanged();
-					}
-					return value;
-				}
-			}
-			CacheReadCoordinator.ReadResult<T> followerRead = readCoordinator.read(getRequest, policy);
-			if (followerRead.hit()) {
-				return followerRead.value();
-			}
-			awaitChange(request.cacheKey().toStorageKey(), deadline);
-		}
-		throw new CacheLockException("等待缓存租约超时", null, java.util.Map.of("cacheName", request.cacheKey().cacheName(),
-				"entryKey", request.cacheKey().entryKey()));
-	}
+    private <T> T loadWithLease(QuickCacheLoadRequest<T> request, QuickCacheGetRequest<T> getRequest,
+            CacheValueLoader<T> loader, Predicate<T> cacheDecision, CachePolicyDefinition policy) {
+        long deadline = System.nanoTime() + policy.getLeaseAcquireTimeout().toNanos();
+        while (System.nanoTime() < deadline) {
+            Optional<CacheLease> lease = leaseService.tryAcquire(request.cacheKey().toLeaseKey(),
+                    policy.getLeaseTime());
+            if (lease.isPresent()) {
+                try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease.get(),
+                        policy.getLeaseTime(), policy.getLeaseRenewInterval())) {
+                    CacheReadCoordinator.ReadResult<T> retry = readCoordinator.read(getRequest, policy);
+                    if (retry.hit()) {
+                        return retry.value();
+                    }
+                    T value = executeLoader(request, loader, policy);
+                    if (session.valid() && cacheDecision.test(value)) {
+                        writeCoordinator.put(request.cacheKey(), request.policyName(), value, policy);
+                        signalCacheChanged();
+                    }
+                    return value;
+                }
+            }
+            CacheReadCoordinator.ReadResult<T> followerRead = readCoordinator.read(getRequest, policy);
+            if (followerRead.hit()) {
+                return followerRead.value();
+            }
+            awaitChange(request.cacheKey().toStorageKey(), deadline);
+        }
+        throw new CacheLockException("等待缓存租约超时", null, java.util.Map.of("cacheName", request.cacheKey().cacheName(),
+                "entryKey", request.cacheKey().entryKey()));
+    }
 
-	private <T> T executeLoader(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader,
-			CachePolicyDefinition policy) {
-		if (loadExecutor == null)
-			return loader.load();
-		try {
-			return loadExecutor.execute(loader, policy.getLoadTimeout());
-		}
-		catch (java.util.concurrent.TimeoutException timeoutException) {
-			throw new CacheLoadTimeoutException("缓存回源超时", timeoutException, java.util.Map.of("cacheName",
-					request.cacheKey().cacheName(), "entryKey", request.cacheKey().entryKey()));
-		}
-		catch (RuntimeException runtimeException) {
-			throw runtimeException;
-		}
-		catch (Exception exception) {
-			throw new IllegalStateException("缓存回源执行失败", exception);
-		}
-	}
+    private <T> T executeLoader(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader,
+            CachePolicyDefinition policy) {
+        if (loadExecutor == null)
+            return loader.load();
+        try {
+            return loadExecutor.execute(loader, policy.getLoadTimeout());
+        }
+        catch (java.util.concurrent.TimeoutException timeoutException) {
+            throw new CacheLoadTimeoutException("缓存回源超时", timeoutException, java.util.Map.of("cacheName",
+                    request.cacheKey().cacheName(), "entryKey", request.cacheKey().entryKey()));
+        }
+        catch (RuntimeException runtimeException) {
+            throw runtimeException;
+        }
+        catch (Exception exception) {
+            throw new IllegalStateException("缓存回源执行失败", exception);
+        }
+    }
 
-	private CacheLease acquireLease(String leaseKey, CachePolicyDefinition policy) {
-		long deadline = System.nanoTime() + policy.getLeaseAcquireTimeout().toNanos();
-		while (System.nanoTime() < deadline) {
-			Optional<CacheLease> lease = leaseService.tryAcquire(leaseKey, policy.getLeaseTime());
-			if (lease.isPresent()) {
-				return lease.get();
-			}
-			awaitChange(null, deadline);
-		}
-		throw new CacheLockException("获取缓存租约超时", null, java.util.Map.of("leaseKey", leaseKey));
-	}
+    private CacheLease acquireLease(String leaseKey, CachePolicyDefinition policy) {
+        long deadline = System.nanoTime() + policy.getLeaseAcquireTimeout().toNanos();
+        while (System.nanoTime() < deadline) {
+            Optional<CacheLease> lease = leaseService.tryAcquire(leaseKey, policy.getLeaseTime());
+            if (lease.isPresent()) {
+                return lease.get();
+            }
+            awaitChange(null, deadline);
+        }
+        throw new CacheLockException("获取缓存租约超时", null, java.util.Map.of("leaseKey", leaseKey));
+    }
 
-	private void awaitChange(String storageKey, long deadline) {
-		long remaining = Math.min(TimeUnit.MILLISECONDS.toNanos(50), deadline - System.nanoTime());
-		if (remaining <= 0) {
-			return;
-		}
-		if (storageKey != null && changeSignals != null) {
-			changeSignals.awaitSync(storageKey, java.time.Duration.ofNanos(remaining));
-			return;
-		}
-		waitLock.lock();
-		try {
-			cacheChanged.awaitNanos(remaining);
-		}
-		catch (InterruptedException exception) {
-			Thread.currentThread().interrupt();
-			throw new CacheLockException("等待缓存变化时被中断", exception, java.util.Map.of());
-		}
-		finally {
-			waitLock.unlock();
-		}
-	}
+    private void awaitChange(String storageKey, long deadline) {
+        long remaining = Math.min(TimeUnit.MILLISECONDS.toNanos(50), deadline - System.nanoTime());
+        if (remaining <= 0) {
+            return;
+        }
+        if (storageKey != null && changeSignals != null) {
+            changeSignals.awaitSync(storageKey, java.time.Duration.ofNanos(remaining));
+            return;
+        }
+        waitLock.lock();
+        try {
+            cacheChanged.awaitNanos(remaining);
+        }
+        catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+            throw new CacheLockException("等待缓存变化时被中断", exception, java.util.Map.of());
+        }
+        finally {
+            waitLock.unlock();
+        }
+    }
 
-	private void signalCacheChanged() {
-		// 本机等待者通常由 single-flight 唤醒；该信号同时覆盖显式写入和删除场景。
-		waitLock.lock();
-		try {
-			cacheChanged.signalAll();
-		}
-		finally {
-			waitLock.unlock();
-		}
-	}
+    private void signalCacheChanged() {
+        // 本机等待者通常由 single-flight 唤醒；该信号同时覆盖显式写入和删除场景。
+        waitLock.lock();
+        try {
+            cacheChanged.signalAll();
+        }
+        finally {
+            waitLock.unlock();
+        }
+    }
 
 }

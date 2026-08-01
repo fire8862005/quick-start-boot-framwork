@@ -7,8 +7,8 @@ import java.lang.reflect.Method;
  */
 public interface CacheInvocationAdapter {
 
-	boolean supports(Method method);
+    boolean supports(Method method);
 
-	Object invoke(CacheInvocationContext context) throws Throwable;
+    Object invoke(CacheInvocationContext context) throws Throwable;
 
 }

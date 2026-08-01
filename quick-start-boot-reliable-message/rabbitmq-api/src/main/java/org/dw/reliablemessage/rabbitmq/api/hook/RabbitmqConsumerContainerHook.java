@@ -10,9 +10,9 @@ public interface RabbitmqConsumerContainerHook {
 
     /**
      * 自定义 RabbitMQ 消费容器。
-     *
-     * @param container  容器实例
+     * @param container 容器实例
      * @param definition 监听器定义
      */
     void customize(SimpleMessageListenerContainer container, ListenerDefinition definition);
+
 }

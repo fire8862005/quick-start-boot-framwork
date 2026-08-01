@@ -22,13 +22,13 @@ public class ReliableMessageBenchmarkApplication {
     @Bean
     public ListenerDefinition benchmarkMessageListenerDefinition(ReliableMessageBenchmarkProperties properties) {
         return ListenerDefinition.forHandler("benchmarkMessageHandler", BenchmarkMessagePayload.class)
-                .id("benchmarkMessageHandler")
-                .topic(properties.getTopic())
-                .group(properties.getGroup())
-                .subscriptionType(resolveSubscriptionType(properties))
-                .concurrency(properties.getListenerConcurrency())
-                .timeout(Duration.ofSeconds(30))
-                .build();
+            .id("benchmarkMessageHandler")
+            .topic(properties.getTopic())
+            .group(properties.getGroup())
+            .subscriptionType(resolveSubscriptionType(properties))
+            .concurrency(properties.getListenerConcurrency())
+            .timeout(Duration.ofSeconds(30))
+            .build();
     }
 
     @Bean
@@ -40,11 +40,7 @@ public class ReliableMessageBenchmarkApplication {
         TopicExchange exchange = new TopicExchange(destination.exchange(), true, false);
         Queue queue = new Queue(destination.queue(), true);
         String bindingKey = destination.bindingKey().isBlank() ? destination.routingKey() : destination.bindingKey();
-        return new Declarables(
-                exchange,
-                queue,
-                BindingBuilder.bind(queue).to(exchange).with(bindingKey)
-        );
+        return new Declarables(exchange, queue, BindingBuilder.bind(queue).to(exchange).with(bindingKey));
     }
 
     private String resolveSubscriptionType(ReliableMessageBenchmarkProperties properties) {
@@ -59,4 +55,5 @@ public class ReliableMessageBenchmarkApplication {
         }
         return "";
     }
+
 }

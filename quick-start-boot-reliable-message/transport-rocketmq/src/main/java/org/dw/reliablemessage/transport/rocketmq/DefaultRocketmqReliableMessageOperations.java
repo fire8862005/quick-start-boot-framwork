@@ -16,7 +16,8 @@ public class DefaultRocketmqReliableMessageOperations implements RocketmqReliabl
     private final ReliableMessageGateway reliableMessageGateway;
 
     public DefaultRocketmqReliableMessageOperations(ReliableMessageGateway reliableMessageGateway) {
-        this.reliableMessageGateway = Objects.requireNonNull(reliableMessageGateway, "reliableMessageGateway must not be null");
+        this.reliableMessageGateway = Objects.requireNonNull(reliableMessageGateway,
+                "reliableMessageGateway must not be null");
     }
 
     @Override
@@ -24,11 +25,9 @@ public class DefaultRocketmqReliableMessageOperations implements RocketmqReliabl
         Objects.requireNonNull(publishSpec, "publishSpec must not be null");
         RocketmqSendContextHolder.set(new RocketmqSendContextHolder.RocketmqSendContext(publishSpec.getProperties()));
         try {
-            return reliableMessageGateway.sendSync(
-                    publishSpec.toReliableMessage(),
-                    publishSpec.getTimeout()
-            );
-        } finally {
+            return reliableMessageGateway.sendSync(publishSpec.toReliableMessage(), publishSpec.getTimeout());
+        }
+        finally {
             RocketmqSendContextHolder.clear();
         }
     }
@@ -39,8 +38,10 @@ public class DefaultRocketmqReliableMessageOperations implements RocketmqReliabl
         RocketmqSendContextHolder.set(new RocketmqSendContextHolder.RocketmqSendContext(publishSpec.getProperties()));
         try {
             return reliableMessageGateway.sendAsync(publishSpec.toReliableMessage());
-        } finally {
+        }
+        finally {
             RocketmqSendContextHolder.clear();
         }
     }
+
 }

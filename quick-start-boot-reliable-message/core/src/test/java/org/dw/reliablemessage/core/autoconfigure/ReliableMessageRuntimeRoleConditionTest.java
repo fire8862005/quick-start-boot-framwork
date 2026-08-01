@@ -18,13 +18,13 @@ class ReliableMessageRuntimeRoleConditionTest {
     @Test
     void shouldMatchProducerRoleWhenNeutralResourceExists() {
         contextRunner.withUserConfiguration(ProducerRoleConfiguration.class)
-                .run(context -> assertThat(context).hasBean("producerRoleBean"));
+            .run(context -> assertThat(context).hasBean("producerRoleBean"));
     }
 
     @Test
     void shouldMatchConsumerRoleWhenNeutralResourceExists() {
         contextRunner.withUserConfiguration(ConsumerRoleConfiguration.class)
-                .run(context -> assertThat(context).hasBean("consumerRoleBean"));
+            .run(context -> assertThat(context).hasBean("consumerRoleBean"));
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -35,6 +35,7 @@ class ReliableMessageRuntimeRoleConditionTest {
         String producerRoleBean() {
             return "producer";
         }
+
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -45,5 +46,7 @@ class ReliableMessageRuntimeRoleConditionTest {
         String consumerRoleBean() {
             return "consumer";
         }
+
     }
+
 }

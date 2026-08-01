@@ -10,4 +10,5 @@ public class MqttPublishException extends MqttException {
     public MqttPublishException(String message, Throwable cause, Map<String, Object> context) {
         super("MQTT_PUBLISH_ERROR", MqttExceptionCategory.PUBLISH, true, message, cause, context);
     }
+
 }

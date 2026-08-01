@@ -12,4 +12,5 @@ public class ReliableMessageAggregateSampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(ReliableMessageAggregateSampleApplication.class, args);
     }
+
 }

@@ -22,4 +22,5 @@ public class RocketmqAggregateOrderPaidListener {
 
     public record AggregateOrderPaidPayload(String orderNo, String content) {
     }
+
 }

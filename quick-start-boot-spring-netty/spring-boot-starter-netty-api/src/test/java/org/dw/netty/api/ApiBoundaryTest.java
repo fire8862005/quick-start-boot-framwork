@@ -16,11 +16,10 @@ class ApiBoundaryTest {
         Path sourceRoot = Path.of("src/main/java");
         List<Path> violatingFiles;
         try (var paths = Files.walk(sourceRoot)) {
-            violatingFiles = paths
-                    .filter(path -> path.toString().endsWith(".java"))
-                    .filter(path -> containsForbiddenImport(path, "org.dw.netty.common")
-                            || containsForbiddenImport(path, "org.dw.netty.core"))
-                    .toList();
+            violatingFiles = paths.filter(path -> path.toString().endsWith(".java"))
+                .filter(path -> containsForbiddenImport(path, "org.dw.netty.common")
+                        || containsForbiddenImport(path, "org.dw.netty.core"))
+                .toList();
         }
 
         assertThat(violatingFiles).isEmpty();
@@ -29,8 +28,10 @@ class ApiBoundaryTest {
     private boolean containsForbiddenImport(Path path, String forbiddenPackage) {
         try {
             return Files.readString(path).contains(forbiddenPackage);
-        } catch (IOException ex) {
+        }
+        catch (IOException ex) {
             throw new IllegalStateException("读取 API 源文件失败: " + path, ex);
         }
     }
+
 }

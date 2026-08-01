@@ -24,4 +24,5 @@ public enum ConsumerMessageClaimResult {
      * 该消息仍在处理中或 claim 尚未过期，本次投递不能直接放行。
      */
     IN_PROGRESS
+
 }

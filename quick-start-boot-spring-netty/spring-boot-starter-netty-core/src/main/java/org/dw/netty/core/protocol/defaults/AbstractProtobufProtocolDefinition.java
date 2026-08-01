@@ -21,4 +21,5 @@ public abstract class AbstractProtobufProtocolDefinition extends AbstractProtoco
     public Object buildErrorResponse(ProtocolErrorContext context) {
         return ProtocolErrorResponseSupport.buildProtobufFrame(context);
     }
+
 }

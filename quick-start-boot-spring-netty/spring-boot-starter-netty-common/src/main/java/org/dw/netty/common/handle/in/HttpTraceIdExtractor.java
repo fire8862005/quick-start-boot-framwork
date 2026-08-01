@@ -31,8 +31,11 @@ public class HttpTraceIdExtractor extends AbstractTraceContextHandler {
     }
 
     private String extractFromTraceParent(String traceParent) {
-        if (traceParent == null || !traceParent.startsWith("00-")) return null;
+        if (traceParent == null || !traceParent.startsWith("00-"))
+            return null;
         String[] parts = traceParent.split("-");
-        return parts.length >= 2 ? parts[1] : null; // W3C: 00-{trace-id}-{parent-id}-{flags}
+        return parts.length >= 2 ? parts[1] : null; // W3C:
+                                                    // 00-{trace-id}-{parent-id}-{flags}
     }
+
 }

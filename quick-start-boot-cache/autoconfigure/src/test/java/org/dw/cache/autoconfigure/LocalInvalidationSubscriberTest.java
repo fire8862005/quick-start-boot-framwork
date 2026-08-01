@@ -16,58 +16,58 @@ import org.junit.jupiter.api.Test;
 
 class LocalInvalidationSubscriberTest {
 
-	@Test
-	void shouldEvictLocalStoreWhenEventComesFromAnotherInstance() {
-		RecordingCacheStore localStore = new RecordingCacheStore();
-		TestInvalidationBus invalidationBus = new TestInvalidationBus();
-		new LocalInvalidationSubscriber("instance-a", invalidationBus, localStore);
+    @Test
+    void shouldEvictLocalStoreWhenEventComesFromAnotherInstance() {
+        RecordingCacheStore localStore = new RecordingCacheStore();
+        TestInvalidationBus invalidationBus = new TestInvalidationBus();
+        new LocalInvalidationSubscriber("instance-a", invalidationBus, localStore);
 
-		invalidationBus.publish(new CacheInvalidationEvent("instance-b", "user", "user::1"));
+        invalidationBus.publish(new CacheInvalidationEvent("instance-b", "user", "user::1"));
 
-		assertThat(localStore.evictedKey).isEqualTo("user::1");
-	}
+        assertThat(localStore.evictedKey).isEqualTo("user::1");
+    }
 
-	private static final class TestInvalidationBus implements CacheInvalidationBus {
+    private static final class TestInvalidationBus implements CacheInvalidationBus {
 
-		private CacheInvalidationListener listener;
+        private CacheInvalidationListener listener;
 
-		@Override
-		public void publish(CacheInvalidationEvent event) {
-			if (listener != null) {
-				listener.onInvalidate(event);
-			}
-		}
+        @Override
+        public void publish(CacheInvalidationEvent event) {
+            if (listener != null) {
+                listener.onInvalidate(event);
+            }
+        }
 
-		@Override
-		public void addListener(CacheInvalidationListener listener) {
-			this.listener = listener;
-		}
+        @Override
+        public void addListener(CacheInvalidationListener listener) {
+            this.listener = listener;
+        }
 
-	}
+    }
 
-	private static final class RecordingCacheStore implements CacheStore {
+    private static final class RecordingCacheStore implements CacheStore {
 
-		private String evictedKey;
+        private String evictedKey;
 
-		@Override
-		public String storeName() {
-			return "local";
-		}
+        @Override
+        public String storeName() {
+            return "local";
+        }
 
-		@Override
-		public CacheStoreResult get(String storageKey, CacheValueType<?> valueType) {
-			return CacheStoreResult.miss();
-		}
+        @Override
+        public CacheStoreResult get(String storageKey, CacheValueType<?> valueType) {
+            return CacheStoreResult.miss();
+        }
 
-		@Override
-		public void put(String storageKey, CacheEntry entry, Duration ttl) {
-		}
+        @Override
+        public void put(String storageKey, CacheEntry entry, Duration ttl) {
+        }
 
-		@Override
-		public void evict(String storageKey) {
-			this.evictedKey = storageKey;
-		}
+        @Override
+        public void evict(String storageKey) {
+            this.evictedKey = storageKey;
+        }
 
-	}
+    }
 
 }

@@ -12,7 +12,6 @@ public interface RabbitmqReliableMessageOperations {
 
     /**
      * 按 RabbitMQ 发布规格同步发送。
-     *
      * @param publishSpec RabbitMQ 发布规格
      * @return 发送结果
      */
@@ -20,9 +19,9 @@ public interface RabbitmqReliableMessageOperations {
 
     /**
      * 按 RabbitMQ 发布规格异步发送。
-     *
      * @param publishSpec RabbitMQ 发布规格
      * @return 异步发送结果
      */
     CompletableFuture<ReliableMessageSendResult> sendAsync(RabbitmqPublishSpec<?> publishSpec);
+
 }

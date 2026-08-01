@@ -8,7 +8,9 @@ import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
  * MQTT V3 入站失败事件。
  */
 public class MqttV3InboundFailureEvent extends ApplicationEvent {
+
     private final MqttV3InboundEnvelope envelope;
+
     private final MqttException failure;
 
     public MqttV3InboundFailureEvent(Object source, MqttV3InboundEnvelope envelope, MqttException failure) {
@@ -24,4 +26,5 @@ public class MqttV3InboundFailureEvent extends ApplicationEvent {
     public MqttException getFailure() {
         return failure;
     }
+
 }

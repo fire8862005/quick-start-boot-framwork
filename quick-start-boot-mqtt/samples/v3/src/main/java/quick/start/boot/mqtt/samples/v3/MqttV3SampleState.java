@@ -14,12 +14,16 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV3SampleState {
+
     private final List<ReceivedMessage> received = new CopyOnWriteArrayList<>();
+
     private final List<FailureMessage> failures = new CopyOnWriteArrayList<>();
+
     private final AtomicInteger intercepted = new AtomicInteger();
 
     public void record(MqttV3SampleMessage message, MqttV3InboundEnvelope envelope) {
-        received.add(new ReceivedMessage(message.deviceId(), message.body(), envelope.topic(), envelope.qos(), envelope.receivedAt()));
+        received.add(new ReceivedMessage(message.deviceId(), message.body(), envelope.topic(), envelope.qos(),
+                envelope.receivedAt()));
     }
 
     public void recordIntercepted() {
@@ -28,7 +32,8 @@ public class MqttV3SampleState {
 
     @EventListener
     public void onInboundFailure(MqttV3InboundFailureEvent event) {
-        failures.add(new FailureMessage(event.getEnvelope().topic(), event.getFailure().getErrorCode(), event.getFailure().getMessage()));
+        failures.add(new FailureMessage(event.getEnvelope().topic(), event.getFailure().getErrorCode(),
+                event.getFailure().getMessage()));
     }
 
     public List<ReceivedMessage> received() {
@@ -48,4 +53,5 @@ public class MqttV3SampleState {
 
     public record FailureMessage(String topic, String code, String message) {
     }
+
 }

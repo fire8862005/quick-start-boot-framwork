@@ -11,7 +11,8 @@ class RabbitmqDestinationTest {
 
     @Test
     void shouldEncodeAndParseSyntheticTopic() {
-        RabbitmqDestination destination = new RabbitmqDestination("demo.exchange", "order.paid", "order.queue", "order.*");
+        RabbitmqDestination destination = new RabbitmqDestination("demo.exchange", "order.paid", "order.queue",
+                "order.*");
 
         String topic = destination.toTopic();
         RabbitmqDestination parsed = RabbitmqDestination.parse(topic);
@@ -21,4 +22,5 @@ class RabbitmqDestinationTest {
         assertThat(parsed.queue()).isEqualTo("order.queue");
         assertThat(parsed.bindingKey()).isEqualTo("order.*");
     }
+
 }

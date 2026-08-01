@@ -3,11 +3,7 @@ package org.dw.mqtt.v3.api;
 /**
  * MQTT v3 业务协议发送请求。
  */
-public record MqttV3ProtocolSendRequest<T>(
-        String protocolId,
-        T payload,
-        String topicOverride,
-        Integer qosOverride,
+public record MqttV3ProtocolSendRequest<T>(String protocolId, T payload, String topicOverride, Integer qosOverride,
         Boolean retainedOverride) {
 
     public MqttV3ProtocolSendRequest {

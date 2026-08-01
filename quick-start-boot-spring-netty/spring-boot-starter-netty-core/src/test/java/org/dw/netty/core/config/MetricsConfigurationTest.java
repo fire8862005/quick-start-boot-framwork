@@ -23,8 +23,8 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 class MetricsConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(MetricsConfiguration.class))
-            .withUserConfiguration(TestConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(MetricsConfiguration.class))
+        .withUserConfiguration(TestConfiguration.class);
 
     @Test
     void shouldCreateDefaultMeterRegistryAndMetricsHandler() {
@@ -38,25 +38,21 @@ class MetricsConfigurationTest {
 
     @Test
     void shouldUseCustomMeterRegistryWhenProvided() {
-        contextRunner
-                .withUserConfiguration(CustomMeterRegistryConfiguration.class)
-                .run(context -> {
-                    assertThat(context).hasSingleBean(MeterRegistry.class);
-                    assertThat(context).hasSingleBean(DuplexMetricsHandler.class);
-                    assertThat(context).doesNotHaveBean("simpleMeterRegistry");
-                    assertThat(context.getBean(MeterRegistry.class))
-                            .isSameAs(context.getBean("customMeterRegistry", MeterRegistry.class));
-                });
+        contextRunner.withUserConfiguration(CustomMeterRegistryConfiguration.class).run(context -> {
+            assertThat(context).hasSingleBean(MeterRegistry.class);
+            assertThat(context).hasSingleBean(DuplexMetricsHandler.class);
+            assertThat(context).doesNotHaveBean("simpleMeterRegistry");
+            assertThat(context.getBean(MeterRegistry.class))
+                .isSameAs(context.getBean("customMeterRegistry", MeterRegistry.class));
+        });
     }
 
     @Test
     void shouldSkipMetricsHandlerWhenMetricsDisabled() {
-        contextRunner
-                .withPropertyValues("netty.metrics.enabled=false")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(MeterRegistry.class);
-                    assertThat(context).doesNotHaveBean(DuplexMetricsHandler.class);
-                });
+        contextRunner.withPropertyValues("netty.metrics.enabled=false").run(context -> {
+            assertThat(context).hasSingleBean(MeterRegistry.class);
+            assertThat(context).doesNotHaveBean(DuplexMetricsHandler.class);
+        });
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -71,6 +67,7 @@ class MetricsConfigurationTest {
         ConnectionMessagingService connectionMessagingService() {
             return Mockito.mock(ConnectionMessagingService.class);
         }
+
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -80,5 +77,7 @@ class MetricsConfigurationTest {
         MeterRegistry customMeterRegistry() {
             return new SimpleMeterRegistry();
         }
+
     }
+
 }

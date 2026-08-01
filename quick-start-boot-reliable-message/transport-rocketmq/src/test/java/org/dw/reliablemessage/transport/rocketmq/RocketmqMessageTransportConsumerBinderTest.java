@@ -41,7 +41,8 @@ class RocketmqMessageTransportConsumerBinderTest {
         consumerProperties.setNamespaceV2("nsv2-demo");
         consumerProperties.setInstanceName("instance-demo");
         properties.setConsumer(consumerProperties);
-        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(properties, List.of());
+        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(properties,
+                List.of());
 
         DefaultMQPushConsumer consumer = createConsumer(binder,
                 buildRegisteredListener("rocketmq://destination?topic=demo-topic&tag=order-paid", 2));
@@ -54,12 +55,13 @@ class RocketmqMessageTransportConsumerBinderTest {
         assertThat(consumer.getInstanceName()).isEqualTo("instance-demo");
         assertThat(consumer.isVipChannelEnabled()).isFalse();
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(consumer, "rpcHook"))
-                .isInstanceOf(AclClientRPCHook.class);
+            .isInstanceOf(AclClientRPCHook.class);
     }
 
     @Test
     void shouldConsumeFromFirstOffsetByDefaultForReliableDelivery() {
-        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(new RocketMQProperties(), List.of());
+        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(
+                new RocketMQProperties(), List.of());
 
         DefaultMQPushConsumer consumer = createConsumer(binder,
                 buildRegisteredListener("rocketmq://destination?topic=demo-topic&tag=order-paid", 1));
@@ -69,36 +71,40 @@ class RocketmqMessageTransportConsumerBinderTest {
 
     @Test
     void shouldRestoreFrameworkSubscriptionAfterConsumerHook() {
-        RocketmqConsumerHook hook = (consumer, definition) -> consumer.setSubscription(java.util.Map.of("changed-topic", "*"));
-        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(new RocketMQProperties(), List.of(hook));
+        RocketmqConsumerHook hook = (consumer, definition) -> consumer
+            .setSubscription(java.util.Map.of("changed-topic", "*"));
+        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(
+                new RocketMQProperties(), List.of(hook));
 
         DefaultMQPushConsumer consumer = createConsumer(binder,
                 buildRegisteredListener("rocketmq://destination?topic=demo-topic&tag=order-paid", 1));
 
-        java.util.concurrent.ConcurrentMap<String, org.apache.rocketmq.remoting.protocol.heartbeat.SubscriptionData> subscriptions =
-                consumer.getDefaultMQPushConsumerImpl().getSubscriptionInner();
-        assertThat(subscriptions)
-                .containsKey("demo-topic")
-                .doesNotContainKey("changed-topic");
+        java.util.concurrent.ConcurrentMap<String, org.apache.rocketmq.remoting.protocol.heartbeat.SubscriptionData> subscriptions = consumer
+            .getDefaultMQPushConsumerImpl()
+            .getSubscriptionInner();
+        assertThat(subscriptions).containsKey("demo-topic").doesNotContainKey("changed-topic");
         assertThat(subscriptions.get("demo-topic").getSubString()).isEqualTo("order-paid");
     }
 
     @Test
     void shouldRejectConsumerHookThatReplacesFrameworkMessageListener() {
-        RocketmqConsumerHook hook = (consumer, definition) ->
-                consumer.registerMessageListener((MessageListenerOrderly) (messages, context) -> org.apache.rocketmq.client.consumer.listener.ConsumeOrderlyStatus.SUCCESS);
-        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(new RocketMQProperties(), List.of(hook));
+        RocketmqConsumerHook hook = (consumer, definition) -> consumer
+            .registerMessageListener((MessageListenerOrderly) (messages,
+                    context) -> org.apache.rocketmq.client.consumer.listener.ConsumeOrderlyStatus.SUCCESS);
+        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(
+                new RocketMQProperties(), List.of(hook));
 
-        assertThatThrownBy(() -> createConsumer(binder,
-                buildRegisteredListener("rocketmq://destination?topic=demo-topic", 1)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("消息监听器");
+        assertThatThrownBy(
+                () -> createConsumer(binder, buildRegisteredListener("rocketmq://destination?topic=demo-topic", 1)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("消息监听器");
     }
 
     @Test
     void shouldRestoreFrameworkOrderlyBatchSizeAfterConsumerHook() {
         RocketmqConsumerHook hook = (consumer, definition) -> consumer.setConsumeMessageBatchMaxSize(4);
-        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(new RocketMQProperties(), List.of(hook));
+        RocketmqMessageTransportConsumerBinder binder = new RocketmqMessageTransportConsumerBinder(
+                new RocketMQProperties(), List.of(hook));
 
         DefaultMQPushConsumer consumer = createConsumer(binder,
                 buildRegisteredListener("rocketmq://destination?topic=demo-topic&messageGroup=group-a", 1));
@@ -107,24 +113,21 @@ class RocketmqMessageTransportConsumerBinderTest {
     }
 
     private DefaultMQPushConsumer createConsumer(RocketmqMessageTransportConsumerBinder binder,
-                                                 RegisteredListener listener) {
-        return org.springframework.test.util.ReflectionTestUtils.invokeMethod(
-                binder,
-                "createConsumer",
-                listener,
-                mock(MessageTransportBatchListener.class)
-        );
+            RegisteredListener listener) {
+        return org.springframework.test.util.ReflectionTestUtils.invokeMethod(binder, "createConsumer", listener,
+                mock(MessageTransportBatchListener.class));
     }
 
     private RegisteredListener buildRegisteredListener(String topic, int concurrency) {
         ListenerDefinition definition = ListenerDefinition.forHandler("handler", String.class)
-                .id("listener-a")
-                .topic(topic)
-                .group("consumer-group-a")
-                .concurrency(concurrency)
-                .timeout(Duration.ofSeconds(5))
-                .build();
+            .id("listener-a")
+            .topic(topic)
+            .group("consumer-group-a")
+            .concurrency(concurrency)
+            .timeout(Duration.ofSeconds(5))
+            .build();
         return new RegisteredListener(definition, message -> {
         });
     }
+
 }

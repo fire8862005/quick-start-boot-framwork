@@ -10,4 +10,5 @@ public interface CacheInvalidationBus {
     void publish(CacheInvalidationEvent event);
 
     void addListener(CacheInvalidationListener listener);
+
 }

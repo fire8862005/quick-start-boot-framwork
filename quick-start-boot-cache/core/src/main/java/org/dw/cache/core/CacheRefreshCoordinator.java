@@ -18,79 +18,79 @@ import org.dw.cache.api.port.CacheRefreshWindow;
  */
 public final class CacheRefreshCoordinator {
 
-	private final CacheRefreshWindow refreshWindow;
+    private final CacheRefreshWindow refreshWindow;
 
-	private final Executor executor;
+    private final Executor executor;
 
-	private final LongAdder submitted = new LongAdder();
+    private final LongAdder submitted = new LongAdder();
 
-	private final LongAdder succeeded = new LongAdder();
+    private final LongAdder succeeded = new LongAdder();
 
-	private final LongAdder failed = new LongAdder();
+    private final LongAdder failed = new LongAdder();
 
-	private final LongAdder suppressed = new LongAdder();
+    private final LongAdder suppressed = new LongAdder();
 
-	public CacheRefreshCoordinator(CacheRefreshWindow refreshWindow, Executor executor) {
-		this.refreshWindow = Objects.requireNonNull(refreshWindow, "刷新窗口不能为空");
-		this.executor = Objects.requireNonNull(executor, "刷新执行器不能为空");
-	}
+    public CacheRefreshCoordinator(CacheRefreshWindow refreshWindow, Executor executor) {
+        this.refreshWindow = Objects.requireNonNull(refreshWindow, "刷新窗口不能为空");
+        this.executor = Objects.requireNonNull(executor, "刷新执行器不能为空");
+    }
 
-	public boolean submit(String storageKey, Duration cooldown, Runnable refresh) {
-		Objects.requireNonNull(refresh, "刷新任务不能为空");
-		if (!refreshWindow.tryOpen(storageKey, cooldown)) {
-			suppressed.increment();
-			return false;
-		}
-		submitted.increment();
-		executor.execute(() -> {
-			try {
-				refresh.run();
-				succeeded.increment();
-			}
-			catch (RuntimeException failure) {
-				failed.increment();
-			}
-		});
-		return true;
-	}
+    public boolean submit(String storageKey, Duration cooldown, Runnable refresh) {
+        Objects.requireNonNull(refresh, "刷新任务不能为空");
+        if (!refreshWindow.tryOpen(storageKey, cooldown)) {
+            suppressed.increment();
+            return false;
+        }
+        submitted.increment();
+        executor.execute(() -> {
+            try {
+                refresh.run();
+                succeeded.increment();
+            }
+            catch (RuntimeException failure) {
+                failed.increment();
+            }
+        });
+        return true;
+    }
 
-	public boolean submitAsync(String storageKey, Duration cooldown, Supplier<? extends CompletionStage<?>> refresh) {
-		Objects.requireNonNull(refresh, "异步刷新任务不能为空");
-		if (!refreshWindow.tryOpen(storageKey, cooldown)) {
-			suppressed.increment();
-			return false;
-		}
-		submitted.increment();
-		executor.execute(() -> {
-			try {
-				refresh.get().whenComplete((ignored, failure) -> {
-					if (failure == null)
-						succeeded.increment();
-					else
-						failed.increment();
-				});
-			}
-			catch (RuntimeException failure) {
-				failed.increment();
-			}
-		});
-		return true;
-	}
+    public boolean submitAsync(String storageKey, Duration cooldown, Supplier<? extends CompletionStage<?>> refresh) {
+        Objects.requireNonNull(refresh, "异步刷新任务不能为空");
+        if (!refreshWindow.tryOpen(storageKey, cooldown)) {
+            suppressed.increment();
+            return false;
+        }
+        submitted.increment();
+        executor.execute(() -> {
+            try {
+                refresh.get().whenComplete((ignored, failure) -> {
+                    if (failure == null)
+                        succeeded.increment();
+                    else
+                        failed.increment();
+                });
+            }
+            catch (RuntimeException failure) {
+                failed.increment();
+            }
+        });
+        return true;
+    }
 
-	public long submittedCount() {
-		return submitted.sum();
-	}
+    public long submittedCount() {
+        return submitted.sum();
+    }
 
-	public long succeededCount() {
-		return succeeded.sum();
-	}
+    public long succeededCount() {
+        return succeeded.sum();
+    }
 
-	public long failedCount() {
-		return failed.sum();
-	}
+    public long failedCount() {
+        return failed.sum();
+    }
 
-	public long suppressedCount() {
-		return suppressed.sum();
-	}
+    public long suppressedCount() {
+        return suppressed.sum();
+    }
 
 }

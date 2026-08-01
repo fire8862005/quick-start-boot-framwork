@@ -30,12 +30,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 class ReliableMessageObservabilityAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(org.springframework.boot.autoconfigure.AutoConfigurations.of(
-                    JacksonAutoConfiguration.class,
-                    ReliableMessageCommonAutoConfiguration.class,
-                    QuickObservabilityAutoConfiguration.class,
-                    ReliableMessageObservabilityAutoConfiguration.class
-            ));
+        .withConfiguration(org.springframework.boot.autoconfigure.AutoConfigurations.of(JacksonAutoConfiguration.class,
+                ReliableMessageCommonAutoConfiguration.class, QuickObservabilityAutoConfiguration.class,
+                ReliableMessageObservabilityAutoConfiguration.class));
 
     @Test
     void shouldCreateCollectorAndHealthContributor() {
@@ -51,13 +48,12 @@ class ReliableMessageObservabilityAutoConfigurationTest {
 
     @Test
     void shouldRespectReliableMessageObservabilitySwitch() {
-        contextRunner.withPropertyValues("quick.reliable-message.observability.enabled=false")
-                .run(context -> {
-                    assertThat(context).doesNotHaveBean(ReliableMessageObservationCollector.class);
-                    assertThat(context).hasSingleBean(ReliableMessageTraceContextBridge.class);
-                    assertThat(context.getBean(ReliableMessageTraceContextBridge.class))
-                            .isSameAs(ReliableMessageTraceContextBridge.NO_OP);
-                });
+        contextRunner.withPropertyValues("quick.reliable-message.observability.enabled=false").run(context -> {
+            assertThat(context).doesNotHaveBean(ReliableMessageObservationCollector.class);
+            assertThat(context).hasSingleBean(ReliableMessageTraceContextBridge.class);
+            assertThat(context.getBean(ReliableMessageTraceContextBridge.class))
+                .isSameAs(ReliableMessageTraceContextBridge.NO_OP);
+        });
     }
 
     @Test
@@ -65,44 +61,42 @@ class ReliableMessageObservabilityAutoConfigurationTest {
         contextRunner.run(context -> {
             assertThat(context).hasSingleBean(ReliableMessageTraceContextBridge.class);
             assertThat(context.getBean(ReliableMessageTraceContextBridge.class))
-                    .isInstanceOf(OpenTelemetryReliableMessageTraceContextBridge.class);
+                .isInstanceOf(OpenTelemetryReliableMessageTraceContextBridge.class);
         });
     }
 
     @Test
     void shouldStillCreateCollectorWhenPlatformObservabilityIsDisabled() {
         contextRunner.withUserConfiguration(FallbackObservabilityInfrastructureConfiguration.class)
-                .withPropertyValues("quick.observability.enabled=false")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(ReliableMessageObservationCollector.class);
-                    assertThat(context).doesNotHaveBean(QuickMdcSupport.class);
-                });
+            .withPropertyValues("quick.observability.enabled=false")
+            .run(context -> {
+                assertThat(context).hasSingleBean(ReliableMessageObservationCollector.class);
+                assertThat(context).doesNotHaveBean(QuickMdcSupport.class);
+            });
     }
 
     @Test
     void shouldRespectLogCorrelationFlagWhenUsingFallbackQuickMdcSupport() {
         contextRunner.withUserConfiguration(FallbackObservabilityInfrastructureConfiguration.class)
-                .withPropertyValues(
-                        "quick.observability.enabled=false",
-                        "quick.observability.log-correlation-enabled=false"
-                )
-                .run(context -> {
-                    ReliableMessageObservationCollector collector = context.getBean(ReliableMessageObservationCollector.class);
-                    MicrometerReliableMessageObservationCollector typedCollector =
-                            (MicrometerReliableMessageObservationCollector) collector;
-                    QuickMdcSupport mdcSupport = (QuickMdcSupport) ReflectionTestUtils.getField(typedCollector, "mdcSupport");
-                    assertThat(mdcSupport).isNotNull();
-                    assertThat(ReflectionTestUtils.getField(mdcSupport, "enabled")).isEqualTo(false);
-                });
+            .withPropertyValues("quick.observability.enabled=false",
+                    "quick.observability.log-correlation-enabled=false")
+            .run(context -> {
+                ReliableMessageObservationCollector collector = context
+                    .getBean(ReliableMessageObservationCollector.class);
+                MicrometerReliableMessageObservationCollector typedCollector = (MicrometerReliableMessageObservationCollector) collector;
+                QuickMdcSupport mdcSupport = (QuickMdcSupport) ReflectionTestUtils.getField(typedCollector,
+                        "mdcSupport");
+                assertThat(mdcSupport).isNotNull();
+                assertThat(ReflectionTestUtils.getField(mdcSupport, "enabled")).isEqualTo(false);
+            });
     }
 
     @Test
     void shouldCreateOpsEndpointOnlyWhenExplicitlyEnabled() {
-        contextRunner.withPropertyValues("quick.reliable-message.ops.enabled=true")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(ReliableMessageOpsService.class);
-                    assertThat(context).hasSingleBean(ReliableMessageOpsEndpoint.class);
-                });
+        contextRunner.withPropertyValues("quick.reliable-message.ops.enabled=true").run(context -> {
+            assertThat(context).hasSingleBean(ReliableMessageOpsService.class);
+            assertThat(context).hasSingleBean(ReliableMessageOpsEndpoint.class);
+        });
 
         contextRunner.run(context -> {
             assertThat(context).doesNotHaveBean(ReliableMessageOpsService.class);
@@ -122,5 +116,7 @@ class ReliableMessageObservabilityAutoConfigurationTest {
         ObservationRegistry observationRegistry() {
             return ObservationRegistry.create();
         }
+
     }
+
 }

@@ -29,8 +29,10 @@ public final class ReliableMessageHostResolver {
                     }
                 }
             }
-        } catch (Exception ignored) {
+        }
+        catch (Exception ignored) {
         }
         return "127.0.0.1";
     }
+
 }

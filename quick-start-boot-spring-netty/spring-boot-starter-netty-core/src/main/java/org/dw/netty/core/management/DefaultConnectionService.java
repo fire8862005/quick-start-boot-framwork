@@ -38,27 +38,21 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
      * 跨节点消息路由器。
      */
     private final CrossNodeMessageRouter crossNodeMessageRouter;
+
     private final org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
-    public DefaultConnectionService(
-            String nodeId,
-            LocalChannelRegistry localChannelRegistry,
-            ConnectionDirectory connectionDirectory,
-            CrossNodeMessageRouter crossNodeMessageRouter) {
+    public DefaultConnectionService(String nodeId, LocalChannelRegistry localChannelRegistry,
+            ConnectionDirectory connectionDirectory, CrossNodeMessageRouter crossNodeMessageRouter) {
         this(nodeId, localChannelRegistry, connectionDirectory, crossNodeMessageRouter, null);
     }
 
-    public DefaultConnectionService(
-            String nodeId,
-            LocalChannelRegistry localChannelRegistry,
-            ConnectionDirectory connectionDirectory,
-            CrossNodeMessageRouter crossNodeMessageRouter,
+    public DefaultConnectionService(String nodeId, LocalChannelRegistry localChannelRegistry,
+            ConnectionDirectory connectionDirectory, CrossNodeMessageRouter crossNodeMessageRouter,
             org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.nodeId = nodeId;
         this.localChannelRegistry = localChannelRegistry;
         this.connectionDirectory = connectionDirectory;
-        this.crossNodeMessageRouter = crossNodeMessageRouter != null
-                ? crossNodeMessageRouter
+        this.crossNodeMessageRouter = crossNodeMessageRouter != null ? crossNodeMessageRouter
                 : new NoopCrossNodeMessageRouter();
         this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
     }
@@ -84,7 +78,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
             }
 
             return true;
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             localChannelRegistry.unregisterConnection(connectionId);
             log.error("注册连接失败: connectionId={}", connectionId, e);
             return false;
@@ -101,7 +96,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
             boolean localRemoved = localChannelRegistry.unregisterConnection(connectionId);
             boolean directoryRemoved = connectionDirectory.unregisterConnection(connectionId);
             return localRemoved || directoryRemoved;
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("注销连接失败: connectionId={}", connectionId, e);
             return false;
         }
@@ -130,7 +126,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
                 }
                 return sent;
             }
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             recordRouteFailure("route_lookup_failed");
             log.warn("查询连接目录失败，无法发送消息: connectionId={}", connectionId, e);
             return false;
@@ -171,7 +168,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
         if (!remoteNodeIds.isEmpty()) {
             try {
                 deliveredCount += crossNodeMessageRouter.broadcastToRemote(remoteNodeIds, message);
-            } catch (Exception e) {
+            }
+            catch (Exception e) {
                 recordRouteFailure("remote_broadcast_failed");
                 log.warn("跨节点广播失败: remoteNodeCount={}", remoteNodeIds.size(), e);
             }
@@ -184,7 +182,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
     public List<String> getAllConnectionIds() {
         try {
             return connectionDirectory.getAllConnectionIds();
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             recordRouteFailure("directory_fallback");
             log.warn("获取全量连接ID失败，回退到本地连接列表", e);
             return localChannelRegistry.getConnectionIds();
@@ -225,7 +224,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
                     remoteNodeIds.add(targetNodeId);
                 }
             }
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             recordRouteFailure("node_list_failed");
             log.warn("获取远端节点列表失败", e);
         }
@@ -236,7 +236,8 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
         try {
             List<String> allNodeIds = connectionDirectory.getAllNodeIds();
             return allNodeIds != null ? allNodeIds.size() : 1;
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             recordRouteFailure("node_count_failed");
             log.warn("获取节点统计失败", e);
             return 1;
@@ -248,4 +249,5 @@ public class DefaultConnectionService implements ConnectionRegistrationService, 
             nettyRuntimeMetricsRecorder.recordConnectionRouteFailure(action);
         }
     }
+
 }

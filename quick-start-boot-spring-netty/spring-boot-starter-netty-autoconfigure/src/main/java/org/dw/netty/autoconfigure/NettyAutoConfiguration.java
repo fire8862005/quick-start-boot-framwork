@@ -55,27 +55,17 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty 主自动配置类。
  * <p>
- * 负责把 starter 的几大能力拼起来：
- * - 导入 server / handler / codec / protocol / health 等子配置
- * - 挂载 TLS
- * - 组装协议、处理器和连接服务相关注册器
- * - NettyServer 的启动交给 Spring SmartLifecycle 统一调度
+ * 负责把 starter 的几大能力拼起来： - 导入 server / handler / codec / protocol / health 等子配置 - 挂载 TLS -
+ * 组装协议、处理器和连接服务相关注册器 - NettyServer 的启动交给 Spring SmartLifecycle 统一调度
  */
 @Slf4j
 @AutoConfiguration
 @EnableScheduling
 @ConditionalOnProperty(prefix = "netty", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(NettyProperties.class)
-@Import({
-        NettyMessageJsonSubtypeConfiguration.class,
-        NettyServerConfiguration.class,
-        ConnectionConfiguration.class,
-        NettyHandlerConfiguration.class,
-        NettyCodecConfiguration.class,
-        NettyOutboundHandlerConfiguration.class,
-        ProtocolDefinitionConfiguration.class,
-        NettyHealthConfiguration.class
-})
+@Import({ NettyMessageJsonSubtypeConfiguration.class, NettyServerConfiguration.class, ConnectionConfiguration.class,
+        NettyHandlerConfiguration.class, NettyCodecConfiguration.class, NettyOutboundHandlerConfiguration.class,
+        ProtocolDefinitionConfiguration.class, NettyHealthConfiguration.class })
 public class NettyAutoConfiguration {
 
     @Autowired
@@ -109,18 +99,15 @@ public class NettyAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ProtocolDefinitionRegistrar protocolDefinitionRegistrar(
-            ProtocolDefinitionRegistry protocolDefinitionRegistry,
-            NettyProperties nettyProperties) {
+            ProtocolDefinitionRegistry protocolDefinitionRegistry, NettyProperties nettyProperties) {
         return new ProtocolDefinitionRegistrar(protocolDefinitionRegistry, nettyProperties);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public ProtocolRuntimeContext protocolRuntimeContext(
-            @Qualifier("businessGroup") EventExecutorGroup businessGroup,
+    public ProtocolRuntimeContext protocolRuntimeContext(@Qualifier("businessGroup") EventExecutorGroup businessGroup,
             MessageDispatchPreparationHandler messageDispatchPreparationHandler,
-            MessageDispatcherHandler messageDispatcherHandler,
-            GlobalExceptionHandler globalExceptionHandler,
+            MessageDispatcherHandler messageDispatcherHandler, GlobalExceptionHandler globalExceptionHandler,
             org.dw.netty.common.handle.out.OutboundLoggingHandler outboundLoggingHandler,
             org.dw.netty.common.handle.out.OutboundExceptionHandler outboundExceptionHandler,
             @Autowired(required = false) OutboundWriteMetricsHandler outboundWriteMetricsHandler,
@@ -128,16 +115,9 @@ public class NettyAutoConfiguration {
             ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
         // 协议定义在拼 pipeline 时需要的一整套“运行时积木”统一收口到这里，
         // 避免每个协议定义都自己去 Spring 容器里零散找 Bean。
-        return new org.dw.netty.core.protocol.ProtocolRuntimeContext(
-                businessGroup,
-                messageDispatchPreparationHandler,
-                messageDispatcherHandler,
-                globalExceptionHandler,
-                outboundLoggingHandler,
-                outboundExceptionHandler,
-                outboundWriteMetricsHandler,
-                outboundMessageInterceptorHandler,
-                protocolMessageMapperRegistry);
+        return new org.dw.netty.core.protocol.ProtocolRuntimeContext(businessGroup, messageDispatchPreparationHandler,
+                messageDispatcherHandler, globalExceptionHandler, outboundLoggingHandler, outboundExceptionHandler,
+                outboundWriteMetricsHandler, outboundMessageInterceptorHandler, protocolMessageMapperRegistry);
     }
 
     @Bean
@@ -161,8 +141,8 @@ public class NettyAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public InboundMessageInterceptionService inboundMessageInterceptionService(
-            InboundMessageInterceptorRegistry inboundMessageInterceptorRegistry,
-            @Autowired(required = false) org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            InboundMessageInterceptorRegistry inboundMessageInterceptorRegistry, @Autowired(
+                    required = false) org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new InboundMessageInterceptionService(inboundMessageInterceptorRegistry, nettyRuntimeMetricsRecorder);
     }
 
@@ -176,26 +156,19 @@ public class NettyAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public MessageDispatchService messageDispatchService(MessageProcessorRegistry messageProcessorRegistry,
-                                                         InboundMessageInterceptionService inboundMessageInterceptionService,
-                                                         @Autowired(required = false)
-                                                         org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            InboundMessageInterceptionService inboundMessageInterceptionService, @Autowired(
+                    required = false) org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         // 分发服务统一把“拦截器链 + 处理器路由 + 指标采集”串起来，
         // 协议层只需要把 Message 送进来即可。
-        return new MessageDispatchService(
-                messageProcessorRegistry,
-                inboundMessageInterceptionService,
+        return new MessageDispatchService(messageProcessorRegistry, inboundMessageInterceptionService,
                 nettyRuntimeMetricsRecorder);
     }
 
     @Bean
     @ConditionalOnMissingBean(NettyMessageService.class)
-    public NettyMessageService nettyMessageService(
-            ConnectionRegistrationService connectionRegistrationService,
-            ConnectionMessagingService connectionMessagingService,
-            ConnectionAliasRegistry connectionAliasRegistry) {
-        return new DefaultNettyMessageService(
-                connectionRegistrationService,
-                connectionMessagingService,
+    public NettyMessageService nettyMessageService(ConnectionRegistrationService connectionRegistrationService,
+            ConnectionMessagingService connectionMessagingService, ConnectionAliasRegistry connectionAliasRegistry) {
+        return new DefaultNettyMessageService(connectionRegistrationService, connectionMessagingService,
                 connectionAliasRegistry);
     }
 
@@ -206,4 +179,5 @@ public class NettyAutoConfiguration {
         // 只提供一个轻量默认调度器，避免 sample / starter 场景下因为缺少 taskScheduler 而无法启动。
         return Executors.newScheduledThreadPool(1);
     }
+
 }

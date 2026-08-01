@@ -19,14 +19,10 @@ public class RabbitmqSampleTopologyConfiguration {
         Queue orderPaidQueue = new Queue("reliable.message.demo.order-paid.queue", true);
         Queue inventorySyncQueue = new Queue("reliable.message.demo.inventory-sync.queue", true);
         Queue inventoryNotifyQueue = new Queue("reliable.message.demo.inventory-notify.queue", true);
-        return new Declarables(
-                exchange,
-                orderPaidQueue,
-                inventorySyncQueue,
-                inventoryNotifyQueue,
+        return new Declarables(exchange, orderPaidQueue, inventorySyncQueue, inventoryNotifyQueue,
                 BindingBuilder.bind(orderPaidQueue).to(exchange).with("order.*"),
                 BindingBuilder.bind(inventorySyncQueue).to(exchange).with("inventory.sync"),
-                BindingBuilder.bind(inventoryNotifyQueue).to(exchange).with("inventory.notify")
-        );
+                BindingBuilder.bind(inventoryNotifyQueue).to(exchange).with("inventory.notify"));
     }
+
 }

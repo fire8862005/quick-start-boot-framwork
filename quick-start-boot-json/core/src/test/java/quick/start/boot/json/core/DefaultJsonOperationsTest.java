@@ -21,14 +21,12 @@ import quick.start.boot.json.api.support.JsonSubtypeRegistrationService;
 
 class DefaultJsonOperationsTest {
 
-    private final DefaultJsonOperations jsonOperations =
-            new DefaultJsonOperations(new ObjectMapper().registerModule(new DefaultJsonSupportModule(true)));
+    private final DefaultJsonOperations jsonOperations = new DefaultJsonOperations(
+            new ObjectMapper().registerModule(new DefaultJsonSupportModule(true)));
 
     @Test
     void shouldSerializeLargeNumbersAsString() {
-        NumberPayload payload = new NumberPayload(
-                9007199254740992L,
-                new BigInteger("9007199254740993"),
+        NumberPayload payload = new NumberPayload(9007199254740992L, new BigInteger("9007199254740993"),
                 new BigDecimal("99.12"));
 
         String json = jsonOperations.toJson(payload);
@@ -65,19 +63,18 @@ class DefaultJsonOperationsTest {
     @Test
     void shouldThrowJsonDeserializeExceptionForInvalidJson() {
         assertThatThrownBy(() -> jsonOperations.fromJson("{bad json}", SimplePayload.class))
-                .isInstanceOf(JsonDeserializeException.class)
-                .hasMessageContaining("JSON 字符串反序列化失败");
+            .isInstanceOf(JsonDeserializeException.class)
+            .hasMessageContaining("JSON 字符串反序列化失败");
     }
 
     @Test
     void shouldRegisterSubtypeAndDeserialize() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
         JsonSubtypeRegistrationService service = new JsonSubtypeRegistrationService();
-        service.register(mapper, List.of(() -> List.of(
-                new com.fasterxml.jackson.databind.jsontype.NamedType(TestMessage.class, "test-message"))));
+        service.register(mapper, List.of(() -> List
+            .of(new com.fasterxml.jackson.databind.jsontype.NamedType(TestMessage.class, "test-message"))));
 
-        TestBaseMessage message = mapper.readValue(
-                "{\"messageType\":\"test-message\",\"content\":\"hello\"}",
+        TestBaseMessage message = mapper.readValue("{\"messageType\":\"test-message\",\"content\":\"hello\"}",
                 TestBaseMessage.class);
 
         assertThat(message).isInstanceOf(TestMessage.class);
@@ -92,8 +89,10 @@ class DefaultJsonOperationsTest {
 
     @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "messageType")
     private interface TestBaseMessage {
+
     }
 
     private record TestMessage(String content) implements TestBaseMessage {
     }
+
 }

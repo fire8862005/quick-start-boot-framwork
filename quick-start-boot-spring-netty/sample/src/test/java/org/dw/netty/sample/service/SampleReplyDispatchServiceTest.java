@@ -27,8 +27,7 @@ class SampleReplyDispatchServiceTest {
     void shouldDispatchByUsernameAlias() {
         ResponseMessage responseMessage = ResponseMessage.success(java.util.Map.of("ok", true));
 
-        sampleReplyDispatchService.dispatch(
-                channelHandlerContext,
+        sampleReplyDispatchService.dispatch(channelHandlerContext,
                 SampleReplyPlan.usernameAlias("dw", responseMessage));
 
         verify(sampleSessionService).sendMessageToUser("dw", responseMessage);
@@ -38,8 +37,7 @@ class SampleReplyDispatchServiceTest {
     void shouldDispatchByClientAlias() {
         ResponseMessage responseMessage = ResponseMessage.success(java.util.Map.of("ok", true));
 
-        sampleReplyDispatchService.dispatch(
-                channelHandlerContext,
+        sampleReplyDispatchService.dispatch(channelHandlerContext,
                 SampleReplyPlan.clientAlias("client-1", responseMessage));
 
         verify(sampleSessionService).sendMessageToClient("client-1", responseMessage);
@@ -49,10 +47,9 @@ class SampleReplyDispatchServiceTest {
     void shouldFallbackToCurrentConnectionDispatch() {
         ResponseMessage responseMessage = ResponseMessage.success(java.util.Map.of("ok", true));
 
-        sampleReplyDispatchService.dispatch(
-                channelHandlerContext,
-                SampleReplyPlan.currentConnection(responseMessage));
+        sampleReplyDispatchService.dispatch(channelHandlerContext, SampleReplyPlan.currentConnection(responseMessage));
 
         verify(channelHandlerContext).writeAndFlush(responseMessage);
     }
+
 }

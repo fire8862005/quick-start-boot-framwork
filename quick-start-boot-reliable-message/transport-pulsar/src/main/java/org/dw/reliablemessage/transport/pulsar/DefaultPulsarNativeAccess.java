@@ -14,14 +14,16 @@ import org.springframework.pulsar.core.PulsarTemplate;
 public class DefaultPulsarNativeAccess implements PulsarNativeAccess {
 
     private final PulsarTemplate<String> pulsarTemplate;
+
     private final PulsarProducerFactory<String> producerFactory;
+
     private final PulsarConsumerFactory<String> consumerFactory;
+
     private final PulsarClient pulsarClient;
 
     public DefaultPulsarNativeAccess(PulsarTemplate<String> pulsarTemplate,
-                                     PulsarProducerFactory<String> producerFactory,
-                                     PulsarConsumerFactory<String> consumerFactory,
-                                     PulsarClient pulsarClient) {
+            PulsarProducerFactory<String> producerFactory, PulsarConsumerFactory<String> consumerFactory,
+            PulsarClient pulsarClient) {
         this.pulsarTemplate = pulsarTemplate;
         this.producerFactory = producerFactory;
         this.consumerFactory = consumerFactory;
@@ -47,4 +49,5 @@ public class DefaultPulsarNativeAccess implements PulsarNativeAccess {
     public Optional<PulsarClient> pulsarClient() {
         return Optional.ofNullable(pulsarClient);
     }
+
 }

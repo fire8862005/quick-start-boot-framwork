@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object> {
 
     private final MessageDispatchService messageDispatchService;
+
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public MessageDispatcherHandler(MessageDispatchService messageDispatchService) {
@@ -22,7 +23,7 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object
     }
 
     public MessageDispatcherHandler(MessageDispatchService messageDispatchService,
-                                    NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.messageDispatchService = messageDispatchService;
         this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
     }
@@ -39,11 +40,8 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
             Class<? extends Message> messageType = msg.getMessageType() == null ? msg.getClass() : msg.getMessageType();
             recordQueueDelay(ctx, inbound, messageType.getSimpleName());
-            log.debug("[dispatcher] received message [connection={}, type={}, id={}, content={}]",
-                    connectionId,
-                    messageType.getSimpleName(),
-                    msg.getId(),
-                    msg.getContent());
+            log.debug("[dispatcher] received message [connection={}, type={}, id={}, content={}]", connectionId,
+                    messageType.getSimpleName(), msg.getId(), msg.getContent());
 
             boolean handled = messageDispatchService.dispatch(ctx, msg);
             if (!handled) {
@@ -75,10 +73,8 @@ public class MessageDispatcherHandler extends SimpleChannelInboundHandler<Object
         }
         // 只有经过预处理包装的消息才具备入队时间戳，因此这里按 envelope 是否存在决定是否打点。
         String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
-        nettyRuntimeMetricsRecorder.recordDispatchQueueDelay(
-                protocol,
-                messageType,
-                System.nanoTime() - envelope.enqueueNanoTime(),
-                java.util.concurrent.TimeUnit.NANOSECONDS);
+        nettyRuntimeMetricsRecorder.recordDispatchQueueDelay(protocol, messageType,
+                System.nanoTime() - envelope.enqueueNanoTime(), java.util.concurrent.TimeUnit.NANOSECONDS);
     }
+
 }

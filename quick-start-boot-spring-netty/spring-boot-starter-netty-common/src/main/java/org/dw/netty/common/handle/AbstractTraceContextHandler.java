@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public abstract class AbstractTraceContextHandler extends ChannelInboundHandlerAdapter {
+
     @Override
     public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
         ctx.channel().attr(ChannelAttributes.TRACE_ID).set(null);
@@ -30,6 +31,7 @@ public abstract class AbstractTraceContextHandler extends ChannelInboundHandlerA
     }
 
     private static final char[] HEX_ARRAY = "0123456789abcdef".toCharArray();
+
     private String bytesToHex(byte[] bytes) {
         char[] hexChars = new char[bytes.length * 2];
         for (int j = 0; j < bytes.length; j++) {
@@ -42,7 +44,6 @@ public abstract class AbstractTraceContextHandler extends ChannelInboundHandlerA
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -55,4 +56,5 @@ public abstract class AbstractTraceContextHandler extends ChannelInboundHandlerA
     }
 
     protected abstract String extractOrCreateTrace(ChannelHandlerContext ctx, Object msg);
+
 }

@@ -60,5 +60,7 @@ public final class ReliableMessageTraceEventLogger {
 
         @Override
         void close();
+
     }
+
 }

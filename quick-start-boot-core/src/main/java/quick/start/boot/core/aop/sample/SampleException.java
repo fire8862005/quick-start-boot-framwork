@@ -1,9 +1,11 @@
 package quick.start.boot.core.aop.sample;
 
 /**
- * <p>SampleException .
+ * <p>
+ * SampleException .
  *
- * <p>change history:
+ * <p>
+ * change history:
  *
  * <pre>
  * date         defect       person          comments
@@ -17,4 +19,5 @@ package quick.start.boot.core.aop.sample;
  * @since 1.0.0
  */
 public class SampleException extends RuntimeException {
+
 }

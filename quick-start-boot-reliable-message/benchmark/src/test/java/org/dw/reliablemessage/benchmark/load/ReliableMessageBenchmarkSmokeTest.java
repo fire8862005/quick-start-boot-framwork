@@ -17,17 +17,20 @@ import org.testcontainers.DockerClientFactory;
 class ReliableMessageBenchmarkSmokeTest {
 
     @ParameterizedTest(name = "provider={0}")
-    @EnumSource(value = ReliableMessageBenchmarkProvider.class, names = {"KAFKA", "PULSAR", "RABBITMQ", "ROCKETMQ"})
+    @EnumSource(value = ReliableMessageBenchmarkProvider.class, names = { "KAFKA", "PULSAR", "RABBITMQ", "ROCKETMQ" })
     void shouldRunSmokeScenarioAndGenerateReports(ReliableMessageBenchmarkProvider provider) throws Exception {
-        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(), "当前环境未提供 Docker，跳过 reliable-message benchmark smoke");
+        Assumptions.assumeTrue(DockerClientFactory.instance().isDockerAvailable(),
+                "当前环境未提供 Docker，跳过 reliable-message benchmark smoke");
 
         ReliableMessageBenchmarkExecution execution;
         try {
             execution = new ReliableMessageBenchmarkScenarioRunner().run(
                     ReliableMessageBenchmarkScenario.smoke(provider),
                     Path.of("target", "benchmark-reports", provider.id()));
-        } catch (ContainerFetchException exception) {
-            throw new TestAbortedException("provider=" + provider.id() + " 镜像拉取失败，跳过 smoke: " + exception.getMessage(), exception);
+        }
+        catch (ContainerFetchException exception) {
+            throw new TestAbortedException("provider=" + provider.id() + " 镜像拉取失败，跳过 smoke: " + exception.getMessage(),
+                    exception);
         }
 
         assertThat(execution.result().sentMessages()).isGreaterThan(0);
@@ -36,4 +39,5 @@ class ReliableMessageBenchmarkSmokeTest {
         assertThat(execution.reportFiles().markdownReport()).exists();
         assertThat(execution.reportFiles().jsonReport()).exists();
     }
+
 }

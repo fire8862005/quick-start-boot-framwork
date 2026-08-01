@@ -32,57 +32,56 @@ import org.testcontainers.utility.MountableFile;
 
 @Testcontainers(disabledWithoutDocker = false)
 class MqttV5PahoIntegrationSmokeTest {
+
     private static final String TOPIC = "dw/smoke/v5/up";
+
     @Container
-    private static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2"))
-            .withExposedPorts(1883)
-            .withCopyFileToContainer(MountableFile.forClasspathResource("mosquitto/mosquitto.conf"), "/mosquitto/config/mosquitto.conf")
-            .waitingFor(Wait.forListeningPort())
-            .withStartupTimeout(Duration.ofSeconds(30));
+    private static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(
+            DockerImageName.parse("eclipse-mosquitto:2"))
+        .withExposedPorts(1883)
+        .withCopyFileToContainer(MountableFile.forClasspathResource("mosquitto/mosquitto.conf"),
+                "/mosquitto/config/mosquitto.conf")
+        .waitingFor(Wait.forListeningPort())
+        .withStartupTimeout(Duration.ofSeconds(30));
 
     @Test
     void shouldPublishToBrokerAndDispatchInboundMessageWithUserProperties() throws Exception {
         CountDownLatch handled = new CountDownLatch(1);
         AtomicReference<SmokePayload> payloadRef = new AtomicReference<>();
         AtomicReference<MqttV5InboundEnvelope> envelopeRef = new AtomicReference<>();
-        MqttV5PahoRawClient rawClient = new MqttV5PahoRawClient(properties(), dispatchService(handled, payloadRef, envelopeRef), new DefaultMqttExceptionTranslator());
+        MqttV5PahoRawClient rawClient = new MqttV5PahoRawClient(properties(),
+                dispatchService(handled, payloadRef, envelopeRef), new DefaultMqttExceptionTranslator());
         try {
             rawClient.subscribe(List.of(new MqttV5Subscription(TOPIC, 1)));
-            rawClient.publish(new MqttV5OutboundEnvelope(
-                    TOPIC,
-                    "hello-v5".getBytes(StandardCharsets.UTF_8),
-                    1,
-                    false,
-                    new org.dw.mqtt.v5.model.MqttV5Properties(
-                            List.of(new MqttV5UserProperty("traceId", "trace-v5")),
-                            "dw/smoke/v5/reply",
-                            "corr-v5".getBytes(StandardCharsets.UTF_8),
-                            "text/plain",
-                            1,
-                            60L)));
+            rawClient.publish(new MqttV5OutboundEnvelope(TOPIC, "hello-v5".getBytes(StandardCharsets.UTF_8), 1, false,
+                    new org.dw.mqtt.v5.model.MqttV5Properties(List.of(new MqttV5UserProperty("traceId", "trace-v5")),
+                            "dw/smoke/v5/reply", "corr-v5".getBytes(StandardCharsets.UTF_8), "text/plain", 1, 60L)));
 
             assertThat(handled.await(10, TimeUnit.SECONDS)).isTrue();
             assertThat(payloadRef.get()).isEqualTo(new SmokePayload("hello-v5"));
             assertThat(envelopeRef.get().topic()).isEqualTo(TOPIC);
-            assertThat(envelopeRef.get().properties().userProperties()).contains(new MqttV5UserProperty("traceId", "trace-v5"));
+            assertThat(envelopeRef.get().properties().userProperties())
+                .contains(new MqttV5UserProperty("traceId", "trace-v5"));
             assertThat(envelopeRef.get().properties().responseTopic()).isEqualTo("dw/smoke/v5/reply");
-            assertThat(envelopeRef.get().properties().correlationData()).isEqualTo("corr-v5".getBytes(StandardCharsets.UTF_8));
-        } finally {
+            assertThat(envelopeRef.get().properties().correlationData())
+                .isEqualTo("corr-v5".getBytes(StandardCharsets.UTF_8));
+        }
+        finally {
             rawClient.disconnect();
         }
     }
 
     private MqttV5Properties properties() {
         MqttV5Properties properties = new MqttV5Properties();
-        properties.getConnection().setUris(new String[] { "tcp://" + MOSQUITTO.getHost() + ":" + MOSQUITTO.getMappedPort(1883) });
+        properties.getConnection()
+            .setUris(new String[] { "tcp://" + MOSQUITTO.getHost() + ":" + MOSQUITTO.getMappedPort(1883) });
         properties.getInbound().setClientId("v5-smoke-in-" + UUID.randomUUID());
         properties.getOutbound().setClientId("v5-smoke-out-" + UUID.randomUUID());
         return properties;
     }
 
     private MqttV5InboundDispatchService dispatchService(CountDownLatch handled,
-                                                         AtomicReference<SmokePayload> payloadRef,
-                                                         AtomicReference<MqttV5InboundEnvelope> envelopeRef) {
+            AtomicReference<SmokePayload> payloadRef, AtomicReference<MqttV5InboundEnvelope> envelopeRef) {
         MqttV5BusinessProtocolAdapter<SmokePayload> adapter = new MqttV5BusinessProtocolAdapter<>() {
             @Override
             public String protocolId() {
@@ -106,7 +105,8 @@ class MqttV5PahoIntegrationSmokeTest {
 
             @Override
             public MqttV5OutboundEnvelope encode(MqttV5ProtocolSendRequest<SmokePayload> request) {
-                return new MqttV5OutboundEnvelope(TOPIC, request.payload().value().getBytes(StandardCharsets.UTF_8), 1, false, org.dw.mqtt.v5.model.MqttV5Properties.empty());
+                return new MqttV5OutboundEnvelope(TOPIC, request.payload().value().getBytes(StandardCharsets.UTF_8), 1,
+                        false, org.dw.mqtt.v5.model.MqttV5Properties.empty());
             }
         };
         MqttV5ProtocolMessageHandler<SmokePayload> handler = new MqttV5ProtocolMessageHandler<>() {
@@ -122,13 +122,12 @@ class MqttV5PahoIntegrationSmokeTest {
                 handled.countDown();
             }
         };
-        return new MqttV5InboundDispatchService(
-                new MqttV5ProtocolAdapterRegistry(List.of(adapter)),
-                new MqttV5ProtocolMessageHandlerRegistry(List.of(handler)),
-                List.of(),
+        return new MqttV5InboundDispatchService(new MqttV5ProtocolAdapterRegistry(List.of(adapter)),
+                new MqttV5ProtocolMessageHandlerRegistry(List.of(handler)), List.of(),
                 new MqttV5DefaultInboundFailureHandler(null));
     }
 
     private record SmokePayload(String value) {
     }
+
 }

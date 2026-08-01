@@ -7,22 +7,7 @@ import org.dw.reliablemessage.api.model.ReliableMessageStatus;
 /**
  * 死信消息记录。
  */
-public record DeadMessageRecord(
-        String id,
-        String businessDigest,
-        String messageId,
-        String sourceMessageId,
-        String topic,
-        Integer partition,
-        Long offset,
-        String sourceHost,
-        String type,
-        String subtype,
-        String messageKey,
-        boolean dead,
-        ReliableMessageStatus status,
-        String messageJson,
-        Instant updatedAt,
-        Instant createdAt
-) {
+public record DeadMessageRecord(String id, String businessDigest, String messageId, String sourceMessageId,
+        String topic, Integer partition, Long offset, String sourceHost, String type, String subtype, String messageKey,
+        boolean dead, ReliableMessageStatus status, String messageJson, Instant updatedAt, Instant createdAt) {
 }

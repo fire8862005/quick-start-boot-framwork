@@ -12,15 +12,16 @@ class RocketmqPublishSpecTest {
     @Test
     void shouldCarryBusinessDigestToReliableMessage() {
         RocketmqPublishSpec<String> spec = RocketmqPublishSpec.<String>builder()
-                .topic("order-paid")
-                .tag("paid")
-                .type("ORDER_PAID")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .businessDigest("order-paid-ORD-1")
-                .build();
+            .topic("order-paid")
+            .tag("paid")
+            .type("ORDER_PAID")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .businessDigest("order-paid-ORD-1")
+            .build();
 
         assertThat(spec.getBusinessDigest()).isEqualTo("order-paid-ORD-1");
         assertThat(spec.toReliableMessage().getBusinessDigest()).isEqualTo("order-paid-ORD-1");
     }
+
 }

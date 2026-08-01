@@ -6,10 +6,8 @@ import java.util.Locale;
  * benchmark provider 枚举。
  */
 public enum ReliableMessageBenchmarkProvider {
-    KAFKA("kafka"),
-    PULSAR("pulsar"),
-    RABBITMQ("rabbitmq"),
-    ROCKETMQ("rocketmq");
+
+    KAFKA("kafka"), PULSAR("pulsar"), RABBITMQ("rabbitmq"), ROCKETMQ("rocketmq");
 
     private final String id;
 
@@ -31,4 +29,5 @@ public enum ReliableMessageBenchmarkProvider {
             default -> throw new IllegalArgumentException("未知的 benchmark provider: " + value);
         };
     }
+
 }

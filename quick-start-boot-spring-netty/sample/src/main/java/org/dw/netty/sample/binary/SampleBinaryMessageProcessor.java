@@ -27,4 +27,5 @@ public class SampleBinaryMessageProcessor extends AbstractCommandProcessor<Examp
         sampleBinaryProtocolRecorder.record(message);
         log.info("收到 binary 协议业务消息: content={}, priority={}", message.getContent(), message.getPriority());
     }
+
 }

@@ -18,9 +18,8 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
 
     private final ProtocolMetadata metadata;
 
-    protected AbstractProtocolDefinition(String protocolName,
-                                         ProtocolMessageExchangePattern messageExchangePattern,
-                                         boolean businessMessageProtocol) {
+    protected AbstractProtocolDefinition(String protocolName, ProtocolMessageExchangePattern messageExchangePattern,
+            boolean businessMessageProtocol) {
         this.metadata = new ProtocolMetadata(protocolName, messageExchangePattern, businessMessageProtocol);
     }
 
@@ -58,11 +57,14 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
                 && metadata.messageExchangePattern() == ProtocolMessageExchangePattern.BUSINESS_MESSAGE;
     }
 
-    protected abstract void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context);
+    protected abstract void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,
+            ProtocolRuntimeContext context);
 
-    protected abstract void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline, ProtocolRuntimeContext context);
+    protected abstract void addProtocolSpecificOutboundHandlers(ChannelPipeline pipeline,
+            ProtocolRuntimeContext context);
 
-    protected void addHandler(ChannelPipeline pipeline, EventExecutorGroup executorGroup, String name, ChannelHandler handler) {
+    protected void addHandler(ChannelPipeline pipeline, EventExecutorGroup executorGroup, String name,
+            ChannelHandler handler) {
         if (executorGroup == null) {
             addHandler(pipeline, name, handler);
             return;
@@ -73,4 +75,5 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
     protected void addHandler(ChannelPipeline pipeline, String name, ChannelHandler handler) {
         pipeline.addLast(name, handler);
     }
+
 }

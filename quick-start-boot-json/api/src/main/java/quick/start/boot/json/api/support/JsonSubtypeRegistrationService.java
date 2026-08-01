@@ -22,7 +22,6 @@ public class JsonSubtypeRegistrationService {
 
     /**
      * 将全部扩展点声明的多态子类型注册到目标 mapper。
-     *
      * @param objectMapper 目标 mapper
      * @param registrars 扩展点列表
      */
@@ -44,14 +43,12 @@ public class JsonSubtypeRegistrationService {
                 }
                 String name = namedType.getName();
                 if (name == null || name.isBlank()) {
-                    throw new JsonSubtypeRegistrationException("发现未声明名称的 JSON 多态子类型: "
-                            + namedType.getType().getName());
+                    throw new JsonSubtypeRegistrationException("发现未声明名称的 JSON 多态子类型: " + namedType.getType().getName());
                 }
                 Class<?> existingType = ownerByName.putIfAbsent(name, namedType.getType());
                 if (existingType != null && !existingType.equals(namedType.getType())) {
-                    throw new JsonSubtypeRegistrationException("检测到重复的 JSON 多态名称: " + name
-                            + "，existing=" + existingType.getName()
-                            + "，incoming=" + namedType.getType().getName());
+                    throw new JsonSubtypeRegistrationException("检测到重复的 JSON 多态名称: " + name + "，existing="
+                            + existingType.getName() + "，incoming=" + namedType.getType().getName());
                 }
                 namedTypes.add(namedType);
             }
@@ -61,4 +58,5 @@ public class JsonSubtypeRegistrationService {
             objectMapper.registerSubtypes(namedTypes.toArray(NamedType[]::new));
         }
     }
+
 }

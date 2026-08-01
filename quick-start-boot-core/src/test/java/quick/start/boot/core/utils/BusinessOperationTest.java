@@ -27,16 +27,16 @@ class BusinessOperationTest {
         ExecutorService executor = newSingleThreadExecutor("business-operation-custom-");
 
         try {
-            CompletableFuture<Integer> future = BusinessOperation.using(executor)
-                    .supply(() -> {
-                        threadName.set(Thread.currentThread().getName());
-                        return 12;
-                    }, (result, error) -> callbackResult.set(result));
+            CompletableFuture<Integer> future = BusinessOperation.using(executor).supply(() -> {
+                threadName.set(Thread.currentThread().getName());
+                return 12;
+            }, (result, error) -> callbackResult.set(result));
 
             assertThat(future.get(1, TimeUnit.SECONDS)).isEqualTo(12);
             assertThat(threadName.get()).startsWith("business-operation-custom-");
             assertThat(callbackResult.get()).isEqualTo(12);
-        } finally {
+        }
+        finally {
             shutdown(executor);
         }
     }
@@ -44,26 +44,25 @@ class BusinessOperationTest {
     @Test
     void shouldMapUnderlyingExceptionToBusinessException() {
         CompletableFuture<Integer> future = BusinessOperation.async()
-                .mapException(ex -> new IllegalArgumentException("wrapped: " + ex.getMessage(), ex))
-                .supply(() -> {
-                    throw new IllegalStateException("boom");
-                });
+            .mapException(ex -> new IllegalArgumentException("wrapped: " + ex.getMessage(), ex))
+            .supply(() -> {
+                throw new IllegalStateException("boom");
+            });
 
-        assertThatThrownBy(future::join)
-                .hasCauseInstanceOf(IllegalArgumentException.class)
-                .hasRootCauseInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("wrapped: boom");
+        assertThatThrownBy(future::join).hasCauseInstanceOf(IllegalArgumentException.class)
+            .hasRootCauseInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("wrapped: boom");
     }
 
     @Test
     void shouldPropagateMdcByDefault() {
         MDC.put("traceId", "trace-123");
         try {
-            CompletableFuture<String> future = BusinessOperation.async()
-                    .supply(() -> MDC.get("traceId"));
+            CompletableFuture<String> future = BusinessOperation.async().supply(() -> MDC.get("traceId"));
 
             assertThat(future.join()).isEqualTo("trace-123");
-        } finally {
+        }
+        finally {
             MDC.clear();
         }
     }
@@ -73,17 +72,17 @@ class BusinessOperationTest {
         ExecutorService executor = newSingleThreadExecutor("business-operation-ttl-");
 
         try {
-            assertThat(BusinessOperation.using(executor).supply(() -> TTLContext.get("traceId"))
-                    .get(1, TimeUnit.SECONDS)).isNull();
+            assertThat(
+                    BusinessOperation.using(executor).supply(() -> TTLContext.get("traceId")).get(1, TimeUnit.SECONDS))
+                .isNull();
 
             TTLContext.put("traceId", "parent-trace");
-            CompletableFuture<String> firstFuture = BusinessOperation.using(executor)
-                    .supply(() -> {
-                        String traceId = TTLContext.get("traceId");
-                        TTLContext.put("traceId", "worker-trace");
-                        TTLContext.put("workerOnly", "worker-value");
-                        return traceId;
-                    });
+            CompletableFuture<String> firstFuture = BusinessOperation.using(executor).supply(() -> {
+                String traceId = TTLContext.get("traceId");
+                TTLContext.put("traceId", "worker-trace");
+                TTLContext.put("workerOnly", "worker-value");
+                return traceId;
+            });
 
             assertThat(firstFuture.get(1, TimeUnit.SECONDS)).isEqualTo("parent-trace");
             String parentTraceId = TTLContext.get("traceId");
@@ -92,10 +91,11 @@ class BusinessOperationTest {
 
             TTLContext.clear();
             CompletableFuture<Boolean> secondFuture = BusinessOperation.using(executor)
-                    .supply(() -> TTLContext.containsKey("traceId") || TTLContext.containsKey("workerOnly"));
+                .supply(() -> TTLContext.containsKey("traceId") || TTLContext.containsKey("workerOnly"));
 
             assertThat(secondFuture.get(1, TimeUnit.SECONDS)).isFalse();
-        } finally {
+        }
+        finally {
             TTLContext.clear();
             shutdown(executor);
         }
@@ -109,31 +109,33 @@ class BusinessOperationTest {
 
         try {
             CompletableFuture<Integer> future = BusinessOperation.using(executor)
-                    .timeout(30, TimeUnit.MILLISECONDS)
-                    .cancelOnTimeout()
-                    .supply(() -> {
-                        started.countDown();
-                        try {
-                            while (true) {
-                                TimeUnit.SECONDS.sleep(1);
-                            }
-                        } catch (InterruptedException ex) {
-                            interrupted.set(true);
-                            Thread.currentThread().interrupt();
-                            throw new IllegalStateException("interrupted", ex);
+                .timeout(30, TimeUnit.MILLISECONDS)
+                .cancelOnTimeout()
+                .supply(() -> {
+                    started.countDown();
+                    try {
+                        while (true) {
+                            TimeUnit.SECONDS.sleep(1);
                         }
-                    });
+                    }
+                    catch (InterruptedException ex) {
+                        interrupted.set(true);
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("interrupted", ex);
+                    }
+                });
 
             assertThat(started.await(1, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(future::join)
-                    .hasCauseInstanceOf(BusinessOperation.BusinessOperationTimeoutException.class);
+                .hasCauseInstanceOf(BusinessOperation.BusinessOperationTimeoutException.class);
 
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
             while (!interrupted.get() && System.nanoTime() < deadline) {
                 Thread.onSpinWait();
             }
             assertThat(interrupted.get()).isTrue();
-        } finally {
+        }
+        finally {
             shutdown(executor);
         }
     }
@@ -142,8 +144,7 @@ class BusinessOperationTest {
     void shouldRunRunnableWithoutResult() {
         AtomicReference<String> marker = new AtomicReference<>();
 
-        CompletableFuture<Void> future = BusinessOperation.async()
-                .run(() -> marker.set("done"));
+        CompletableFuture<Void> future = BusinessOperation.async().run(() -> marker.set("done"));
 
         future.join();
         assertThat(marker.get()).isEqualTo("done");
@@ -172,5 +173,7 @@ class BusinessOperationTest {
             thread.setDaemon(true);
             return thread;
         }
+
     }
+
 }

@@ -19,24 +19,17 @@ public final class MetricSnapshotReader {
     private MetricSnapshotReader() {
     }
 
-    public static BenchmarkStageMetrics timer(MeterRegistry meterRegistry,
-                                              String name,
-                                              String protocol,
-                                              @Nullable String messageType) {
-        Timer timer = messageType == null
-                ? meterRegistry.find(name).tag("protocol", protocol).timer()
+    public static BenchmarkStageMetrics timer(MeterRegistry meterRegistry, String name, String protocol,
+            @Nullable String messageType) {
+        Timer timer = messageType == null ? meterRegistry.find(name).tag("protocol", protocol).timer()
                 : meterRegistry.find(name).tag("protocol", protocol).tag("messageType", messageType).timer();
         if (timer == null || timer.count() == 0) {
             return BenchmarkStageMetrics.empty();
         }
         ValueAtPercentile[] percentileValues = timer.takeSnapshot().percentileValues();
-        return new BenchmarkStageMetrics(
-                timer.count(),
-                timer.mean(java.util.concurrent.TimeUnit.MILLISECONDS),
-                timer.max(java.util.concurrent.TimeUnit.MILLISECONDS),
-                percentileMillis(percentileValues, 0.5),
-                percentileMillis(percentileValues, 0.95),
-                percentileMillis(percentileValues, 0.99));
+        return new BenchmarkStageMetrics(timer.count(), timer.mean(java.util.concurrent.TimeUnit.MILLISECONDS),
+                timer.max(java.util.concurrent.TimeUnit.MILLISECONDS), percentileMillis(percentileValues, 0.5),
+                percentileMillis(percentileValues, 0.95), percentileMillis(percentileValues, 0.99));
     }
 
     public static double counter(MeterRegistry meterRegistry, String name) {
@@ -51,9 +44,10 @@ public final class MetricSnapshotReader {
 
     private static double percentileMillis(ValueAtPercentile[] percentileValues, double percentile) {
         return Arrays.stream(percentileValues)
-                .filter(valueAtPercentile -> Double.compare(valueAtPercentile.percentile(), percentile) == 0)
-                .map(ValueAtPercentile::value)
-                .findFirst()
-                .orElse(0d) / 1_000_000d;
+            .filter(valueAtPercentile -> Double.compare(valueAtPercentile.percentile(), percentile) == 0)
+            .map(ValueAtPercentile::value)
+            .findFirst()
+            .orElse(0d) / 1_000_000d;
     }
+
 }

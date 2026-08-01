@@ -6,11 +6,6 @@ import java.time.Instant;
 /**
  * 可靠消息头。
  */
-public record ReliableMessageHeader(
-        String messageId,
-        String sourceMessageId,
-        String sourceSystem,
-        String sourceHost,
-        Instant createdAt
-) implements Serializable {
+public record ReliableMessageHeader(String messageId, String sourceMessageId, String sourceSystem, String sourceHost,
+        Instant createdAt) implements Serializable {
 }

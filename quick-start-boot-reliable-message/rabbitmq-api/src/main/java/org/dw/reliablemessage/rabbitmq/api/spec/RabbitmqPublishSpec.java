@@ -17,14 +17,23 @@ import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 public final class RabbitmqPublishSpec<T> {
 
     private final String exchange;
+
     private final String routingKey;
+
     private final String type;
+
     private final String subtype;
+
     private final String messageKey;
+
     private final T payload;
+
     private final String sourceSystem;
+
     private final String businessDigest;
+
     private final Duration timeout;
+
     private final Map<String, String> headers;
 
     private RabbitmqPublishSpec(Builder<T> builder) {
@@ -112,15 +121,25 @@ public final class RabbitmqPublishSpec<T> {
     }
 
     public static final class Builder<T> {
+
         private String exchange;
+
         private String routingKey;
+
         private String type;
+
         private String subtype = "DEFAULT";
+
         private String messageKey;
+
         private T payload;
+
         private String sourceSystem;
+
         private String businessDigest;
+
         private Duration timeout;
+
         private final Map<String, String> headers = new LinkedHashMap<>();
 
         public Builder<T> exchange(String exchange) {
@@ -160,7 +179,6 @@ public final class RabbitmqPublishSpec<T> {
 
         /**
          * 声明稳定业务语义指纹，避免 expert API 重试时退回到 messageId / createdAt 兜底指纹。
-         *
          * @param businessDigest 业务语义指纹
          * @return builder
          */
@@ -190,5 +208,7 @@ public final class RabbitmqPublishSpec<T> {
         public RabbitmqPublishSpec<T> build() {
             return new RabbitmqPublishSpec<>(this);
         }
+
     }
+
 }

@@ -14,4 +14,5 @@ public class ReliableMessageConfigurationException extends ReliableMessageExcept
     public ReliableMessageConfigurationException(String message, Throwable cause, Map<String, Object> context) {
         super("reliable-message.configuration", message, cause, false, context);
     }
+
 }

@@ -33,11 +33,12 @@ class RedissonCacheInvalidationBusTest {
         bus.addListener(consumed::set);
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<org.redisson.api.listener.MessageListener<CacheInvalidationEvent>> captor =
-                ArgumentCaptor.forClass(org.redisson.api.listener.MessageListener.class);
+        ArgumentCaptor<org.redisson.api.listener.MessageListener<CacheInvalidationEvent>> captor = ArgumentCaptor
+            .forClass(org.redisson.api.listener.MessageListener.class);
         verify(topic).addListener(eq(CacheInvalidationEvent.class), captor.capture());
         captor.getValue().onMessage("quick-cache:invalidate", event);
 
         assertThat(consumed.get()).isEqualTo(event);
     }
+
 }

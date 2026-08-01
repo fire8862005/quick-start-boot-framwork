@@ -26,14 +26,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class ProducerSampleController {
 
     private final ReliableMessageGateway reliableMessageGateway;
+
     private final KafkaReliableMessageOperations kafkaReliableMessageOperations;
+
     private final KafkaNativeAccess kafkaNativeAccess;
+
     private final ObjectMapper objectMapper;
 
     public ProducerSampleController(ReliableMessageGateway reliableMessageGateway,
-                                    KafkaReliableMessageOperations kafkaReliableMessageOperations,
-                                    KafkaNativeAccess kafkaNativeAccess,
-                                    ObjectMapper objectMapper) {
+            KafkaReliableMessageOperations kafkaReliableMessageOperations, KafkaNativeAccess kafkaNativeAccess,
+            ObjectMapper objectMapper) {
         this.reliableMessageGateway = reliableMessageGateway;
         this.kafkaReliableMessageOperations = kafkaReliableMessageOperations;
         this.kafkaNativeAccess = kafkaNativeAccess;
@@ -56,7 +58,8 @@ public class ProducerSampleController {
     }
 
     @PostMapping("/send/inventory-notify")
-    public CompletableFuture<ReliableMessageSendResult> sendInventoryNotify(@RequestBody ProducerSampleRequest request) {
+    public CompletableFuture<ReliableMessageSendResult> sendInventoryNotify(
+            @RequestBody ProducerSampleRequest request) {
         return reliableMessageGateway.sendAsync("inventoryNotify", request.orderNo(), request);
     }
 
@@ -68,56 +71,51 @@ public class ProducerSampleController {
     @PostMapping("/send/expert/order-paid")
     public ReliableMessageSendResult sendExpertOrderPaid(@RequestBody ProducerSampleRequest request) {
         return kafkaReliableMessageOperations.sendSync(KafkaPublishSpec.<ProducerSampleRequest>builder()
-                .topic("reliable-message-demo-order-paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("producer-sample")
-                .build());
+            .topic("reliable-message-demo-order-paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("producer-sample")
+            .build());
     }
 
     @PostMapping("/send/expert/order-paid-timeout")
     public ReliableMessageSendResult sendExpertOrderPaidWithTimeout(@RequestBody ProducerSampleRequest request) {
         return kafkaReliableMessageOperations.sendSync(KafkaPublishSpec.<ProducerSampleRequest>builder()
-                .topic("reliable-message-demo-order-paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("producer-sample")
-                .header("x-producer-mode", "expert")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .topic("reliable-message-demo-order-paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("producer-sample")
+            .header("x-producer-mode", "expert")
+            .timeout(Duration.ofSeconds(3))
+            .build());
     }
 
     @PostMapping("/send/expert/order-paid-partition")
     public ReliableMessageSendResult sendExpertOrderPaidWithPartition(@RequestBody ProducerSampleRequest request) {
         return kafkaReliableMessageOperations.sendSync(KafkaPublishSpec.<ProducerSampleRequest>builder()
-                .topic("reliable-message-demo-order-paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("producer-sample")
-                // Kafka expert API 的显式分区能力：只有需要强制路由到固定分区时才建议使用。
-                .partition(0)
-                .build());
+            .topic("reliable-message-demo-order-paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("producer-sample")
+            // Kafka expert API 的显式分区能力：只有需要强制路由到固定分区时才建议使用。
+            .partition(0)
+            .build());
     }
 
     @PostMapping("/send/native/raw")
     public Map<String, Object> sendNativeRaw(@RequestBody ProducerSampleRequest request) throws Exception {
         org.springframework.kafka.support.SendResult<String, String> sendResult = kafkaNativeAccess.kafkaTemplate()
-                .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 KafkaTemplate"))
-                .send("reliable-message-demo-native-raw", request.orderNo(), objectMapper.writeValueAsString(request))
-                .get(3, TimeUnit.SECONDS);
-        return Map.of(
-                "success", true,
-                "mode", "native",
-                "topic", sendResult.getRecordMetadata().topic(),
-                "partition", sendResult.getRecordMetadata().partition(),
-                "offset", sendResult.getRecordMetadata().offset()
-        );
+            .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 KafkaTemplate"))
+            .send("reliable-message-demo-native-raw", request.orderNo(), objectMapper.writeValueAsString(request))
+            .get(3, TimeUnit.SECONDS);
+        return Map.of("success", true, "mode", "native", "topic", sendResult.getRecordMetadata().topic(), "partition",
+                sendResult.getRecordMetadata().partition(), "offset", sendResult.getRecordMetadata().offset());
     }
 
     /**
@@ -128,4 +126,5 @@ public class ProducerSampleController {
      */
     public record ProducerSampleRequest(String orderNo, String content) {
     }
+
 }

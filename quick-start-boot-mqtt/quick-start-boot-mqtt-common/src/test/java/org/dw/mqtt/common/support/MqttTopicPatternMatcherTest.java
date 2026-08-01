@@ -24,4 +24,5 @@ class MqttTopicPatternMatcherTest {
         assertThat(MqttTopicPatternMatcher.matches("device/a", "device/#/up")).isFalse();
         assertThat(MqttTopicPatternMatcher.matches("", "device/#")).isFalse();
     }
+
 }

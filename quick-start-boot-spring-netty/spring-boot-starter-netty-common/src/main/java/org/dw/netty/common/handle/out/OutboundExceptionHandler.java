@@ -12,8 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 出站异常处理器
  * <p>
- * 专门处理出站消息过程中发生的异常，提供统一的异常处理逻辑。
- * 这可以防止未处理的异常导致连接关闭或其他意外行为。
+ * 专门处理出站消息过程中发生的异常，提供统一的异常处理逻辑。 这可以防止未处理的异常导致连接关闭或其他意外行为。
  *
  * @author praying
  * @date 2024/07/02
@@ -26,7 +25,6 @@ public class OutboundExceptionHandler extends ChannelOutboundHandlerAdapter {
      * 处理写操作失败
      * <p>
      * 当写操作失败时调用，详细记录失败原因
-     *
      * @param ctx 通道处理上下文
      * @param msg 出站消息对象
      * @param promise promise
@@ -37,24 +35,22 @@ public class OutboundExceptionHandler extends ChannelOutboundHandlerAdapter {
             promise.addListener(future -> {
                 if (!future.isSuccess()) {
                     String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
-                    MdcUtils.withContext(ctx, () -> log.error("消息写入失败: [连接={}, 类型={}], 异常: {}",
-                            connectionId,
-                            msg.getClass().getSimpleName(),
-                            future.cause() != null ? future.cause().getMessage() : "未知原因",
-                            future.cause()));
+                    MdcUtils.withContext(ctx,
+                            () -> log.error("消息写入失败: [连接={}, 类型={}], 异常: {}", connectionId,
+                                    msg.getClass().getSimpleName(),
+                                    future.cause() != null ? future.cause().getMessage() : "未知原因", future.cause()));
                 }
             });
 
             ctx.write(msg, promise);
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             String connectionId = ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
 
-            MdcUtils.withContext(ctx, () -> log.error("出站操作异常: [连接={}, 地址={}], 异常: {}",
-                    connectionId,
-                    ctx.channel().remoteAddress(),
-                    e.getMessage(),
-                    e));
+            MdcUtils.withContext(ctx, () -> log.error("出站操作异常: [连接={}, 地址={}], 异常: {}", connectionId,
+                    ctx.channel().remoteAddress(), e.getMessage(), e));
             ctx.fireExceptionCaught(e);
         }
     }
+
 }

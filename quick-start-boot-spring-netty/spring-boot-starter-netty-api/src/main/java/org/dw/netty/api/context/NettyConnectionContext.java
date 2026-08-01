@@ -23,4 +23,5 @@ public final class NettyConnectionContext {
         }
         return ctx.channel().attr(ChannelAttributes.CONNECTION_ID).get();
     }
+
 }

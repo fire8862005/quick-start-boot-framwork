@@ -9,14 +9,13 @@ import java.util.Map;
 public class QuickCacheException extends RuntimeException {
 
     private final String errorCode;
+
     private final boolean retryable;
+
     private final Map<String, Object> context;
 
-    public QuickCacheException(String errorCode,
-                               boolean retryable,
-                               String message,
-                               Throwable cause,
-                               Map<String, Object> context) {
+    public QuickCacheException(String errorCode, boolean retryable, String message, Throwable cause,
+            Map<String, Object> context) {
         super(message, cause);
         this.errorCode = errorCode;
         this.retryable = retryable;
@@ -34,4 +33,5 @@ public class QuickCacheException extends RuntimeException {
     public Map<String, Object> getContext() {
         return context;
     }
+
 }

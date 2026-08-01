@@ -17,17 +17,17 @@ import org.springframework.context.annotation.Bean;
  * Resilience4j 缓存保护器自动装配。
  */
 @AutoConfiguration(after = QuickCacheAutoConfiguration.class)
-@ConditionalOnClass({RateLimiterRegistry.class, CircuitBreakerRegistry.class})
+@ConditionalOnClass({ RateLimiterRegistry.class, CircuitBreakerRegistry.class })
 @ConditionalOnProperty(prefix = "quick.cache.resilience", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class QuickCacheResilience4jConfiguration {
 
     @Bean
-    @ConditionalOnBean({RateLimiterRegistry.class, CircuitBreakerRegistry.class})
+    @ConditionalOnBean({ RateLimiterRegistry.class, CircuitBreakerRegistry.class })
     @ConditionalOnMissingBean(CacheGuard.class)
     public CacheGuard resilience4jCacheGuard(RateLimiterRegistry rateLimiterRegistry,
-                                             CircuitBreakerRegistry circuitBreakerRegistry,
-                                             QuickCacheProperties properties) {
+            CircuitBreakerRegistry circuitBreakerRegistry, QuickCacheProperties properties) {
         return new Resilience4jCacheGuard(rateLimiterRegistry, circuitBreakerRegistry,
                 properties.getResilience().isStrict());
     }
+
 }

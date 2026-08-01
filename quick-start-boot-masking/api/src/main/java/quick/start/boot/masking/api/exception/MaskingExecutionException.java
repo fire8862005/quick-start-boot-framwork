@@ -8,4 +8,5 @@ public class MaskingExecutionException extends MaskingException {
     public MaskingExecutionException(String message, Throwable cause) {
         super(message, cause);
     }
+
 }

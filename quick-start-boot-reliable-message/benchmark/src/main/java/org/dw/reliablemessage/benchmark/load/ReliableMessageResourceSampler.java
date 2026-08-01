@@ -14,13 +14,17 @@ import java.util.concurrent.TimeUnit;
  */
 public class ReliableMessageResourceSampler implements AutoCloseable {
 
-    private final ScheduledExecutorService scheduledExecutorService = Executors.newSingleThreadScheduledExecutor(runnable -> {
-        Thread thread = new Thread(runnable, "reliable-message-benchmark-resource");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ScheduledExecutorService scheduledExecutorService = Executors
+        .newSingleThreadScheduledExecutor(runnable -> {
+            Thread thread = new Thread(runnable, "reliable-message-benchmark-resource");
+            thread.setDaemon(true);
+            return thread;
+        });
+
     private final Queue<Double> cpuLoads = new ConcurrentLinkedQueue<>();
+
     private final Queue<Integer> threadCounts = new ConcurrentLinkedQueue<>();
+
     private volatile ScheduledFuture<?> scheduledFuture;
 
     public void start() {
@@ -66,4 +70,5 @@ public class ReliableMessageResourceSampler implements AutoCloseable {
         }
         scheduledExecutorService.shutdownNow();
     }
+
 }

@@ -18,4 +18,5 @@ public @interface EntityRef {
      * 需要生成字段引用常量的实体类型。
      */
     Class<?> value();
+
 }

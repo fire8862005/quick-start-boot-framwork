@@ -22,13 +22,16 @@ class JsonSubtypeRegistrationServiceTest {
         JsonSubtypeRegistrar second = () -> List.of(new NamedType(SecondType.class, "duplicated"));
 
         assertThatThrownBy(() -> service.register(new ObjectMapper(), List.of(first, second)))
-                .isInstanceOf(JsonSubtypeRegistrationException.class)
-                .hasMessageContaining("重复的 JSON 多态名称");
+            .isInstanceOf(JsonSubtypeRegistrationException.class)
+            .hasMessageContaining("重复的 JSON 多态名称");
     }
 
     private static final class FirstType {
+
     }
 
     private static final class SecondType {
+
     }
+
 }

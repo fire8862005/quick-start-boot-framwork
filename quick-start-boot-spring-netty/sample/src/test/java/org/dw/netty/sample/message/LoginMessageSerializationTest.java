@@ -30,4 +30,5 @@ class LoginMessageSerializationTest {
         }
         return count;
     }
+
 }

@@ -19,16 +19,16 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Protobuf 入站业务消息转换器。
  * <p>
- * 只负责把 `MessageEnvelope.payload` 中可业务化的负载映射为统一 `Message`。
- * `MessageEnvelope` 自身仍属于协议传输层对象；协议级错误响应直接返回 `MessageEnvelope.error`。
+ * 只负责把 `MessageEnvelope.payload` 中可业务化的负载映射为统一 `Message`。 `MessageEnvelope`
+ * 自身仍属于协议传输层对象；协议级错误响应直接返回 `MessageEnvelope.error`。
  */
 @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
 @RequiredArgsConstructor
 @Slf4j
-public class ProtobufToMessageConverter 
-    extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
+public class ProtobufToMessageConverter extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
 
     private final ProtocolMessageMapperRegistry mappers;
+
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public ProtobufToMessageConverter(ProtocolMessageMapperRegistry mappers) {
@@ -49,18 +49,14 @@ public class ProtobufToMessageConverter
         }
         Message msg = mappers.performExactlyOnce(ProtocolNames.PROTOBUF, payload.getClass().getSimpleName(), payload);
         if (nettyRuntimeMetricsRecorder != null) {
-            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(
-                    ProtocolNames.PROTOBUF,
-                    resolveMessageType(msg),
-                    System.nanoTime() - startNanos,
-                    TimeUnit.NANOSECONDS);
+            nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(ProtocolNames.PROTOBUF, resolveMessageType(msg),
+                    System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
         }
         ctx.fireChannelRead(msg);
     }
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -76,4 +72,5 @@ public class ProtobufToMessageConverter
         Class<? extends Message> messageType = message.getMessageType();
         return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
+
 }

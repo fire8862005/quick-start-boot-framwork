@@ -14,18 +14,23 @@ import org.dw.mqtt.v5.model.MqttV5InboundEnvelope;
  * MQTT V5 入站分发服务。
  */
 public class MqttV5InboundDispatchService {
+
     private final MqttV5ProtocolAdapterRegistry protocolAdapterRegistry;
+
     private final MqttV5ProtocolMessageHandlerRegistry handlerRegistry;
+
     private final List<MqttV5InboundInterceptor> interceptors;
+
     private final MqttV5InboundFailureHandler failureHandler;
 
     public MqttV5InboundDispatchService(MqttV5ProtocolAdapterRegistry protocolAdapterRegistry,
-                                           MqttV5ProtocolMessageHandlerRegistry handlerRegistry,
-                                           List<MqttV5InboundInterceptor> interceptors,
-                                           MqttV5InboundFailureHandler failureHandler) {
+            MqttV5ProtocolMessageHandlerRegistry handlerRegistry, List<MqttV5InboundInterceptor> interceptors,
+            MqttV5InboundFailureHandler failureHandler) {
         this.protocolAdapterRegistry = protocolAdapterRegistry;
         this.handlerRegistry = handlerRegistry;
-        this.interceptors = interceptors.stream().sorted(Comparator.comparingInt(MqttV5InboundInterceptor::getOrder)).toList();
+        this.interceptors = interceptors.stream()
+            .sorted(Comparator.comparingInt(MqttV5InboundInterceptor::getOrder))
+            .toList();
         this.failureHandler = failureHandler;
     }
 
@@ -35,7 +40,8 @@ public class MqttV5InboundDispatchService {
             MqttV5BusinessProtocolAdapter<?> adapter = protocolAdapterRegistry.route(current);
             Object payload = decode(adapter, current);
             handlePayload(payload, current);
-        } catch (Throwable throwable) {
+        }
+        catch (Throwable throwable) {
             failureHandler.handle(envelope, throwable);
         }
     }
@@ -57,21 +63,27 @@ public class MqttV5InboundDispatchService {
     private <T> Object decode(MqttV5BusinessProtocolAdapter<?> adapter, MqttV5InboundEnvelope envelope) {
         try {
             return ((MqttV5BusinessProtocolAdapter<T>) adapter).decode(envelope);
-        } catch (RuntimeException runtimeException) {
+        }
+        catch (RuntimeException runtimeException) {
             if (runtimeException instanceof MqttException) {
                 throw runtimeException;
             }
-            throw new MqttException("MQTT_V5_PROTOCOL_DECODE_ERROR", MqttExceptionCategory.PROTOCOL, false, "MQTT V5 业务协议解码失败", runtimeException, Map.of("topic", envelope.topic()));
+            throw new MqttException("MQTT_V5_PROTOCOL_DECODE_ERROR", MqttExceptionCategory.PROTOCOL, false,
+                    "MQTT V5 业务协议解码失败", runtimeException, Map.of("topic", envelope.topic()));
         }
     }
 
     @SuppressWarnings("unchecked")
     private <T> void handlePayload(Object payload, MqttV5InboundEnvelope envelope) {
         try {
-            MqttV5ProtocolMessageHandler<T> handler = (MqttV5ProtocolMessageHandler<T>) handlerRegistry.getRequired(payload.getClass());
+            MqttV5ProtocolMessageHandler<T> handler = (MqttV5ProtocolMessageHandler<T>) handlerRegistry
+                .getRequired(payload.getClass());
             handler.handle((T) payload, envelope);
-        } catch (Exception exception) {
-            throw new MqttException("MQTT_V5_BUSINESS_HANDLER_ERROR", MqttExceptionCategory.BUSINESS, false, "MQTT V5 业务处理器执行失败", exception, Map.of("topic", envelope.topic()));
+        }
+        catch (Exception exception) {
+            throw new MqttException("MQTT_V5_BUSINESS_HANDLER_ERROR", MqttExceptionCategory.BUSINESS, false,
+                    "MQTT V5 业务处理器执行失败", exception, Map.of("topic", envelope.topic()));
         }
     }
+
 }

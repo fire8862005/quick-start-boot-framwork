@@ -17,6 +17,7 @@ import org.dw.reliablemessage.api.model.generated.ReliableMessageMapper;
 public class ReliableMessageDigestGenerator {
 
     private final ObjectMapper objectMapper;
+
     private final ReliableMessageMapper messageMapper;
 
     public ReliableMessageDigestGenerator(ObjectMapper objectMapper, ReliableMessageMapper messageMapper) {
@@ -42,7 +43,8 @@ public class ReliableMessageDigestGenerator {
                 builder.append(String.format("%02x", current));
             }
             return builder.toString();
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new IllegalStateException("生成消息摘要失败", exception);
         }
     }
@@ -50,7 +52,8 @@ public class ReliableMessageDigestGenerator {
     public String serialize(ReliableMessage<?> message) {
         try {
             return objectMapper.writeValueAsString(message);
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new IllegalStateException("序列化可靠消息失败", exception);
         }
     }
@@ -58,7 +61,8 @@ public class ReliableMessageDigestGenerator {
     public ReliableMessage<?> deserialize(String json) {
         try {
             return objectMapper.readValue(json.getBytes(StandardCharsets.UTF_8), ReliableMessage.class);
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new IllegalStateException("反序列化可靠消息失败", exception);
         }
     }
@@ -73,7 +77,8 @@ public class ReliableMessageDigestGenerator {
             // payload 需要按调用方声明的目标类型重新转换，其他消息字段保持 mapper 生成的同类型拷贝语义。
             typedMessage.setBody(new ReliableMessageBody<>(rawMessage.getMessageKey(), typedPayload));
             return typedMessage;
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new IllegalStateException("按目标类型反序列化可靠消息失败", exception);
         }
     }
@@ -82,4 +87,5 @@ public class ReliableMessageDigestGenerator {
     private <T> ReliableMessage<T> copyMessage(ReliableMessage<?> source) {
         return (ReliableMessage<T>) messageMapper.convertToReliableMessage(source);
     }
+
 }

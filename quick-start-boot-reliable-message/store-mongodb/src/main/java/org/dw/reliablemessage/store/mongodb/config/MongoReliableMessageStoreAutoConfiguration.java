@@ -31,7 +31,7 @@ import org.springframework.data.mongodb.core.MongoTemplate;
  * MongoDB 默认存储自动装配。
  */
 @AutoConfiguration
-@AutoConfigureAfter({MongoAutoConfiguration.class, MongoDataAutoConfiguration.class})
+@AutoConfigureAfter({ MongoAutoConfiguration.class, MongoDataAutoConfiguration.class })
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 @EnableConfigurationProperties(MongoReliableMessageStoreProperties.class)
 public class MongoReliableMessageStoreAutoConfiguration {
@@ -51,7 +51,7 @@ public class MongoReliableMessageStoreAutoConfiguration {
     @ConditionalOnMissingBean
     @Conditional(ConsumerStarterCondition.class)
     public ConsumerStateStore consumerStateStore(MongoTemplate mongoTemplate,
-                                                  MongoReliableMessageStoreProperties properties) {
+            MongoReliableMessageStoreProperties properties) {
         logMongoConsistencyMode(properties);
         ConsumerRetryHandoffStrategy retryHandoffStrategy = retryHandoffStrategy(mongoTemplate, properties);
         ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy = parkedReplayCompletionStrategy(
@@ -71,7 +71,7 @@ public class MongoReliableMessageStoreAutoConfiguration {
     }
 
     private ConsumerRetryHandoffStrategy retryHandoffStrategy(MongoTemplate mongoTemplate,
-                                                              MongoReliableMessageStoreProperties properties) {
+            MongoReliableMessageStoreProperties properties) {
         MongoReliableMessageStoreProperties.RetryHandoffStrategy strategy = properties.getRetryHandoffStrategy();
         if (strategy == MongoReliableMessageStoreProperties.RetryHandoffStrategy.TRANSACTIONAL) {
             log.warn("Reliable message Mongo retry handoff strategy: transactional; "
@@ -83,11 +83,10 @@ public class MongoReliableMessageStoreAutoConfiguration {
         return new RecoverableConsumerRetryHandoffStrategy(mongoTemplate);
     }
 
-    private ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy(
-            MongoTemplate mongoTemplate,
+    private ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy(MongoTemplate mongoTemplate,
             MongoReliableMessageStoreProperties properties) {
-        MongoReliableMessageStoreProperties.ParkedReplayCompletionStrategy strategy =
-                properties.getParkedReplayCompletionStrategy();
+        MongoReliableMessageStoreProperties.ParkedReplayCompletionStrategy strategy = properties
+            .getParkedReplayCompletionStrategy();
         if (strategy == MongoReliableMessageStoreProperties.ParkedReplayCompletionStrategy.TRANSACTIONAL) {
             log.warn("Reliable message Mongo parked replay completion strategy: transactional; "
                     + "requires Mongo replica set or sharded cluster transaction support.");
@@ -99,16 +98,19 @@ public class MongoReliableMessageStoreAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnBean({MongoTemplate.class, MongoConverter.class})
+    @ConditionalOnBean({ MongoTemplate.class, MongoConverter.class })
     @ConditionalOnMissingBean
     public MongoReliableMessageIndexInitializer mongoReliableMessageIndexInitializer(MongoTemplate mongoTemplate,
-                                                                                     MongoConverter mongoConverter) {
+            MongoConverter mongoConverter) {
         return new MongoReliableMessageIndexInitializer(mongoTemplate, mongoConverter);
     }
 
     static class ProducerStarterCondition extends ReliableMessageProducerRuntimeCondition {
+
     }
 
     static class ConsumerStarterCondition extends ReliableMessageConsumerRuntimeCondition {
+
     }
+
 }

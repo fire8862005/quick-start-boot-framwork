@@ -9,6 +9,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 public class KafkaReliableMessageProducerLifecycle implements SmartLifecycle {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
+
     private volatile boolean running;
 
     public KafkaReliableMessageProducerLifecycle(KafkaTemplate<String, String> kafkaTemplate) {
@@ -43,4 +44,5 @@ public class KafkaReliableMessageProducerLifecycle implements SmartLifecycle {
     public int getPhase() {
         return 1000;
     }
+
 }

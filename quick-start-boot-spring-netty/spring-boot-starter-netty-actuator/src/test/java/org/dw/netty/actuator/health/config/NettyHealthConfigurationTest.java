@@ -20,8 +20,8 @@ import org.springframework.context.annotation.Configuration;
 class NettyHealthConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(NettyHealthConfiguration.class))
-            .withUserConfiguration(TestConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(NettyHealthConfiguration.class))
+        .withUserConfiguration(TestConfiguration.class);
 
     @Test
     void shouldCreateDefaultHealthIndicators() {
@@ -35,48 +35,41 @@ class NettyHealthConfigurationTest {
 
     @Test
     void shouldAllowCustomServerHealthIndicatorOverride() {
-        contextRunner
-                .withUserConfiguration(CustomServerIndicatorConfiguration.class)
-                .run(context -> {
-                    assertThat(context).hasBean("nettyServerHealthIndicator");
-                    assertThat(context).hasBean("nettyConnectionHealthIndicator");
-                    assertThat(context.getBean("nettyServerHealthIndicator"))
-                            .isSameAs(context.getBean("customServerHealthIndicator", HealthIndicator.class));
-                });
+        contextRunner.withUserConfiguration(CustomServerIndicatorConfiguration.class).run(context -> {
+            assertThat(context).hasBean("nettyServerHealthIndicator");
+            assertThat(context).hasBean("nettyConnectionHealthIndicator");
+            assertThat(context.getBean("nettyServerHealthIndicator"))
+                .isSameAs(context.getBean("customServerHealthIndicator", HealthIndicator.class));
+        });
     }
 
     @Test
     void shouldAllowCustomConnectionHealthIndicatorOverride() {
-        contextRunner
-                .withUserConfiguration(CustomConnectionIndicatorConfiguration.class)
-                .run(context -> {
-                    assertThat(context).hasBean("nettyServerHealthIndicator");
-                    assertThat(context).hasBean("nettyConnectionHealthIndicator");
-                    assertThat(context.getBean("nettyConnectionHealthIndicator"))
-                            .isSameAs(context.getBean("customConnectionHealthIndicator", HealthIndicator.class));
-                });
+        contextRunner.withUserConfiguration(CustomConnectionIndicatorConfiguration.class).run(context -> {
+            assertThat(context).hasBean("nettyServerHealthIndicator");
+            assertThat(context).hasBean("nettyConnectionHealthIndicator");
+            assertThat(context.getBean("nettyConnectionHealthIndicator"))
+                .isSameAs(context.getBean("customConnectionHealthIndicator", HealthIndicator.class));
+        });
     }
 
     @Test
     void shouldSkipHealthIndicatorsWhenHealthCheckDisabled() {
-        contextRunner
-                .withPropertyValues("netty.health-check-enabled=false")
-                .run(context -> {
-                    assertThat(context).doesNotHaveBean("nettyServerHealthIndicator");
-                    assertThat(context).doesNotHaveBean("nettyConnectionHealthIndicator");
-                });
+        contextRunner.withPropertyValues("netty.health-check-enabled=false").run(context -> {
+            assertThat(context).doesNotHaveBean("nettyServerHealthIndicator");
+            assertThat(context).doesNotHaveBean("nettyConnectionHealthIndicator");
+        });
     }
 
     @Test
     void shouldRespectPerIndicatorManagementSwitch() {
         contextRunner
-                .withPropertyValues(
-                        "management.health.netty.enabled=false",
-                        "management.health.nettyConnections.enabled=false")
-                .run(context -> {
-                    assertThat(context).doesNotHaveBean("nettyServerHealthIndicator");
-                    assertThat(context).doesNotHaveBean("nettyConnectionHealthIndicator");
-                });
+            .withPropertyValues("management.health.netty.enabled=false",
+                    "management.health.nettyConnections.enabled=false")
+            .run(context -> {
+                assertThat(context).doesNotHaveBean("nettyServerHealthIndicator");
+                assertThat(context).doesNotHaveBean("nettyConnectionHealthIndicator");
+            });
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -91,27 +84,31 @@ class NettyHealthConfigurationTest {
         ConnectionMessagingService connectionMessagingService() {
             return Mockito.mock(ConnectionMessagingService.class);
         }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class CustomServerIndicatorConfiguration {
 
-        @Bean(name = {"nettyServerHealthIndicator", "customServerHealthIndicator"})
+        @Bean(name = { "nettyServerHealthIndicator", "customServerHealthIndicator" })
         HealthIndicator customServerHealthIndicator() {
             return () -> org.springframework.boot.actuate.health.Health.up()
-                    .withDetail("source", "custom-server")
-                    .build();
+                .withDetail("source", "custom-server")
+                .build();
         }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class CustomConnectionIndicatorConfiguration {
 
-        @Bean(name = {"nettyConnectionHealthIndicator", "customConnectionHealthIndicator"})
+        @Bean(name = { "nettyConnectionHealthIndicator", "customConnectionHealthIndicator" })
         HealthIndicator customConnectionHealthIndicator() {
             return () -> org.springframework.boot.actuate.health.Health.up()
-                    .withDetail("source", "custom-connection")
-                    .build();
+                .withDetail("source", "custom-connection")
+                .build();
         }
+
     }
+
 }

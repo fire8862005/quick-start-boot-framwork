@@ -26,10 +26,9 @@ class NettyServerTest {
         when(bootstrap.bind(any(InetSocketAddress.class))).thenThrow(new IllegalStateException("bind failed"));
         NettyServer server = new NettyServer(properties, bootstrap);
 
-        assertThatThrownBy(server::start)
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Netty服务器启动失败")
-                .hasRootCauseMessage("bind failed");
+        assertThatThrownBy(server::start).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("Netty服务器启动失败")
+            .hasRootCauseMessage("bind failed");
         assertThat(server.isRunning()).isFalse();
     }
 
@@ -65,4 +64,5 @@ class NettyServerTest {
         verify(serverChannel).close();
         assertThat(server.isRunning()).isFalse();
     }
+
 }

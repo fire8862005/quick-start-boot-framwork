@@ -13,10 +13,10 @@ import org.springframework.core.env.Environment;
 public class RabbitmqConfiguredSubscriptionResolver implements ReliableMessageSubscriptionResolver {
 
     private final ReliableMessageProperties properties;
+
     private final Environment environment;
 
-    public RabbitmqConfiguredSubscriptionResolver(ReliableMessageProperties properties,
-                                                  Environment environment) {
+    public RabbitmqConfiguredSubscriptionResolver(ReliableMessageProperties properties, Environment environment) {
         this.properties = properties;
         this.environment = environment;
     }
@@ -37,7 +37,9 @@ public class RabbitmqConfiguredSubscriptionResolver implements ReliableMessageSu
             return null;
         }
         ReliableMessageProperties.Subscription logicalSubscription = properties.getSubscriptions().get(resolvedName);
-        ReliableMessageProperties.Rabbitmq.RabbitmqSubscription rabbitmqSubscription = properties.getRabbitmq().getSubscriptions().get(resolvedName);
+        ReliableMessageProperties.Rabbitmq.RabbitmqSubscription rabbitmqSubscription = properties.getRabbitmq()
+            .getSubscriptions()
+            .get(resolvedName);
         if (logicalSubscription == null && rabbitmqSubscription == null) {
             return null;
         }
@@ -49,42 +51,38 @@ public class RabbitmqConfiguredSubscriptionResolver implements ReliableMessageSu
         }
         RabbitmqDestination destination = resolveDestination(resolvedName, rabbitmqSubscription);
         Integer concurrency = logicalSubscription.getConcurrency();
-        return new ResolvedSubscriptionDefinition(
-                destination.toTopic(),
-                requireText(destination.queue(), "RabbitMQ 订阅绑定缺少 queue: " + resolvedName),
-                "",
-                "",
-                concurrency,
+        return new ResolvedSubscriptionDefinition(destination.toTopic(),
+                requireText(destination.queue(), "RabbitMQ 订阅绑定缺少 queue: " + resolvedName), "", "", concurrency,
                 logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
-                logicalSubscription.toRetryOptions(),
-                logicalSubscription.isRetryConfigured()
-        );
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK
+                        : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(), logicalSubscription.isRetryConfigured());
     }
 
     private RabbitmqDestination resolveDestination(String subscriptionName,
-                                                   ReliableMessageProperties.Rabbitmq.RabbitmqSubscription subscription) {
+            ReliableMessageProperties.Rabbitmq.RabbitmqSubscription subscription) {
         String binding = resolveText(subscription.getBinding());
         String exchange = resolveText(subscription.getExchange());
         String queue = resolveText(subscription.getQueue());
         String bindingKey = resolveText(subscription.getBindingKey());
         if (!binding.isBlank() && (!exchange.isBlank() || !queue.isBlank() || !bindingKey.isBlank())) {
-            throw new ReliableMessageConfigurationException("RabbitMQ 订阅绑定不能同时配置 binding 和显式 destination: " + subscriptionName);
+            throw new ReliableMessageConfigurationException(
+                    "RabbitMQ 订阅绑定不能同时配置 binding 和显式 destination: " + subscriptionName);
         }
         if (binding.isBlank() && queue.isBlank()) {
             throw new ReliableMessageConfigurationException("RabbitMQ 订阅绑定至少需要 queue: " + subscriptionName);
         }
         if (!binding.isBlank()) {
-            ReliableMessageProperties.Rabbitmq.RabbitmqBinding rabbitmqBinding = properties.getRabbitmq().getBindings().get(binding);
+            ReliableMessageProperties.Rabbitmq.RabbitmqBinding rabbitmqBinding = properties.getRabbitmq()
+                .getBindings()
+                .get(binding);
             if (rabbitmqBinding == null) {
                 throw new ReliableMessageConfigurationException("未找到 RabbitMQ destination 模板: " + binding);
             }
-            return new RabbitmqDestination(
-                    resolveText(rabbitmqBinding.getExchange()),
-                    resolveText(rabbitmqBinding.getRoutingKey()),
-                    resolveText(rabbitmqBinding.getQueue()),
-                    resolveText(rabbitmqBinding.getBindingKey())
-            ).requireConsumerDestination();
+            return new RabbitmqDestination(resolveText(rabbitmqBinding.getExchange()),
+                    resolveText(rabbitmqBinding.getRoutingKey()), resolveText(rabbitmqBinding.getQueue()),
+                    resolveText(rabbitmqBinding.getBindingKey()))
+                .requireConsumerDestination();
         }
         return new RabbitmqDestination(exchange, "", queue, bindingKey).requireConsumerDestination();
     }
@@ -100,4 +98,5 @@ public class RabbitmqConfiguredSubscriptionResolver implements ReliableMessageSu
     private String resolveText(String value) {
         return environment.resolvePlaceholders(Objects.requireNonNullElse(value, "")).trim();
     }
+
 }

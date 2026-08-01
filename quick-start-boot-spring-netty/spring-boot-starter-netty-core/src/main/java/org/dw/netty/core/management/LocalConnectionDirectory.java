@@ -62,4 +62,5 @@ public class LocalConnectionDirectory implements ConnectionDirectory {
         nodeIds.add(currentNodeId);
         return nodeIds;
     }
+
 }

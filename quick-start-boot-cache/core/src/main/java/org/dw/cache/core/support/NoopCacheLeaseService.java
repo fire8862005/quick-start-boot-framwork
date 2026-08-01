@@ -11,30 +11,30 @@ import org.dw.cache.api.port.CacheLeaseService;
  */
 public final class NoopCacheLeaseService implements CacheLeaseService {
 
-	private static final CacheLease NOOP_LEASE = new CacheLease() {
-		@Override
-		public String resourceKey() {
-			return "none";
-		}
+    private static final CacheLease NOOP_LEASE = new CacheLease() {
+        @Override
+        public String resourceKey() {
+            return "none";
+        }
 
-		@Override
-		public String ownerToken() {
-			return "none";
-		}
+        @Override
+        public String ownerToken() {
+            return "none";
+        }
 
-		@Override
-		public boolean renew(Duration leaseTime) {
-			return true;
-		}
+        @Override
+        public boolean renew(Duration leaseTime) {
+            return true;
+        }
 
-		@Override
-		public void close() {
-		}
-	};
+        @Override
+        public void close() {
+        }
+    };
 
-	@Override
-	public Optional<CacheLease> tryAcquire(String resourceKey, Duration leaseTime) {
-		return Optional.of(NOOP_LEASE);
-	}
+    @Override
+    public Optional<CacheLease> tryAcquire(String resourceKey, Duration leaseTime) {
+        return Optional.of(NOOP_LEASE);
+    }
 
 }

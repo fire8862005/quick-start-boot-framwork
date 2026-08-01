@@ -11,7 +11,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 @EnableAsync
 @EnableAspectJAutoProxy
 public class ExceptionCompensateConfig {
-    
+
     @Bean
     public TaskExecutor compensationTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
@@ -22,4 +22,5 @@ public class ExceptionCompensateConfig {
         executor.initialize();
         return executor;
     }
+
 }

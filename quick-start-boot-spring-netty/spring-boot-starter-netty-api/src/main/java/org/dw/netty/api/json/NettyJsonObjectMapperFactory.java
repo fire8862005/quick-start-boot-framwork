@@ -19,11 +19,11 @@ public final class NettyJsonObjectMapperFactory {
 
     /**
      * 使用默认 JSON 运行时规则创建 mapper。
-     *
      * @return 默认 mapper
      */
     public static ObjectMapper createDefaultMapper() {
         JsonMapperSettings settings = new JsonMapperSettings();
         return JsonObjectMapperFactory.createMapper(settings, List.of());
     }
+
 }

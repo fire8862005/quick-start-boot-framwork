@@ -21,8 +21,7 @@ class MqttV3ProtocolGatewayTest {
         AtomicReference<MqttV3OutboundEnvelope> published = new AtomicReference<>();
         MqttV3RawClient rawClient = new RecordingRawClient(published);
         MqttV3ProtocolGateway gateway = new MqttV3ProtocolGateway(
-                new MqttV3ProtocolAdapterRegistry(List.of(new SampleAdapter())),
-                rawClient);
+                new MqttV3ProtocolAdapterRegistry(List.of(new SampleAdapter())), rawClient);
 
         gateway.send(MqttV3ProtocolSendRequest.of("sample", "hello"));
 
@@ -57,6 +56,7 @@ class MqttV3ProtocolGatewayTest {
         public MqttV3OutboundEnvelope encode(MqttV3ProtocolSendRequest<String> request) {
             return new MqttV3OutboundEnvelope("sample/topic", request.payload().getBytes(), 1, false);
         }
+
     }
 
     private static final class RecordingRawClient implements MqttV3RawClient {
@@ -93,5 +93,7 @@ class MqttV3ProtocolGatewayTest {
         public boolean isConnected() {
             return true;
         }
+
     }
+
 }

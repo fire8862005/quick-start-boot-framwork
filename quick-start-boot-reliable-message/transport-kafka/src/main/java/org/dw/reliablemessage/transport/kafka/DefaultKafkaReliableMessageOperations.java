@@ -22,30 +22,29 @@ public class DefaultKafkaReliableMessageOperations implements KafkaReliableMessa
 
     @Override
     public ReliableMessageSendResult sendSync(KafkaPublishSpec<?> publishSpec) {
-        KafkaSendContextHolder.set(new KafkaSendContextHolder.KafkaSendContext(
-                publishSpec.getPartition(),
-                publishSpec.getHeaders()
-        ));
+        KafkaSendContextHolder
+            .set(new KafkaSendContextHolder.KafkaSendContext(publishSpec.getPartition(), publishSpec.getHeaders()));
         try {
             if (publishSpec.getTimeout() != null) {
                 return reliableMessageGateway.sendSync(publishSpec.toReliableMessage(), publishSpec.getTimeout());
             }
             return reliableMessageGateway.sendSync(publishSpec.toReliableMessage());
-        } finally {
+        }
+        finally {
             KafkaSendContextHolder.clear();
         }
     }
 
     @Override
     public CompletableFuture<ReliableMessageSendResult> sendAsync(KafkaPublishSpec<?> publishSpec) {
-        KafkaSendContextHolder.set(new KafkaSendContextHolder.KafkaSendContext(
-                publishSpec.getPartition(),
-                publishSpec.getHeaders()
-        ));
+        KafkaSendContextHolder
+            .set(new KafkaSendContextHolder.KafkaSendContext(publishSpec.getPartition(), publishSpec.getHeaders()));
         try {
             return reliableMessageGateway.sendAsync(publishSpec.toReliableMessage());
-        } finally {
+        }
+        finally {
             KafkaSendContextHolder.clear();
         }
     }
+
 }

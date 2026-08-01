@@ -38,48 +38,57 @@ import quick.start.boot.core.struct.MsgData;
 @Setter
 @Slf4j
 public class ReadBufferUtil {
+
     /**
      * 读取数据类
      */
     private final ArrayBlockingQueue<byte[]> buffList = new ArrayBlockingQueue<>(200);
+
     /**
      * 处理客户端的消息
      */
     private boolean client = true;
+
     /**
-     * 协议类型
-     * 默认为mavlink协议
+     * 协议类型 默认为mavlink协议
      */
     @Setter
     @Getter
     private MsgDataEnums msgDataEnums = MsgDataEnums.MAVLINK;
+
     /**
      * 设备ID
      */
     @Setter
     @Getter
     private String clientId;
+
     /**
      * 消费生产好的数据对象
      */
     @Setter
     private Consumer<MsgData> product;
+
     /**
      * 未读取的数据大小
      */
     private int noReadSize = 0;
+
     /**
      * 目前正在读取的数据
      */
     private byte[] curRead = null;
+
     /**
      * 目前上次正在读取的数据
      */
     private byte[] lastRead = null;
+
     /**
      * 当前正在解析的包
      */
     private MsgData curMsgData = null;
+
     /**
      * 当前游标
      */
@@ -104,10 +113,13 @@ public class ReadBufferUtil {
     }
 
     public static void main(String[] args) {
-        //        byte[] data = new byte[]{24, 70, 0, 0, 72, 70, 0, 0, 0, 0};//
-        //        System.out.println(CalcUtil.ascBytesToVisString(data));
-        //        byte[] frameData = CalcUtil.hexStringToByteArray("FD 15 00 00 00 0F 0F 64 00 00 00 00 00 00 00 00 4B 55 2D 31 54 31 52 20 20 20 20 20 20 20 20 32 17");
-        byte[] frameData = new byte[]{0, 0, 0, 15, 15, 100, 0, 0, 69, 65, 48, 52, 53, 45, 84, 81, 50, 45, 50, 53, 52, 51, 67, 45, 51, 53, 89, 56, 45, 65, 69, 65, 52, 51, 48, 57, 53, 0, 75, 85, 45, 49, 84, 49, 82, 32, 32, 32, 32, 32, 32, 32, 32, -73, 110};
+        // byte[] data = new byte[]{24, 70, 0, 0, 72, 70, 0, 0, 0, 0};//
+        // System.out.println(CalcUtil.ascBytesToVisString(data));
+        // byte[] frameData = CalcUtil.hexStringToByteArray("FD 15 00 00 00 0F 0F 64 00 00
+        // 00 00 00 00 00 00 4B 55 2D 31 54 31 52 20 20 20 20 20 20 20 20 32 17");
+        byte[] frameData = new byte[] { 0, 0, 0, 15, 15, 100, 0, 0, 69, 65, 48, 52, 53, 45, 84, 81, 50, 45, 50, 53, 52,
+                51, 67, 45, 51, 53, 89, 56, 45, 65, 69, 65, 52, 51, 48, 57, 53, 0, 75, 85, 45, 49, 84, 49, 82, 32, 32,
+                32, 32, 32, 32, 32, 32, -73, 110 };
         ReadBufferUtil readBufferUtil = new ReadBufferUtil(MsgDataEnums.MAVLINK);
         readBufferUtil.setProduct(item -> {
             System.out.println("解析成功");
@@ -117,24 +129,25 @@ public class ReadBufferUtil {
         readBufferUtil.append(frameData);
         try {
             readBufferUtil.parsePack();
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             throw new RuntimeException(e);
         }
         System.out.println(CheckUtil.calcCrc(frameData));
         System.out.println(Arrays.toString(frameData));
-        //        System.out.println(CalcUtil.bytesToShort(new byte[]{ 47,19},true));
+        // System.out.println(CalcUtil.bytesToShort(new byte[]{ 47,19},true));
     }
 
     /**
      * 添加数据
-     *
      * @param data
      */
     public void append(byte[] data) {
         try {
             buffList.add(data);
             noReadSize += data.length;
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("解析队列已满，重置");
             buffList.clear();
             curRead = null;
@@ -155,22 +168,21 @@ public class ReadBufferUtil {
             curRead = lastRead;
             cursor = curRead.length + cursor;
             lastRead = null;
-        } else if (cursor < 0) {
+        }
+        else if (cursor < 0) {
             cursor = 0;
         }
     }
 
     /**
      * 找到数据头
-     *
      * @return
      */
     public boolean findHead() {
         boolean result = false;
-        lp:
-        while (true) {
+        lp: while (true) {
             if (curRead != null && cursor < curRead.length) {
-                //还有未读完的数据
+                // 还有未读完的数据
                 for (int i = cursor; i < curRead.length; i++) {
                     noReadSize--;
                     if ((curRead[i] & 0xff) == msgDataEnums.getHead()) {
@@ -189,7 +201,7 @@ public class ReadBufferUtil {
             for (int i = 0; i < poll.length; i++) {
                 noReadSize--;
                 if ((poll[i] & 0xff) == msgDataEnums.getHead()) {
-                    //找到头 10 1
+                    // 找到头 10 1
                     cursor = i + 1;
                     result = true;
                     curRead = poll;
@@ -202,7 +214,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取INT数据
-     *
      * @param little 是否为小端
      * @return
      */
@@ -213,7 +224,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取INT数据 3个字节 自动补全
-     *
      * @param little 是否为小端
      * @return
      */
@@ -224,7 +234,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取Short数据
-     *
      * @param little 是否为小端
      * @return
      */
@@ -235,7 +244,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取一个字节 有符号
-     *
      * @return
      */
     public byte readByte() throws Exception {
@@ -245,7 +253,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取一个字节 无符号
-     *
      * @return
      */
     public int readUnByte() throws Exception {
@@ -255,7 +262,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取布尔类型数据
-     *
      * @return
      */
     public boolean readBool() throws Exception {
@@ -265,7 +271,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取字符串
-     *
      * @param len
      * @return
      */
@@ -276,7 +281,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取浮点数
-     *
      * @return
      */
     public float readFloat() throws Exception {
@@ -286,7 +290,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取浮点数 双精度
-     *
      * @return
      */
     public double readDouble() throws Exception {
@@ -296,7 +299,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取长整型
-     *
      * @return
      * @throws Exception
      */
@@ -307,7 +309,6 @@ public class ReadBufferUtil {
 
     /**
      * 读取固定长度的数据
-     *
      * @param len
      * @return
      */
@@ -350,16 +351,16 @@ public class ReadBufferUtil {
      */
     public synchronized void parsePack() throws Exception {
         if (curMsgData != null) {
-            //上一个没解析完的数据
+            // 上一个没解析完的数据
             if (curMsgData.getPayLen() == 0) {
-                //没有解析到长度 先解析长度
+                // 没有解析到长度 先解析长度
                 parsePayLen();
             }
-            //根据长度解析载荷
+            // 根据长度解析载荷
             parsePayLoad();
             return;
         }
-        //当前没有解析包 找到包头
+        // 当前没有解析包 找到包头
         boolean head = findHead();
         if (head) {
             curMsgData = msgDataEnums.generateIns();
@@ -377,7 +378,7 @@ public class ReadBufferUtil {
 
     private void parsePayLoad() throws Exception {
         if (curMsgData.getPayLen() > 500) {
-            //读到错误的数据 放弃当前数据 重新找包
+            // 读到错误的数据 放弃当前数据 重新找包
             curMsgData = null;
             parsePack();
             return;
@@ -387,11 +388,12 @@ public class ReadBufferUtil {
             if (curMsgData.parse(read)) {
                 productPack();
             }
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("解包异常：", e);
         }
         curMsgData = null;
-        //继续自调用 判断是否还有包
+        // 继续自调用 判断是否还有包
         parsePack();
     }
 
@@ -404,4 +406,5 @@ public class ReadBufferUtil {
             product.accept(curMsgData);
         }
     }
+
 }

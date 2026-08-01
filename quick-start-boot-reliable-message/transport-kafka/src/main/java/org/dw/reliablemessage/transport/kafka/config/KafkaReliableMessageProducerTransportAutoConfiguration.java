@@ -33,23 +33,26 @@ public class KafkaReliableMessageProducerTransportAutoConfiguration {
     @ConditionalOnBean(KafkaTemplate.class)
     @ConditionalOnMissingBean
     public MessageTransportSender reliableKafkaTransportSender(KafkaTemplate<String, String> kafkaTemplate,
-                                                               ReliableMessageDigestGenerator digestGenerator,
-                                                               ObjectProvider<KafkaProducerRecordHook> hooks,
-                                                               ReliableMessageTraceContextBridge traceContextBridge) {
-        return new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, hooks.orderedStream().toList(), traceContextBridge);
+            ReliableMessageDigestGenerator digestGenerator, ObjectProvider<KafkaProducerRecordHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
+        return new KafkaMessageTransportSender(kafkaTemplate, digestGenerator, hooks.orderedStream().toList(),
+                traceContextBridge);
     }
 
     @Bean
     @ConditionalOnBean(KafkaTemplate.class)
     @ConditionalOnMissingBean
-    public KafkaReliableMessageProducerLifecycle kafkaReliableMessageProducerLifecycle(KafkaTemplate<String, String> kafkaTemplate) {
+    public KafkaReliableMessageProducerLifecycle kafkaReliableMessageProducerLifecycle(
+            KafkaTemplate<String, String> kafkaTemplate) {
         return new KafkaReliableMessageProducerLifecycle(kafkaTemplate);
     }
 
     @Bean
     @ConditionalOnBean(ReliableMessageGateway.class)
     @ConditionalOnMissingBean
-    public KafkaReliableMessageOperations kafkaReliableMessageOperations(ReliableMessageGateway reliableMessageGateway) {
+    public KafkaReliableMessageOperations kafkaReliableMessageOperations(
+            ReliableMessageGateway reliableMessageGateway) {
         return new DefaultKafkaReliableMessageOperations(reliableMessageGateway);
     }
+
 }

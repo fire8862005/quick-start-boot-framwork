@@ -16,13 +16,12 @@ import org.springframework.context.annotation.Bean;
  */
 @AutoConfiguration
 @EnableConfigurationProperties(QuickObservabilityProperties.class)
-@ConditionalOnClass({MeterRegistry.class, ObservationRegistry.class})
+@ConditionalOnClass({ MeterRegistry.class, ObservationRegistry.class })
 @ConditionalOnProperty(prefix = "quick.observability", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class QuickObservabilityAutoConfiguration {
 
     /**
-     * 当业务方未显式提供指标注册表时，退回到轻量级 SimpleMeterRegistry，
-     * 这样领域模块依然可以安全注册指标，不会因为缺少监控基础设施直接启动失败。
+     * 当业务方未显式提供指标注册表时，退回到轻量级 SimpleMeterRegistry， 这样领域模块依然可以安全注册指标，不会因为缺少监控基础设施直接启动失败。
      */
     @Bean
     @ConditionalOnMissingBean(MeterRegistry.class)
@@ -31,8 +30,7 @@ public class QuickObservabilityAutoConfiguration {
     }
 
     /**
-     * 当业务方未显式提供 ObservationRegistry 时，提供一个默认实例，
-     * 让领域模块可以统一挂接 Observation。
+     * 当业务方未显式提供 ObservationRegistry 时，提供一个默认实例， 让领域模块可以统一挂接 Observation。
      */
     @Bean
     @ConditionalOnMissingBean(ObservationRegistry.class)
@@ -45,4 +43,5 @@ public class QuickObservabilityAutoConfiguration {
     public QuickMdcSupport quickMdcSupport(QuickObservabilityProperties properties) {
         return new QuickMdcSupport(properties.isLogCorrelationEnabled());
     }
+
 }

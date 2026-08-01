@@ -37,8 +37,8 @@ import quick.start.boot.json.core.support.DefaultJsonSupportModule;
  * JSON 模块自动配置。
  * <p>
  * 这里的目标不是“再造一套 Jackson 自动配置”，而是在 Spring Boot 默认 Jackson 装配前，
- * 把本模块约定的时间格式、大整数保护、可见性策略和多态扩展点统一收拢进去，
- * 让业务方直接注入 {@link JsonOperations} 或 {@link ObjectMapper} 时拿到的就是同一套规则。
+ * 把本模块约定的时间格式、大整数保护、可见性策略和多态扩展点统一收拢进去， 让业务方直接注入 {@link JsonOperations} 或
+ * {@link ObjectMapper} 时拿到的就是同一套规则。
  */
 @AutoConfiguration(before = JacksonAutoConfiguration.class)
 @EnableConfigurationProperties(JsonModuleProperties.class)
@@ -94,8 +94,7 @@ public class JsonAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(name = "quickStartJsonSubtypeCustomizer")
     public Jackson2ObjectMapperBuilderCustomizer quickStartJsonSubtypeCustomizer(
-            ObjectProvider<JsonSubtypeRegistrar> registrars,
-            JsonSubtypeRegistrationService registrationService) {
+            ObjectProvider<JsonSubtypeRegistrar> registrars, JsonSubtypeRegistrationService registrationService) {
         return builder -> builder.postConfigurer(mapper -> {
             // 多态注册放在 postConfigurer 阶段，
             // 是为了等 builder 已经把模块和基础特性都装到 ObjectMapper 上之后再统一追加扩展类型。
@@ -114,19 +113,22 @@ public class JsonAutoConfiguration {
         // 这些序列化开关会直接影响对外 JSON 表达，单独抽成方法便于和非 Spring 工厂保持一致。
         if (properties.isWriteDatesAsTimestamps()) {
             builder.featuresToEnable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        } else {
+        }
+        else {
             builder.featuresToDisable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
         }
 
         if (properties.isPrettyPrint()) {
             builder.featuresToEnable(SerializationFeature.INDENT_OUTPUT);
-        } else {
+        }
+        else {
             builder.featuresToDisable(SerializationFeature.INDENT_OUTPUT);
         }
 
         if (properties.isEscapeNonAscii()) {
             builder.featuresToEnable(JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature());
-        } else {
+        }
+        else {
             builder.featuresToDisable(JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature());
         }
 
@@ -137,19 +139,22 @@ public class JsonAutoConfiguration {
         // 反序列化容错与严格度统一收口，避免不同入口各自配置造成行为漂移。
         if (properties.isFailOnUnknownProperties()) {
             builder.featuresToEnable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        } else {
+        }
+        else {
             builder.featuresToDisable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         }
 
         if (properties.isAcceptEmptyStringAsNull()) {
             builder.featuresToEnable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
-        } else {
+        }
+        else {
             builder.featuresToDisable(DeserializationFeature.ACCEPT_EMPTY_STRING_AS_NULL_OBJECT);
         }
 
         if (properties.isFailOnNumbersForEnums()) {
             builder.featuresToEnable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
-        } else {
+        }
+        else {
             builder.featuresToDisable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
         }
     }
@@ -158,7 +163,8 @@ public class JsonAutoConfiguration {
         builder.featuresToEnable(MapperFeature.USE_ANNOTATIONS);
         if (properties.isSortProperties()) {
             builder.featuresToEnable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY);
-        } else {
+        }
+        else {
             builder.featuresToDisable(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY);
         }
     }
@@ -179,4 +185,5 @@ public class JsonAutoConfiguration {
         }
         return TimeZone.getTimeZone(properties.getTimeZone());
     }
+
 }

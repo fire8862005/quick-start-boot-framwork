@@ -12,7 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 public class MessageDispatchService {
 
     private final MessageProcessorRegistry registry;
+
     private final InboundMessageInterceptionService inboundMessageInterceptionService;
+
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
     public MessageDispatchService(MessageProcessorRegistry registry) {
@@ -20,13 +22,13 @@ public class MessageDispatchService {
     }
 
     public MessageDispatchService(MessageProcessorRegistry registry,
-                                  InboundMessageInterceptionService inboundMessageInterceptionService) {
+            InboundMessageInterceptionService inboundMessageInterceptionService) {
         this(registry, inboundMessageInterceptionService, null);
     }
 
     public MessageDispatchService(MessageProcessorRegistry registry,
-                                  InboundMessageInterceptionService inboundMessageInterceptionService,
-                                  NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            InboundMessageInterceptionService inboundMessageInterceptionService,
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.registry = registry;
         this.inboundMessageInterceptionService = inboundMessageInterceptionService;
         this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
@@ -45,7 +47,8 @@ public class MessageDispatchService {
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(messageType.getSimpleName());
 
             @SuppressWarnings("unchecked")
-            MessageProcessor<Message> processor = (MessageProcessor<Message>) registry.getProcessor((Class<Message>) messageType);
+            MessageProcessor<Message> processor = (MessageProcessor<Message>) registry
+                .getProcessor((Class<Message>) messageType);
             if (processor == null) {
                 // 未找到处理器时返回 false，让上游决定是否继续告警，而不是直接吞掉。
                 return false;
@@ -55,13 +58,15 @@ public class MessageDispatchService {
             processor.handle(ctx, interceptedMessage);
             recordDispatchHandleDuration(ctx, messageType.getSimpleName(), startNanos);
             return true;
-        } catch (Exception ex) {
+        }
+        catch (Exception ex) {
             Class<? extends Message> messageType = resolveMessageType(message);
             recordDispatchError(ctx, messageType.getSimpleName());
             log.error("Message dispatch failed for type {}: {}", messageType.getSimpleName(), ex.getMessage(), ex);
             ctx.fireExceptionCaught(ex);
             return true;
-        } finally {
+        }
+        finally {
             // attr 只代表“当前正在处理的消息”，处理结束后必须及时清空，避免污染下一条消息。
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(null);
@@ -77,10 +82,7 @@ public class MessageDispatchService {
             return;
         }
         String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
-        nettyRuntimeMetricsRecorder.recordDispatchHandleDuration(
-                protocol,
-                messageType,
-                System.nanoTime() - startNanos,
+        nettyRuntimeMetricsRecorder.recordDispatchHandleDuration(protocol, messageType, System.nanoTime() - startNanos,
                 java.util.concurrent.TimeUnit.NANOSECONDS);
     }
 
@@ -91,4 +93,5 @@ public class MessageDispatchService {
         String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
         nettyRuntimeMetricsRecorder.recordDispatchError(protocol, messageType);
     }
+
 }

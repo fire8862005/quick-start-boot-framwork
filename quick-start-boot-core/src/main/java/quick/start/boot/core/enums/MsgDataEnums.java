@@ -1,6 +1,5 @@
 package quick.start.boot.core.enums;
 
-
 import lombok.Getter;
 import quick.start.boot.core.struct.MavLinkMsgData;
 import quick.start.boot.core.struct.MsgData;
@@ -11,10 +10,9 @@ import quick.start.boot.core.support.PayLoad;
  */
 public enum MsgDataEnums {
 
-    MAVLINK(0xFD,1,"MavLINK协议 v2.0", MavLinkMsgData.class),
-    ;
+    MAVLINK(0xFD, 1, "MavLINK协议 v2.0", MavLinkMsgData.class),;
 
-    MsgDataEnums(int head,int payLenSize,String desc,Class<? extends MsgData>  curClass){
+    MsgDataEnums(int head, int payLenSize, String desc, Class<? extends MsgData> curClass) {
         this.head = head;
         this.payLenSize = payLenSize;
         this.desc = desc;
@@ -53,7 +51,6 @@ public enum MsgDataEnums {
     @Getter
     private int payLenSize;
 
-
     /**
      * 构建指令
      * @param seq 序列码
@@ -65,7 +62,7 @@ public enum MsgDataEnums {
      */
     public MsgData build(int seq, int sysId, int cmpId, int msgId, PayLoad payLoad) throws Exception {
         MsgData msgData = curClass.newInstance();
-        return msgData.build(seq,sysId,cmpId,msgId,payLoad);
+        return msgData.build(seq, sysId, cmpId, msgId, payLoad);
     }
 
 }

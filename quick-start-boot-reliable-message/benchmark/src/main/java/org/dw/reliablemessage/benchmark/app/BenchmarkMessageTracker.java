@@ -18,7 +18,9 @@ import org.springframework.stereotype.Component;
 public class BenchmarkMessageTracker {
 
     private final AtomicReference<String> activeRunId = new AtomicReference<>();
+
     private final AtomicLong handledMessages = new AtomicLong();
+
     private final Queue<Long> handledLatenciesNanos = new ConcurrentLinkedQueue<>();
 
     public synchronized void activateRun(String runId) {
@@ -63,8 +65,10 @@ public class BenchmarkMessageTracker {
     private void sleepSilently(long millis) {
         try {
             Thread.sleep(millis);
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
         }
     }
+
 }

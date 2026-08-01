@@ -31,13 +31,15 @@ import org.springframework.util.ReflectionUtils;
 public class ReliableMessageListenerRegistrar implements SmartInitializingSingleton {
 
     private final ApplicationContext applicationContext;
+
     private final ReliableMessageProperties properties;
+
     private final ReliableMessageSubscriptionResolver subscriptionResolver;
+
     private volatile ListenerRegistry listenerRegistry = new ListenerRegistry(List.of());
 
-    public ReliableMessageListenerRegistrar(ApplicationContext applicationContext,
-                                            ReliableMessageProperties properties,
-                                            ReliableMessageSubscriptionResolver subscriptionResolver) {
+    public ReliableMessageListenerRegistrar(ApplicationContext applicationContext, ReliableMessageProperties properties,
+            ReliableMessageSubscriptionResolver subscriptionResolver) {
         this.applicationContext = applicationContext;
         this.properties = properties;
         this.subscriptionResolver = subscriptionResolver;
@@ -67,7 +69,8 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                 continue;
             }
             ReflectionUtils.doWithMethods(beanType, method -> {
-                ReliableMessageListener annotation = AnnotatedElementUtils.findMergedAnnotation(method, ReliableMessageListener.class);
+                ReliableMessageListener annotation = AnnotatedElementUtils.findMergedAnnotation(method,
+                        ReliableMessageListener.class);
                 if (annotation == null) {
                     return;
                 }
@@ -75,19 +78,20 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                 validateMethodSignature(method, payloadType);
                 String subscriptionName = resolveText(annotation.subscription());
                 ResolvedSubscriptionDefinition subscription = subscriptionResolver.resolveRequired(subscriptionName);
-                ListenerDefinition definition = ListenerDefinition.forAnnotatedMethod(beanName, method.getName(), payloadType)
-                        .id(resolveAnnotatedId(annotation, beanName, method, subscription))
-                        .subscription(subscriptionName)
-                        .topic(subscription.topic())
-                        .group(subscription.group())
-                        .clientIdPrefix(subscription.clientIdPrefix())
-                        .subscriptionType(subscription.subscriptionType())
-                        .concurrency(resolveConcurrency(subscription))
-                        .timeout(resolveTimeout(subscription))
-                        .failurePolicy(resolveFailurePolicy(subscription))
-                        .retryOptions(resolveRetryOptions(subscription))
-                        .retryConfigured(resolveRetryConfigured(subscription))
-                        .build();
+                ListenerDefinition definition = ListenerDefinition
+                    .forAnnotatedMethod(beanName, method.getName(), payloadType)
+                    .id(resolveAnnotatedId(annotation, beanName, method, subscription))
+                    .subscription(subscriptionName)
+                    .topic(subscription.topic())
+                    .group(subscription.group())
+                    .clientIdPrefix(subscription.clientIdPrefix())
+                    .subscriptionType(subscription.subscriptionType())
+                    .concurrency(resolveConcurrency(subscription))
+                    .timeout(resolveTimeout(subscription))
+                    .failurePolicy(resolveFailurePolicy(subscription))
+                    .retryOptions(resolveRetryOptions(subscription))
+                    .retryConfigured(resolveRetryConfigured(subscription))
+                    .build();
                 listeners.add(new RegisteredListener(definition,
                         new AnnotatedMethodListenerInvoker(applicationContext, beanName, method)));
             });
@@ -116,28 +120,32 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
     }
 
     private ListenerDefinition resolveHandlerDefinition(ListenerDefinition definition, Class<?> payloadType) {
-        ResolvedSubscriptionDefinition subscription = subscriptionResolver.resolveOptional(resolveText(definition.getSubscription()));
+        ResolvedSubscriptionDefinition subscription = subscriptionResolver
+            .resolveOptional(resolveText(definition.getSubscription()));
         String topic = definition.getTopic().isBlank() ? resolveTopic(subscription) : definition.getTopic();
         String group = definition.getGroup().isBlank() ? resolveGroup(subscription) : definition.getGroup();
-        int concurrency = definition.getConcurrency() <= 0 ? resolveConcurrency(subscription) : definition.getConcurrency();
+        int concurrency = definition.getConcurrency() <= 0 ? resolveConcurrency(subscription)
+                : definition.getConcurrency();
         Duration timeout = definition.getTimeout() == null ? resolveTimeout(subscription) : definition.getTimeout();
         return ListenerDefinition.forHandler(definition.getBeanName(), payloadType)
-                .id(resolveHandlerId(definition, topic, group))
-                .subscription(resolveText(definition.getSubscription()))
-                .topic(topic)
-                .group(group)
-                .clientIdPrefix(resolveClientIdPrefix(definition, subscription))
-                .subscriptionType(resolveSubscriptionType(definition, subscription))
-                .concurrency(concurrency)
-                .timeout(timeout)
-                .failurePolicy(definition.getFailurePolicy() != null ? definition.getFailurePolicy() : resolveFailurePolicy(subscription))
-                .retryOptions(definition.isRetryConfigured() ? definition.getRetryOptions() : resolveRetryOptions(subscription))
-                .retryConfigured(definition.isRetryConfigured() || resolveRetryConfigured(subscription))
-                .build();
+            .id(resolveHandlerId(definition, topic, group))
+            .subscription(resolveText(definition.getSubscription()))
+            .topic(topic)
+            .group(group)
+            .clientIdPrefix(resolveClientIdPrefix(definition, subscription))
+            .subscriptionType(resolveSubscriptionType(definition, subscription))
+            .concurrency(concurrency)
+            .timeout(timeout)
+            .failurePolicy(definition.getFailurePolicy() != null ? definition.getFailurePolicy()
+                    : resolveFailurePolicy(subscription))
+            .retryOptions(
+                    definition.isRetryConfigured() ? definition.getRetryOptions() : resolveRetryOptions(subscription))
+            .retryConfigured(definition.isRetryConfigured() || resolveRetryConfigured(subscription))
+            .build();
     }
 
     private boolean hasAnnotatedListenerMethod(Class<?> beanType) {
-        final boolean[] found = {false};
+        final boolean[] found = { false };
         ReflectionUtils.doWithMethods(beanType, method -> {
             if (AnnotatedElementUtils.hasAnnotation(method, ReliableMessageListener.class)) {
                 found[0] = true;
@@ -160,7 +168,8 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
                 return resolvedPayloadType;
             }
             throw new ReliableMessageConfigurationException(
-                    "单参数 ReliableMessage<T> 监听方法无法推断 payloadType，请显式设置 @ReliableMessageListener.payloadType: " + method);
+                    "单参数 ReliableMessage<T> 监听方法无法推断 payloadType，请显式设置 @ReliableMessageListener.payloadType: "
+                            + method);
         }
         if (parameterTypes.length == 2) {
             return parameterTypes[0];
@@ -170,32 +179,33 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
 
     private Class<?> resolveMessagePayloadGeneric(Method method, int parameterIndex) {
         return ResolvableType.forMethodParameter(method, parameterIndex)
-                .as(ReliableMessage.class)
-                .getGeneric(0)
-                .resolve();
+            .as(ReliableMessage.class)
+            .getGeneric(0)
+            .resolve();
     }
 
     private void validateMethodSignature(Method method, Class<?> payloadType) {
         Class<?>[] parameterTypes = method.getParameterTypes();
         if (parameterTypes.length == 1) {
-            if (ReliableMessage.class.isAssignableFrom(parameterTypes[0]) || parameterTypes[0].isAssignableFrom(payloadType)) {
+            if (ReliableMessage.class.isAssignableFrom(parameterTypes[0])
+                    || parameterTypes[0].isAssignableFrom(payloadType)) {
                 return;
             }
             throw new ReliableMessageConfigurationException("监听方法单参数类型与 payloadType 不匹配: " + method);
         }
-        if (parameterTypes.length == 2
-                && parameterTypes[0].isAssignableFrom(payloadType)
+        if (parameterTypes.length == 2 && parameterTypes[0].isAssignableFrom(payloadType)
                 && ReliableMessage.class.isAssignableFrom(parameterTypes[1])) {
             return;
         }
-        throw new ReliableMessageConfigurationException("监听方法签名不合法，只支持 (payload) 或 (payload, message) 或 (message): " + method);
+        throw new ReliableMessageConfigurationException(
+                "监听方法签名不合法，只支持 (payload) 或 (payload, message) 或 (message): " + method);
     }
 
     private Class<?> resolveHandlerPayloadType(Class<?> handlerType) {
         Class<?> resolvedPayloadType = ResolvableType.forClass(handlerType)
-                .as(ReliableMessageHandler.class)
-                .getGeneric(0)
-                .resolve();
+            .as(ReliableMessageHandler.class)
+            .getGeneric(0)
+            .resolve();
         if (resolvedPayloadType == null) {
             throw new ReliableMessageConfigurationException("接口模式监听器无法推断处理器泛型: " + handlerType.getName());
         }
@@ -205,19 +215,14 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
     private void validateHandlerPayloadType(ListenerDefinition definition, Class<?> resolvedPayloadType) {
         if (!definition.getPayloadType().isAssignableFrom(resolvedPayloadType)
                 && !resolvedPayloadType.isAssignableFrom(definition.getPayloadType())) {
-            throw new ReliableMessageConfigurationException("接口模式监听器 payloadType 与处理器泛型不匹配: "
-                    + definition.getId()
-                    + "，定义 payloadType="
-                    + definition.getPayloadType().getName()
-                    + "，处理器泛型="
-                    + resolvedPayloadType.getName());
+            throw new ReliableMessageConfigurationException(
+                    "接口模式监听器 payloadType 与处理器泛型不匹配: " + definition.getId() + "，定义 payloadType="
+                            + definition.getPayloadType().getName() + "，处理器泛型=" + resolvedPayloadType.getName());
         }
     }
 
-    private String resolveAnnotatedId(ReliableMessageListener annotation,
-                                      String beanName,
-                                      Method method,
-                                      ResolvedSubscriptionDefinition subscription) {
+    private String resolveAnnotatedId(ReliableMessageListener annotation, String beanName, Method method,
+            ResolvedSubscriptionDefinition subscription) {
         String configuredId = annotation.id().trim();
         if (!configuredId.isBlank()) {
             return configuredId;
@@ -267,7 +272,8 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
         return ConsumerFailurePolicy.BLOCK;
     }
 
-    private org.dw.reliablemessage.api.listener.ConsumerRetryOptions resolveRetryOptions(ResolvedSubscriptionDefinition subscription) {
+    private org.dw.reliablemessage.api.listener.ConsumerRetryOptions resolveRetryOptions(
+            ResolvedSubscriptionDefinition subscription) {
         if (subscription != null && subscription.retryOptions() != null) {
             return subscription.retryOptions();
         }
@@ -306,4 +312,5 @@ public class ReliableMessageListenerRegistrar implements SmartInitializingSingle
         }
         return text;
     }
+
 }

@@ -14,18 +14,23 @@ import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
  * MQTT V3 入站分发服务。
  */
 public class MqttV3InboundDispatchService {
+
     private final MqttV3ProtocolAdapterRegistry protocolAdapterRegistry;
+
     private final MqttV3ProtocolMessageHandlerRegistry handlerRegistry;
+
     private final List<MqttV3InboundInterceptor> interceptors;
+
     private final MqttV3InboundFailureHandler failureHandler;
 
     public MqttV3InboundDispatchService(MqttV3ProtocolAdapterRegistry protocolAdapterRegistry,
-                                           MqttV3ProtocolMessageHandlerRegistry handlerRegistry,
-                                           List<MqttV3InboundInterceptor> interceptors,
-                                           MqttV3InboundFailureHandler failureHandler) {
+            MqttV3ProtocolMessageHandlerRegistry handlerRegistry, List<MqttV3InboundInterceptor> interceptors,
+            MqttV3InboundFailureHandler failureHandler) {
         this.protocolAdapterRegistry = protocolAdapterRegistry;
         this.handlerRegistry = handlerRegistry;
-        this.interceptors = interceptors.stream().sorted(Comparator.comparingInt(MqttV3InboundInterceptor::getOrder)).toList();
+        this.interceptors = interceptors.stream()
+            .sorted(Comparator.comparingInt(MqttV3InboundInterceptor::getOrder))
+            .toList();
         this.failureHandler = failureHandler;
     }
 
@@ -35,7 +40,8 @@ public class MqttV3InboundDispatchService {
             MqttV3BusinessProtocolAdapter<?> adapter = protocolAdapterRegistry.route(current);
             Object payload = decode(adapter, current);
             handlePayload(payload, current);
-        } catch (Throwable throwable) {
+        }
+        catch (Throwable throwable) {
             failureHandler.handle(envelope, throwable);
         }
     }
@@ -57,21 +63,27 @@ public class MqttV3InboundDispatchService {
     private <T> Object decode(MqttV3BusinessProtocolAdapter<?> adapter, MqttV3InboundEnvelope envelope) {
         try {
             return ((MqttV3BusinessProtocolAdapter<T>) adapter).decode(envelope);
-        } catch (RuntimeException runtimeException) {
+        }
+        catch (RuntimeException runtimeException) {
             if (runtimeException instanceof MqttException) {
                 throw runtimeException;
             }
-            throw new MqttException("MQTT_V3_PROTOCOL_DECODE_ERROR", MqttExceptionCategory.PROTOCOL, false, "MQTT V3 业务协议解码失败", runtimeException, Map.of("topic", envelope.topic()));
+            throw new MqttException("MQTT_V3_PROTOCOL_DECODE_ERROR", MqttExceptionCategory.PROTOCOL, false,
+                    "MQTT V3 业务协议解码失败", runtimeException, Map.of("topic", envelope.topic()));
         }
     }
 
     @SuppressWarnings("unchecked")
     private <T> void handlePayload(Object payload, MqttV3InboundEnvelope envelope) {
         try {
-            MqttV3ProtocolMessageHandler<T> handler = (MqttV3ProtocolMessageHandler<T>) handlerRegistry.getRequired(payload.getClass());
+            MqttV3ProtocolMessageHandler<T> handler = (MqttV3ProtocolMessageHandler<T>) handlerRegistry
+                .getRequired(payload.getClass());
             handler.handle((T) payload, envelope);
-        } catch (Exception exception) {
-            throw new MqttException("MQTT_V3_BUSINESS_HANDLER_ERROR", MqttExceptionCategory.BUSINESS, false, "MQTT V3 业务处理器执行失败", exception, Map.of("topic", envelope.topic()));
+        }
+        catch (Exception exception) {
+            throw new MqttException("MQTT_V3_BUSINESS_HANDLER_ERROR", MqttExceptionCategory.BUSINESS, false,
+                    "MQTT V3 业务处理器执行失败", exception, Map.of("topic", envelope.topic()));
         }
     }
+
 }

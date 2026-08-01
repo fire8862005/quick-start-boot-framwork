@@ -21,4 +21,5 @@ class SampleClientStateServiceTest {
         assertThat(clientInfo.getVersion()).isEqualTo("1.0.0");
         assertThat(clientInfo.getLastUpdateTime()).isPositive();
     }
+
 }

@@ -10,23 +10,23 @@ import org.junit.jupiter.api.Test;
 
 class CacheValueTypeTest {
 
-	@Test
-	void shouldCaptureNestedGenericType() {
-		CacheValueType<Map<String, List<Long>>> valueType = new CacheValueType<>() {
-		};
+    @Test
+    void shouldCaptureNestedGenericType() {
+        CacheValueType<Map<String, List<Long>>> valueType = new CacheValueType<>() {
+        };
 
-		assertThat(valueType.rawType()).isEqualTo(Map.class);
-		assertThat(valueType.type()).isInstanceOf(ParameterizedType.class);
-		assertThat(valueType.type().getTypeName())
-			.isEqualTo("java.util.Map<java.lang.String, java.util.List<java.lang.Long>>");
-	}
+        assertThat(valueType.rawType()).isEqualTo(Map.class);
+        assertThat(valueType.type()).isInstanceOf(ParameterizedType.class);
+        assertThat(valueType.type().getTypeName())
+            .isEqualTo("java.util.Map<java.lang.String, java.util.List<java.lang.Long>>");
+    }
 
-	@Test
-	void shouldCreateTypeFromClass() {
-		CacheValueType<String> valueType = CacheValueType.of(String.class);
+    @Test
+    void shouldCreateTypeFromClass() {
+        CacheValueType<String> valueType = CacheValueType.of(String.class);
 
-		assertThat(valueType.type()).isEqualTo(String.class);
-		assertThat(valueType.rawType()).isEqualTo(String.class);
-	}
+        assertThat(valueType.type()).isEqualTo(String.class);
+        assertThat(valueType.rawType()).isEqualTo(String.class);
+    }
 
 }

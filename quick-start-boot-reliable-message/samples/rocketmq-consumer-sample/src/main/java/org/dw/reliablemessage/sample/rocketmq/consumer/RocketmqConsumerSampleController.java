@@ -21,10 +21,8 @@ public class RocketmqConsumerSampleController {
 
     @GetMapping("/health")
     public Map<String, Object> health() {
-        return Map.of(
-                "module", "quick-start-boot-reliable-message-rocketmq-consumer-sample",
-                "status", "UP",
-                "events", stateStore.events()
-        );
+        return Map.of("module", "quick-start-boot-reliable-message-rocketmq-consumer-sample", "status", "UP", "events",
+                stateStore.events());
     }
+
 }

@@ -23,33 +23,30 @@ public class RabbitmqConsumerSampleTopologyConfiguration {
         Queue orderPaidQueue = new Queue("reliable.message.demo.order-paid.queue", true);
         Queue inventorySyncQueue = new Queue("reliable.message.demo.inventory-sync.queue", true);
         Queue inventoryNotifyQueue = new Queue("reliable.message.demo.inventory-notify.queue", true);
-        return new Declarables(
-                exchange,
-                orderPaidQueue,
-                inventorySyncQueue,
-                inventoryNotifyQueue,
+        return new Declarables(exchange, orderPaidQueue, inventorySyncQueue, inventoryNotifyQueue,
                 BindingBuilder.bind(orderPaidQueue).to(exchange).with("order.*"),
                 BindingBuilder.bind(inventorySyncQueue).to(exchange).with("inventory.sync"),
-                BindingBuilder.bind(inventoryNotifyQueue).to(exchange).with("inventory.notify")
-        );
+                BindingBuilder.bind(inventoryNotifyQueue).to(exchange).with("inventory.notify"));
     }
 
     @Bean
     public ListenerDefinition inventorySyncListenerDefinition() {
         return RabbitmqSubscriptionSpec.builder()
-                .exchange("reliable.message.demo.exchange")
-                .queue("reliable.message.demo.inventory-sync.queue")
-                .bindingKey("inventory.sync")
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(15))
-                .build()
-                .toListenerDefinition("inventorySyncHandler", InventorySyncHandler.InventorySyncPayload.class);
+            .exchange("reliable.message.demo.exchange")
+            .queue("reliable.message.demo.inventory-sync.queue")
+            .bindingKey("inventory.sync")
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(15))
+            .build()
+            .toListenerDefinition("inventorySyncHandler", InventorySyncHandler.InventorySyncPayload.class);
     }
 
     @Bean
     public ListenerDefinition inventoryNotifyListenerDefinition() {
-        return ListenerDefinition.forHandler("inventoryNotifyHandler", InventoryNotifyHandler.InventoryNotifyPayload.class)
-                .subscription("inventoryNotify")
-                .build();
+        return ListenerDefinition
+            .forHandler("inventoryNotifyHandler", InventoryNotifyHandler.InventoryNotifyPayload.class)
+            .subscription("inventoryNotify")
+            .build();
     }
+
 }

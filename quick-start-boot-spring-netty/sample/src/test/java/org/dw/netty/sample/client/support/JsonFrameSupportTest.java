@@ -22,4 +22,5 @@ class JsonFrameSupportTest {
 
         assertThat(decoded).isEqualTo("{\"messageType\":\"chat\"}");
     }
+
 }

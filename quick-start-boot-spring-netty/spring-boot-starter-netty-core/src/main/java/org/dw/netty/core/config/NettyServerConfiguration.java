@@ -36,11 +36,8 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty服务器自动配置类
  * <p>
- * 负责组装“真正把服务器跑起来”所需的基础设施：
- * - boss / worker / business 线程组
- * - ServerBootstrap
- * - ChannelInitializer
- * - NettyServer 生命周期对象
+ * 负责组装“真正把服务器跑起来”所需的基础设施： - boss / worker / business 线程组 - ServerBootstrap -
+ * ChannelInitializer - NettyServer 生命周期对象
  */
 @Slf4j
 @Configuration
@@ -52,38 +49,23 @@ public class NettyServerConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    public TransportChannelConfigurator transportChannelConfigurator(
-            NettyProperties nettyProperties,
-            @Autowired(required = false) SslContext sslContext,
-            SimpleConnectionIdHandler connectionIdHandler,
+    public TransportChannelConfigurator transportChannelConfigurator(NettyProperties nettyProperties,
+            @Autowired(required = false) SslContext sslContext, SimpleConnectionIdHandler connectionIdHandler,
             @Autowired(required = false) InboundLoggingHandler inboundLoggingHandler,
             @Autowired(required = false) DuplexMetricsHandler duplexMetricsHandler,
             @Autowired(required = false) HealthCheckHandler healthCheckHandler,
-            @Autowired(required = false) ThrottleHandler throttleHandler,
-            IdleStateEventHandler idleStateEventHandler) {
-        return new TransportChannelConfigurator(
-                nettyProperties,
-                sslContext,
-                connectionIdHandler,
-                inboundLoggingHandler,
-                duplexMetricsHandler,
-                healthCheckHandler,
-                throttleHandler,
-                idleStateEventHandler);
+            @Autowired(required = false) ThrottleHandler throttleHandler, IdleStateEventHandler idleStateEventHandler) {
+        return new TransportChannelConfigurator(nettyProperties, sslContext, connectionIdHandler, inboundLoggingHandler,
+                duplexMetricsHandler, healthCheckHandler, throttleHandler, idleStateEventHandler);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public NettyServerChannelInitializer channelInitializer(
-            ProtocolDefinitionRegistry protocolDefinitionRegistry,
-            ProtocolRuntimeContext protocolRuntimeContext,
-            NettyProperties nettyProperties,
+    public NettyServerChannelInitializer channelInitializer(ProtocolDefinitionRegistry protocolDefinitionRegistry,
+            ProtocolRuntimeContext protocolRuntimeContext, NettyProperties nettyProperties,
             TransportChannelConfigurator transportChannelConfigurator) {
 
-        return new NettyServerChannelInitializer(
-                protocolDefinitionRegistry,
-                protocolRuntimeContext,
-                nettyProperties,
+        return new NettyServerChannelInitializer(protocolDefinitionRegistry, protocolRuntimeContext, nettyProperties,
                 transportChannelConfigurator);
     }
 
@@ -92,32 +74,27 @@ public class NettyServerConfiguration {
      */
     @Bean
     @ConditionalOnMissingBean
-    public ServerBootstrap serverBootstrap(
-            NettyProperties nettyProperties,
-            @Qualifier("bossGroup") EventLoopGroup bossGroup,
-            @Qualifier("workerGroup") EventLoopGroup workerGroup,
+    public ServerBootstrap serverBootstrap(NettyProperties nettyProperties,
+            @Qualifier("bossGroup") EventLoopGroup bossGroup, @Qualifier("workerGroup") EventLoopGroup workerGroup,
             NettyServerChannelInitializer channelInitializer) {
         // 套接字选项统一集中在这里，避免在多个地方零散设置导致行为不一致。
-        return new ServerBootstrap()
-                .group(bossGroup, workerGroup)
-                .channel(getServerSocketChannelClass(nettyProperties))
-                .childHandler(channelInitializer)
-                .option(ChannelOption.SO_BACKLOG, nettyProperties.getServer().getSoBacklog())
-                .childOption(ChannelOption.SO_KEEPALIVE, nettyProperties.getServer().isSoKeepalive())
-                .childOption(ChannelOption.TCP_NODELAY, nettyProperties.getServer().isTcpNodelay());
+        return new ServerBootstrap().group(bossGroup, workerGroup)
+            .channel(getServerSocketChannelClass(nettyProperties))
+            .childHandler(channelInitializer)
+            .option(ChannelOption.SO_BACKLOG, nettyProperties.getServer().getSoBacklog())
+            .childOption(ChannelOption.SO_KEEPALIVE, nettyProperties.getServer().isSoKeepalive())
+            .childOption(ChannelOption.TCP_NODELAY, nettyProperties.getServer().isTcpNodelay());
     }
-    
+
     /**
      * 创建Netty服务器实例
      */
     @Bean
     @ConditionalOnMissingBean
-    public NettyServer nettyServer(
-            ServerBootstrap bootstrap,
-            NettyProperties nettyProperties) {
+    public NettyServer nettyServer(ServerBootstrap bootstrap, NettyProperties nettyProperties) {
         return new NettyServer(nettyProperties, bootstrap);
     }
-    
+
     /**
      * 创建业务线程组
      */
@@ -131,7 +108,7 @@ public class NettyServerConfiguration {
         }
         return new DefaultEventExecutorGroup(threads);
     }
-    
+
     /**
      * 创建boss线程组
      */
@@ -141,7 +118,7 @@ public class NettyServerConfiguration {
         int threads = nettyProperties.getServer().getBossThreads();
         return createEventLoopGroup(threads, nettyProperties.getServer().isEpollEnabled());
     }
-    
+
     /**
      * 创建worker线程组
      */
@@ -154,7 +131,7 @@ public class NettyServerConfiguration {
         }
         return createEventLoopGroup(threads, nettyProperties.getServer().isEpollEnabled());
     }
-    
+
     /**
      * 创建事件循环组，根据环境选择适当的实现
      */
@@ -163,7 +140,7 @@ public class NettyServerConfiguration {
         boolean useEpoll = Epoll.isAvailable() && epollEnabled;
         return useEpoll ? new EpollEventLoopGroup(threads) : new NioEventLoopGroup(threads);
     }
-    
+
     /**
      * 获取服务器Socket通道类
      */
@@ -171,4 +148,5 @@ public class NettyServerConfiguration {
         boolean useEpoll = Epoll.isAvailable() && nettyProperties.getServer().isEpollEnabled();
         return useEpoll ? EpollServerSocketChannel.class : NioServerSocketChannel.class;
     }
-} 
+
+}

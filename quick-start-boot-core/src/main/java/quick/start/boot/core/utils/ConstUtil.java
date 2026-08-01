@@ -35,7 +35,6 @@ public class ConstUtil {
 
     public static final String SPLIT = ",";
 
-
     public static final Integer TRUE_INT = 1;
 
     public static final Integer FALSE_INT = 0;
@@ -44,6 +43,7 @@ public class ConstUtil {
      * 初始密码
      */
     public static final String INIT_PWD = "12345678";
+
     /**
      * 应用ID header
      */
@@ -53,7 +53,7 @@ public class ConstUtil {
      * 获取当前时间戳
      */
     public static Long generateCurTimeStamp() {
-        return System.currentTimeMillis()  / 1000;
+        return System.currentTimeMillis() / 1000;
     }
 
     /**
@@ -68,15 +68,16 @@ public class ConstUtil {
      * @return
      */
     public static String generateUUID() {
-        return UUID.randomUUID().toString().replaceAll("-","");
+        return UUID.randomUUID().toString().replaceAll("-", "");
     }
 
-    public static void printAsText(byte[] data)  {
+    public static void printAsText(byte[] data) {
         System.out.println("字节：" + arrayToText(data));
     }
 
-    public static String arrayToText(byte[] data)  {
-        if (data ==null) return "";
+    public static String arrayToText(byte[] data) {
+        if (data == null)
+            return "";
         StringBuilder builder = new StringBuilder();
         builder.append("[");
         for (byte b : data) {
@@ -88,4 +89,5 @@ public class ConstUtil {
         builder.append("]");
         return builder.toString();
     }
+
 }

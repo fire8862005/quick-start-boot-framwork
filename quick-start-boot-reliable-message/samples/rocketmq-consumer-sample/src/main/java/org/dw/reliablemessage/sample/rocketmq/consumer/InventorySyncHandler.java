@@ -24,4 +24,5 @@ public class InventorySyncHandler implements ReliableMessageHandler<InventorySyn
 
     public record InventorySyncPayload(String orderNo, String content) {
     }
+
 }

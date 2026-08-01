@@ -30,15 +30,11 @@ public class PulsarReliableMessageConsumerTransportAutoConfiguration {
     @ConditionalOnBean(PulsarConsumerFactory.class)
     @ConditionalOnMissingBean
     @SuppressWarnings("unchecked")
-    public MessageTransportConsumerBinder pulsarMessageTransportConsumerBinder(
-            PulsarConsumerFactory<?> consumerFactory,
+    public MessageTransportConsumerBinder pulsarMessageTransportConsumerBinder(PulsarConsumerFactory<?> consumerFactory,
             @Value("${quick.reliable-message.consumer.poll-timeout:100ms}") String pollTimeoutText,
             ObjectProvider<PulsarConsumerBuilderHook> hooks) {
-        return new PulsarMessageTransportConsumerBinder(
-                (PulsarConsumerFactory<String>) consumerFactory,
-                DurationStyle.detectAndParse(pollTimeoutText),
-                hooks.orderedStream().toList()
-        );
+        return new PulsarMessageTransportConsumerBinder((PulsarConsumerFactory<String>) consumerFactory,
+                DurationStyle.detectAndParse(pollTimeoutText), hooks.orderedStream().toList());
     }
 
 }

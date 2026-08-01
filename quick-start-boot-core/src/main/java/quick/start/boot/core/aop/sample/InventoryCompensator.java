@@ -14,11 +14,11 @@ import quick.start.boot.core.support.ExceptionCompensator;
 @Component("inventoryCompensator")
 public class InventoryCompensator implements ExceptionCompensator {
 
-    public void handleInventoryShortage(Object[] originalArgs, Exception exception,
-                                        Map<String, Object> extraParams) {
+    public void handleInventoryShortage(Object[] originalArgs, Exception exception, Map<String, Object> extraParams) {
         String productId = (String) originalArgs[0];
         Integer quantity = (Integer) originalArgs[1];
-        log.warn("Inventory shortage compensated. productId: {}, quantity: {}, msg: {}, extra: {}",
-                productId, quantity, exception.getMessage(), extraParams);
+        log.warn("Inventory shortage compensated. productId: {}, quantity: {}, msg: {}, extra: {}", productId, quantity,
+                exception.getMessage(), extraParams);
     }
+
 }

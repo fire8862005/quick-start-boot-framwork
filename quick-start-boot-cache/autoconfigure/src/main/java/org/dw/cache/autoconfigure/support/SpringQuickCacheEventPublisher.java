@@ -19,4 +19,5 @@ public class SpringQuickCacheEventPublisher implements QuickCacheEventPublisher 
     public void publish(QuickCacheEvent event) {
         applicationEventPublisher.publishEvent(event);
     }
+
 }

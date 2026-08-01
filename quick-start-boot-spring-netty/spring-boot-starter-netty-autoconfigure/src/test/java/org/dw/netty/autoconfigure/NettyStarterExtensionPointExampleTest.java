@@ -36,98 +36,87 @@ import io.netty.util.concurrent.EventExecutorGroup;
 class NettyStarterExtensionPointExampleTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, NettyAutoConfiguration.class))
-            .withUserConfiguration(TestInfrastructureConfiguration.class)
-            .withPropertyValues("netty.server.port=0");
+        .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, NettyAutoConfiguration.class))
+        .withUserConfiguration(TestInfrastructureConfiguration.class)
+        .withPropertyValues("netty.server.port=0");
 
     @Test
     void shouldRegisterMessageProcessorExtensionExample() {
-        contextRunner
-                .withUserConfiguration(MessageProcessorExtensionConfiguration.class)
-                .withPropertyValues(
-                        "netty.protocol.name=string",
-                        "netty.metrics.enabled=false",
-                        "netty.health-check-enabled=false")
-                .run(context -> {
-                    assertThat(context.getBean(MessageProcessorRegistry.class).size()).isEqualTo(1);
-                    verify(context.getBean(NettyServer.class)).start();
-                });
+        contextRunner.withUserConfiguration(MessageProcessorExtensionConfiguration.class)
+            .withPropertyValues("netty.protocol.name=string", "netty.metrics.enabled=false",
+                    "netty.health-check-enabled=false")
+            .run(context -> {
+                assertThat(context.getBean(MessageProcessorRegistry.class).size()).isEqualTo(1);
+                verify(context.getBean(NettyServer.class)).start();
+            });
     }
 
     @Test
     void shouldRegisterProtobufMapperExtensionExample() {
-        contextRunner
-                .withUserConfiguration(ProtobufMapperExtensionConfiguration.class)
-                .withPropertyValues(
-                        "netty.protocol.name=protobuf",
-                        "netty.metrics.enabled=false",
-                        "netty.health-check-enabled=false")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
-                    Message mappedMessage = context.getBean(ProtocolMessageMapperRegistry.class)
-                            .performExactlyOnce("protobuf", "example-heartbeat", MessageProto.Heartbeat.getDefaultInstance());
-                    assertThat(mappedMessage).isInstanceOf(TestMappedMessage.class);
-                    verify(context.getBean(NettyServer.class)).start();
-                });
+        contextRunner.withUserConfiguration(ProtobufMapperExtensionConfiguration.class)
+            .withPropertyValues("netty.protocol.name=protobuf", "netty.metrics.enabled=false",
+                    "netty.health-check-enabled=false")
+            .run(context -> {
+                assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+                Message mappedMessage = context.getBean(ProtocolMessageMapperRegistry.class)
+                    .performExactlyOnce("protobuf", "example-heartbeat", MessageProto.Heartbeat.getDefaultInstance());
+                assertThat(mappedMessage).isInstanceOf(TestMappedMessage.class);
+                verify(context.getBean(NettyServer.class)).start();
+            });
     }
 
     @Test
     void shouldRegisterOutboundInterceptorExtensionExample() {
-        contextRunner
-                .withUserConfiguration(OutboundInterceptorExtensionConfiguration.class)
-                .withPropertyValues(
-                        "netty.protocol.name=string",
-                        "netty.metrics.enabled=false",
-                        "netty.health-check-enabled=false",
-                        "netty.outbound.interceptor.enabled=true")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(CustomOutboundInterceptor.class);
-                    assertThat(context).hasSingleBean(org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler.class);
-                    verify(context.getBean(NettyServer.class)).start();
-                });
+        contextRunner.withUserConfiguration(OutboundInterceptorExtensionConfiguration.class)
+            .withPropertyValues("netty.protocol.name=string", "netty.metrics.enabled=false",
+                    "netty.health-check-enabled=false", "netty.outbound.interceptor.enabled=true")
+            .run(context -> {
+                assertThat(context).hasSingleBean(CustomOutboundInterceptor.class);
+                assertThat(context).hasSingleBean(org.dw.netty.core.handle.out.OutboundMessageInterceptorHandler.class);
+                verify(context.getBean(NettyServer.class)).start();
+            });
     }
 
     @Test
     void shouldRegisterInboundInterceptorExtensionExample() {
-        contextRunner
-                .withUserConfiguration(InboundInterceptorExtensionConfiguration.class)
-                .withPropertyValues(
-                        "netty.protocol.name=string",
-                        "netty.metrics.enabled=false",
-                        "netty.health-check-enabled=false")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(InboundMessageInterceptorRegistry.class);
-                    assertThat(context.getBean(InboundMessageInterceptorRegistry.class).size()).isEqualTo(1);
-                    assertThat(context).hasSingleBean(CustomInboundInterceptor.class);
-                    verify(context.getBean(NettyServer.class)).start();
-                });
+        contextRunner.withUserConfiguration(InboundInterceptorExtensionConfiguration.class)
+            .withPropertyValues("netty.protocol.name=string", "netty.metrics.enabled=false",
+                    "netty.health-check-enabled=false")
+            .run(context -> {
+                assertThat(context).hasSingleBean(InboundMessageInterceptorRegistry.class);
+                assertThat(context.getBean(InboundMessageInterceptorRegistry.class).size()).isEqualTo(1);
+                assertThat(context).hasSingleBean(CustomInboundInterceptor.class);
+                verify(context.getBean(NettyServer.class)).start();
+            });
     }
 
     @Test
     void shouldRegisterOpsExtensionExamples() {
-        contextRunner
-                .withUserConfiguration(OpsExtensionConfiguration.class)
-                .withPropertyValues(
-                        "netty.protocol.name=string",
-                        "netty.metrics.enabled=true",
-                        "netty.health-check-enabled=true")
-                .run(context -> {
-                    assertThat(context).hasSingleBean(MeterRegistry.class);
-                    assertThat(context).doesNotHaveBean("simpleMeterRegistry");
-                    assertThat(context.getBean(MeterRegistry.class))
-                            .isSameAs(context.getBean("customMeterRegistry", MeterRegistry.class));
-                    assertThat(context).hasSingleBean(DuplexMetricsHandler.class);
-                    assertThat(context.getBean("nettyServerHealthIndicator"))
-                            .isSameAs(context.getBean("customServerHealthIndicator", HealthIndicator.class));
-                    assertThat(context.getBean("nettyConnectionHealthIndicator"))
-                            .isSameAs(context.getBean("customConnectionHealthIndicator", HealthIndicator.class));
-                    verify(context.getBean(NettyServer.class)).start();
-                });
+        contextRunner.withUserConfiguration(OpsExtensionConfiguration.class)
+            .withPropertyValues("netty.protocol.name=string", "netty.metrics.enabled=true",
+                    "netty.health-check-enabled=true")
+            .run(context -> {
+                assertThat(context).hasSingleBean(MeterRegistry.class);
+                assertThat(context).doesNotHaveBean("simpleMeterRegistry");
+                assertThat(context.getBean(MeterRegistry.class))
+                    .isSameAs(context.getBean("customMeterRegistry", MeterRegistry.class));
+                assertThat(context).hasSingleBean(DuplexMetricsHandler.class);
+                assertThat(context.getBean("nettyServerHealthIndicator"))
+                    .isSameAs(context.getBean("customServerHealthIndicator", HealthIndicator.class));
+                assertThat(context.getBean("nettyConnectionHealthIndicator"))
+                    .isSameAs(context.getBean("customConnectionHealthIndicator", HealthIndicator.class));
+                verify(context.getBean(NettyServer.class)).start();
+            });
     }
 
     @Configuration(proxyBeanMethods = false)
     static class TestInfrastructureConfiguration {
-        @Bean(name = "businessGroup") EventExecutorGroup businessGroup() { return Mockito.mock(EventExecutorGroup.class); }
+
+        @Bean(name = "businessGroup")
+        EventExecutorGroup businessGroup() {
+            return Mockito.mock(EventExecutorGroup.class);
+        }
+
         @Bean
         NettyServer nettyServer() {
             NettyServer nettyServer = Mockito.mock(NettyServer.class);
@@ -135,63 +124,149 @@ class NettyStarterExtensionPointExampleTest {
             when(nettyServer.getPhase()).thenReturn(Integer.MAX_VALUE);
             return nettyServer;
         }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class MessageProcessorExtensionConfiguration {
-        @Bean CustomMessageProcessor customMessageProcessor() { return new CustomMessageProcessor(); }
+
+        @Bean
+        CustomMessageProcessor customMessageProcessor() {
+            return new CustomMessageProcessor();
+        }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class ProtobufMapperExtensionConfiguration {
+
         @Bean
         ProtocolMessageMapper<MessageProto.Heartbeat, TestMappedMessage> exampleHeartbeatMapper() {
             return new ProtocolMessageMapper<>() {
-                @Override public String protocolName() { return "protobuf"; }
-                @Override public String mapperKey() { return "example-heartbeat"; }
-                @Override public boolean supports(MessageProto.Heartbeat inbound) { return true; }
-                @Override public TestMappedMessage map(MessageProto.Heartbeat inbound) { return new TestMappedMessage(); }
-                @Override public int getOrder() { return 0; }
+                @Override
+                public String protocolName() {
+                    return "protobuf";
+                }
+
+                @Override
+                public String mapperKey() {
+                    return "example-heartbeat";
+                }
+
+                @Override
+                public boolean supports(MessageProto.Heartbeat inbound) {
+                    return true;
+                }
+
+                @Override
+                public TestMappedMessage map(MessageProto.Heartbeat inbound) {
+                    return new TestMappedMessage();
+                }
+
+                @Override
+                public int getOrder() {
+                    return 0;
+                }
             };
         }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class OutboundInterceptorExtensionConfiguration {
-        @Bean CustomOutboundInterceptor customOutboundInterceptor() { return new CustomOutboundInterceptor(); }
+
+        @Bean
+        CustomOutboundInterceptor customOutboundInterceptor() {
+            return new CustomOutboundInterceptor();
+        }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class InboundInterceptorExtensionConfiguration {
-        @Bean CustomInboundInterceptor customInboundInterceptor() { return new CustomInboundInterceptor(); }
+
+        @Bean
+        CustomInboundInterceptor customInboundInterceptor() {
+            return new CustomInboundInterceptor();
+        }
+
     }
 
     @Configuration(proxyBeanMethods = false)
     static class OpsExtensionConfiguration {
-        @Bean(name = "customMeterRegistry") MeterRegistry customMeterRegistry() { return new SimpleMeterRegistry(); }
-        @Bean(name = {"nettyServerHealthIndicator", "customServerHealthIndicator"})
-        HealthIndicator customServerHealthIndicator() { return () -> Health.up().withDetail("source", "starter-example-server").build(); }
-        @Bean(name = {"nettyConnectionHealthIndicator", "customConnectionHealthIndicator"})
-        HealthIndicator customConnectionHealthIndicator() { return () -> Health.up().withDetail("source", "starter-example-connection").build(); }
+
+        @Bean(name = "customMeterRegistry")
+        MeterRegistry customMeterRegistry() {
+            return new SimpleMeterRegistry();
+        }
+
+        @Bean(name = { "nettyServerHealthIndicator", "customServerHealthIndicator" })
+        HealthIndicator customServerHealthIndicator() {
+            return () -> Health.up().withDetail("source", "starter-example-server").build();
+        }
+
+        @Bean(name = { "nettyConnectionHealthIndicator", "customConnectionHealthIndicator" })
+        HealthIndicator customConnectionHealthIndicator() {
+            return () -> Health.up().withDetail("source", "starter-example-connection").build();
+        }
+
     }
 
-    static class TestInboundMessage extends AbstractMessage {}
-    static class TestMappedMessage extends AbstractMessage {}
-    static class TestOutboundMessage extends AbstractMessage {}
+    static class TestInboundMessage extends AbstractMessage {
+
+    }
+
+    static class TestMappedMessage extends AbstractMessage {
+
+    }
+
+    static class TestOutboundMessage extends AbstractMessage {
+
+    }
 
     static class CustomMessageProcessor extends AbstractCommandProcessor<TestInboundMessage> {
-        @Override protected void doHandle(ChannelHandlerContext ctx, TestInboundMessage message) {}
+
+        @Override
+        protected void doHandle(ChannelHandlerContext ctx, TestInboundMessage message) {
+        }
+
     }
 
     static class CustomOutboundInterceptor implements OutboundMessageInterceptor<TestOutboundMessage> {
-        @Override public Class<TestOutboundMessage> getMessageType() { return TestOutboundMessage.class; }
-        @Override public boolean preProcess(ChannelHandlerContext ctx, TestOutboundMessage message) { return true; }
-        @Override public void postProcess(ChannelHandlerContext ctx, TestOutboundMessage message, boolean success) {}
+
+        @Override
+        public Class<TestOutboundMessage> getMessageType() {
+            return TestOutboundMessage.class;
+        }
+
+        @Override
+        public boolean preProcess(ChannelHandlerContext ctx, TestOutboundMessage message) {
+            return true;
+        }
+
+        @Override
+        public void postProcess(ChannelHandlerContext ctx, TestOutboundMessage message, boolean success) {
+        }
+
     }
 
     static class CustomInboundInterceptor implements InboundMessageInterceptor<TestInboundMessage> {
-        @Override public Class<TestInboundMessage> getMessageType() { return TestInboundMessage.class; }
-        @Override public TestInboundMessage intercept(ChannelHandlerContext ctx, TestInboundMessage message) { return message; }
-        @Override public InboundInterceptorFailurePolicy failurePolicy() { return InboundInterceptorFailurePolicy.BLOCK; }
+
+        @Override
+        public Class<TestInboundMessage> getMessageType() {
+            return TestInboundMessage.class;
+        }
+
+        @Override
+        public TestInboundMessage intercept(ChannelHandlerContext ctx, TestInboundMessage message) {
+            return message;
+        }
+
+        @Override
+        public InboundInterceptorFailurePolicy failurePolicy() {
+            return InboundInterceptorFailurePolicy.BLOCK;
+        }
+
     }
+
 }

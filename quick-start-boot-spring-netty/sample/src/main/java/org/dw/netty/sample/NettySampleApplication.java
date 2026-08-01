@@ -15,4 +15,5 @@ public class NettySampleApplication {
         // Sample 入口不做任何额外手工装配，刻意让所有行为都通过 starter 自动配置完成。
         SpringApplication.run(NettySampleApplication.class, args);
     }
+
 }

@@ -14,10 +14,10 @@ import org.springframework.core.env.Environment;
 public class KafkaConfiguredPublisherResolver implements ReliableMessagePublisherResolver {
 
     private final ReliableMessageProperties properties;
+
     private final Environment environment;
 
-    public KafkaConfiguredPublisherResolver(ReliableMessageProperties properties,
-                                           Environment environment) {
+    public KafkaConfiguredPublisherResolver(ReliableMessageProperties properties, Environment environment) {
         this.properties = properties;
         this.environment = environment;
     }
@@ -29,7 +29,9 @@ public class KafkaConfiguredPublisherResolver implements ReliableMessagePublishe
         if (logicalPublisher == null) {
             throw new ReliableMessageConfigurationException("未找到逻辑发布器配置: " + resolvedName);
         }
-        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = properties.getKafka().getPublishers().get(resolvedName);
+        ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher = properties.getKafka()
+            .getPublishers()
+            .get(resolvedName);
         if (kafkaPublisher == null) {
             throw new ReliableMessageConfigurationException("未找到 Kafka 发布绑定配置: " + resolvedName);
         }
@@ -37,43 +39,32 @@ public class KafkaConfiguredPublisherResolver implements ReliableMessagePublishe
         String type = requireText(logicalPublisher.getType(), "逻辑发布器缺少 type: " + resolvedName);
         String subtype = resolveSubtype(logicalPublisher);
         String sourceSystem = resolveSourceSystem(logicalPublisher);
-        Duration syncTimeout = logicalPublisher.getSyncTimeout() != null
-                ? logicalPublisher.getSyncTimeout()
+        Duration syncTimeout = logicalPublisher.getSyncTimeout() != null ? logicalPublisher.getSyncTimeout()
                 : properties.getProducer().getDefaultSyncTimeout();
-        return new ResolvedPublisherDefinition(
-                topic,
-                type,
-                subtype,
-                sourceSystem,
-                resolvedName,
+        return new ResolvedPublisherDefinition(topic, type, subtype, sourceSystem, resolvedName,
                 resolveText(logicalPublisher.getBusinessDigestTemplate()),
-                properties.getProducer().isStrictBusinessDigest(),
-                syncTimeout,
-                resolveReadyResendDelay(logicalPublisher),
-                resolveDeadAfter(logicalPublisher),
-                resolveMaxRetryTimes(logicalPublisher)
-        );
+                properties.getProducer().isStrictBusinessDigest(), syncTimeout,
+                resolveReadyResendDelay(logicalPublisher), resolveDeadAfter(logicalPublisher),
+                resolveMaxRetryTimes(logicalPublisher));
     }
 
     private Duration resolveReadyResendDelay(ReliableMessageProperties.Publisher logicalPublisher) {
-        return logicalPublisher.getReadyResendDelay() == null
-                ? properties.getCompensation().getReadyResendDelay()
+        return logicalPublisher.getReadyResendDelay() == null ? properties.getCompensation().getReadyResendDelay()
                 : logicalPublisher.getReadyResendDelay();
     }
 
     private Duration resolveDeadAfter(ReliableMessageProperties.Publisher logicalPublisher) {
-        return logicalPublisher.getDeadAfter() == null
-                ? properties.getCompensation().getDeadAfter()
+        return logicalPublisher.getDeadAfter() == null ? properties.getCompensation().getDeadAfter()
                 : logicalPublisher.getDeadAfter();
     }
 
     private Integer resolveMaxRetryTimes(ReliableMessageProperties.Publisher logicalPublisher) {
-        return logicalPublisher.getMaxRetryTimes() == null
-                ? properties.getCompensation().getMaxRetryTimes()
+        return logicalPublisher.getMaxRetryTimes() == null ? properties.getCompensation().getMaxRetryTimes()
                 : logicalPublisher.getMaxRetryTimes();
     }
 
-    private String resolveKafkaTopic(String publisherName, ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher) {
+    private String resolveKafkaTopic(String publisherName,
+            ReliableMessageProperties.Kafka.KafkaPublisher kafkaPublisher) {
         String binding = resolveText(kafkaPublisher.getBinding());
         String topic = resolveText(kafkaPublisher.getTopic());
         if (!binding.isBlank() && !topic.isBlank()) {
@@ -83,7 +74,9 @@ public class KafkaConfiguredPublisherResolver implements ReliableMessagePublishe
             throw new ReliableMessageConfigurationException("Kafka 发布绑定必须配置 binding 或 topic: " + publisherName);
         }
         if (!binding.isBlank()) {
-            ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = properties.getKafka().getBindings().get(binding);
+            ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = properties.getKafka()
+                .getBindings()
+                .get(binding);
             if (kafkaBinding == null) {
                 throw new ReliableMessageConfigurationException("未找到 Kafka destination 模板: " + binding);
             }
@@ -119,4 +112,5 @@ public class KafkaConfiguredPublisherResolver implements ReliableMessagePublishe
     private String resolveText(String value) {
         return environment.resolvePlaceholders(Objects.requireNonNullElse(value, "")).trim();
     }
+
 }

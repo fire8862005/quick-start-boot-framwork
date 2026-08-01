@@ -12,4 +12,5 @@ public class ReliableMessagePulsarConsumerSampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(ReliableMessagePulsarConsumerSampleApplication.class, args);
     }
+
 }

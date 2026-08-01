@@ -47,4 +47,5 @@ class RedissonDistributedExecutionLockTest {
 
         assertThat(renewed).isFalse();
     }
+
 }

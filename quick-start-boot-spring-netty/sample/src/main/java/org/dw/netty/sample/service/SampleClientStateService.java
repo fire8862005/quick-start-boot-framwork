@@ -8,8 +8,7 @@ import org.springframework.stereotype.Service;
 /**
  * 示例客户端状态服务。
  * <p>
- * 负责维护 Sample 业务中的 clientId 状态与版本信息，
- * 与用户在线会话状态分离，避免继续混合两类业务模型。
+ * 负责维护 Sample 业务中的 clientId 状态与版本信息， 与用户在线会话状态分离，避免继续混合两类业务模型。
  */
 @Service
 public class SampleClientStateService {
@@ -53,21 +52,47 @@ public class SampleClientStateService {
      * 示例客户端信息。
      */
     public static class ClientInfo {
+
         private String clientId;
+
         private String status;
+
         private String version;
+
         private long lastUpdateTime;
 
-        public String getClientId() { return clientId; }
-        public void setClientId(String clientId) { this.clientId = clientId; }
+        public String getClientId() {
+            return clientId;
+        }
 
-        public String getStatus() { return status; }
-        public void setStatus(String status) { this.status = status; }
+        public void setClientId(String clientId) {
+            this.clientId = clientId;
+        }
 
-        public String getVersion() { return version; }
-        public void setVersion(String version) { this.version = version; }
+        public String getStatus() {
+            return status;
+        }
 
-        public long getLastUpdateTime() { return lastUpdateTime; }
-        public void setLastUpdateTime(long lastUpdateTime) { this.lastUpdateTime = lastUpdateTime; }
+        public void setStatus(String status) {
+            this.status = status;
+        }
+
+        public String getVersion() {
+            return version;
+        }
+
+        public void setVersion(String version) {
+            this.version = version;
+        }
+
+        public long getLastUpdateTime() {
+            return lastUpdateTime;
+        }
+
+        public void setLastUpdateTime(long lastUpdateTime) {
+            this.lastUpdateTime = lastUpdateTime;
+        }
+
     }
+
 }

@@ -23,12 +23,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class RabbitmqProducerSampleController {
 
     private final ReliableMessageGateway reliableMessageGateway;
+
     private final RabbitmqReliableMessageOperations rabbitmqReliableMessageOperations;
+
     private final RabbitmqNativeAccess rabbitmqNativeAccess;
 
     public RabbitmqProducerSampleController(ReliableMessageGateway reliableMessageGateway,
-                                            RabbitmqReliableMessageOperations rabbitmqReliableMessageOperations,
-                                            RabbitmqNativeAccess rabbitmqNativeAccess) {
+            RabbitmqReliableMessageOperations rabbitmqReliableMessageOperations,
+            RabbitmqNativeAccess rabbitmqNativeAccess) {
         this.reliableMessageGateway = reliableMessageGateway;
         this.rabbitmqReliableMessageOperations = rabbitmqReliableMessageOperations;
         this.rabbitmqNativeAccess = rabbitmqNativeAccess;
@@ -50,49 +52,46 @@ public class RabbitmqProducerSampleController {
     }
 
     @PostMapping("/send/inventory-notify")
-    public CompletableFuture<ReliableMessageSendResult> sendInventoryNotify(@RequestBody ProducerSampleRequest request) {
+    public CompletableFuture<ReliableMessageSendResult> sendInventoryNotify(
+            @RequestBody ProducerSampleRequest request) {
         return reliableMessageGateway.sendAsync("inventoryNotify", request.orderNo(), request);
     }
 
     @PostMapping("/send/expert/order-paid")
     public ReliableMessageSendResult sendExpertOrderPaid(@RequestBody ProducerSampleRequest request) {
         return rabbitmqReliableMessageOperations.sendSync(RabbitmqPublishSpec.<ProducerSampleRequest>builder()
-                .exchange("reliable.message.demo.exchange")
-                .routingKey("order.paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("rabbitmq-producer-sample")
-                .build());
+            .exchange("reliable.message.demo.exchange")
+            .routingKey("order.paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("rabbitmq-producer-sample")
+            .build());
     }
 
     @PostMapping("/send/expert/order-paid-timeout")
     public ReliableMessageSendResult sendExpertOrderPaidWithTimeout(@RequestBody ProducerSampleRequest request) {
         return rabbitmqReliableMessageOperations.sendSync(RabbitmqPublishSpec.<ProducerSampleRequest>builder()
-                .exchange("reliable.message.demo.exchange")
-                .routingKey("order.paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey(request.orderNo())
-                .payload(request)
-                .sourceSystem("rabbitmq-producer-sample")
-                .header("x-producer-mode", "expert")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .exchange("reliable.message.demo.exchange")
+            .routingKey("order.paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey(request.orderNo())
+            .payload(request)
+            .sourceSystem("rabbitmq-producer-sample")
+            .header("x-producer-mode", "expert")
+            .timeout(Duration.ofSeconds(3))
+            .build());
     }
 
     @PostMapping("/send/native/raw")
     public Map<String, Object> sendNativeRaw(@RequestBody ProducerSampleRequest request) {
         rabbitmqNativeAccess.rabbitTemplate()
-                .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 RabbitTemplate"))
-                .convertAndSend("reliable.message.demo.exchange", "native.raw", request.content());
-        return Map.of(
-                "success", true,
-                "mode", "native",
-                "exchange", "reliable.message.demo.exchange",
-                "routingKey", "native.raw"
-        );
+            .orElseThrow(() -> new IllegalStateException("当前 starter 未暴露 RabbitTemplate"))
+            .convertAndSend("reliable.message.demo.exchange", "native.raw", request.content());
+        return Map.of("success", true, "mode", "native", "exchange", "reliable.message.demo.exchange", "routingKey",
+                "native.raw");
     }
 
     /**
@@ -103,4 +102,5 @@ public class RabbitmqProducerSampleController {
      */
     public record ProducerSampleRequest(String orderNo, String content) {
     }
+
 }

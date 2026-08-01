@@ -17,9 +17,9 @@ class SpelValueEvaluatorTest {
         Method method = InvalidService.class.getDeclaredMethod("find", String.class);
         CacheOperationDescriptor descriptor = resolver.resolveCacheable(method);
 
-        assertThatThrownBy(() -> evaluator.resolve(descriptor, method, new Object[]{"42"}, null))
-                .isInstanceOf(CacheConfigurationException.class)
-                .hasMessageContaining("缓存表达式解析失败");
+        assertThatThrownBy(() -> evaluator.resolve(descriptor, method, new Object[] { "42" }, null))
+            .isInstanceOf(CacheConfigurationException.class)
+            .hasMessageContaining("缓存表达式解析失败");
     }
 
     static class InvalidService {
@@ -28,5 +28,7 @@ class SpelValueEvaluatorTest {
         String find(String id) {
             return id;
         }
+
     }
+
 }

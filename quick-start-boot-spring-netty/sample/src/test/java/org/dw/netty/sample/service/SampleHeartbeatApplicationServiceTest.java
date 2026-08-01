@@ -50,4 +50,5 @@ class SampleHeartbeatApplicationServiceTest {
         assertThat(replyPlan.getRouteType()).isEqualTo(SampleReplyPlan.RouteType.CURRENT_CONNECTION);
         assertThat(replyPlan.getResponseMessage().isSuccess()).isTrue();
     }
+
 }

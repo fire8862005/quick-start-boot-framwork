@@ -37,19 +37,21 @@ import org.testcontainers.utility.DockerImageName;
 @Testcontainers(disabledWithoutDocker = true)
 class PulsarReliableMessageSamplesEndToEndTest {
 
-    private static final GenericContainer<?> PULSAR = new GenericContainer<>(DockerImageName.parse("apachepulsar/pulsar:3.3.7"))
-            .withExposedPorts(6650, 8080)
-            .withCommand("bin/pulsar standalone")
-            .withStartupTimeout(Duration.ofSeconds(90));
+    private static final GenericContainer<?> PULSAR = new GenericContainer<>(
+            DockerImageName.parse("apachepulsar/pulsar:3.3.7"))
+        .withExposedPorts(6650, 8080)
+        .withCommand("bin/pulsar standalone")
+        .withStartupTimeout(Duration.ofSeconds(90));
+
     private static final MongoDBContainer MONGODB = new MongoDBContainer(DockerImageName.parse("mongo:7.0"))
-            .withStartupTimeout(Duration.ofSeconds(60));
+        .withStartupTimeout(Duration.ofSeconds(60));
 
     @Test
     void shouldDeliverMessagesFromProducerSampleToConsumerSample() throws Exception {
         ensureContainersStarted();
         try (OtlpCaptureServer otlpCaptureServer = new OtlpCaptureServer();
-             ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
-             ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
+                ConfigurableApplicationContext consumerContext = startConsumerSample(otlpCaptureServer);
+                ConfigurableApplicationContext producerContext = startProducerSample(otlpCaptureServer)) {
             HttpClient httpClient = HttpClient.newHttpClient();
             ObjectMapper objectMapper = producerContext.getBean(ObjectMapper.class);
             int producerPort = localPort(producerContext);
@@ -64,11 +66,13 @@ class PulsarReliableMessageSamplesEndToEndTest {
                     Map.of("orderNo", "ORD-P-1", "content", "order-paid"));
             JsonNode asyncResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-sync",
                     Map.of("orderNo", "ORD-P-2", "content", "inventory-sync"));
-            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/inventory-notify",
+            JsonNode asyncSubscriptionResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/inventory-notify",
                     Map.of("orderNo", "ORD-P-3", "content", "inventory-notify"));
             JsonNode expertResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid",
                     Map.of("orderNo", "ORD-P-4", "content", "expert-order-paid"));
-            JsonNode expertTimeoutResult = postJson(httpClient, objectMapper, producerBaseUrl + "/send/expert/order-paid-timeout",
+            JsonNode expertTimeoutResult = postJson(httpClient, objectMapper,
+                    producerBaseUrl + "/send/expert/order-paid-timeout",
                     Map.of("orderNo", "ORD-P-5", "content", "expert-timeout"));
 
             assertThat(syncResult.path("success").asBoolean()).isTrue();
@@ -77,30 +81,25 @@ class PulsarReliableMessageSamplesEndToEndTest {
             assertThat(expertResult.path("success").asBoolean()).isTrue();
             assertThat(expertTimeoutResult.path("success").asBoolean()).isTrue();
 
-            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5, Duration.ofSeconds(30));
-            assertThat(extractEvents(consumerHealth))
-                    .contains(
-                            "annotated:ORD-P-1:order-paid",
-                            "handler:ORD-P-2:inventory-sync",
-                            "handler-subscription:ORD-P-3:inventory-notify",
-                            "annotated:ORD-P-4:expert-order-paid",
-                            "annotated:ORD-P-5:expert-timeout"
-                    );
+            JsonNode consumerHealth = awaitEvents(httpClient, objectMapper, consumerBaseUrl + "/health", 5,
+                    Duration.ofSeconds(30));
+            assertThat(extractEvents(consumerHealth)).contains("annotated:ORD-P-1:order-paid",
+                    "handler:ORD-P-2:inventory-sync", "handler-subscription:ORD-P-3:inventory-notify",
+                    "annotated:ORD-P-4:expert-order-paid", "annotated:ORD-P-5:expert-timeout");
             assertThat(getText(httpClient, "http://127.0.0.1:" + producerPort + "/actuator/prometheus"))
-                    .contains("quick_reliable_message");
+                .contains("quick_reliable_message");
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + producerPort + "/actuator/metrics/quick.reliable.message.send.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             assertThat(sumMeasurements(getJson(httpClient, objectMapper,
                     "http://127.0.0.1:" + consumerPort + "/actuator/metrics/quick.reliable.message.consume.total")))
-                    .isGreaterThan(0.0D);
+                .isGreaterThan(0.0D);
             otlpCaptureServer.awaitRequests(1, Duration.ofSeconds(20));
-            assertThat(otlpCaptureServer.requests())
-                    .anySatisfy(request -> {
-                        assertThat(request.method()).isEqualTo("POST");
-                        assertThat(request.path()).isEqualTo("/v1/traces");
-                        assertThat(request.bodyLength()).isGreaterThan(0);
-                    });
+            assertThat(otlpCaptureServer.requests()).anySatisfy(request -> {
+                assertThat(request.method()).isEqualTo("POST");
+                assertThat(request.path()).isEqualTo("/v1/traces");
+                assertThat(request.bodyLength()).isGreaterThan(0);
+            });
         }
     }
 
@@ -115,21 +114,22 @@ class PulsarReliableMessageSamplesEndToEndTest {
 
     private ConfigurableApplicationContext startProducerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessagePulsarProducerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(producerProperties("pulsar-producer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(producerProperties("pulsar-producer-sample-test", otlpCaptureServer)));
     }
 
     private ConfigurableApplicationContext startConsumerSample(OtlpCaptureServer otlpCaptureServer) {
         return new SpringApplicationBuilder(ReliableMessagePulsarConsumerSampleApplication.class)
-                .web(WebApplicationType.SERVLET)
-                .run(asCommandLineArguments(sharedProperties("pulsar-consumer-sample-test", otlpCaptureServer)));
+            .web(WebApplicationType.SERVLET)
+            .run(asCommandLineArguments(sharedProperties("pulsar-consumer-sample-test", otlpCaptureServer)));
     }
 
     private Map<String, Object> sharedProperties(String sourceSystem, OtlpCaptureServer otlpCaptureServer) {
         Map<String, Object> properties = new LinkedHashMap<>();
         String pulsarServiceUrl = "pulsar://" + PULSAR.getHost() + ":" + PULSAR.getMappedPort(6650);
         properties.put("sample.pulsar.service-url", pulsarServiceUrl);
-        properties.put("sample.pulsar.admin-service-url", "http://" + PULSAR.getHost() + ":" + PULSAR.getMappedPort(8080));
+        properties.put("sample.pulsar.admin-service-url",
+                "http://" + PULSAR.getHost() + ":" + PULSAR.getMappedPort(8080));
         properties.put("spring.data.mongodb.uri", MONGODB.getReplicaSetUrl("reliable_message_pulsar_sample_test"));
         properties.put("server.port", "0");
         properties.put("quick.reliable-message.enabled", "true");
@@ -160,7 +160,8 @@ class PulsarReliableMessageSamplesEndToEndTest {
         properties.put("quick.reliable-message.subscriptions.inventoryNotify.concurrency", "1");
         properties.put("quick.reliable-message.subscriptions.inventoryNotify.timeout", "15s");
         properties.put("quick.reliable-message.pulsar.subscriptions.inventoryNotify.binding", "inventoryNotify");
-        properties.put("quick.reliable-message.pulsar.subscriptions.inventoryNotify.subscription-name", "inventory-notify-sub");
+        properties.put("quick.reliable-message.pulsar.subscriptions.inventoryNotify.subscription-name",
+                "inventory-notify-sub");
         properties.put("quick.reliable-message.pulsar.subscriptions.inventoryNotify.subscription-type", "SHARED");
         properties.put("quick.reliable-message.consumer.auto-startup", "true");
         properties.put("quick.reliable-message.consumer.default-timeout", "5s");
@@ -185,17 +186,16 @@ class PulsarReliableMessageSamplesEndToEndTest {
     }
 
     /**
-     * sample 默认配置里固定了演示端口和若干本地地址，测试期必须以命令行参数覆盖，
-     * 才能确保 Testcontainers 地址、随机端口和 OTLP 捕获地址真正生效。
-     *
+     * sample 默认配置里固定了演示端口和若干本地地址，测试期必须以命令行参数覆盖， 才能确保 Testcontainers 地址、随机端口和 OTLP
+     * 捕获地址真正生效。
      * @param properties 测试期覆盖属性
      * @return Spring Boot 命令行参数
      */
     private String[] asCommandLineArguments(Map<String, Object> properties) {
         return properties.entrySet()
-                .stream()
-                .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
-                .toArray(String[]::new);
+            .stream()
+            .map(entry -> "--" + entry.getKey() + "=" + entry.getValue())
+            .toArray(String[]::new);
     }
 
     private int localPort(ConfigurableApplicationContext context) {
@@ -207,10 +207,8 @@ class PulsarReliableMessageSamplesEndToEndTest {
     private void awaitHealth(HttpClient httpClient, String url, Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 return;
             }
@@ -219,30 +217,27 @@ class PulsarReliableMessageSamplesEndToEndTest {
         throw new AssertionError("健康检查未在超时时间内返回 200: " + url);
     }
 
-    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body) throws Exception {
+    private JsonNode postJson(HttpClient httpClient, ObjectMapper objectMapper, String url, Map<String, Object> body)
+            throws Exception {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
-                .build();
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(body)))
+            .build();
         HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private JsonNode getJson(HttpClient httpClient, ObjectMapper objectMapper, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 
     private String getText(HttpClient httpClient, String url) throws Exception {
-        HttpResponse<String> response = httpClient.send(
-                HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                HttpResponse.BodyHandlers.ofString()
-        );
+        HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         return response.body();
     }
@@ -255,18 +250,13 @@ class PulsarReliableMessageSamplesEndToEndTest {
         return total;
     }
 
-    private JsonNode awaitEvents(HttpClient httpClient,
-                                 ObjectMapper objectMapper,
-                                 String url,
-                                 int expectedSize,
-                                 Duration timeout) throws Exception {
+    private JsonNode awaitEvents(HttpClient httpClient, ObjectMapper objectMapper, String url, int expectedSize,
+            Duration timeout) throws Exception {
         long deadline = System.currentTimeMillis() + timeout.toMillis();
         JsonNode latest = objectMapper.createObjectNode();
         while (System.currentTimeMillis() < deadline) {
-            HttpResponse<String> response = httpClient.send(
-                    HttpRequest.newBuilder(URI.create(url)).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
+            HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
+                    HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).isEqualTo(200);
             latest = objectMapper.readTree(response.body());
             if (latest.path("events").size() >= expectedSize) {
@@ -287,7 +277,8 @@ class PulsarReliableMessageSamplesEndToEndTest {
     private void sleepSilently(long millis) {
         try {
             Thread.sleep(millis);
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
         }
     }
@@ -295,7 +286,9 @@ class PulsarReliableMessageSamplesEndToEndTest {
     private static final class OtlpCaptureServer implements AutoCloseable {
 
         private final HttpServer httpServer;
+
         private final ExecutorService executorService;
+
         private final List<CapturedRequest> requests = new CopyOnWriteArrayList<>();
 
         private OtlpCaptureServer() throws IOException {
@@ -307,12 +300,8 @@ class PulsarReliableMessageSamplesEndToEndTest {
             });
             this.httpServer.createContext("/v1/traces", exchange -> {
                 byte[] body = exchange.getRequestBody().readAllBytes();
-                requests.add(new CapturedRequest(
-                        exchange.getRequestMethod(),
-                        exchange.getRequestURI().getPath(),
-                        exchange.getRequestHeaders().getFirst("Content-Type"),
-                        body.length
-                ));
+                requests.add(new CapturedRequest(exchange.getRequestMethod(), exchange.getRequestURI().getPath(),
+                        exchange.getRequestHeaders().getFirst("Content-Type"), body.length));
                 exchange.sendResponseHeaders(200, -1);
                 exchange.close();
             });
@@ -336,7 +325,8 @@ class PulsarReliableMessageSamplesEndToEndTest {
                 }
                 try {
                     Thread.sleep(100L);
-                } catch (InterruptedException interruptedException) {
+                }
+                catch (InterruptedException interruptedException) {
                     Thread.currentThread().interrupt();
                     return;
                 }
@@ -350,12 +340,9 @@ class PulsarReliableMessageSamplesEndToEndTest {
             executorService.shutdownNow();
         }
 
-        private record CapturedRequest(
-                String method,
-                String path,
-                String contentType,
-                int bodyLength
-        ) {
+        private record CapturedRequest(String method, String path, String contentType, int bodyLength) {
         }
+
     }
+
 }

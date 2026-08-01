@@ -14,10 +14,10 @@ import org.springframework.core.env.Environment;
 public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubscriptionResolver {
 
     private final ReliableMessageProperties properties;
+
     private final Environment environment;
 
-    public KafkaConfiguredSubscriptionResolver(ReliableMessageProperties properties,
-                                              Environment environment) {
+    public KafkaConfiguredSubscriptionResolver(ReliableMessageProperties properties, Environment environment) {
         this.properties = properties;
         this.environment = environment;
     }
@@ -38,7 +38,9 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
             return null;
         }
         ReliableMessageProperties.Subscription logicalSubscription = properties.getSubscriptions().get(resolvedName);
-        ReliableMessageProperties.Kafka.KafkaSubscription kafkaSubscription = properties.getKafka().getSubscriptions().get(resolvedName);
+        ReliableMessageProperties.Kafka.KafkaSubscription kafkaSubscription = properties.getKafka()
+            .getSubscriptions()
+            .get(resolvedName);
         if (logicalSubscription == null && kafkaSubscription == null) {
             return null;
         }
@@ -49,24 +51,20 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
             logicalSubscription = new ReliableMessageProperties.Subscription();
         }
         String topic = resolveKafkaTopic(resolvedName, kafkaSubscription);
-        Integer concurrency = kafkaSubscription.getConcurrency() != null
-                ? kafkaSubscription.getConcurrency()
+        Integer concurrency = kafkaSubscription.getConcurrency() != null ? kafkaSubscription.getConcurrency()
                 : logicalSubscription.getConcurrency();
-        return new ResolvedSubscriptionDefinition(
-                topic,
+        return new ResolvedSubscriptionDefinition(topic,
                 requireText(kafkaSubscription.getGroup(), "Kafka 订阅绑定缺少 group: " + resolvedName),
-                resolveText(kafkaSubscription.getClientIdPrefix()),
-                "",
-                concurrency,
-                kafkaSubscription.getTimeout() != null ? kafkaSubscription.getTimeout() : logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
-                logicalSubscription.toRetryOptions(),
-                logicalSubscription.isRetryConfigured()
-        );
+                resolveText(kafkaSubscription.getClientIdPrefix()), "", concurrency,
+                kafkaSubscription.getTimeout() != null ? kafkaSubscription.getTimeout()
+                        : logicalSubscription.getTimeout(),
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK
+                        : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(), logicalSubscription.isRetryConfigured());
     }
 
     private String resolveKafkaTopic(String subscriptionName,
-                                     ReliableMessageProperties.Kafka.KafkaSubscription kafkaSubscription) {
+            ReliableMessageProperties.Kafka.KafkaSubscription kafkaSubscription) {
         String binding = resolveText(kafkaSubscription.getBinding());
         String topic = resolveText(kafkaSubscription.getTopic());
         if (!binding.isBlank() && !topic.isBlank()) {
@@ -76,7 +74,9 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
             throw new ReliableMessageConfigurationException("Kafka 订阅绑定必须配置 binding 或 topic: " + subscriptionName);
         }
         if (!binding.isBlank()) {
-            ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = properties.getKafka().getBindings().get(binding);
+            ReliableMessageProperties.Kafka.KafkaBinding kafkaBinding = properties.getKafka()
+                .getBindings()
+                .get(binding);
             if (kafkaBinding == null) {
                 throw new ReliableMessageConfigurationException("未找到 Kafka destination 模板: " + binding);
             }
@@ -96,4 +96,5 @@ public class KafkaConfiguredSubscriptionResolver implements ReliableMessageSubsc
     private String resolveText(String value) {
         return environment.resolvePlaceholders(Objects.requireNonNullElse(value, "")).trim();
     }
+
 }

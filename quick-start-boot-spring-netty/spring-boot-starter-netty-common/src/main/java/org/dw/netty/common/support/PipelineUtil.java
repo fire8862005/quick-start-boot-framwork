@@ -1,6 +1,5 @@
 package org.dw.netty.common.support;
 
-
 import io.netty.channel.ChannelHandler;
 import io.netty.channel.ChannelPipeline;
 import io.netty.util.concurrent.EventExecutorGroup;
@@ -13,7 +12,6 @@ public class PipelineUtil {
      * 添加具有名称的处理器
      * <p>
      * 辅助方法，用于将处理器添加到管道中，并使用统一的命名约定。
-     *
      * @param pipeline 要配置的通道管道
      * @param name 处理器名称
      * @param handler 处理器实例
@@ -23,7 +21,8 @@ public class PipelineUtil {
         log.debug("【Pipeline】已添加处理器: {} -> {}", name, handler.getClass().getName());
     }
 
-    public static void addHandler(ChannelPipeline pipeline, EventExecutorGroup executorGroup, String name, ChannelHandler handler) {
+    public static void addHandler(ChannelPipeline pipeline, EventExecutorGroup executorGroup, String name,
+            ChannelHandler handler) {
         if (executorGroup == null) {
             addHandler(pipeline, name, handler);
             return;
@@ -36,7 +35,6 @@ public class PipelineUtil {
     /**
      * 移除处理器
      * <p>
-     *
      * @param pipeline 要移除的通道管道
      * @param handler 处理器实例
      */
@@ -44,4 +42,5 @@ public class PipelineUtil {
         pipeline.remove(handler);
         log.debug("移除处理器: {}", handler.getClass().getSimpleName());
     }
+
 }

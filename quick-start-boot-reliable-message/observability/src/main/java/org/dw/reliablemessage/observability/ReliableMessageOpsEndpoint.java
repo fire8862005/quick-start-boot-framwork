@@ -26,12 +26,8 @@ public class ReliableMessageOpsEndpoint {
     }
 
     @ReadOperation
-    public Map<String, Object> parked(@Selector String resource,
-                                      String digest,
-                                      String listenerId,
-                                      String groupId,
-                                      String status,
-                                      Integer limit) {
+    public Map<String, Object> parked(@Selector String resource, String digest, String listenerId, String groupId,
+            String status, Integer limit) {
         if (!"parked".equals(resource)) {
             return Map.of("status", "not_found", "message", "unsupported-read-resource");
         }
@@ -39,9 +35,8 @@ public class ReliableMessageOpsEndpoint {
     }
 
     @WriteOperation
-    public Map<String, Object> operate(@Selector String action,
-                                       @Nullable String listenerId,
-                                       @Nullable String parkedId) {
+    public Map<String, Object> operate(@Selector String action, @Nullable String listenerId,
+            @Nullable String parkedId) {
         return switch (action) {
             case "pauseListener" -> opsService.pauseListener(listenerId);
             case "resumeListener" -> opsService.resumeListener(listenerId);
@@ -50,4 +45,5 @@ public class ReliableMessageOpsEndpoint {
             default -> Map.of("status", "not_found", "message", "unsupported-action");
         };
     }
+
 }

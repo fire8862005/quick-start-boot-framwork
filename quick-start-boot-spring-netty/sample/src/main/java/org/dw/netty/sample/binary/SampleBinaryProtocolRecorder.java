@@ -32,4 +32,5 @@ public class SampleBinaryProtocolRecorder {
     public void clear() {
         receivedMessages.clear();
     }
+
 }

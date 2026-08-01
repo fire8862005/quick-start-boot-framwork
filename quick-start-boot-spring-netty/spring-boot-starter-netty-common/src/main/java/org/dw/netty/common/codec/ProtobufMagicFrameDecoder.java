@@ -18,8 +18,11 @@ import lombok.extern.slf4j.Slf4j;
 public class ProtobufMagicFrameDecoder extends ByteToMessageDecoder {
 
     private static final byte MAGIC_0 = 0x50;
+
     private static final byte MAGIC_1 = 0x42;
+
     private static final int HEADER_LENGTH = 6;
+
     private static final int DEFAULT_MAX_FRAME_LENGTH = 1024 * 1024;
 
     private final int maxFrameLength;
@@ -71,4 +74,5 @@ public class ProtobufMagicFrameDecoder extends ByteToMessageDecoder {
         });
         ctx.fireExceptionCaught(cause);
     }
+
 }

@@ -19,4 +19,5 @@ public class MessageDispatchPreparationHandler extends SimpleChannelInboundHandl
         // 这里只做轻量包装，不做任何业务判断，目的是把“进入业务线程池前”的时间点固定下来。
         ctx.fireChannelRead(new DispatchEnvelope(msg, System.nanoTime()));
     }
+
 }

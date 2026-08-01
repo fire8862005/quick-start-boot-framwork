@@ -34,4 +34,5 @@ class OutboundExceptionHandlerTest {
 
         verify(ctx, times(1)).fireExceptionCaught(exception);
     }
+
 }

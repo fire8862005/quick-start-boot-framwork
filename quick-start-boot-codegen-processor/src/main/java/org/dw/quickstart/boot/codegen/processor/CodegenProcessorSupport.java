@@ -29,8 +29,11 @@ import com.squareup.javapoet.JavaFile;
 abstract class CodegenProcessorSupport extends AbstractProcessor {
 
     protected Types types;
+
     protected Elements elements;
+
     protected Filer filer;
+
     protected Messager messager;
 
     @Override
@@ -42,13 +45,15 @@ abstract class CodegenProcessorSupport extends AbstractProcessor {
         this.messager = processingEnv.getMessager();
     }
 
-    protected Optional<TypeElement> readClassValue(Element annotatedElement, Class<?> annotationType, String memberName) {
+    protected Optional<TypeElement> readClassValue(Element annotatedElement, Class<?> annotationType,
+            String memberName) {
         for (AnnotationMirror annotationMirror : annotatedElement.getAnnotationMirrors()) {
             if (!annotationType.getCanonicalName().equals(annotationMirror.getAnnotationType().toString())) {
                 continue;
             }
-            for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
-                    : annotationMirror.getElementValues().entrySet()) {
+            for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry : annotationMirror
+                .getElementValues()
+                .entrySet()) {
                 if (!entry.getKey().getSimpleName().contentEquals(memberName)) {
                     continue;
                 }
@@ -75,7 +80,8 @@ abstract class CodegenProcessorSupport extends AbstractProcessor {
     protected void writeJavaFile(Element annotatedElement, JavaFile javaFile, String failureMessage) {
         try {
             javaFile.writeTo(filer);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             printError(annotatedElement, failureMessage + ": " + exception.getMessage());
         }
     }
@@ -83,4 +89,5 @@ abstract class CodegenProcessorSupport extends AbstractProcessor {
     protected void printError(Element element, String message) {
         messager.printMessage(Diagnostic.Kind.ERROR, message, element);
     }
+
 }

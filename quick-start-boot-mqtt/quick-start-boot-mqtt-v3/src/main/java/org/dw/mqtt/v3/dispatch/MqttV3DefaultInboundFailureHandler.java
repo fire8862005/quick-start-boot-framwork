@@ -15,7 +15,9 @@ import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
  * MQTT V3 默认入站失败处理器。
  */
 public class MqttV3DefaultInboundFailureHandler implements MqttV3InboundFailureHandler {
+
     private static final Logger log = LoggerFactory.getLogger(MqttV3DefaultInboundFailureHandler.class);
+
     private final ApplicationEventPublisher eventPublisher;
 
     public MqttV3DefaultInboundFailureHandler(ApplicationEventPublisher eventPublisher) {
@@ -25,17 +27,15 @@ public class MqttV3DefaultInboundFailureHandler implements MqttV3InboundFailureH
     @Override
     public void handle(MqttV3InboundEnvelope envelope, Throwable failure) {
         if (failure instanceof MqttConfigurationException || failure instanceof MqttConnectionException) {
-            throw failure instanceof RuntimeException runtimeException ? runtimeException : new IllegalStateException(failure);
+            throw failure instanceof RuntimeException runtimeException ? runtimeException
+                    : new IllegalStateException(failure);
         }
-        MqttException mqttException = failure instanceof MqttException existing
-                ? existing
-                : new MqttException("MQTT_V3_INBOUND_ERROR", MqttExceptionCategory.SYSTEM, false, "MQTT V3 入站分发失败", failure, buildContext(envelope));
+        MqttException mqttException = failure instanceof MqttException existing ? existing
+                : new MqttException("MQTT_V3_INBOUND_ERROR", MqttExceptionCategory.SYSTEM, false, "MQTT V3 入站分发失败",
+                        failure, buildContext(envelope));
         log.warn("MQTT V3 入站处理失败: topic={}, clientId={}, errorCode={}, message={}",
-                envelope == null ? "" : envelope.topic(),
-                envelope == null ? "" : envelope.clientId(),
-                mqttException.getErrorCode(),
-                mqttException.getMessage(),
-                mqttException);
+                envelope == null ? "" : envelope.topic(), envelope == null ? "" : envelope.clientId(),
+                mqttException.getErrorCode(), mqttException.getMessage(), mqttException);
         if (eventPublisher != null) {
             eventPublisher.publishEvent(new MqttV3InboundFailureEvent(this, envelope, mqttException));
         }
@@ -50,4 +50,5 @@ public class MqttV3DefaultInboundFailureHandler implements MqttV3InboundFailureH
         }
         return context;
     }
+
 }

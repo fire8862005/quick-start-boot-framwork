@@ -14,15 +14,14 @@ class EntityRefProcessorTest {
 
     @Test
     void shouldGenerateRefConstantsFromReadableProperties() throws Exception {
-        Compilation compilation = javac()
-                .withProcessors(new EntityRefProcessor())
-                .compile(entityType(), entityRefMarker());
+        Compilation compilation = javac().withProcessors(new EntityRefProcessor())
+            .compile(entityType(), entityRefMarker());
 
         assertThat(compilation).succeeded();
         String generatedSource = compilation.generatedSourceFile("example.generated.UserRef")
-                .orElseThrow()
-                .getCharContent(false)
-                .toString();
+            .orElseThrow()
+            .getCharContent(false)
+            .toString();
         assertThat(generatedSource).contains("public static final String ID = \"id\";");
         assertThat(generatedSource).contains("public static final String USER_NAME = \"userName\";");
         assertThat(generatedSource).contains("public static final String ACTIVE = \"active\";");
@@ -32,9 +31,8 @@ class EntityRefProcessorTest {
 
     @Test
     void shouldFailWhenNoReadablePropertyExists() {
-        Compilation compilation = javac()
-                .withProcessors(new EntityRefProcessor())
-                .compile(emptyType(), emptyRefMarker());
+        Compilation compilation = javac().withProcessors(new EntityRefProcessor())
+            .compile(emptyType(), emptyRefMarker());
 
         assertThat(compilation).failed();
         assertThat(compilation).hadErrorContaining("未发现可生成引用常量的属性");
@@ -95,4 +93,5 @@ class EntityRefProcessorTest {
                 }
                 """);
     }
+
 }

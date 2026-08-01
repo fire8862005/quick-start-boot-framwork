@@ -20,7 +20,9 @@ import lombok.extern.slf4j.Slf4j;
 public class ProtocolMessageMapperRegistrar implements ApplicationContextAware, InitializingBean {
 
     private final ProtocolMessageMapperRegistry registry;
+
     private final NettyProperties nettyProperties;
+
     private ApplicationContext applicationContext;
 
     public ProtocolMessageMapperRegistrar(ProtocolMessageMapperRegistry registry, NettyProperties nettyProperties) {
@@ -36,31 +38,37 @@ public class ProtocolMessageMapperRegistrar implements ApplicationContextAware, 
     @Override
     public void afterPropertiesSet() {
         String selectedProtocol = nettyProperties.getProtocol().getName();
-        applicationContext.getBeansOfType(ProtocolMessageMapper.class).values().stream()
-                .filter(mapper -> selectedProtocol.equals(mapper.protocolName()))
-                .forEach(registry::register);
+        applicationContext.getBeansOfType(ProtocolMessageMapper.class)
+            .values()
+            .stream()
+            .filter(mapper -> selectedProtocol.equals(mapper.protocolName()))
+            .forEach(registry::register);
 
         log.info("Registered {} protocol message mappers for protocol={}", registry.size(), selectedProtocol);
         if (log.isDebugEnabled()) {
-            StringBuilder builder = new StringBuilder(System.lineSeparator())
-                    .append("protocol message mappers:")
-                    .append(System.lineSeparator());
-            for (Map.Entry<String, Map<String, java.util.List<ProtocolMessageMapper<?, ?>>>> protocolEntry : registry.snapshot().entrySet()) {
-                for (Map.Entry<String, java.util.List<ProtocolMessageMapper<?, ?>>> mapperEntry : protocolEntry.getValue().entrySet()) {
+            StringBuilder builder = new StringBuilder(System.lineSeparator()).append("protocol message mappers:")
+                .append(System.lineSeparator());
+            for (Map.Entry<String, Map<String, java.util.List<ProtocolMessageMapper<?, ?>>>> protocolEntry : registry
+                .snapshot()
+                .entrySet()) {
+                for (Map.Entry<String, java.util.List<ProtocolMessageMapper<?, ?>>> mapperEntry : protocolEntry
+                    .getValue()
+                    .entrySet()) {
                     for (ProtocolMessageMapper<?, ?> mapper : mapperEntry.getValue()) {
                         builder.append(protocolEntry.getKey())
-                                .append(" / ")
-                                .append(mapperEntry.getKey())
-                                .append(" -> ")
-                                .append(mapper.getClass().getSimpleName())
-                                .append(" (order=")
-                                .append(mapper.getOrder())
-                                .append(')')
-                                .append(System.lineSeparator());
+                            .append(" / ")
+                            .append(mapperEntry.getKey())
+                            .append(" -> ")
+                            .append(mapper.getClass().getSimpleName())
+                            .append(" (order=")
+                            .append(mapper.getOrder())
+                            .append(')')
+                            .append(System.lineSeparator());
                     }
                 }
             }
             log.debug(builder.toString());
         }
     }
+
 }

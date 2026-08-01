@@ -10,6 +10,7 @@ import org.dw.netty.api.message.AbstractMessage;
 public class BenchmarkAckMessage extends AbstractMessage {
 
     private String requestId;
+
     private int payloadSize;
 
     public String getRequestId() {
@@ -27,4 +28,5 @@ public class BenchmarkAckMessage extends AbstractMessage {
     public void setPayloadSize(int payloadSize) {
         this.payloadSize = payloadSize;
     }
+
 }

@@ -13,15 +13,17 @@ import org.springframework.stereotype.Component;
 /**
  * 示例用户仓储。
  * <p>
- * 这里故意使用内存 Map 模拟数据库，并记录加载次数，
- * 方便通过 sample 直接观察“缓存命中后是否还会回源”。
+ * 这里故意使用内存 Map 模拟数据库，并记录加载次数， 方便通过 sample 直接观察“缓存命中后是否还会回源”。
  */
 @Component
 public class SampleUserRepository {
 
     private final ConcurrentHashMap<Long, String> userNames = new ConcurrentHashMap<>();
+
     private final AtomicInteger syncLoadCount = new AtomicInteger();
+
     private final AtomicInteger asyncLoadCount = new AtomicInteger();
+
     private final AtomicInteger saveCount = new AtomicInteger();
 
     public SampleUserRepository() {
@@ -61,11 +63,8 @@ public class SampleUserRepository {
     }
 
     public Map<String, Object> stats() {
-        return Map.of(
-                "syncLoadCount", syncLoadCount.get(),
-                "asyncLoadCount", asyncLoadCount.get(),
-                "saveCount", saveCount.get(),
-                "knownUsers", userNames.size());
+        return Map.of("syncLoadCount", syncLoadCount.get(), "asyncLoadCount", asyncLoadCount.get(), "saveCount",
+                saveCount.get(), "knownUsers", userNames.size());
     }
 
     /**
@@ -80,4 +79,5 @@ public class SampleUserRepository {
         asyncLoadCount.set(0);
         saveCount.set(0);
     }
+
 }

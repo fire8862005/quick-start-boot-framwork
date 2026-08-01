@@ -15,8 +15,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV5SampleState {
+
     private final List<ReceivedMessage> received = new CopyOnWriteArrayList<>();
+
     private final List<FailureMessage> failures = new CopyOnWriteArrayList<>();
+
     private final AtomicInteger intercepted = new AtomicInteger();
 
     public void record(MqttV5SampleMessage message, MqttV5InboundEnvelope envelope) {
@@ -30,7 +33,8 @@ public class MqttV5SampleState {
 
     @EventListener
     public void onInboundFailure(MqttV5InboundFailureEvent event) {
-        failures.add(new FailureMessage(event.getEnvelope().topic(), event.getFailure().getErrorCode(), event.getFailure().getMessage()));
+        failures.add(new FailureMessage(event.getEnvelope().topic(), event.getFailure().getErrorCode(),
+                event.getFailure().getMessage()));
     }
 
     public List<ReceivedMessage> received() {
@@ -46,9 +50,10 @@ public class MqttV5SampleState {
     }
 
     public record ReceivedMessage(String deviceId, String body, String topic, int qos, Instant receivedAt,
-                                  List<MqttV5UserProperty> userProperties, String responseTopic) {
+            List<MqttV5UserProperty> userProperties, String responseTopic) {
     }
 
     public record FailureMessage(String topic, String code, String message) {
     }
+
 }

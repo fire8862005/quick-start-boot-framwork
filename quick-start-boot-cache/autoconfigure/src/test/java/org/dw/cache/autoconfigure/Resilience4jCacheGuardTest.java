@@ -31,8 +31,8 @@ class Resilience4jCacheGuardTest {
 
         Resilience4jCacheGuard cacheGuard = new Resilience4jCacheGuard(null, circuitBreakerRegistry, true);
 
-        assertThatThrownBy(() -> cacheGuard.onSuccess("user#find"))
-                .isInstanceOf(CachePolicyViolationException.class)
-                .hasMessageContaining("Resilience4j 成功回调失败");
+        assertThatThrownBy(() -> cacheGuard.onSuccess("user#find")).isInstanceOf(CachePolicyViolationException.class)
+            .hasMessageContaining("Resilience4j 成功回调失败");
     }
+
 }

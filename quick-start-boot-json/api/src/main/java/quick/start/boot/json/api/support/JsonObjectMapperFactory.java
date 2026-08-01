@@ -26,12 +26,12 @@ import quick.start.boot.json.api.spi.JsonSubtypeRegistrar;
 /**
  * 统一 ObjectMapper 构造工厂。
  * <p>
- * 这是面向外部模块公开的非 Spring 场景 JSON 入口，
- * 用于在不依赖 `json-core` 的前提下复用本模块约定的默认序列化行为。
+ * 这是面向外部模块公开的非 Spring 场景 JSON 入口， 用于在不依赖 `json-core` 的前提下复用本模块约定的默认序列化行为。
  */
 public final class JsonObjectMapperFactory {
 
     private static final long MAX_SAFE_INTEGER = 9007199254740991L;
+
     private static final long MIN_SAFE_INTEGER = -9007199254740991L;
 
     private JsonObjectMapperFactory() {
@@ -39,7 +39,6 @@ public final class JsonObjectMapperFactory {
 
     /**
      * 使用默认设置创建 ObjectMapper。
-     *
      * @return 默认 ObjectMapper
      */
     public static ObjectMapper createDefaultMapper() {
@@ -48,13 +47,12 @@ public final class JsonObjectMapperFactory {
 
     /**
      * 使用指定设置和多态注册器创建 ObjectMapper。
-     *
      * @param settings 统一设置
      * @param subtypeRegistrars 多态注册器
      * @return 创建好的 ObjectMapper
      */
     public static ObjectMapper createMapper(JsonMapperSettings settings,
-                                            Collection<JsonSubtypeRegistrar> subtypeRegistrars) {
+            Collection<JsonSubtypeRegistrar> subtypeRegistrars) {
         JsonMapperSettings effectiveSettings = settings == null ? new JsonMapperSettings() : settings;
         ObjectMapper objectMapper = new ObjectMapper();
 
@@ -79,10 +77,9 @@ public final class JsonObjectMapperFactory {
         objectMapper.configure(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS,
                 effectiveSettings.isFailOnNumbersForEnums());
         objectMapper.configure(MapperFeature.USE_ANNOTATIONS, true);
-        objectMapper.configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY,
-                effectiveSettings.isSortProperties());
-        objectMapper.getFactory().configure(JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature(),
-                effectiveSettings.isEscapeNonAscii());
+        objectMapper.configure(MapperFeature.SORT_PROPERTIES_ALPHABETICALLY, effectiveSettings.isSortProperties());
+        objectMapper.getFactory()
+            .configure(JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature(), effectiveSettings.isEscapeNonAscii());
 
         if (effectiveSettings.isFieldVisibility()) {
             objectMapper.setVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.NONE);
@@ -131,10 +128,8 @@ public final class JsonObjectMapperFactory {
         }
 
         @Override
-        public void serialize(Number value,
-                              com.fasterxml.jackson.core.JsonGenerator gen,
-                              com.fasterxml.jackson.databind.SerializerProvider provider)
-                throws java.io.IOException {
+        public void serialize(Number value, com.fasterxml.jackson.core.JsonGenerator gen,
+                com.fasterxml.jackson.databind.SerializerProvider provider) throws java.io.IOException {
             long longValue = value.longValue();
             if (longValue > MIN_SAFE_INTEGER && longValue < MAX_SAFE_INTEGER) {
                 super.serialize(value, gen, provider);
@@ -142,5 +137,7 @@ public final class JsonObjectMapperFactory {
             }
             gen.writeString(value.toString());
         }
+
     }
+
 }

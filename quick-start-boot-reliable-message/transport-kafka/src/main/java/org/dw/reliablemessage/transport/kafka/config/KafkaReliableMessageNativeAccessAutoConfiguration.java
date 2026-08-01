@@ -23,20 +23,20 @@ import org.springframework.util.ClassUtils;
 public class KafkaReliableMessageNativeAccessAutoConfiguration {
 
     private static final String PRODUCER_MARKER = "org.dw.reliablemessage.starter.kafka.producer.ReliableMessageKafkaProducerStarterMarker";
+
     private static final String CONSUMER_MARKER = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker";
 
     @Bean
     @ConditionalOnMissingBean
     public KafkaNativeAccess kafkaNativeAccess(ObjectProvider<KafkaTemplate<String, String>> kafkaTemplateProvider,
-                                               ObjectProvider<ProducerFactory<String, String>> producerFactoryProvider,
-                                               ObjectProvider<ConsumerFactory<String, String>> consumerFactoryProvider) {
+            ObjectProvider<ProducerFactory<String, String>> producerFactoryProvider,
+            ObjectProvider<ConsumerFactory<String, String>> consumerFactoryProvider) {
         ClassLoader classLoader = KafkaReliableMessageNativeAccessAutoConfiguration.class.getClassLoader();
         boolean producerEnabled = ClassUtils.isPresent(PRODUCER_MARKER, classLoader);
         boolean consumerEnabled = ClassUtils.isPresent(CONSUMER_MARKER, classLoader);
-        return new DefaultKafkaNativeAccess(
-                producerEnabled ? kafkaTemplateProvider.getIfAvailable() : null,
+        return new DefaultKafkaNativeAccess(producerEnabled ? kafkaTemplateProvider.getIfAvailable() : null,
                 producerEnabled ? producerFactoryProvider.getIfAvailable() : null,
-                consumerEnabled ? consumerFactoryProvider.getIfAvailable() : null
-        );
+                consumerEnabled ? consumerFactoryProvider.getIfAvailable() : null);
     }
+
 }

@@ -19,16 +19,17 @@ import org.springframework.context.annotation.Bean;
  */
 @AutoConfiguration
 @AutoConfigureAfter(RabbitAutoConfiguration.class)
-@ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker")
+@ConditionalOnClass(
+        name = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker")
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class RabbitmqReliableMessageConsumerTransportAutoConfiguration {
 
     @Bean
     @ConditionalOnBean(ConnectionFactory.class)
     @ConditionalOnMissingBean
-    public MessageTransportConsumerBinder rabbitmqMessageTransportConsumerBinder(
-            ConnectionFactory connectionFactory,
+    public MessageTransportConsumerBinder rabbitmqMessageTransportConsumerBinder(ConnectionFactory connectionFactory,
             ObjectProvider<RabbitmqConsumerContainerHook> hooks) {
         return new RabbitmqMessageTransportConsumerBinder(connectionFactory, hooks.orderedStream().toList());
     }
+
 }

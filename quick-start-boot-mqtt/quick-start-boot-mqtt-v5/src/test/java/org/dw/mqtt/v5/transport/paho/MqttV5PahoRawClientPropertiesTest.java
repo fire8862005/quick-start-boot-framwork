@@ -21,18 +21,13 @@ class MqttV5PahoRawClientPropertiesTest {
 
     @Test
     void shouldMapStronglyTypedPropertiesToPahoProperties() throws Exception {
-        MqttV5Properties source = new MqttV5Properties(
-                List.of(new MqttV5UserProperty("traceId", "t-1")),
-                "reply/topic",
-                "c-1".getBytes(StandardCharsets.UTF_8),
-                "application/json",
-                1,
-                30L);
+        MqttV5Properties source = new MqttV5Properties(List.of(new MqttV5UserProperty("traceId", "t-1")), "reply/topic",
+                "c-1".getBytes(StandardCharsets.UTF_8), "application/json", 1, 30L);
 
         MqttProperties mapped = toPahoProperties(source);
 
         assertThat(mapped.getUserProperties()).extracting(UserProperty::getKey, UserProperty::getValue)
-                .containsExactly(tuple("traceId", "t-1"));
+            .containsExactly(tuple("traceId", "t-1"));
         assertThat(mapped.getResponseTopic()).isEqualTo("reply/topic");
         assertThat(mapped.getCorrelationData()).containsExactly("c-1".getBytes(StandardCharsets.UTF_8));
         assertThat(mapped.getContentType()).isEqualTo("application/json");
@@ -71,9 +66,8 @@ class MqttV5PahoRawClientPropertiesTest {
     void shouldRejectInvalidPayloadFormatIndicator() throws Exception {
         MqttV5Properties source = new MqttV5Properties(List.of(), null, null, null, 2, null);
 
-        assertThatThrownBy(() -> toPahoProperties(source))
-                .isInstanceOf(InvocationTargetException.class)
-                .hasCauseInstanceOf(org.dw.mqtt.common.exception.MqttConfigurationException.class);
+        assertThatThrownBy(() -> toPahoProperties(source)).isInstanceOf(InvocationTargetException.class)
+            .hasCauseInstanceOf(org.dw.mqtt.common.exception.MqttConfigurationException.class);
     }
 
     private MqttProperties toPahoProperties(MqttV5Properties properties) throws Exception {
@@ -87,4 +81,5 @@ class MqttV5PahoRawClientPropertiesTest {
         method.setAccessible(true);
         return (MqttV5Properties) method.invoke(client, properties);
     }
+
 }

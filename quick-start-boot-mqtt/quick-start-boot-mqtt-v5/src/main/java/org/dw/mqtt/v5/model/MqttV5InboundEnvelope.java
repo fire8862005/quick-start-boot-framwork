@@ -6,14 +6,8 @@ import org.dw.mqtt.common.support.MqttQosValidator;
 /**
  * MQTT V5 入站报文。
  */
-public record MqttV5InboundEnvelope(
-        String clientId,
-        String topic,
-        byte[] payload,
-        int qos,
-        boolean retained,
-        int messageId,
-        Instant receivedAt, MqttV5Properties properties) {
+public record MqttV5InboundEnvelope(String clientId, String topic, byte[] payload, int qos, boolean retained,
+        int messageId, Instant receivedAt, MqttV5Properties properties) {
 
     public MqttV5InboundEnvelope {
         if (topic == null || topic.isBlank()) {

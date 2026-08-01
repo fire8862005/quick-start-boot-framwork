@@ -7,8 +7,8 @@ import java.util.Map;
  */
 public final class CacheLoadTimeoutException extends QuickCacheException {
 
-	public CacheLoadTimeoutException(String message, Throwable cause, Map<String, Object> context) {
-		super("CACHE_LOAD_TIMEOUT", true, message, cause, context);
-	}
+    public CacheLoadTimeoutException(String message, Throwable cause, Map<String, Object> context) {
+        super("CACHE_LOAD_TIMEOUT", true, message, cause, context);
+    }
 
 }

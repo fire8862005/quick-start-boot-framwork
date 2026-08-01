@@ -5,24 +5,15 @@ import java.time.Duration;
 /**
  * 消费失败应用侧重试配置。
  *
- * @param maxAttempts    总尝试次数，包含首次业务处理
+ * @param maxAttempts 总尝试次数，包含首次业务处理
  * @param initialBackoff 首次重试前的等待时间
- * @param multiplier     指数退避倍率
- * @param maxBackoff     单次重试等待上限
+ * @param multiplier 指数退避倍率
+ * @param maxBackoff 单次重试等待上限
  */
-public record ConsumerRetryOptions(
-        int maxAttempts,
-        Duration initialBackoff,
-        double multiplier,
-        Duration maxBackoff
-) {
+public record ConsumerRetryOptions(int maxAttempts, Duration initialBackoff, double multiplier, Duration maxBackoff) {
 
-    private static final ConsumerRetryOptions DEFAULTS = new ConsumerRetryOptions(
-            3,
-            Duration.ofSeconds(1),
-            2.0d,
-            Duration.ofSeconds(30)
-    );
+    private static final ConsumerRetryOptions DEFAULTS = new ConsumerRetryOptions(3, Duration.ofSeconds(1), 2.0d,
+            Duration.ofSeconds(30));
 
     public ConsumerRetryOptions {
         if (maxAttempts < 1) {

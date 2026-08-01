@@ -15,9 +15,9 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 将 Message 对象序列化为 JSON 字节流
  * <p>
- * 这是特定于 JSON 协议的出站处理器。它位于 {@link io.netty.handler.codec.LengthFieldPrepender} 之前。
- * 它使用 {@link ObjectMapper} 将 {@link Message} 对象转换为 JSON 格式的字节数组，
- * 并将结果写入到 {@link ByteBuf} 中，以便后续的处理器可以对其进行长度编码和网络传输。
+ * 这是特定于 JSON 协议的出站处理器。它位于 {@link io.netty.handler.codec.LengthFieldPrepender} 之前。 它使用
+ * {@link ObjectMapper} 将 {@link Message} 对象转换为 JSON 格式的字节数组， 并将结果写入到 {@link ByteBuf}
+ * 中，以便后续的处理器可以对其进行长度编码和网络传输。
  *
  * @author praying
  * @date 2024/03/22
@@ -41,7 +41,6 @@ public class MessageToJsonEncoder extends MessageToByteEncoder<Message> {
 
     /**
      * 异常处理
-     *
      * @param ctx 通道处理上下文
      * @param cause 异常原因
      */
@@ -52,4 +51,5 @@ public class MessageToJsonEncoder extends MessageToByteEncoder<Message> {
         });
         ctx.fireExceptionCaught(cause);
     }
-} 
+
+}

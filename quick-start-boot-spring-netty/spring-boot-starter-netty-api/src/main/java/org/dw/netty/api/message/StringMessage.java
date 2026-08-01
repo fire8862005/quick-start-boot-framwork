@@ -25,4 +25,5 @@ public class StringMessage extends AbstractMessage {
     public StringMessage(String content) {
         this.content = content;
     }
+
 }

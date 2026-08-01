@@ -1,6 +1,5 @@
 package quick.start.boot.core.utils;
 
-
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -16,44 +15,43 @@ import quick.start.boot.core.exception.ErrorCodeException;
  */
 public class CheckUtil {
 
-
     /**
      * CRC 循环校验
      * @return
      */
-    public static boolean checkCrc(byte[] data,int crcState){
-        return  calcCrc(data) == bitSize16Val(crcState);
+    public static boolean checkCrc(byte[] data, int crcState) {
+        return calcCrc(data) == bitSize16Val(crcState);
     }
 
     /**
      * CRC 循环校验
      * @return
      */
-    public static boolean checkCrc(byte[] data,Integer crcExtra,int crcState){
-        if(crcExtra == null){
-            return checkCrc(data,crcState);
+    public static boolean checkCrc(byte[] data, Integer crcExtra, int crcState) {
+        if (crcExtra == null) {
+            return checkCrc(data, crcState);
         }
-        return  calcCrc(data,crcExtra) == bitSize16Val(crcState);
+        return calcCrc(data, crcExtra) == bitSize16Val(crcState);
     }
 
     /**
      * CRC 循环校验
      * @return
      */
-    public static boolean checkCrc(int payLen,byte[] data,int crcState){
+    public static boolean checkCrc(int payLen, byte[] data, int crcState) {
 
-        return  calcCrc(payLen,data) == bitSize16Val(crcState);
+        return calcCrc(payLen, data) == bitSize16Val(crcState);
     }
 
     /**
      * CRC 循环校验
      * @return
      */
-    public static boolean checkCrc(int len,byte[] data,Integer crcExtra,int crcState){
-        if(crcExtra == null){
-            return checkCrc(data,crcState);
+    public static boolean checkCrc(int len, byte[] data, Integer crcExtra, int crcState) {
+        if (crcExtra == null) {
+            return checkCrc(data, crcState);
         }
-        return  calcCrc(len,data,crcExtra) == bitSize16Val(crcState);
+        return calcCrc(len, data, crcExtra) == bitSize16Val(crcState);
     }
 
     /**
@@ -61,10 +59,10 @@ public class CheckUtil {
      * @param data
      * @return
      */
-    public  static int calcCrc(byte[] data){
+    public static int calcCrc(byte[] data) {
         int crcAccum = 0xffff;
         for (byte datum : data) {
-            //将一个字节的数据累加到CRC
+            // 将一个字节的数据累加到CRC
             crcAccum = getCrcAccum(datum, crcAccum);
         }
         return bitSize16Val(crcAccum);
@@ -75,13 +73,13 @@ public class CheckUtil {
      * @param data
      * @return
      */
-    public  static int calcCrc(byte[] data,int crcExtra){
+    public static int calcCrc(byte[] data, int crcExtra) {
         int crcAccum = 0xffff;
         for (byte datum : data) {
-            //将一个字节的数据累加到CRC
+            // 将一个字节的数据累加到CRC
             crcAccum = getCrcAccum(datum, crcAccum);
         }
-        crcAccum = getCrcAccum((byte)crcExtra, crcAccum);
+        crcAccum = getCrcAccum((byte) crcExtra, crcAccum);
         return bitSize16Val(crcAccum);
     }
 
@@ -90,14 +88,14 @@ public class CheckUtil {
      * @param data
      * @return
      */
-    public  static int calcCrc(int len,byte[] data,int crcExtra){
+    public static int calcCrc(int len, byte[] data, int crcExtra) {
         int crcAccum = 0xffff;
-        crcAccum = getCrcAccum((byte)len, crcAccum);
+        crcAccum = getCrcAccum((byte) len, crcAccum);
         for (byte datum : data) {
-            //将一个字节的数据累加到CRC
+            // 将一个字节的数据累加到CRC
             crcAccum = getCrcAccum(datum, crcAccum);
         }
-        crcAccum = getCrcAccum((byte)crcExtra, crcAccum);
+        crcAccum = getCrcAccum((byte) crcExtra, crcAccum);
         return bitSize16Val(crcAccum);
     }
 
@@ -106,11 +104,11 @@ public class CheckUtil {
      * @param data
      * @return
      */
-    public  static int calcCrc(int len,byte[] data){
+    public static int calcCrc(int len, byte[] data) {
         int crcAccum = 0xffff;
-        crcAccum = getCrcAccum((byte)len, crcAccum);
+        crcAccum = getCrcAccum((byte) len, crcAccum);
         for (byte datum : data) {
-            //将一个字节的数据累加到CRC
+            // 将一个字节的数据累加到CRC
             crcAccum = getCrcAccum(datum, crcAccum);
         }
         return bitSize16Val(crcAccum);
@@ -123,11 +121,11 @@ public class CheckUtil {
         return crcAccum;
     }
 
-    private static int bitSize8Val(int b){
+    private static int bitSize8Val(int b) {
         return b & 0xff;
     }
 
-    private static int bitSize16Val(int b){
+    private static int bitSize16Val(int b) {
         return b & 0xffff;
     }
 
@@ -137,12 +135,12 @@ public class CheckUtil {
      * @param data2
      * @return
      */
-    public static boolean checkByteEquals(byte[] data1,byte[] data2){
-         if(data1.length != data2.length){
-             return false;
-         }
+    public static boolean checkByteEquals(byte[] data1, byte[] data2) {
+        if (data1.length != data2.length) {
+            return false;
+        }
         for (int i = 0; i < data1.length; i++) {
-            if(data1[i] != data2[i]){
+            if (data1[i] != data2[i]) {
                 return false;
             }
         }
@@ -155,7 +153,7 @@ public class CheckUtil {
      * @param errorCodeEnums
      */
     public static void notNull(Object object, ErrorCodeEnums errorCodeEnums) {
-        if (object == null){
+        if (object == null) {
             throw new ErrorCodeException(errorCodeEnums);
         }
     }
@@ -166,7 +164,7 @@ public class CheckUtil {
      * @param errorCodeEnums
      */
     public static void isNull(Object object, ErrorCodeEnums errorCodeEnums) {
-        if (object != null){
+        if (object != null) {
             throw new ErrorCodeException(errorCodeEnums);
         }
     }
@@ -177,7 +175,7 @@ public class CheckUtil {
      * @param errorCodeEnums
      */
     public static void notBlank(String value, ErrorCodeEnums errorCodeEnums) {
-        if (StringUtils.isBlank(value)){
+        if (StringUtils.isBlank(value)) {
             throw new ErrorCodeException(errorCodeEnums);
         }
     }
@@ -188,7 +186,7 @@ public class CheckUtil {
      * @param errorCodeEnums
      */
     public static void isBlank(String value, ErrorCodeEnums errorCodeEnums) {
-        if (StringUtils.isNotBlank(value)){
+        if (StringUtils.isNotBlank(value)) {
             throw new ErrorCodeException(errorCodeEnums);
         }
     }
@@ -199,7 +197,7 @@ public class CheckUtil {
      * @param errorCodeEnums
      */
     public static void isTrue(boolean value, ErrorCodeEnums errorCodeEnums) {
-        if (!value){
+        if (!value) {
             throw new ErrorCodeException(errorCodeEnums);
         }
     }
@@ -209,9 +207,9 @@ public class CheckUtil {
      * @param value
      * @param errorCodeEnums
      */
-    public static void isTrue(boolean value, ErrorCodeEnums errorCodeEnums,String message) {
-        if (!value){
-            throw new ErrorCodeException(errorCodeEnums,message);
+    public static void isTrue(boolean value, ErrorCodeEnums errorCodeEnums, String message) {
+        if (!value) {
+            throw new ErrorCodeException(errorCodeEnums, message);
         }
     }
 
@@ -222,7 +220,7 @@ public class CheckUtil {
      * @param message
      */
     public static void notNull(Object object, String message) {
-        Assert.notNull(object,message);
+        Assert.notNull(object, message);
     }
 
     /**
@@ -231,7 +229,7 @@ public class CheckUtil {
      * @param message
      */
     public static void isNull(Object object, String message) {
-        Assert.isNull(object,message);
+        Assert.isNull(object, message);
     }
 
     /**
@@ -240,7 +238,7 @@ public class CheckUtil {
      * @param message
      */
     public static void isBlank(String value, String message) {
-        Assert.isTrue(StringUtils.isBlank(value),message);
+        Assert.isTrue(StringUtils.isBlank(value), message);
     }
 
     /**
@@ -249,7 +247,7 @@ public class CheckUtil {
      * @param message
      */
     public static void isTrue(boolean value, String message) {
-        Assert.isTrue(value,message);
+        Assert.isTrue(value, message);
     }
 
     /**
@@ -258,9 +256,8 @@ public class CheckUtil {
      * @param message
      */
     public static void validEmail(String email, String message) {
-        Assert.isTrue(isValidEmail(email),message);
+        Assert.isTrue(isValidEmail(email), message);
     }
-
 
     /**
      * 检查为真
@@ -268,7 +265,7 @@ public class CheckUtil {
      * @param errorCodeEnums
      */
     public static void validEmail(String email, ErrorCodeEnums errorCodeEnums) {
-        if (!isValidEmail(email)){
+        if (!isValidEmail(email)) {
             throw new ErrorCodeException(errorCodeEnums);
         }
     }
@@ -278,7 +275,7 @@ public class CheckUtil {
      * @param email
      * @return
      */
-    public static boolean isValidEmail(String email){
+    public static boolean isValidEmail(String email) {
         String STRICT_EMAIL_REGEX = "^(?i)[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$";
         if (email == null) {
             return false;
@@ -292,8 +289,9 @@ public class CheckUtil {
      * @param obj
      * @return
      */
-    public static String toObjString(Object obj){
-        if (obj == null) return "";
+    public static String toObjString(Object obj) {
+        if (obj == null)
+            return "";
         return obj.toString();
     }
 
@@ -313,8 +311,8 @@ public class CheckUtil {
      * @return
      * @param <T>
      */
-    public static <T> void notEmpty(List<T> list,String message) {
-         Assert.isTrue( list != null && !list.isEmpty(),message);
+    public static <T> void notEmpty(List<T> list, String message) {
+        Assert.isTrue(list != null && !list.isEmpty(), message);
     }
 
 }

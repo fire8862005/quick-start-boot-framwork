@@ -7,4 +7,5 @@ public final class ReliableMessageKafkaConsumerStarterMarker {
 
     private ReliableMessageKafkaConsumerStarterMarker() {
     }
+
 }

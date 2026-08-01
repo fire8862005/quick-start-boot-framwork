@@ -26,13 +26,11 @@ class SampleInboundAuditInterceptorTest {
 
         assertThat(intercepted).isSameAs(message);
         assertThat(interceptor.failurePolicy()).isEqualTo(InboundInterceptorFailurePolicy.CONTINUE);
-        assertThat(auditService.snapshot())
-                .singleElement()
-                .satisfies(entry -> {
-                    assertThat(entry.messageId()).isEqualTo(message.getId());
-                    assertThat(entry.messageType()).isEqualTo("LoginMessage");
-                    assertThat(entry.connectionId()).isEqualTo("conn-sample-1");
-                });
+        assertThat(auditService.snapshot()).singleElement().satisfies(entry -> {
+            assertThat(entry.messageId()).isEqualTo(message.getId());
+            assertThat(entry.messageType()).isEqualTo("LoginMessage");
+            assertThat(entry.connectionId()).isEqualTo("conn-sample-1");
+        });
     }
 
     @SuppressWarnings("unchecked")
@@ -45,4 +43,5 @@ class SampleInboundAuditInterceptorTest {
         when(connectionAttribute.get()).thenReturn(connectionId);
         return ctx;
     }
+
 }

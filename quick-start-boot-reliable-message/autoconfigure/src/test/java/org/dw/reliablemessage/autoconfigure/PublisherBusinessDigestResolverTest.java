@@ -17,21 +17,11 @@ class PublisherBusinessDigestResolverTest {
 
     @Test
     void shouldWarnAndFallbackWhenTemplateMissing(CapturedOutput output) {
-        PublisherBusinessDigestResolver resolver =
-                new PublisherBusinessDigestResolver(JsonObjectMapperFactory.createDefaultMapper());
-        ResolvedPublisherDefinition publisher = new ResolvedPublisherDefinition(
-                "topic-a",
-                "ORDER_PAID",
-                "DEFAULT",
-                "order-service",
-                "orderPaid",
-                "",
-                false,
-                java.time.Duration.ofSeconds(3),
-                java.time.Duration.ofMinutes(6),
-                java.time.Duration.ofMinutes(15),
-                5
-        );
+        PublisherBusinessDigestResolver resolver = new PublisherBusinessDigestResolver(
+                JsonObjectMapperFactory.createDefaultMapper());
+        ResolvedPublisherDefinition publisher = new ResolvedPublisherDefinition("topic-a", "ORDER_PAID", "DEFAULT",
+                "order-service", "orderPaid", "", false, java.time.Duration.ofSeconds(3),
+                java.time.Duration.ofMinutes(6), java.time.Duration.ofMinutes(15), 5);
 
         String first = resolver.resolve(publisher, "ORD-1", new Payload("demo"));
         String second = resolver.resolve(publisher, "ORD-1", new Payload("demo"));
@@ -53,4 +43,5 @@ class PublisherBusinessDigestResolverTest {
 
     record Payload(String content) {
     }
+
 }

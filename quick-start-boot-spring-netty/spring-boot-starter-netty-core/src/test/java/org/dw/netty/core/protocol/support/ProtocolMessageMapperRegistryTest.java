@@ -20,8 +20,7 @@ class ProtocolMessageMapperRegistryTest {
         registry.register(new DisabledHeartbeatMapper());
         registry.register(new HeartbeatMapper());
 
-        TestMessage message = registry.performExactlyOnce(
-                ProtocolNames.PROTOBUF,
+        TestMessage message = registry.performExactlyOnce(ProtocolNames.PROTOBUF,
                 MessageProto.Heartbeat.getDescriptor().getName(),
                 MessageProto.Heartbeat.newBuilder().setClientId("c1").build());
 
@@ -35,19 +34,17 @@ class ProtocolMessageMapperRegistryTest {
                 new NettyRuntimeMetricsRecorder(meterRegistry)::recordMapperFailure);
         registry.register(new DisabledHeartbeatMapper());
 
-        assertThatThrownBy(() -> registry.performExactlyOnce(
-                ProtocolNames.PROTOBUF,
-                MessageProto.Heartbeat.getDescriptor().getName(),
-                MessageProto.Heartbeat.newBuilder().build()))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("No protocol message mapper matched");
+        assertThatThrownBy(() -> registry.performExactlyOnce(ProtocolNames.PROTOBUF,
+                MessageProto.Heartbeat.getDescriptor().getName(), MessageProto.Heartbeat.newBuilder().build()))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("No protocol message mapper matched");
 
         assertThat(meterRegistry.get("netty.protocol.mapper.failures.total")
-                .tag("protocol", ProtocolNames.PROTOBUF)
-                .tag("mapperKey", MessageProto.Heartbeat.getDescriptor().getName())
-                .tag("reason", "no_match")
-                .counter()
-                .count()).isEqualTo(1.0);
+            .tag("protocol", ProtocolNames.PROTOBUF)
+            .tag("mapperKey", MessageProto.Heartbeat.getDescriptor().getName())
+            .tag("reason", "no_match")
+            .counter()
+            .count()).isEqualTo(1.0);
     }
 
     @Test
@@ -58,19 +55,18 @@ class ProtocolMessageMapperRegistryTest {
         registry.register(new HeartbeatMapper());
         registry.register(new AnotherHeartbeatMapper());
 
-        assertThatThrownBy(() -> registry.performExactlyOnce(
-                ProtocolNames.PROTOBUF,
+        assertThatThrownBy(() -> registry.performExactlyOnce(ProtocolNames.PROTOBUF,
                 MessageProto.Heartbeat.getDescriptor().getName(),
                 MessageProto.Heartbeat.newBuilder().setClientId("c1").build()))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("Multiple protocol message mappers matched");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("Multiple protocol message mappers matched");
 
         assertThat(meterRegistry.get("netty.protocol.mapper.failures.total")
-                .tag("protocol", ProtocolNames.PROTOBUF)
-                .tag("mapperKey", MessageProto.Heartbeat.getDescriptor().getName())
-                .tag("reason", "multiple_match")
-                .counter()
-                .count()).isEqualTo(1.0);
+            .tag("protocol", ProtocolNames.PROTOBUF)
+            .tag("mapperKey", MessageProto.Heartbeat.getDescriptor().getName())
+            .tag("reason", "multiple_match")
+            .counter()
+            .count()).isEqualTo(1.0);
     }
 
     private static final class TestMessage extends org.dw.netty.api.message.AbstractMessage {
@@ -84,9 +80,11 @@ class ProtocolMessageMapperRegistryTest {
         String clientId() {
             return clientId;
         }
+
     }
 
     private static class HeartbeatMapper implements ProtocolMessageMapper<MessageProto.Heartbeat, TestMessage> {
+
         @Override
         public String protocolName() {
             return ProtocolNames.PROTOBUF;
@@ -111,16 +109,20 @@ class ProtocolMessageMapperRegistryTest {
         public int getOrder() {
             return 20;
         }
+
     }
 
     private static final class AnotherHeartbeatMapper extends HeartbeatMapper {
+
         @Override
         public int getOrder() {
             return 30;
         }
+
     }
 
     private static final class DisabledHeartbeatMapper extends HeartbeatMapper {
+
         @Override
         public boolean supports(MessageProto.Heartbeat inbound) {
             return false;
@@ -130,5 +132,7 @@ class ProtocolMessageMapperRegistryTest {
         public int getOrder() {
             return 10;
         }
+
     }
+
 }

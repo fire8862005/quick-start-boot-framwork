@@ -43,15 +43,15 @@ public class NettyMessageJsonSubtypeRegistrar implements JsonSubtypeRegistrar {
                 namedTypes.add(new NamedType(subtype, resolveTypeName(subtype)));
             }
             return namedTypes;
-        } catch (ClassNotFoundException exception) {
+        }
+        catch (ClassNotFoundException exception) {
             throw new JsonSubtypeRegistrationException("扫描 Netty Message 子类型失败", exception);
         }
     }
 
     private Set<Class<?>> findAllMessageSubtypes() throws ClassNotFoundException {
         Set<Class<?>> subtypes = new LinkedHashSet<>();
-        ClassPathScanningCandidateComponentProvider provider =
-                new ClassPathScanningCandidateComponentProvider(false);
+        ClassPathScanningCandidateComponentProvider provider = new ClassPathScanningCandidateComponentProvider(false);
         provider.addIncludeFilter(new AssignableTypeFilter(Message.class));
 
         // 先扫框架内置消息，再按需补扫业务自定义包。
@@ -62,9 +62,8 @@ public class NettyMessageJsonSubtypeRegistrar implements JsonSubtypeRegistrar {
         return subtypes;
     }
 
-    private void collect(ClassPathScanningCandidateComponentProvider provider,
-                         String basePackage,
-                         Set<Class<?>> subtypes) throws ClassNotFoundException {
+    private void collect(ClassPathScanningCandidateComponentProvider provider, String basePackage,
+            Set<Class<?>> subtypes) throws ClassNotFoundException {
         Set<BeanDefinition> candidates = provider.findCandidateComponents(basePackage);
         for (BeanDefinition candidate : candidates) {
             String className = candidate.getBeanClassName();
@@ -88,4 +87,5 @@ public class NettyMessageJsonSubtypeRegistrar implements JsonSubtypeRegistrar {
         // 没显式标注时退化为简单类名小写，尽量保证默认规则可预测。
         return subtype.getSimpleName().toLowerCase();
     }
+
 }

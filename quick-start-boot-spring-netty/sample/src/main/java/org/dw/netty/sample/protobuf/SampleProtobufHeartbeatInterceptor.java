@@ -30,4 +30,5 @@ public class SampleProtobufHeartbeatInterceptor implements InboundMessageInterce
         sampleProtobufProtocolRecorder.record(message);
         return message;
     }
+
 }

@@ -12,6 +12,8 @@ public class RabbitmqProducerHookConfiguration {
 
     @Bean
     public RabbitmqProducerMessageHook sampleRabbitmqProducerMessageHook() {
-        return (message, source) -> message.getMessageProperties().setHeader("x-reliable-message-sample", "rabbitmq-producer-sample");
+        return (message, source) -> message.getMessageProperties()
+            .setHeader("x-reliable-message-sample", "rabbitmq-producer-sample");
     }
+
 }

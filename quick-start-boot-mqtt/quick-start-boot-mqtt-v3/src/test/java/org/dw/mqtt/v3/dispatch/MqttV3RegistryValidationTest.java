@@ -17,15 +17,16 @@ class MqttV3RegistryValidationTest {
     @Test
     void shouldFailWhenAdapterProtocolIdDuplicated() {
         assertThatThrownBy(() -> new MqttV3ProtocolAdapterRegistry(List.of(adapter("demo"), adapter("demo"))))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("重复的 MQTT V3 协议标识");
+            .isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("重复的 MQTT V3 协议标识");
     }
 
     @Test
     void shouldFailWhenHandlerPayloadTypeDuplicated() {
-        assertThatThrownBy(() -> new MqttV3ProtocolMessageHandlerRegistry(List.of(handler(String.class), handler(String.class))))
-                .isInstanceOf(MqttConfigurationException.class)
-                .hasMessageContaining("重复的 MQTT V3 业务消息处理器类型");
+        assertThatThrownBy(
+                () -> new MqttV3ProtocolMessageHandlerRegistry(List.of(handler(String.class), handler(String.class))))
+            .isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("重复的 MQTT V3 业务消息处理器类型");
     }
 
     private static MqttV3BusinessProtocolAdapter<String> adapter(String protocolId) {
@@ -64,4 +65,5 @@ class MqttV3RegistryValidationTest {
             }
         };
     }
+
 }

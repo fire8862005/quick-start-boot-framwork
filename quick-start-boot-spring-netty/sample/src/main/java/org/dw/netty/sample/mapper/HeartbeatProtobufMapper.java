@@ -43,4 +43,5 @@ public class HeartbeatProtobufMapper implements ProtocolMessageMapper<MessagePro
     public int getOrder() {
         return 20;
     }
+
 }

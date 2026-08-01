@@ -17,12 +17,13 @@ import org.dw.cache.core.guard.CacheGuard;
 public class Resilience4jCacheGuard implements CacheGuard {
 
     private final RateLimiterRegistry rateLimiterRegistry;
+
     private final CircuitBreakerRegistry circuitBreakerRegistry;
+
     private final boolean strictMode;
 
     public Resilience4jCacheGuard(RateLimiterRegistry rateLimiterRegistry,
-                                  CircuitBreakerRegistry circuitBreakerRegistry,
-                                  boolean strictMode) {
+            CircuitBreakerRegistry circuitBreakerRegistry, boolean strictMode) {
         this.rateLimiterRegistry = rateLimiterRegistry;
         this.circuitBreakerRegistry = circuitBreakerRegistry;
         this.strictMode = strictMode;
@@ -31,16 +32,18 @@ public class Resilience4jCacheGuard implements CacheGuard {
     @Override
     public boolean allow(String resourceName) {
         try {
-            RateLimiter rateLimiter = rateLimiterRegistry == null ? null : rateLimiterRegistry.rateLimiter(resourceName);
+            RateLimiter rateLimiter = rateLimiterRegistry == null ? null
+                    : rateLimiterRegistry.rateLimiter(resourceName);
             if (rateLimiter != null && !rateLimiter.acquirePermission()) {
                 return false;
             }
-            CircuitBreaker circuitBreaker = circuitBreakerRegistry == null ? null : circuitBreakerRegistry.circuitBreaker(resourceName);
+            CircuitBreaker circuitBreaker = circuitBreakerRegistry == null ? null
+                    : circuitBreakerRegistry.circuitBreaker(resourceName);
             return circuitBreaker == null || circuitBreaker.tryAcquirePermission();
-        } catch (RuntimeException runtimeException) {
+        }
+        catch (RuntimeException runtimeException) {
             if (strictMode) {
-                throw new CachePolicyViolationException("Resilience4j 准入检查失败",
-                        runtimeException,
+                throw new CachePolicyViolationException("Resilience4j 准入检查失败", runtimeException,
                         Map.of("resourceName", resourceName));
             }
             return true;
@@ -54,10 +57,10 @@ public class Resilience4jCacheGuard implements CacheGuard {
         }
         try {
             circuitBreakerRegistry.circuitBreaker(resourceName).onSuccess(0, TimeUnit.NANOSECONDS);
-        } catch (RuntimeException runtimeException) {
+        }
+        catch (RuntimeException runtimeException) {
             if (strictMode) {
-                throw new CachePolicyViolationException("Resilience4j 成功回调失败",
-                        runtimeException,
+                throw new CachePolicyViolationException("Resilience4j 成功回调失败", runtimeException,
                         Map.of("resourceName", resourceName));
             }
         }
@@ -70,12 +73,13 @@ public class Resilience4jCacheGuard implements CacheGuard {
         }
         try {
             circuitBreakerRegistry.circuitBreaker(resourceName).onError(0, TimeUnit.NANOSECONDS, failure);
-        } catch (RuntimeException runtimeException) {
+        }
+        catch (RuntimeException runtimeException) {
             if (strictMode) {
-                throw new CachePolicyViolationException("Resilience4j 失败回调失败",
-                        runtimeException,
+                throw new CachePolicyViolationException("Resilience4j 失败回调失败", runtimeException,
                         Map.of("resourceName", resourceName));
             }
         }
     }
+
 }

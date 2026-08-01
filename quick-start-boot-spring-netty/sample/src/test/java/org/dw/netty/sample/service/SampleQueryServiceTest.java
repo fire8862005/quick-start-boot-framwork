@@ -57,4 +57,5 @@ class SampleQueryServiceTest {
         assertThat(userInfo).containsEntry("username", "dw");
         assertThat(userInfo).containsEntry("sessionId", "session-1");
     }
+
 }

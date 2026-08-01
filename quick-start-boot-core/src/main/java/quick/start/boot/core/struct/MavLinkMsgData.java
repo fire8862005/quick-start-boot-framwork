@@ -1,6 +1,5 @@
 package quick.start.boot.core.struct;
 
-
 import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
@@ -33,10 +32,8 @@ public class MavLinkMsgData extends MsgData {
      */
     private int head = 0xFD;
 
-
     /**
-     * 将字节流解析为当前对象
-     * 从载荷长度后面开始
+     * 将字节流解析为当前对象 从载荷长度后面开始
      * @param data
      * @return
      */
@@ -51,8 +48,8 @@ public class MavLinkMsgData extends MsgData {
 
         ReadBufferUtil payloadRead = new ReadBufferUtil();
         payloadRead.append(read);
-        //载荷长度
-//        payloadRead.readByte();
+        // 载荷长度
+        // payloadRead.readByte();
         this.setIncFlags(payloadRead.readByte() & 0xff);
         this.setCmpFlags(payloadRead.readByte() & 0xff);
         this.setSeq(payloadRead.readByte());
@@ -60,19 +57,18 @@ public class MavLinkMsgData extends MsgData {
         this.setCmpId(payloadRead.readByte());
         this.setMsgId(payloadRead.readInt3(true));
         this.setPayLoadBytes(payloadRead.read(this.getPayLen()));
-        this.setCrcData(readBufferUtil.readShort( true));
+        this.setCrcData(readBufferUtil.readShort(true));
 
         Integer crcExtra = CRC.MAVLINK_MESSAGE_CRCS.get(this.getMsgId());
         printAsText(this.getPayLoadBytes());
-        if (!CheckUtil.checkCrc(this.getPayLen(),read,crcExtra,this.getCrcData())){
+        if (!CheckUtil.checkCrc(this.getPayLen(), read, crcExtra, this.getCrcData())) {
             return false;
         }
 
         return true;
     }
 
-
-    public static void printAsText(byte[] data)  {
+    public static void printAsText(byte[] data) {
         StringBuilder builder = new StringBuilder();
         builder.append("[");
         for (byte b : data) {
@@ -89,32 +85,32 @@ public class MavLinkMsgData extends MsgData {
     public byte[] getBytes() {
         int totalLen = getLen();
         byte[] result = new byte[totalLen];
-        //帧头
+        // 帧头
         result[0] = (byte) MsgDataEnums.MAVLINK.getHead();
-        //载荷长度
-        result[1] =  (byte) getPayLen();
-        //不兼容标志
-        result[2] =  (byte) getIncFlags();
-        //兼容标志
-        result[3] =  (byte) getCmpFlags();
-        //序列码
+        // 载荷长度
+        result[1] = (byte) getPayLen();
+        // 不兼容标志
+        result[2] = (byte) getIncFlags();
+        // 兼容标志
+        result[3] = (byte) getCmpFlags();
+        // 序列码
         result[4] = (byte) getSeq();
-        //系统ID
+        // 系统ID
         result[5] = (byte) getSysId();
-        //组件ID
+        // 组件ID
         result[6] = (byte) getCmpId();
-        //消息ID
+        // 消息ID
         byte[] bytes = CalcUtil.int3ToBytes(getMsgId(), true);
-        System.arraycopy(bytes,0,result,7,bytes.length);
-        //载荷
-        System.arraycopy(getPayLoadBytes(),0,result,7 + bytes.length,getPayLoadBytes().length);
-        //CRC
+        System.arraycopy(bytes, 0, result, 7, bytes.length);
+        // 载荷
+        System.arraycopy(getPayLoadBytes(), 0, result, 7 + bytes.length, getPayLoadBytes().length);
+        // CRC
         int crcLen = totalLen - 3;
         byte[] calcByte = new byte[crcLen];
-        System.arraycopy(result,1,calcByte,0,crcLen);
-        Integer crcExtra = CRC.MAVLINK_MESSAGE_CRCS.getOrDefault(this.getMsgId(),0);
+        System.arraycopy(result, 1, calcByte, 0, crcLen);
+        Integer crcExtra = CRC.MAVLINK_MESSAGE_CRCS.getOrDefault(this.getMsgId(), 0);
         this.setCrcData(CheckUtil.calcCrc(calcByte, crcExtra));
-        byte[] crc = CalcUtil.shortToBytes((short)getCrcData(),true);
+        byte[] crc = CalcUtil.shortToBytes((short) getCrcData(), true);
         result[totalLen - 2] = crc[0];
         result[totalLen - 1] = crc[1];
         return result;

@@ -10,4 +10,5 @@ public interface CacheGuard {
     void onSuccess(String resourceName);
 
     void onFailure(String resourceName, Throwable failure);
+
 }

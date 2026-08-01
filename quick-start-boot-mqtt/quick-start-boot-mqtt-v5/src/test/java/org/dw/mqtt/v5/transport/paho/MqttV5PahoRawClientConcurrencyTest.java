@@ -38,11 +38,11 @@ class MqttV5PahoRawClientConcurrencyTest {
         when(outboundClient.publish(anyString(), any(MqttMessage.class))).thenReturn(token);
         when(token.getMessageId()).thenReturn(7);
 
-        MqttV5PahoRawClient client = new MqttV5PahoRawClient(outboundOnlyProperties(), null, null,
-                null, outboundClient, new MqttConnectionOptions(), new MqttConnectionOptions());
+        MqttV5PahoRawClient client = new MqttV5PahoRawClient(outboundOnlyProperties(), null, null, null, outboundClient,
+                new MqttConnectionOptions(), new MqttConnectionOptions());
 
         runConcurrently(() -> {
-            client.publish(new MqttV5OutboundEnvelope("devices/1/down", new byte[]{1}, 1, false,
+            client.publish(new MqttV5OutboundEnvelope("devices/1/down", new byte[] { 1 }, 1, false,
                     org.dw.mqtt.v5.model.MqttV5Properties.empty()));
             return null;
         });
@@ -63,8 +63,8 @@ class MqttV5PahoRawClientConcurrencyTest {
         });
         when(inboundClient.subscribe(any(String[].class), any(int[].class))).thenReturn(token);
 
-        MqttV5PahoRawClient client = new MqttV5PahoRawClient(inboundOnlyProperties(), null, null,
-                inboundClient, null, new MqttConnectionOptions(), new MqttConnectionOptions());
+        MqttV5PahoRawClient client = new MqttV5PahoRawClient(inboundOnlyProperties(), null, null, inboundClient, null,
+                new MqttConnectionOptions(), new MqttConnectionOptions());
 
         runConcurrently(() -> {
             client.subscribe(List.of(new MqttV5Subscription("devices/+/up", 1)));
@@ -86,8 +86,8 @@ class MqttV5PahoRawClientConcurrencyTest {
             return token;
         });
 
-        MqttV5PahoRawClient client = new MqttV5PahoRawClient(outboundOnlyProperties(), null, null,
-                null, outboundClient, new MqttConnectionOptions(), new MqttConnectionOptions());
+        MqttV5PahoRawClient client = new MqttV5PahoRawClient(outboundOnlyProperties(), null, null, null, outboundClient,
+                new MqttConnectionOptions(), new MqttConnectionOptions());
         client.disconnect();
 
         assertThat(client.isConnected()).isFalse();
@@ -100,7 +100,8 @@ class MqttV5PahoRawClientConcurrencyTest {
             for (var future : executor.invokeAll(tasks)) {
                 future.get();
             }
-        } finally {
+        }
+        finally {
             executor.shutdownNow();
         }
     }
@@ -127,9 +128,10 @@ class MqttV5PahoRawClientConcurrencyTest {
 
     private static MqttV5Properties baseProperties() {
         MqttV5Properties properties = new MqttV5Properties();
-        properties.getConnection().setUris(new String[]{"tcp://localhost:1883"});
+        properties.getConnection().setUris(new String[] { "tcp://localhost:1883" });
         properties.getInbound().setClientId("v5-in");
         properties.getOutbound().setClientId("v5-out");
         return properties;
     }
+
 }

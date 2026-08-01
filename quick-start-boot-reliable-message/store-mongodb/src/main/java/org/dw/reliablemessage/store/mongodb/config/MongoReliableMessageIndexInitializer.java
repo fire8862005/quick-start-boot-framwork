@@ -19,33 +19,28 @@ import org.springframework.data.mapping.context.MappingContext;
 /**
  * reliable-message Mongo 索引初始化器。
  * <p>
- * 索引定义直接贴在 Mongo document 上，这里只负责把注解元数据解析并落到 Mongo，
- * 避免把 Mongo 特有索引语义泄漏到共享 API model。
+ * 索引定义直接贴在 Mongo document 上，这里只负责把注解元数据解析并落到 Mongo， 避免把 Mongo 特有索引语义泄漏到共享 API model。
  */
 public class MongoReliableMessageIndexInitializer implements InitializingBean {
 
     private final MongoTemplate mongoTemplate;
+
     private final MappingContext<? extends MongoPersistentEntity<?>, MongoPersistentProperty> mappingContext;
+
     private final MongoPersistentEntityIndexResolver indexResolver;
+
     private final List<Class<?>> indexedDocumentTypes;
 
     public MongoReliableMessageIndexInitializer(MongoTemplate mongoTemplate, MongoConverter mongoConverter) {
-        this(mongoTemplate,
-                mongoConverter.getMappingContext(),
+        this(mongoTemplate, mongoConverter.getMappingContext(),
                 new MongoPersistentEntityIndexResolver(mongoConverter.getMappingContext()),
-                List.of(ProcessingMessageDocument.class,
-                        ConsumerMessageDocument.class,
-                        ConsumerParkedDocument.class,
-                        ConsumerRetryDocument.class,
-                        ConsumerBlockDocument.class,
-                        ConsumerCommitDocument.class));
+                List.of(ProcessingMessageDocument.class, ConsumerMessageDocument.class, ConsumerParkedDocument.class,
+                        ConsumerRetryDocument.class, ConsumerBlockDocument.class, ConsumerCommitDocument.class));
     }
 
-    MongoReliableMessageIndexInitializer(
-            MongoTemplate mongoTemplate,
+    MongoReliableMessageIndexInitializer(MongoTemplate mongoTemplate,
             MappingContext<? extends MongoPersistentEntity<?>, MongoPersistentProperty> mappingContext,
-            MongoPersistentEntityIndexResolver indexResolver,
-            List<Class<?>> indexedDocumentTypes) {
+            MongoPersistentEntityIndexResolver indexResolver, List<Class<?>> indexedDocumentTypes) {
         this.mongoTemplate = mongoTemplate;
         this.mappingContext = mappingContext;
         this.indexResolver = indexResolver;
@@ -66,7 +61,7 @@ public class MongoReliableMessageIndexInitializer implements InitializingBean {
         if (indexOperations == null) {
             return;
         }
-        indexResolver.resolveIndexForEntity(entity)
-                .forEach(indexOperations::ensureIndex);
+        indexResolver.resolveIndexForEntity(entity).forEach(indexOperations::ensureIndex);
     }
+
 }

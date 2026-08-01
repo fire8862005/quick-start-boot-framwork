@@ -13,25 +13,20 @@ public final class ReliableMessageLoadBenchmarkCliMain {
     public static void main(String[] args) throws Exception {
         int cpuCores = Math.max(Runtime.getRuntime().availableProcessors(), 1);
         int listenerConcurrency = intProperty("benchmark.listenerConcurrency", 1);
-        ReliableMessageBenchmarkProvider provider = ReliableMessageBenchmarkProvider.from(System.getProperty("benchmark.provider", "kafka"));
-        ReliableMessageBenchmarkScenario scenario = new ReliableMessageBenchmarkScenario(
-                provider,
-                intProperty("benchmark.senderThreads", Math.min(cpuCores, 4)),
-                listenerConcurrency,
+        ReliableMessageBenchmarkProvider provider = ReliableMessageBenchmarkProvider
+            .from(System.getProperty("benchmark.provider", "kafka"));
+        ReliableMessageBenchmarkScenario scenario = new ReliableMessageBenchmarkScenario(provider,
+                intProperty("benchmark.senderThreads", Math.min(cpuCores, 4)), listenerConcurrency,
                 intProperty("benchmark.topicPartitions", Math.max(1, listenerConcurrency)),
                 intProperty("benchmark.businessThreads", Math.max(4, cpuCores)),
-                intProperty("benchmark.batchCommitSize", 1),
-                intProperty("benchmark.messageSize", 1024),
-                intProperty("benchmark.warmupSeconds", 3),
-                intProperty("benchmark.measureSeconds", 10),
-                intProperty("benchmark.awaitSeconds", 20)
-        );
+                intProperty("benchmark.batchCommitSize", 1), intProperty("benchmark.messageSize", 1024),
+                intProperty("benchmark.warmupSeconds", 3), intProperty("benchmark.measureSeconds", 10),
+                intProperty("benchmark.awaitSeconds", 20));
 
-        Path outputDirectory = Path.of(System.getProperty(
-                "benchmark.outputDir",
-                "target/benchmark-reports"));
+        Path outputDirectory = Path.of(System.getProperty("benchmark.outputDir", "target/benchmark-reports"));
 
-        ReliableMessageBenchmarkExecution execution = new ReliableMessageBenchmarkScenarioRunner().run(scenario, outputDirectory);
+        ReliableMessageBenchmarkExecution execution = new ReliableMessageBenchmarkScenarioRunner().run(scenario,
+                outputDirectory);
         ReliableMessageBenchmarkResult result = execution.result();
         System.out.println("provider=" + provider.id());
         System.out.println("scenario=" + scenario.scenarioId());
@@ -56,4 +51,5 @@ public final class ReliableMessageLoadBenchmarkCliMain {
         }
         return Integer.parseInt(raw.trim());
     }
+
 }

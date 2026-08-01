@@ -28,15 +28,10 @@ class MicrometerReliableMessageObservationCollectorTest {
     void shouldRecordSendMetrics() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         MicrometerReliableMessageObservationCollector collector = new MicrometerReliableMessageObservationCollector(
-                meterRegistry,
-                ObservationRegistry.create(),
-                new QuickMdcSupport(true),
-                List.of()
-        );
+                meterRegistry, ObservationRegistry.create(), new QuickMdcSupport(true), List.of());
 
-        ReliableMessageObservationHandle handle = collector.startSend(new ReliableMessageSendObservationContext(
-                "sync", "kafka", "orderPaid", "demo-topic", "ORDER_PAID", "DEFAULT", "digest-1", "ORD-1"
-        ));
+        ReliableMessageObservationHandle handle = collector.startSend(new ReliableMessageSendObservationContext("sync",
+                "kafka", "orderPaid", "demo-topic", "ORDER_PAID", "DEFAULT", "digest-1", "ORD-1"));
         try (ReliableMessageObservationHandle.ObservationScope ignored = handle.openScope()) {
             assertThat(MDC.get(ReliableMessageMdcKeys.DIGEST)).isEqualTo("digest-1");
             assertThat(MDC.get(ReliableMessageMdcKeys.MESSAGE_KEY)).isEqualTo("ORD-1");
@@ -52,15 +47,12 @@ class MicrometerReliableMessageObservationCollectorTest {
     void shouldRecordConsumeMetricsAndMdc() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         MicrometerReliableMessageObservationCollector collector = new MicrometerReliableMessageObservationCollector(
-                meterRegistry,
-                ObservationRegistry.create(),
-                new QuickMdcSupport(true),
-                List.of()
-        );
-        ReliableMessageObservationHandle handle = collector.startConsume(new ReliableMessageConsumeObservationContext(
-                "handler", "pulsar", "inventorySync", "listener-1", "persistent://public/default/demo", "inventory-sub"
-        ));
-        ReliableMessage<String> message = ReliableMessage.of("persistent://public/default/demo", "INVENTORY_SYNC", "DEFAULT", "ORD-2", "payload");
+                meterRegistry, ObservationRegistry.create(), new QuickMdcSupport(true), List.of());
+        ReliableMessageObservationHandle handle = collector
+            .startConsume(new ReliableMessageConsumeObservationContext("handler", "pulsar", "inventorySync",
+                    "listener-1", "persistent://public/default/demo", "inventory-sub"));
+        ReliableMessage<String> message = ReliableMessage.of("persistent://public/default/demo", "INVENTORY_SYNC",
+                "DEFAULT", "ORD-2", "payload");
         message.setDigest("digest-2");
         message.setHeader(new ReliableMessageHeader("msg-2", "msg-2", "sample", "127.0.0.1", Instant.now()));
 
@@ -79,11 +71,7 @@ class MicrometerReliableMessageObservationCollectorTest {
     void shouldRecordParkedMetric() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         MicrometerReliableMessageObservationCollector collector = new MicrometerReliableMessageObservationCollector(
-                meterRegistry,
-                ObservationRegistry.create(),
-                new QuickMdcSupport(true),
-                List.of()
-        );
+                meterRegistry, ObservationRegistry.create(), new QuickMdcSupport(true), List.of());
 
         collector.recordParked("kafka", "demo-topic", "ORDER_PAID", "DEFAULT");
 
@@ -94,15 +82,11 @@ class MicrometerReliableMessageObservationCollectorTest {
     void shouldRecordParkedDuplicateMetric() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         MicrometerReliableMessageObservationCollector collector = new MicrometerReliableMessageObservationCollector(
-                meterRegistry,
-                ObservationRegistry.create(),
-                new QuickMdcSupport(true),
-                List.of()
-        );
+                meterRegistry, ObservationRegistry.create(), new QuickMdcSupport(true), List.of());
         ReliableMessageObservationHandle handle = collector.startConsume(new ReliableMessageConsumeObservationContext(
-                "handler", "kafka", "inventorySync", "listener-parked", "demo-topic", "inventory-group"
-        ));
-        ReliableMessage<String> message = ReliableMessage.of("demo-topic", "INVENTORY_SYNC", "DEFAULT", "ORD-3", "payload");
+                "handler", "kafka", "inventorySync", "listener-parked", "demo-topic", "inventory-group"));
+        ReliableMessage<String> message = ReliableMessage.of("demo-topic", "INVENTORY_SYNC", "DEFAULT", "ORD-3",
+                "payload");
         message.setDigest("digest-3");
         message.setHeader(new ReliableMessageHeader("msg-3", "msg-3", "sample", "127.0.0.1", Instant.now()));
 
@@ -111,6 +95,8 @@ class MicrometerReliableMessageObservationCollectorTest {
             handle.stop("parked_duplicate", "reliable-message.parked", null);
         }
 
-        assertThat(meterRegistry.get(ReliableMessageMetricNames.PARKED_DUPLICATE_TOTAL).counter().count()).isEqualTo(1.0D);
+        assertThat(meterRegistry.get(ReliableMessageMetricNames.PARKED_DUPLICATE_TOTAL).counter().count())
+            .isEqualTo(1.0D);
     }
+
 }

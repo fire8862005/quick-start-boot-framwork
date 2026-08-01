@@ -27,5 +27,7 @@ public class RedissonReliableMessageLockAutoConfiguration {
     }
 
     static class RedissonProducerStarterCondition extends ReliableMessageProducerRuntimeCondition {
+
     }
+
 }

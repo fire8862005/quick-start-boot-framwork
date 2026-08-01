@@ -37,55 +37,41 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * Netty 入站处理器自动配置类。
  * <p>
- * 负责装配所有“协议无关但与入站处理相关”的处理器，例如：
- * 连接 ID、traceId 提取、全局异常处理、消息分发准备、消息分发、限流、日志和指标。
+ * 负责装配所有“协议无关但与入站处理相关”的处理器，例如： 连接 ID、traceId 提取、全局异常处理、消息分发准备、消息分发、限流、日志和指标。
  */
 @Slf4j
 @Configuration
-@Import({
-        MetricsConfiguration.class
-})
+@Import({ MetricsConfiguration.class })
 public class NettyHandlerConfiguration {
 
     @Bean
     @ConditionalOnProperty(name = "netty.connection.mode", havingValue = "SIMPLE", matchIfMissing = true)
-    public SimpleConnectionIdHandler defaultConnectionIdHandler(
-            @Qualifier("nettyResolvedNodeId") String nodeId,
+    public SimpleConnectionIdHandler defaultConnectionIdHandler(@Qualifier("nettyResolvedNodeId") String nodeId,
             ConnectionRegistrationService connectionRegistrationService,
-            ConnectionAliasRegistry connectionAliasRegistry,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            ConnectionAliasRegistry connectionAliasRegistry, @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         log.info("配置连接ID处理器 (SIMPLE 模式)");
-        return new SimpleConnectionIdHandler(
-                nodeId,
-                connectionRegistrationService,
-                connectionAliasRegistry,
+        return new SimpleConnectionIdHandler(nodeId, connectionRegistrationService, connectionAliasRegistry,
                 nettyRuntimeMetricsRecorder);
     }
 
     @Bean
     @ConditionalOnProperty(name = "netty.connection.mode", havingValue = "DISTRIBUTED")
     @ConditionalOnBean(ConnectionRegistrationService.class)
-    public SimpleConnectionIdHandler distributedConnectionIdHandler(
-            @Qualifier("nettyResolvedNodeId") String nodeId,
+    public SimpleConnectionIdHandler distributedConnectionIdHandler(@Qualifier("nettyResolvedNodeId") String nodeId,
             ConnectionRegistrationService connectionRegistrationService,
-            ConnectionAliasRegistry connectionAliasRegistry,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            ConnectionAliasRegistry connectionAliasRegistry, @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
 
         log.info("配置增强型连接ID处理器 (DISTRIBUTED 模式)");
-        return new SimpleConnectionIdHandler(
-                nodeId,
-                connectionRegistrationService,
-                connectionAliasRegistry,
+        return new SimpleConnectionIdHandler(nodeId, connectionRegistrationService, connectionAliasRegistry,
                 nettyRuntimeMetricsRecorder);
     }
 
     @Bean
-    public GlobalExceptionHandler globalExceptionHandler(
-            ProtocolDefinitionRegistry protocolDefinitionRegistry,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public GlobalExceptionHandler globalExceptionHandler(ProtocolDefinitionRegistry protocolDefinitionRegistry,
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new GlobalExceptionHandler(protocolDefinitionRegistry, nettyRuntimeMetricsRecorder);
     }
 
@@ -137,10 +123,9 @@ public class NettyHandlerConfiguration {
     }
 
     @Bean
-    public MessageDispatcherHandler messageDispatcherHandler(
-            MessageDispatchService messageDispatchService,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public MessageDispatcherHandler messageDispatcherHandler(MessageDispatchService messageDispatchService,
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         // 真正把 Message 交给业务处理器执行的入口在这里。
         return new MessageDispatcherHandler(messageDispatchService, nettyRuntimeMetricsRecorder);
     }
@@ -158,8 +143,8 @@ public class NettyHandlerConfiguration {
 
     @Bean
     public ProtocolMessageMapperRegistry protocolMessageMapperRegistry(
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         // 协议原生对象 -> 统一 Message 的映射关系统一走这里，避免散落在各协议定义中。
         if (nettyRuntimeMetricsRecorder == null) {
             return new ProtocolMessageMapperRegistry();
@@ -169,8 +154,7 @@ public class NettyHandlerConfiguration {
 
     @Bean
     public ProtocolMessageMapperRegistrar protocolMessageMapperRegistrar(
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
-            NettyProperties nettyProperties) {
+            ProtocolMessageMapperRegistry protocolMessageMapperRegistry, NettyProperties nettyProperties) {
         return new ProtocolMessageMapperRegistrar(protocolMessageMapperRegistry, nettyProperties);
     }
 
@@ -178,8 +162,8 @@ public class NettyHandlerConfiguration {
     @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
     public ProtobufToMessageConverter protobufToMessageConverter(
             ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new ProtobufToMessageConverter(protocolMessageMapperRegistry, nettyRuntimeMetricsRecorder);
     }
 
@@ -187,8 +171,9 @@ public class NettyHandlerConfiguration {
     @ConditionalOnNettyProtocol(ProtocolNames.BINARY)
     public RawBinaryToMessageConverter rawBinaryToMessageConverter(
             ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
-            @org.springframework.beans.factory.annotation.Autowired(required = false)
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+            @org.springframework.beans.factory.annotation.Autowired(
+                    required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new RawBinaryToMessageConverter(protocolMessageMapperRegistry, nettyRuntimeMetricsRecorder);
     }
+
 }

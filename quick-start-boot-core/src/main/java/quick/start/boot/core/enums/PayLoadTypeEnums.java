@@ -15,17 +15,16 @@ import quick.start.boot.core.support.PayLoad;
 @Slf4j
 public enum PayLoadTypeEnums {
 
-    LOGIN(101,"登录请求", LoginReqPayLoad.class),
-    ;
+    LOGIN(101, "登录请求", LoginReqPayLoad.class),;
 
-    PayLoadTypeEnums(int msgId,String desc,Class<? extends PayLoad>  curClass){
+    PayLoadTypeEnums(int msgId, String desc, Class<? extends PayLoad> curClass) {
         this.msgId = msgId;
         this.desc = desc;
         this.curClass = curClass;
     }
 
-    PayLoadTypeEnums(int msgId,String desc,Class<? extends PayLoad>  curClass,
-                     DevInfoEnums devInfoEnums,Function<PayLoad,DevInfo> tranFun){
+    PayLoadTypeEnums(int msgId, String desc, Class<? extends PayLoad> curClass, DevInfoEnums devInfoEnums,
+            Function<PayLoad, DevInfo> tranFun) {
         this.msgId = msgId;
         this.desc = desc;
         this.curClass = curClass;
@@ -33,7 +32,7 @@ public enum PayLoadTypeEnums {
         this.tranFun = tranFun;
     }
 
-    private static final ConcurrentHashMap<Integer,PayLoadTypeEnums> dataMap = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<Integer, PayLoadTypeEnums> dataMap = new ConcurrentHashMap<>();
 
     static {
         loadDataMap();
@@ -42,7 +41,7 @@ public enum PayLoadTypeEnums {
     private static void loadDataMap() {
         PayLoadTypeEnums[] values = PayLoadTypeEnums.values();
         for (PayLoadTypeEnums value : values) {
-            dataMap.put(value.getMsgId(),value);
+            dataMap.put(value.getMsgId(), value);
         }
     }
 
@@ -53,10 +52,10 @@ public enum PayLoadTypeEnums {
      * @return
      * @throws Exception
      */
-    public static PayLoad parseData(byte[] data,int msgId) throws Exception {
+    public static PayLoad parseData(byte[] data, int msgId) throws Exception {
         PayLoad result = null;
         PayLoadTypeEnums value = dataMap.get(msgId);
-        if (value != null && value.curClass != null){
+        if (value != null && value.curClass != null) {
             Class<? extends PayLoad> infoClass = value.curClass;
             result = infoClass.newInstance();
             result.parse(data);
@@ -71,7 +70,7 @@ public enum PayLoadTypeEnums {
     public static DevInfo tranToDevInfo(Integer msgId, PayLoad payLoad) {
         DevInfo devInfo = null;
         PayLoadTypeEnums value = dataMap.get(msgId);
-        if (value != null && value.tranFun != null){
+        if (value != null && value.tranFun != null) {
             devInfo = value.tranFun.apply(payLoad);
         }
         return devInfo;
@@ -84,11 +83,11 @@ public enum PayLoadTypeEnums {
      */
     public static DevInfoEnums findDevInfoEnum(int msgId) {
         DevInfoEnums enums = null;
-        if(dataMap.isEmpty()){
+        if (dataMap.isEmpty()) {
             loadDataMap();
         }
         PayLoadTypeEnums value = dataMap.get(msgId);
-        if (value != null){
+        if (value != null) {
             enums = value.tranEnum;
         }
         return enums;
@@ -119,7 +118,6 @@ public enum PayLoadTypeEnums {
      * 转换方法
      */
     @Getter
-    private Function<PayLoad,DevInfo> tranFun;
-
+    private Function<PayLoad, DevInfo> tranFun;
 
 }

@@ -18,4 +18,5 @@ public class NoopCacheInvalidationBus implements CacheInvalidationBus {
     public void addListener(CacheInvalidationListener listener) {
         // no-op
     }
+
 }

@@ -21,8 +21,8 @@ import reactor.core.publisher.Mono;
 class QuickCacheStarterAsyncTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-            .withUserConfiguration(AsyncConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(AsyncConfiguration.class);
 
     @Test
     void shouldCacheCompletionStageResult() {
@@ -53,11 +53,14 @@ class QuickCacheStarterAsyncTest {
         AsyncService asyncService() {
             return new AsyncService();
         }
+
     }
 
     @QuickCacheConfig(cacheName = "async")
     static class AsyncService {
+
         private final AtomicInteger stageCounter = new AtomicInteger();
+
         private final AtomicInteger monoCounter = new AtomicInteger();
 
         @QuickCacheable(key = "'stage:' + #id")
@@ -79,5 +82,7 @@ class QuickCacheStarterAsyncTest {
         int monoInvocationCount() {
             return monoCounter.get();
         }
+
     }
+
 }

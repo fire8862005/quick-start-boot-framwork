@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV3SampleMessageHandler implements MqttV3ProtocolMessageHandler<MqttV3SampleMessage> {
+
     private final MqttV3SampleState state;
 
     public MqttV3SampleMessageHandler(MqttV3SampleState state) {
@@ -24,4 +25,5 @@ public class MqttV3SampleMessageHandler implements MqttV3ProtocolMessageHandler<
     public void handle(MqttV3SampleMessage payload, MqttV3InboundEnvelope envelope) {
         state.record(payload, envelope);
     }
+
 }

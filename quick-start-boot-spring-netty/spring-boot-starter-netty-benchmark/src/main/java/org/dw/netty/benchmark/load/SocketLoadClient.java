@@ -24,15 +24,15 @@ import org.dw.netty.benchmark.BenchmarkScenario;
 /**
  * 基于 Socket 的轻量压测客户端。
  * <p>
- * 该实现以“单机核心链路可重复验证”为目标，优先保证易运行和结果稳定，
- * 不追求客户端本身的极限性能。
+ * 该实现以“单机核心链路可重复验证”为目标，优先保证易运行和结果稳定， 不追求客户端本身的极限性能。
  */
 public final class SocketLoadClient {
 
     private SocketLoadClient() {
     }
 
-    public static ClientRunStats run(BenchmarkScenario scenario, String host, int port, int durationSeconds) throws Exception {
+    public static ClientRunStats run(BenchmarkScenario scenario, String host, int port, int durationSeconds)
+            throws Exception {
         ExecutorService executorService = Executors.newFixedThreadPool(scenario.connectionCount());
         List<Future<ClientRunStats>> futures = new ArrayList<>();
         for (int index = 0; index < scenario.connectionCount(); index++) {
@@ -49,7 +49,8 @@ public final class SocketLoadClient {
                 completedMessages.add(stats.completedMessages());
                 errorCount.add(stats.errorCount());
             }
-        } finally {
+        }
+        finally {
             executorService.shutdownNow();
             executorService.awaitTermination(10, TimeUnit.SECONDS);
         }
@@ -59,8 +60,11 @@ public final class SocketLoadClient {
     private static final class ClientWorker implements Callable<ClientRunStats> {
 
         private final BenchmarkScenario scenario;
+
         private final String host;
+
         private final int port;
+
         private final int durationSeconds;
 
         private ClientWorker(BenchmarkScenario scenario, String host, int port, int durationSeconds) {
@@ -77,15 +81,16 @@ public final class SocketLoadClient {
             long errors = 0;
             long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(durationSeconds);
             try (Socket socket = new Socket(host, port);
-                 BufferedInputStream inputStream = new BufferedInputStream(socket.getInputStream());
-                 BufferedOutputStream outputStream = new BufferedOutputStream(socket.getOutputStream())) {
+                    BufferedInputStream inputStream = new BufferedInputStream(socket.getInputStream());
+                    BufferedOutputStream outputStream = new BufferedOutputStream(socket.getOutputStream())) {
                 socket.setTcpNoDelay(true);
                 socket.setSoTimeout(Math.max(durationSeconds * 1000, 3000));
                 while (System.nanoTime() < deadlineNanos) {
                     if (scenario.mode() == BenchmarkMode.COMMAND) {
                         write(outputStream, buildPayload(scenario));
                         sent++;
-                    } else {
+                    }
+                    else {
                         int batchSize = Math.max(1, scenario.pipelineDepth());
                         for (int index = 0; index < batchSize; index++) {
                             write(outputStream, buildPayload(scenario));
@@ -98,7 +103,8 @@ public final class SocketLoadClient {
                     }
                     throttleIfNecessary();
                 }
-            } catch (Exception e) {
+            }
+            catch (Exception e) {
                 errors++;
             }
             return new ClientRunStats(sent, completed, errors);
@@ -122,8 +128,7 @@ public final class SocketLoadClient {
         }
 
         private byte[] buildJsonPayload(BenchmarkScenario scenario) {
-            String messageType = scenario.mode() == BenchmarkMode.COMMAND
-                    ? "jsonBenchmarkCommand"
+            String messageType = scenario.mode() == BenchmarkMode.COMMAND ? "jsonBenchmarkCommand"
                     : "jsonBenchmarkRequest";
             String payload = buildSizedText(Math.max(32, scenario.messageSizeBytes() - 96));
             String json = "{\"messageType\":\"" + messageType + "\",\"payload\":\"" + payload + "\",\"requestKey\":\""
@@ -137,7 +142,8 @@ public final class SocketLoadClient {
 
         private byte[] buildStringPayload(BenchmarkScenario scenario) {
             String prefix = scenario.mode() == BenchmarkMode.COMMAND ? "cmd|" : "req|";
-            String payload = prefix + buildSizedText(Math.max(16, scenario.messageSizeBytes() - prefix.length() - 1)) + System.lineSeparator();
+            String payload = prefix + buildSizedText(Math.max(16, scenario.messageSizeBytes() - prefix.length() - 1))
+                    + System.lineSeparator();
             return payload.getBytes(StandardCharsets.UTF_8);
         }
 
@@ -182,7 +188,8 @@ public final class SocketLoadClient {
                 }
                 if (currentChar == '{') {
                     braceDepth++;
-                } else if (currentChar == '}') {
+                }
+                else if (currentChar == '}') {
                     braceDepth--;
                     if (braceDepth == 0) {
                         return;
@@ -203,5 +210,7 @@ public final class SocketLoadClient {
             }
             return builder.toString();
         }
+
     }
+
 }

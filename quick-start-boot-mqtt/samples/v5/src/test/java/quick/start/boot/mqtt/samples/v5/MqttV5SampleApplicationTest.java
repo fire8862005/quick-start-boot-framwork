@@ -22,19 +22,26 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "spring.mqtt.v5.inbound.auto-startup=false")
 class MqttV5SampleApplicationTest {
+
     @Autowired
     private MqttV5ProtocolGateway gateway;
+
     @Autowired
     private MqttV5RawClient rawClient;
+
     @Autowired
     private MqttV5BusinessProtocolAdapter<?> adapter;
+
     @Autowired
     private MqttV5ProtocolMessageHandler<?> handler;
+
     @Autowired
     @Qualifier("mqttV5SampleInboundInterceptor")
     private MqttV5InboundInterceptor sampleInboundInterceptor;
+
     @Autowired
     private MqttV5InboundDispatchService dispatchService;
+
     @Autowired
     private MqttV5SampleState state;
 
@@ -50,9 +57,8 @@ class MqttV5SampleApplicationTest {
     @Test
     void shouldDispatchInboundMessageWithV5Properties() {
         int interceptedBefore = state.intercepted();
-        MqttV5Properties properties = new MqttV5Properties(
-                List.of(new MqttV5UserProperty("traceId", "sample-trace")), "sample/v5/reply",
-                "correlation".getBytes(StandardCharsets.UTF_8), "text/plain", 1, 60L);
+        MqttV5Properties properties = new MqttV5Properties(List.of(new MqttV5UserProperty("traceId", "sample-trace")),
+                "sample/v5/reply", "correlation".getBytes(StandardCharsets.UTF_8), "text/plain", 1, 60L);
         dispatchService.dispatch(envelope("device-v5|hello-v5", properties));
 
         assertThat(state.intercepted()).isEqualTo(interceptedBefore + 1);
@@ -77,4 +83,5 @@ class MqttV5SampleApplicationTest {
         return new MqttV5InboundEnvelope("sample-test-v5", MqttV5SampleProtocolAdapter.UP_TOPIC,
                 payload.getBytes(StandardCharsets.UTF_8), 1, false, 1, Instant.now(), properties);
     }
+
 }

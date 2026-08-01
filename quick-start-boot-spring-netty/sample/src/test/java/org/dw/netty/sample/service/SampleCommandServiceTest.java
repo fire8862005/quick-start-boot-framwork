@@ -36,9 +36,9 @@ class SampleCommandServiceTest {
     @Test
     void shouldValidateDirectMessageInputInCommandService() {
         assertThatThrownBy(() -> sampleCommandService.sendDirectMessage(null, "dw1", "hello"))
-                .isInstanceOf(SampleRequestException.class)
-                .satisfies(ex -> assertThat(((SampleRequestException) ex).getResponseBody())
-                        .containsEntry("error", "发送者不能为空"));
+            .isInstanceOf(SampleRequestException.class)
+            .satisfies(ex -> assertThat(((SampleRequestException) ex).getResponseBody()).containsEntry("error",
+                    "发送者不能为空"));
     }
 
     @Test
@@ -155,4 +155,5 @@ class SampleCommandServiceTest {
         assertThat(response).containsEntry("success", true);
         assertThat(response).containsEntry("username", "dw");
     }
+
 }

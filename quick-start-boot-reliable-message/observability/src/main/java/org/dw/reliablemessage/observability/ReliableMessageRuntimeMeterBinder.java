@@ -25,20 +25,26 @@ import org.springframework.context.SmartLifecycle;
 public class ReliableMessageRuntimeMeterBinder implements MeterBinder {
 
     private final ApplicationContext applicationContext;
+
     private final ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider;
+
     private final ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider;
+
     private final ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider;
+
     private final ObjectProvider<ProducerLogStore> producerLogStoreProvider;
+
     private final ObjectProvider<ReliableMessageConsumerLifecycle> consumerLifecycleProvider;
+
     private final ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider;
 
     public ReliableMessageRuntimeMeterBinder(ApplicationContext applicationContext,
-                                             ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
-                                             ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
-                                             ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
-                                             ObjectProvider<ProducerLogStore> producerLogStoreProvider,
-                                             ObjectProvider<ReliableMessageConsumerLifecycle> consumerLifecycleProvider,
-                                             ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider) {
+            ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
+            ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
+            ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
+            ObjectProvider<ProducerLogStore> producerLogStoreProvider,
+            ObjectProvider<ReliableMessageConsumerLifecycle> consumerLifecycleProvider,
+            ObjectProvider<ReliableMessageCompensationLifecycle> compensationLifecycleProvider) {
         this.applicationContext = applicationContext;
         this.listenerRegistrarProvider = listenerRegistrarProvider;
         this.orchestratorProvider = orchestratorProvider;
@@ -58,7 +64,8 @@ public class ReliableMessageRuntimeMeterBinder implements MeterBinder {
         registerGauge(meterRegistry, ReliableMessageMetricNames.BUSINESS_REJECTED_TOTAL, this::businessRejectedTotal);
         registerGauge(meterRegistry, ReliableMessageMetricNames.BLOCKED_LISTENER_COUNT, this::blockedListenerCount);
         registerGauge(meterRegistry, ReliableMessageMetricNames.BLOCKED_PARTITION_COUNT, this::blockedPartitionCount);
-        registerGauge(meterRegistry, ReliableMessageMetricNames.PRODUCER_PROCESSING_BACKLOG, this::producerProcessingBacklog);
+        registerGauge(meterRegistry, ReliableMessageMetricNames.PRODUCER_PROCESSING_BACKLOG,
+                this::producerProcessingBacklog);
         registerGauge(meterRegistry, ReliableMessageMetricNames.COMPENSATION_BACKLOG, this::compensationBacklog);
         registerGauge(meterRegistry, ReliableMessageMetricNames.PRODUCER_RUNNING, this::producerRunning);
         registerGauge(meterRegistry, ReliableMessageMetricNames.CONSUMER_RUNNING, this::consumerRunning);
@@ -67,11 +74,9 @@ public class ReliableMessageRuntimeMeterBinder implements MeterBinder {
 
     private void registerGauge(MeterRegistry meterRegistry, String metricName, Supplier<Number> supplier) {
         Gauge.builder(metricName, supplier, valueSupplier -> {
-                    Number value = valueSupplier.get();
-                    return value == null ? 0.0D : value.doubleValue();
-                })
-                .strongReference(true)
-                .register(meterRegistry);
+            Number value = valueSupplier.get();
+            return value == null ? 0.0D : value.doubleValue();
+        }).strongReference(true).register(meterRegistry);
     }
 
     private Number listenerCount() {
@@ -140,9 +145,12 @@ public class ReliableMessageRuntimeMeterBinder implements MeterBinder {
     }
 
     private SmartLifecycle producerLifecycle() {
-        List<SmartLifecycle> producerLifecycles = applicationContext.getBeansOfType(SmartLifecycle.class).values().stream()
-                .filter(lifecycle -> lifecycle.getClass().getSimpleName().endsWith("ReliableMessageProducerLifecycle"))
-                .toList();
+        List<SmartLifecycle> producerLifecycles = applicationContext.getBeansOfType(SmartLifecycle.class)
+            .values()
+            .stream()
+            .filter(lifecycle -> lifecycle.getClass().getSimpleName().endsWith("ReliableMessageProducerLifecycle"))
+            .toList();
         return producerLifecycles.size() == 1 ? producerLifecycles.get(0) : null;
     }
+
 }

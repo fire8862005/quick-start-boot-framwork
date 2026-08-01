@@ -13,6 +13,7 @@ import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationExceptio
 public class ListenerRegistry {
 
     private final Map<String, RegisteredListener> listenersById;
+
     private final Map<String, RegisteredListener> listenersBySubscription;
 
     public ListenerRegistry(Collection<RegisteredListener> listeners) {
@@ -56,4 +57,5 @@ public class ListenerRegistry {
     public RegisteredListener getBySubscription(String topic, String group) {
         return listenersBySubscription.get(topic + "::" + group);
     }
+
 }

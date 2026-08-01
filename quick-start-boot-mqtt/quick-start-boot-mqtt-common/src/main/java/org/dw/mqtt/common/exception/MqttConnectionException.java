@@ -10,4 +10,5 @@ public class MqttConnectionException extends MqttException {
     public MqttConnectionException(String message, Throwable cause, Map<String, Object> context) {
         super("MQTT_CONNECTION_ERROR", MqttExceptionCategory.CONNECTION, true, message, cause, context);
     }
+
 }

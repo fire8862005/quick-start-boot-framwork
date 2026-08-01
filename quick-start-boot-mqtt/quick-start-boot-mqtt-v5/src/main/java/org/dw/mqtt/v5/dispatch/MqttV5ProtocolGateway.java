@@ -13,7 +13,9 @@ import org.dw.mqtt.v5.model.MqttV5PublishResult;
  * MQTT V5 业务协议发送入口。
  */
 public class MqttV5ProtocolGateway {
+
     private final MqttV5ProtocolAdapterRegistry protocolAdapterRegistry;
+
     private final MqttV5RawClient rawClient;
 
     public MqttV5ProtocolGateway(MqttV5ProtocolAdapterRegistry protocolAdapterRegistry, MqttV5RawClient rawClient) {
@@ -31,19 +33,18 @@ public class MqttV5ProtocolGateway {
     }
 
     @SuppressWarnings("unchecked")
-    private <T> MqttV5OutboundEnvelope encode(MqttV5BusinessProtocolAdapter<?> adapter, MqttV5ProtocolSendRequest<T> request) {
+    private <T> MqttV5OutboundEnvelope encode(MqttV5BusinessProtocolAdapter<?> adapter,
+            MqttV5ProtocolSendRequest<T> request) {
         try {
             return ((MqttV5BusinessProtocolAdapter<T>) adapter).encode(request);
-        } catch (RuntimeException runtimeException) {
+        }
+        catch (RuntimeException runtimeException) {
             if (runtimeException instanceof MqttException) {
                 throw runtimeException;
             }
-            throw new MqttException("MQTT_V5_PROTOCOL_ENCODE_ERROR",
-                    MqttExceptionCategory.PROTOCOL,
-                    false,
-                    "MQTT V5 业务协议编码失败",
-                    runtimeException,
-                    Map.of("protocolId", request.protocolId()));
+            throw new MqttException("MQTT_V5_PROTOCOL_ENCODE_ERROR", MqttExceptionCategory.PROTOCOL, false,
+                    "MQTT V5 业务协议编码失败", runtimeException, Map.of("protocolId", request.protocolId()));
         }
     }
+
 }

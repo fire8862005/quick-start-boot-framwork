@@ -6,6 +6,6 @@ import reactor.core.publisher.Mono;
 @FunctionalInterface
 public interface ReactiveCacheValueLoader<T> {
 
-	Mono<T> load();
+    Mono<T> load();
 
 }

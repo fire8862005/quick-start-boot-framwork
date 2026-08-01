@@ -61,7 +61,8 @@ public final class PageResult<T> implements Serializable {
             R newData;
             try {
                 newData = func.apply(pageResult.getData());
-            } catch (Exception e) {
+            }
+            catch (Exception e) {
                 // 如果转换过程中出现异常，记录错误并返回
                 return PageResult.<R>builder().code(pageResult.getCode()).msg(pageResult.getMsg()).error(e).build();
             }

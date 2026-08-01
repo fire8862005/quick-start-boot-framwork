@@ -14,4 +14,5 @@ public class QuickCacheSampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(QuickCacheSampleApplication.class, args);
     }
+
 }

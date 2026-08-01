@@ -24,18 +24,21 @@ import org.springframework.kafka.support.SendResult;
 public class KafkaMessageTransportSender implements MessageTransportSender {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
+
     private final ReliableMessageDigestGenerator digestGenerator;
+
     private final List<KafkaProducerRecordHook> hooks;
+
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
     public KafkaMessageTransportSender(KafkaTemplate<String, String> kafkaTemplate,
-                                       ReliableMessageDigestGenerator digestGenerator,
-                                       List<KafkaProducerRecordHook> hooks,
-                                       ReliableMessageTraceContextBridge traceContextBridge) {
+            ReliableMessageDigestGenerator digestGenerator, List<KafkaProducerRecordHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
         this.kafkaTemplate = kafkaTemplate;
         this.digestGenerator = digestGenerator;
         this.hooks = hooks;
-        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
+                : traceContextBridge;
     }
 
     @Override
@@ -70,17 +73,14 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
         putHeader(record, ReliableMessageAttributeKeys.TYPE.name(), message.getType());
         putHeader(record, ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
         putHeader(record, ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
-        putHeader(record, ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        putHeader(record, ReliableMessageAttributeKeys.MESSAGE_ID.name(),
+                message.getHeader() == null ? "" : message.getHeader().messageId());
         putHeader(record, ReliableMessageAttributeKeys.MESSAGE_KEY.name(), key);
-        return kafkaTemplate.send(record)
-                .thenApply(this::mapResult);
+        return kafkaTemplate.send(record).thenApply(this::mapResult);
     }
 
-    private void validateRecordInvariants(ProducerRecord<String, String> record,
-                                          String originalTopic,
-                                          Integer originalPartition,
-                                          String originalKey,
-                                          String originalValue) {
+    private void validateRecordInvariants(ProducerRecord<String, String> record, String originalTopic,
+            Integer originalPartition, String originalKey, String originalValue) {
         if (!originalTopic.equals(record.topic())) {
             throw new IllegalStateException("KafkaProducerRecordHook 不允许修改 topic");
         }
@@ -111,10 +111,8 @@ public class KafkaMessageTransportSender implements MessageTransportSender {
     }
 
     private TransportSendResult mapResult(SendResult<String, String> sendResult) {
-        return new TransportSendResult(
-                sendResult.getRecordMetadata().topic(),
-                sendResult.getRecordMetadata().partition(),
-                sendResult.getRecordMetadata().offset()
-        );
+        return new TransportSendResult(sendResult.getRecordMetadata().topic(),
+                sendResult.getRecordMetadata().partition(), sendResult.getRecordMetadata().offset());
     }
+
 }

@@ -30,20 +30,25 @@ import org.testcontainers.utility.MountableFile;
 
 @Testcontainers(disabledWithoutDocker = false)
 class MqttV3PahoIntegrationSmokeTest {
+
     private static final String TOPIC = "dw/smoke/v3/up";
+
     @Container
-    private static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2"))
-            .withExposedPorts(1883)
-            .withCopyFileToContainer(MountableFile.forClasspathResource("mosquitto/mosquitto.conf"), "/mosquitto/config/mosquitto.conf")
-            .waitingFor(Wait.forListeningPort())
-            .withStartupTimeout(Duration.ofSeconds(30));
+    private static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(
+            DockerImageName.parse("eclipse-mosquitto:2"))
+        .withExposedPorts(1883)
+        .withCopyFileToContainer(MountableFile.forClasspathResource("mosquitto/mosquitto.conf"),
+                "/mosquitto/config/mosquitto.conf")
+        .waitingFor(Wait.forListeningPort())
+        .withStartupTimeout(Duration.ofSeconds(30));
 
     @Test
     void shouldPublishToBrokerAndDispatchInboundMessage() throws Exception {
         CountDownLatch handled = new CountDownLatch(1);
         AtomicReference<SmokePayload> payloadRef = new AtomicReference<>();
         AtomicReference<MqttV3InboundEnvelope> envelopeRef = new AtomicReference<>();
-        MqttV3PahoRawClient rawClient = new MqttV3PahoRawClient(properties(), dispatchService(handled, payloadRef, envelopeRef), new DefaultMqttExceptionTranslator());
+        MqttV3PahoRawClient rawClient = new MqttV3PahoRawClient(properties(),
+                dispatchService(handled, payloadRef, envelopeRef), new DefaultMqttExceptionTranslator());
         try {
             rawClient.subscribe(List.of(new MqttV3Subscription(TOPIC, 1)));
             rawClient.publish(new MqttV3OutboundEnvelope(TOPIC, "hello-v3".getBytes(StandardCharsets.UTF_8), 1, false));
@@ -52,22 +57,23 @@ class MqttV3PahoIntegrationSmokeTest {
             assertThat(payloadRef.get()).isEqualTo(new SmokePayload("hello-v3"));
             assertThat(envelopeRef.get().topic()).isEqualTo(TOPIC);
             assertThat(envelopeRef.get().qos()).isEqualTo(1);
-        } finally {
+        }
+        finally {
             rawClient.disconnect();
         }
     }
 
     private MqttV3Properties properties() {
         MqttV3Properties properties = new MqttV3Properties();
-        properties.getConnection().setUris(new String[] { "tcp://" + MOSQUITTO.getHost() + ":" + MOSQUITTO.getMappedPort(1883) });
+        properties.getConnection()
+            .setUris(new String[] { "tcp://" + MOSQUITTO.getHost() + ":" + MOSQUITTO.getMappedPort(1883) });
         properties.getInbound().setClientId("v3-smoke-in-" + UUID.randomUUID());
         properties.getOutbound().setClientId("v3-smoke-out-" + UUID.randomUUID());
         return properties;
     }
 
     private MqttV3InboundDispatchService dispatchService(CountDownLatch handled,
-                                                         AtomicReference<SmokePayload> payloadRef,
-                                                         AtomicReference<MqttV3InboundEnvelope> envelopeRef) {
+            AtomicReference<SmokePayload> payloadRef, AtomicReference<MqttV3InboundEnvelope> envelopeRef) {
         MqttV3BusinessProtocolAdapter<SmokePayload> adapter = new MqttV3BusinessProtocolAdapter<>() {
             @Override
             public String protocolId() {
@@ -91,7 +97,8 @@ class MqttV3PahoIntegrationSmokeTest {
 
             @Override
             public MqttV3OutboundEnvelope encode(org.dw.mqtt.v3.api.MqttV3ProtocolSendRequest<SmokePayload> request) {
-                return new MqttV3OutboundEnvelope(TOPIC, request.payload().value().getBytes(StandardCharsets.UTF_8), 1, false);
+                return new MqttV3OutboundEnvelope(TOPIC, request.payload().value().getBytes(StandardCharsets.UTF_8), 1,
+                        false);
             }
         };
         MqttV3ProtocolMessageHandler<SmokePayload> handler = new MqttV3ProtocolMessageHandler<>() {
@@ -107,13 +114,12 @@ class MqttV3PahoIntegrationSmokeTest {
                 handled.countDown();
             }
         };
-        return new MqttV3InboundDispatchService(
-                new MqttV3ProtocolAdapterRegistry(List.of(adapter)),
-                new MqttV3ProtocolMessageHandlerRegistry(List.of(handler)),
-                List.of(),
+        return new MqttV3InboundDispatchService(new MqttV3ProtocolAdapterRegistry(List.of(adapter)),
+                new MqttV3ProtocolMessageHandlerRegistry(List.of(handler)), List.of(),
                 new MqttV3DefaultInboundFailureHandler(null));
     }
 
     private record SmokePayload(String value) {
     }
+
 }

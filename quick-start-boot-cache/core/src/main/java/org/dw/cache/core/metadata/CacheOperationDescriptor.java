@@ -9,15 +9,15 @@ import org.dw.cache.api.model.CacheValueType;
  * 缓存操作静态描述。
  */
 public record CacheOperationDescriptor(QuickCacheOperationType operationType, String cacheName, String keyExpression,
-		String policyName, String conditionExpression, String unlessExpression, Method method, ReturnStyle returnStyle,
-		CacheValueType<?> valueType) {
+        String policyName, String conditionExpression, String unlessExpression, Method method, ReturnStyle returnStyle,
+        CacheValueType<?> valueType) {
 
-	/**
-	 * 返回值风格。
-	 */
-	public enum ReturnStyle {
+    /**
+     * 返回值风格。
+     */
+    public enum ReturnStyle {
 
-		SYNC, COMPLETION_STAGE, MONO, FLUX
+        SYNC, COMPLETION_STAGE, MONO, FLUX
 
-	}
+    }
 }

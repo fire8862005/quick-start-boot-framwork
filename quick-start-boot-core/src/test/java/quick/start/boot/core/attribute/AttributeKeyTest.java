@@ -22,17 +22,15 @@ class AttributeKeyTest {
         String keyName = "attribute.key.conflict";
         AttributeKey.valueOf(keyName, String.class);
 
-        assertThatThrownBy(() -> AttributeKey.valueOf(keyName, Integer.class))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("AttributeKey name conflict")
-                .hasMessageContaining(keyName);
+        assertThatThrownBy(() -> AttributeKey.valueOf(keyName, Integer.class)).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("AttributeKey name conflict")
+            .hasMessageContaining(keyName);
     }
 
     @Test
     void shouldRejectBlankKeyName() {
-        assertThatThrownBy(() -> AttributeKey.valueOf("   ", String.class))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("name must not be blank");
+        assertThatThrownBy(() -> AttributeKey.valueOf("   ", String.class)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("name must not be blank");
     }
 
 }

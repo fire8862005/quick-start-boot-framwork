@@ -14,15 +14,14 @@ class DeepCloneConvertProcessorTest {
 
     @Test
     void shouldGenerateMapStructDeepCloneMapperForTargetType() throws Exception {
-        Compilation compilation = javac()
-                .withProcessors(new DeepCloneConvertProcessor())
-                .compile(sourceType(), deepCloneMarker());
+        Compilation compilation = javac().withProcessors(new DeepCloneConvertProcessor())
+            .compile(sourceType(), deepCloneMarker());
 
         assertThat(compilation).succeeded();
         String generatedSource = compilation.generatedSourceFile("example.generated.UserDtoDeepCloneMapper")
-                .orElseThrow()
-                .getCharContent(false)
-                .toString();
+            .orElseThrow()
+            .getCharContent(false)
+            .toString();
         assertThat(generatedSource).contains("@Mapper(");
         assertThat(generatedSource).contains("componentModel = \"spring\"");
         assertThat(generatedSource).contains("mappingControl = DeepClone.class");
@@ -31,9 +30,8 @@ class DeepCloneConvertProcessorTest {
 
     @Test
     void shouldFailWhenDeepCloneMarkerIsNotClassOrInterface() {
-        Compilation compilation = javac()
-                .withProcessors(new DeepCloneConvertProcessor())
-                .compile(sourceType(), invalidMarker());
+        Compilation compilation = javac().withProcessors(new DeepCloneConvertProcessor())
+            .compile(sourceType(), invalidMarker());
 
         assertThat(compilation).failed();
         assertThat(compilation).hadErrorContaining("@DeepCloneConvert 只能标记类或接口");
@@ -77,4 +75,5 @@ class DeepCloneConvertProcessorTest {
                 }
                 """);
     }
+
 }

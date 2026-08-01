@@ -12,8 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例聊天应用服务。
  * <p>
- * 负责承接 Sample 聊天消息对应的业务校验、私聊/广播分流和确认响应构建逻辑，
- * 让聊天处理器退化为单纯的接入层适配器。
+ * 负责承接 Sample 聊天消息对应的业务校验、私聊/广播分流和确认响应构建逻辑， 让聊天处理器退化为单纯的接入层适配器。
  */
 @Slf4j
 @Service
@@ -21,6 +20,7 @@ import lombok.extern.slf4j.Slf4j;
 public class SampleChatApplicationService {
 
     private final ChatService chatService;
+
     private final SampleSessionService sampleSessionService;
 
     /**
@@ -40,18 +40,18 @@ public class SampleChatApplicationService {
 
             if (isPrivateChat(message)) {
                 handlePrivateChat(message);
-            } else {
+            }
+            else {
                 handlePublicChat(message);
             }
             return createReplyPlan(message, ResponseMessage.success(
-                    Map.of(
-                            "messageId", message.getId(),
-                            "timestamp", System.currentTimeMillis()),
-                    message.getId()));
-        } catch (IllegalArgumentException e) {
+                    Map.of("messageId", message.getId(), "timestamp", System.currentTimeMillis()), message.getId()));
+        }
+        catch (IllegalArgumentException e) {
             log.warn("处理示例聊天消息参数错误: {}", e.getMessage());
             return createReplyPlan(message, ResponseMessage.error("400", "参数错误: " + e.getMessage(), message.getId()));
-        } catch (Exception e) {
+        }
+        catch (Exception e) {
             log.error("处理示例聊天消息失败", e);
             return createReplyPlan(message, ResponseMessage.error("400", "处理消息失败: " + e.getMessage(), message.getId()));
         }
@@ -92,4 +92,5 @@ public class SampleChatApplicationService {
             throw new IllegalArgumentException(errorMessage);
         }
     }
+
 }

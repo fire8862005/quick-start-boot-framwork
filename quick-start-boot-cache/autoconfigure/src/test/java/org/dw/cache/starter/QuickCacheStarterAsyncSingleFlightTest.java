@@ -22,8 +22,8 @@ import org.springframework.context.annotation.Configuration;
 class QuickCacheStarterAsyncSingleFlightTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-            .withUserConfiguration(AsyncSingleFlightConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(AsyncSingleFlightConfiguration.class);
 
     @Test
     void shouldInvokeAsyncLoaderOnlyOnceForConcurrentRequests() {
@@ -32,14 +32,17 @@ class QuickCacheStarterAsyncSingleFlightTest {
             CountDownLatch startLatch = new CountDownLatch(1);
             var executor = Executors.newFixedThreadPool(2);
             try {
-                CompletableFuture<String> first = CompletableFuture.supplyAsync(() -> join(service.find("42"), startLatch), executor);
-                CompletableFuture<String> second = CompletableFuture.supplyAsync(() -> join(service.find("42"), startLatch), executor);
+                CompletableFuture<String> first = CompletableFuture
+                    .supplyAsync(() -> join(service.find("42"), startLatch), executor);
+                CompletableFuture<String> second = CompletableFuture
+                    .supplyAsync(() -> join(service.find("42"), startLatch), executor);
                 startLatch.countDown();
 
                 assertThat(first.get(5, TimeUnit.SECONDS)).isEqualTo("value-42");
                 assertThat(second.get(5, TimeUnit.SECONDS)).isEqualTo("value-42");
                 assertThat(service.invocationCount()).isEqualTo(1);
-            } finally {
+            }
+            finally {
                 executor.shutdownNow();
             }
         });
@@ -49,7 +52,8 @@ class QuickCacheStarterAsyncSingleFlightTest {
         try {
             latch.await(2, TimeUnit.SECONDS);
             return stage.toCompletableFuture().join();
-        } catch (InterruptedException interruptedException) {
+        }
+        catch (InterruptedException interruptedException) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interruptedException);
         }
@@ -62,10 +66,12 @@ class QuickCacheStarterAsyncSingleFlightTest {
         AsyncSingleFlightService asyncSingleFlightService() {
             return new AsyncSingleFlightService();
         }
+
     }
 
     @QuickCacheConfig(cacheName = "async-single-flight")
     static class AsyncSingleFlightService {
+
         private final AtomicInteger counter = new AtomicInteger();
 
         @QuickCacheable(key = "#id")
@@ -74,7 +80,8 @@ class QuickCacheStarterAsyncSingleFlightTest {
             return CompletableFuture.supplyAsync(() -> {
                 try {
                     Thread.sleep(200L);
-                } catch (InterruptedException interruptedException) {
+                }
+                catch (InterruptedException interruptedException) {
                     Thread.currentThread().interrupt();
                 }
                 return "value-" + id;
@@ -84,5 +91,7 @@ class QuickCacheStarterAsyncSingleFlightTest {
         int invocationCount() {
             return counter.get();
         }
+
     }
+
 }

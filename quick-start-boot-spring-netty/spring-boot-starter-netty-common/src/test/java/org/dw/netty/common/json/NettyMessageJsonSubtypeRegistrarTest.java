@@ -30,7 +30,7 @@ class NettyMessageJsonSubtypeRegistrarTest {
 
         assertThat(message.getId()).isEqualTo("1");
         assertThat(registrar.getNamedTypes())
-                .anyMatch(namedType -> TestPackageMessage.class.equals(namedType.getType()));
+            .anyMatch(namedType -> TestPackageMessage.class.equals(namedType.getType()));
     }
 
     @Test
@@ -47,7 +47,9 @@ class NettyMessageJsonSubtypeRegistrarTest {
     public static class TestPackageMessage implements Message {
 
         private final String id;
+
         private final long timestamp;
+
         private final String traceId;
 
         public TestPackageMessage() {
@@ -74,5 +76,7 @@ class NettyMessageJsonSubtypeRegistrarTest {
         public long getTimestamp() {
             return timestamp;
         }
+
     }
+
 }

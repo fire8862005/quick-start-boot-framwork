@@ -18,8 +18,7 @@ class JsonToMessageDecoderTest {
         ObjectMapper objectMapper = new ObjectMapper();
         EmbeddedChannel channel = new EmbeddedChannel(new JsonToMessageDecoder(objectMapper));
 
-        assertThatThrownBy(() -> channel.writeInbound("{invalid json"))
-                .isInstanceOf(DecoderException.class);
+        assertThatThrownBy(() -> channel.writeInbound("{invalid json")).isInstanceOf(DecoderException.class);
     }
 
     @Test
@@ -29,11 +28,12 @@ class JsonToMessageDecoderTest {
         EmbeddedChannel channel = new EmbeddedChannel(new JsonToMessageDecoder(objectMapper));
 
         assertThatThrownBy(() -> channel.writeInbound("{\"messageType\":\"unknownType\",\"content\":\"hello\"}"))
-                .isInstanceOf(DecoderException.class);
+            .isInstanceOf(DecoderException.class);
     }
 
     @JsonTypeName("testJson")
     static class TestJsonMessage extends AbstractMessage {
+
         private String content;
 
         public String getContent() {
@@ -43,5 +43,7 @@ class JsonToMessageDecoderTest {
         public void setContent(String content) {
             this.content = content;
         }
+
     }
+
 }

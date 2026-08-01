@@ -8,12 +8,12 @@ import java.util.concurrent.CompletionStage;
  */
 public interface AsyncCacheLease {
 
-	String resourceKey();
+    String resourceKey();
 
-	String ownerToken();
+    String ownerToken();
 
-	CompletionStage<Boolean> renew(Duration leaseTime);
+    CompletionStage<Boolean> renew(Duration leaseTime);
 
-	CompletionStage<Void> release();
+    CompletionStage<Void> release();
 
 }

@@ -7,9 +7,11 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * <p>LatchUtils .
+ * <p>
+ * LatchUtils .
  *
- * <p>change history:
+ * <p>
+ * change history:
  *
  * <pre>
  * date         defect       person          comments
@@ -23,6 +25,7 @@ import java.util.concurrent.TimeUnit;
  * @since 1.0.0
  */
 public class LatchUtils {
+
     private static final ThreadLocal<List<TaskInfo>> THREADLOCAL = ThreadLocal.withInitial(LinkedList::new);
 
     public static void submitTask(Executor executor, Runnable runnable) {
@@ -40,14 +43,15 @@ public class LatchUtils {
         if (taskInfos.isEmpty()) {
             return true;
         }
-       CountDownLatch latch = new CountDownLatch(taskInfos.size());
+        CountDownLatch latch = new CountDownLatch(taskInfos.size());
         for (TaskInfo taskInfo : taskInfos) {
             Executor executor = taskInfo.executor;
             Runnable runnable = taskInfo.runnable;
             executor.execute(() -> {
                 try {
                     runnable.run();
-                } finally {
+                }
+                finally {
                     latch.countDown();
                 }
             });
@@ -55,18 +59,23 @@ public class LatchUtils {
         boolean await = false;
         try {
             await = latch.await(timeout, timeUnit);
-        } catch (Exception ignored) {
+        }
+        catch (Exception ignored) {
         }
         return await;
     }
 
     public static final class TaskInfo {
+
         private final Executor executor;
+
         private final Runnable runnable;
 
         public TaskInfo(Executor executor, Runnable runnable) {
             this.executor = executor;
             this.runnable = runnable;
         }
+
     }
+
 }

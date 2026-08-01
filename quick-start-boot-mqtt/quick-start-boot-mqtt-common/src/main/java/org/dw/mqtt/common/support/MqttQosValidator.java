@@ -17,4 +17,5 @@ public final class MqttQosValidator {
             throw new IllegalArgumentException("QoS 级别必须在 0 到 2 之间");
         }
     }
+
 }

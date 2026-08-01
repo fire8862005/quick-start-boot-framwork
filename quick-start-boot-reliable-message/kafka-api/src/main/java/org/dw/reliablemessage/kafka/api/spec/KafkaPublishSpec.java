@@ -17,14 +17,23 @@ import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 public final class KafkaPublishSpec<T> {
 
     private final String topic;
+
     private final String type;
+
     private final String subtype;
+
     private final String messageKey;
+
     private final T payload;
+
     private final String sourceSystem;
+
     private final String businessDigest;
+
     private final Integer partition;
+
     private final Duration timeout;
+
     private final Map<String, String> headers;
 
     private KafkaPublishSpec(Builder<T> builder) {
@@ -86,7 +95,6 @@ public final class KafkaPublishSpec<T> {
 
     /**
      * 转成当前可靠消息框架内部仍然使用的统一消息对象。
-     *
      * @return 统一可靠消息
      */
     public ReliableMessage<T> toReliableMessage() {
@@ -115,15 +123,25 @@ public final class KafkaPublishSpec<T> {
     }
 
     public static final class Builder<T> {
+
         private String topic;
+
         private String type;
+
         private String subtype = "DEFAULT";
+
         private String messageKey;
+
         private T payload;
+
         private String sourceSystem;
+
         private String businessDigest;
+
         private Integer partition;
+
         private Duration timeout;
+
         private final Map<String, String> headers = new LinkedHashMap<>();
 
         public Builder<T> topic(String topic) {
@@ -158,7 +176,6 @@ public final class KafkaPublishSpec<T> {
 
         /**
          * 声明稳定业务语义指纹，避免 expert API 重试时退回到 messageId / createdAt 兜底指纹。
-         *
          * @param businessDigest 业务语义指纹
          * @return builder
          */
@@ -186,7 +203,6 @@ public final class KafkaPublishSpec<T> {
          * 批量声明单条消息的 Kafka header。
          * <p>
          * 这属于 provider expert API 范畴，仍然会走框架主链路。
-         *
          * @param headers header 集合
          * @return builder
          */
@@ -201,5 +217,7 @@ public final class KafkaPublishSpec<T> {
         public KafkaPublishSpec<T> build() {
             return new KafkaPublishSpec<>(this);
         }
+
     }
+
 }

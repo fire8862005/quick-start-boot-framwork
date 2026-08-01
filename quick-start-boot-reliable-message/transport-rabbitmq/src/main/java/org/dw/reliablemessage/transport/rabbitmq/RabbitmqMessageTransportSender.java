@@ -27,18 +27,20 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 public class RabbitmqMessageTransportSender implements MessageTransportSender {
 
     private final RabbitTemplate rabbitTemplate;
+
     private final ReliableMessageDigestGenerator digestGenerator;
+
     private final List<RabbitmqProducerMessageHook> hooks;
+
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
-    public RabbitmqMessageTransportSender(RabbitTemplate rabbitTemplate,
-                                          ReliableMessageDigestGenerator digestGenerator,
-                                          List<RabbitmqProducerMessageHook> hooks,
-                                          ReliableMessageTraceContextBridge traceContextBridge) {
+    public RabbitmqMessageTransportSender(RabbitTemplate rabbitTemplate, ReliableMessageDigestGenerator digestGenerator,
+            List<RabbitmqProducerMessageHook> hooks, ReliableMessageTraceContextBridge traceContextBridge) {
         this.rabbitTemplate = rabbitTemplate;
         this.digestGenerator = digestGenerator;
         this.hooks = hooks;
-        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
+                : traceContextBridge;
     }
 
     @Override
@@ -62,9 +64,7 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
         return CompletableFuture.completedFuture(new TransportSendResult(message.getTopic(), null, null));
     }
 
-    private Message buildMessage(ReliableMessage<?> message,
-                                 String payload,
-                                 Map<String, String> effectiveHeaders) {
+    private Message buildMessage(ReliableMessage<?> message, String payload, Map<String, String> effectiveHeaders) {
         MessageBuilder builder = MessageBuilder.withBody(payload.getBytes(StandardCharsets.UTF_8));
         applyFrameworkProperties(builder, message);
         effectiveHeaders.forEach(builder::setHeader);
@@ -81,9 +81,8 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
         return effectiveHeaders;
     }
 
-    private void restoreFrameworkProperties(Message message,
-                                            ReliableMessage<?> source,
-                                            Map<String, String> effectiveHeaders) {
+    private void restoreFrameworkProperties(Message message, ReliableMessage<?> source,
+            Map<String, String> effectiveHeaders) {
         MessageProperties properties = message.getMessageProperties();
         properties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
         properties.setContentEncoding(StandardCharsets.UTF_8.name());
@@ -93,8 +92,7 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
         effectiveHeaders.forEach(properties::setHeader);
     }
 
-    private void applyFrameworkProperties(MessageBuilder builder,
-                                          ReliableMessage<?> message) {
+    private void applyFrameworkProperties(MessageBuilder builder, ReliableMessage<?> message) {
         builder.setContentType(MessageProperties.CONTENT_TYPE_JSON);
         builder.setContentEncoding(StandardCharsets.UTF_8.name());
         builder.setMessageId(message.getHeader() == null ? null : message.getHeader().messageId());
@@ -102,21 +100,21 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
         applyFrameworkHeaders(builder, message);
     }
 
-    private void applyFrameworkHeaders(MessageBuilder builder,
-                                       ReliableMessage<?> message) {
+    private void applyFrameworkHeaders(MessageBuilder builder, ReliableMessage<?> message) {
         builder.setHeader(ReliableMessageAttributeKeys.TYPE.name(), message.getType());
         builder.setHeader(ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
         builder.setHeader(ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
-        builder.setHeader(ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        builder.setHeader(ReliableMessageAttributeKeys.MESSAGE_ID.name(),
+                message.getHeader() == null ? "" : message.getHeader().messageId());
         builder.setHeader(ReliableMessageAttributeKeys.MESSAGE_KEY.name(), message.getMessageKey());
     }
 
-    private void applyFrameworkHeaders(MessageProperties properties,
-                                       ReliableMessage<?> message) {
+    private void applyFrameworkHeaders(MessageProperties properties, ReliableMessage<?> message) {
         properties.setHeader(ReliableMessageAttributeKeys.TYPE.name(), message.getType());
         properties.setHeader(ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
         properties.setHeader(ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
-        properties.setHeader(ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        properties.setHeader(ReliableMessageAttributeKeys.MESSAGE_ID.name(),
+                message.getHeader() == null ? "" : message.getHeader().messageId());
         properties.setHeader(ReliableMessageAttributeKeys.MESSAGE_KEY.name(), message.getMessageKey());
     }
 
@@ -125,4 +123,5 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
             throw new IllegalStateException("RabbitmqProducerMessageHook 不允许修改 payload");
         }
     }
+
 }

@@ -9,4 +9,5 @@ package org.dw.cache.api.port;
 public interface CacheValueLoader<T> {
 
     T load();
+
 }

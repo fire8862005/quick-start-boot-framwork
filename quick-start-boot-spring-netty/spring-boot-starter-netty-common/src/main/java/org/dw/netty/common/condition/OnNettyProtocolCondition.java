@@ -28,8 +28,7 @@ public class OnNettyProtocolCondition implements Condition {
         }
         // 当前框架采用静态单协议模式，因此这里只需要判断一个当前协议值是否命中目标集合。
         String protocol = context.getEnvironment().getProperty("netty.protocol.name", ProtocolNames.STRING);
-        return Arrays.stream(protocols)
-                .filter(Objects::nonNull)
-                .anyMatch(protocol::equals);
+        return Arrays.stream(protocols).filter(Objects::nonNull).anyMatch(protocol::equals);
     }
+
 }

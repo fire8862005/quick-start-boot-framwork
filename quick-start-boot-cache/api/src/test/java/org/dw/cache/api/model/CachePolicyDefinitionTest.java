@@ -9,24 +9,24 @@ import org.junit.jupiter.api.Test;
 
 class CachePolicyDefinitionTest {
 
-	@Test
-	void shouldUseUnifiedDefaults() {
-		CachePolicyDefinition policy = CachePolicyDefinition.builder("default").build();
+    @Test
+    void shouldUseUnifiedDefaults() {
+        CachePolicyDefinition policy = CachePolicyDefinition.builder("default").build();
 
-		assertThat(policy.getLoadTimeout()).isEqualTo(Duration.ofSeconds(30));
-		assertThat(policy.getSingleFlightTimeout()).isEqualTo(Duration.ofSeconds(30));
-		assertThat(policy.getLeaseTime()).isEqualTo(Duration.ofSeconds(10));
-		assertThat(policy.getLeaseRenewInterval()).isEqualTo(Duration.ofSeconds(3));
-		assertThat(policy.getLeaseAcquireTimeout()).isEqualTo(Duration.ofSeconds(5));
-		assertThat(policy.getMaximumInflight()).isEqualTo(10_000);
-	}
+        assertThat(policy.getLoadTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(policy.getSingleFlightTimeout()).isEqualTo(Duration.ofSeconds(30));
+        assertThat(policy.getLeaseTime()).isEqualTo(Duration.ofSeconds(10));
+        assertThat(policy.getLeaseRenewInterval()).isEqualTo(Duration.ofSeconds(3));
+        assertThat(policy.getLeaseAcquireTimeout()).isEqualTo(Duration.ofSeconds(5));
+        assertThat(policy.getMaximumInflight()).isEqualTo(10_000);
+    }
 
-	@Test
-	void shouldRejectInvalidLeaseRenewInterval() {
-		assertThatThrownBy(() -> CachePolicyDefinition.builder("invalid")
-			.leaseTime(Duration.ofSeconds(10))
-			.leaseRenewInterval(Duration.ofSeconds(5))
-			.build()).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("租约续期间隔");
-	}
+    @Test
+    void shouldRejectInvalidLeaseRenewInterval() {
+        assertThatThrownBy(() -> CachePolicyDefinition.builder("invalid")
+            .leaseTime(Duration.ofSeconds(10))
+            .leaseRenewInterval(Duration.ofSeconds(5))
+            .build()).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("租约续期间隔");
+    }
 
 }

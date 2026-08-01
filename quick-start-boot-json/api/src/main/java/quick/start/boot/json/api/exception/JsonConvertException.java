@@ -8,4 +8,5 @@ public class JsonConvertException extends JsonException {
     public JsonConvertException(String message, Throwable cause) {
         super("JSON_CONVERT_ERROR", message, cause);
     }
+
 }

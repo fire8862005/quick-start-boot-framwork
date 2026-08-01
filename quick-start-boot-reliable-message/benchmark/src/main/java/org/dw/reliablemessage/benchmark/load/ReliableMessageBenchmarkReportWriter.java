@@ -16,9 +16,8 @@ public class ReliableMessageBenchmarkReportWriter {
 
     private static final DateTimeFormatter FILE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
-    public ReliableMessageBenchmarkReportFiles write(ReliableMessageBenchmarkResult result,
-                                                     Path outputDirectory,
-                                                     ObjectMapper objectMapper) throws IOException {
+    public ReliableMessageBenchmarkReportFiles write(ReliableMessageBenchmarkResult result, Path outputDirectory,
+            ObjectMapper objectMapper) throws IOException {
         Files.createDirectories(outputDirectory);
         String fileNamePrefix = result.scenario().scenarioId() + "-" + LocalDateTime.now().format(FILE_TIME_FORMATTER);
         Path markdownPath = outputDirectory.resolve(fileNamePrefix + ".md");
@@ -64,31 +63,16 @@ public class ReliableMessageBenchmarkReportWriter {
                 - `p95Millis`: %.4f
                 - `p99Millis`: %.4f
                 - `maxMillis`: %.4f
-                """.formatted(
-                result.scenario().provider().id(),
-                result.scenario().scenarioId(),
-                result.scenario().senderThreads(),
-                result.scenario().listenerConcurrency(),
-                result.scenario().topicPartitions(),
-                result.scenario().businessThreads(),
-                result.scenario().batchCommitSize(),
-                result.scenario().messageSize(),
-                result.scenario().warmupSeconds(),
-                result.scenario().measureSeconds(),
-                result.scenario().awaitSeconds(),
-                result.sentMessages(),
-                result.handledMessages(),
-                result.pendingMessages(),
-                result.errorCount(),
-                result.stable() ? "是" : "否",
-                result.throughputPerSecond(),
-                result.averageCpuLoad(),
-                result.averageThreadCount(),
-                result.endToEndLatency().meanMillis(),
-                result.endToEndLatency().p50Millis(),
-                result.endToEndLatency().p95Millis(),
-                result.endToEndLatency().p99Millis(),
-                result.endToEndLatency().maxMillis()
-        );
+                """.formatted(result.scenario().provider().id(), result.scenario().scenarioId(),
+                result.scenario().senderThreads(), result.scenario().listenerConcurrency(),
+                result.scenario().topicPartitions(), result.scenario().businessThreads(),
+                result.scenario().batchCommitSize(), result.scenario().messageSize(), result.scenario().warmupSeconds(),
+                result.scenario().measureSeconds(), result.scenario().awaitSeconds(), result.sentMessages(),
+                result.handledMessages(), result.pendingMessages(), result.errorCount(), result.stable() ? "是" : "否",
+                result.throughputPerSecond(), result.averageCpuLoad(), result.averageThreadCount(),
+                result.endToEndLatency().meanMillis(), result.endToEndLatency().p50Millis(),
+                result.endToEndLatency().p95Millis(), result.endToEndLatency().p99Millis(),
+                result.endToEndLatency().maxMillis());
     }
+
 }

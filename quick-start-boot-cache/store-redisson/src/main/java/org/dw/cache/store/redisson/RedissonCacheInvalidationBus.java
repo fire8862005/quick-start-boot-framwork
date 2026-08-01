@@ -26,4 +26,5 @@ public class RedissonCacheInvalidationBus implements CacheInvalidationBus {
     public void addListener(CacheInvalidationListener listener) {
         topic.addListener(CacheInvalidationEvent.class, (channel, event) -> listener.onInvalidate(event));
     }
+
 }

@@ -10,6 +10,7 @@ import org.dw.mqtt.v5.api.MqttV5ProtocolMessageHandler;
  * MQTT V5 业务处理器注册表。
  */
 public class MqttV5ProtocolMessageHandlerRegistry {
+
     private final Map<Class<?>, MqttV5ProtocolMessageHandler<?>> handlersByType;
 
     public MqttV5ProtocolMessageHandlerRegistry(Collection<MqttV5ProtocolMessageHandler<?>> handlers) {
@@ -18,9 +19,9 @@ public class MqttV5ProtocolMessageHandlerRegistry {
             Class<?> payloadType = handler.payloadType();
             MqttV5ProtocolMessageHandler<?> existing = tmp.putIfAbsent(payloadType, handler);
             if (existing != null && existing != handler) {
-                throw new MqttConfigurationException("检测到重复的 MQTT V5 业务消息处理器类型: " + payloadType.getName(),
-                        null,
-                        Map.of("payloadType", payloadType.getName(), "existing", existing.getClass().getName(), "incoming", handler.getClass().getName()));
+                throw new MqttConfigurationException("检测到重复的 MQTT V5 业务消息处理器类型: " + payloadType.getName(), null,
+                        Map.of("payloadType", payloadType.getName(), "existing", existing.getClass().getName(),
+                                "incoming", handler.getClass().getName()));
             }
         }
         this.handlersByType = Map.copyOf(tmp);
@@ -37,17 +38,16 @@ public class MqttV5ProtocolMessageHandlerRegistry {
                 continue;
             }
             if (matched != null) {
-                throw new MqttConfigurationException("检测到多个兼容的 MQTT V5 业务消息处理器",
-                        null,
+                throw new MqttConfigurationException("检测到多个兼容的 MQTT V5 业务消息处理器", null,
                         Map.of("payloadType", payloadType.getName()));
             }
             matched = entry.getValue();
         }
         if (matched == null) {
-            throw new MqttConfigurationException("未找到 MQTT V5 业务消息处理器: " + payloadType.getName(),
-                    null,
+            throw new MqttConfigurationException("未找到 MQTT V5 业务消息处理器: " + payloadType.getName(), null,
                     Map.of("payloadType", payloadType.getName()));
         }
         return matched;
     }
+
 }

@@ -16,8 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 示例会话服务。
  * <p>
- * 负责维护 Sample 业务里的在线会话、业务别名绑定和下线清理逻辑，
- * 同时统一承接按用户名 / clientId 的消息投递入口，避免示例层出现重复发送门面。
+ * 负责维护 Sample 业务里的在线会话、业务别名绑定和下线清理逻辑， 同时统一承接按用户名 / clientId 的消息投递入口，避免示例层出现重复发送门面。
  */
 @Slf4j
 @Service
@@ -29,16 +28,23 @@ public class SampleSessionService {
      */
     @Data
     public static class UserSession {
+
         private String username;
+
         private String sessionId;
+
         private String clientType;
+
         private String clientVersion;
+
         private String deviceId;
+
         private long loginTime;
+
         private long lastActiveTime;
 
-        public UserSession(String username, String sessionId, String clientType,
-                String clientVersion, String deviceId) {
+        public UserSession(String username, String sessionId, String clientType, String clientVersion,
+                String deviceId) {
             this.username = username;
             this.sessionId = sessionId;
             this.clientType = clientType;
@@ -55,44 +61,39 @@ public class SampleSessionService {
         public boolean isTimeout(long timeoutMs) {
             return System.currentTimeMillis() - lastActiveTime > timeoutMs;
         }
+
     }
 
     private final ConcurrentHashMap<String, UserSession> userSessions = new ConcurrentHashMap<>();
+
     private final NettyMessageService nettyMessageService;
 
     /**
      * 注册登录会话并刷新示例业务别名绑定。
      */
-    public UserSession registerLoginSession(String username, String connectionId,
-            String clientType, String clientVersion, String deviceId) {
+    public UserSession registerLoginSession(String username, String connectionId, String clientType,
+            String clientVersion, String deviceId) {
         UserSession previousSession = getUserSession(username);
         UserSession session = registerUserConnection(username, clientType, clientVersion, deviceId);
 
         if (previousSession != null && hasText(previousSession.getSessionId())) {
-            nettyMessageService.unbindConnectionAlias(
-                    SampleConnectionAliasNamespaces.SESSION_ID,
+            nettyMessageService.unbindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID,
                     previousSession.getSessionId());
         }
 
-        nettyMessageService.bindConnectionAlias(
-                SampleConnectionAliasNamespaces.USERNAME,
-                username,
-                connectionId);
-        nettyMessageService.bindConnectionAlias(
-                SampleConnectionAliasNamespaces.SESSION_ID,
-                session.getSessionId(),
+        nettyMessageService.bindConnectionAlias(SampleConnectionAliasNamespaces.USERNAME, username, connectionId);
+        nettyMessageService.bindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID, session.getSessionId(),
                 connectionId);
 
-        log.info("示例登录会话已登记: username={}, sessionId={}, connectionId={}",
-                username, session.getSessionId(), connectionId);
+        log.info("示例登录会话已登记: username={}, sessionId={}, connectionId={}", username, session.getSessionId(),
+                connectionId);
         return session;
     }
 
     /**
      * 注册测试接口使用的模拟会话。
      */
-    public UserSession registerMockSession(String username,
-            String clientType, String clientVersion, String deviceId) {
+    public UserSession registerMockSession(String username, String clientType, String clientVersion, String deviceId) {
         UserSession session = registerUserConnection(username, clientType, clientVersion, deviceId);
         log.info("示例测试会话已登记: username={}, sessionId={}", username, session.getSessionId());
         return session;
@@ -156,9 +157,7 @@ public class SampleSessionService {
         if (!hasText(clientId) || !hasText(connectionId)) {
             return false;
         }
-        boolean bound = nettyMessageService.bindConnectionAlias(
-                SampleConnectionAliasNamespaces.CLIENT_ID,
-                clientId,
+        boolean bound = nettyMessageService.bindConnectionAlias(SampleConnectionAliasNamespaces.CLIENT_ID, clientId,
                 connectionId);
         if (bound) {
             log.debug("示例 clientId 已绑定: clientId={}, connectionId={}", clientId, connectionId);
@@ -194,8 +193,7 @@ public class SampleSessionService {
         UserSession removedSession = userSessions.remove(username);
         nettyMessageService.unbindConnectionAlias(SampleConnectionAliasNamespaces.USERNAME, username);
         if (removedSession != null && hasText(removedSession.getSessionId())) {
-            nettyMessageService.unbindConnectionAlias(
-                    SampleConnectionAliasNamespaces.SESSION_ID,
+            nettyMessageService.unbindConnectionAlias(SampleConnectionAliasNamespaces.SESSION_ID,
                     removedSession.getSessionId());
         }
 
@@ -203,12 +201,9 @@ public class SampleSessionService {
         return removedSession;
     }
 
-    private UserSession registerUserConnection(String username, String clientType, String clientVersion, String deviceId) {
-        UserSession session = new UserSession(
-                username,
-                generateSessionId(username),
-                clientType,
-                clientVersion,
+    private UserSession registerUserConnection(String username, String clientType, String clientVersion,
+            String deviceId) {
+        UserSession session = new UserSession(username, generateSessionId(username), clientType, clientVersion,
                 deviceId);
         userSessions.put(username, session);
         log.info("用户 {} 连接已注册, sessionId={}", username, session.getSessionId());
@@ -222,4 +217,5 @@ public class SampleSessionService {
     private boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
+
 }

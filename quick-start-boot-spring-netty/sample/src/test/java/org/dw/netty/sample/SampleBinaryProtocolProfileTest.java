@@ -21,14 +21,9 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>
  * 验证 `binary` profile 下，Raw Binary 帧可以经公开 mapper 转换成统一业务消息并进入处理器。
  */
-@SpringBootTest(properties = {
-        "server.port=0",
-        "netty.server.port=9393",
-        "netty.metrics.enabled=false",
-        "netty.health-check-enabled=false",
-        "netty.connection.mode=SIMPLE",
-        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
-})
+@SpringBootTest(properties = { "server.port=0", "netty.server.port=9393", "netty.metrics.enabled=false",
+        "netty.health-check-enabled=false", "netty.connection.mode=SIMPLE",
+        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2" })
 @ActiveProfiles("binary")
 class SampleBinaryProtocolProfileTest {
 
@@ -46,7 +41,7 @@ class SampleBinaryProtocolProfileTest {
     void shouldHandleBinaryProtocolMessageThroughPublicMapper() throws Exception {
         byte[] payload = "example|9|hello binary profile".getBytes(StandardCharsets.UTF_8);
         try (Socket socket = new Socket("localhost", SAMPLE_BINARY_PORT);
-             OutputStream outputStream = socket.getOutputStream()) {
+                OutputStream outputStream = socket.getOutputStream()) {
             outputStream.write(rawBinaryFrame(payload));
             outputStream.flush();
         }
@@ -71,4 +66,5 @@ class SampleBinaryProtocolProfileTest {
         buffer.put(payload);
         return buffer.array();
     }
+
 }

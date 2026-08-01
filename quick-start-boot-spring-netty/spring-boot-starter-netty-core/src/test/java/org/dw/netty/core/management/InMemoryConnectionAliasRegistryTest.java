@@ -34,4 +34,5 @@ class InMemoryConnectionAliasRegistryTest {
         assertThat(registry.resolveConnectionId("user", "dw")).isNull();
         assertThat(registry.resolveConnectionId("session", "s-1")).isNull();
     }
+
 }

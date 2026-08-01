@@ -17,8 +17,7 @@ import lombok.Data;
 /**
  * Netty配置属性
  * <p>
- * 从application.yml或其他配置源加载Netty相关配置。
- * 所有配置项均提供合理的默认值，可根据需要覆盖。
+ * 从application.yml或其他配置源加载Netty相关配置。 所有配置项均提供合理的默认值，可根据需要覆盖。
  *
  * @author praying
  * @date 2024/03/19
@@ -29,9 +28,7 @@ import lombok.Data;
 public class NettyProperties {
 
     /**
-     * =========================
-     * 核心配置
-     * =========================
+     * ========================= 核心配置 =========================
      */
 
     /**
@@ -67,9 +64,7 @@ public class NettyProperties {
     private String nodeId;
 
     /**
-     * =========================
-     * 可选扩展配置
-     * =========================
+     * ========================= 可选扩展配置 =========================
      */
 
     /**
@@ -122,9 +117,7 @@ public class NettyProperties {
     private String messageScanBasePackage;
 
     /**
-     * =========================
-     * 运维配置
-     * =========================
+     * ========================= 运维配置 =========================
      */
 
     /**
@@ -148,49 +141,51 @@ public class NettyProperties {
      */
     @Data
     public static class ServerProperties {
+
         /**
          * 服务器绑定的主机地址
          */
         private String host = "0.0.0.0";
-        
+
         /**
          * 服务器监听的端口
          */
         private int port = 9090;
-        
+
         /**
          * boss线程组线程数
          * <p>
          * 0表示使用Netty默认值(CPU核心数*2)
          */
         private int bossThreads = 1;
-        
+
         /**
          * worker线程组线程数
          * <p>
          * 0表示使用Netty默认值(CPU核心数*2)
          */
         private int workerThreads = 0;
-        
+
         /**
          * 连接队列大小
          */
         private int soBacklog = 128;
-        
+
         /**
          * 是否开启TCP保活
          */
         private boolean soKeepalive = true;
-        
+
         /**
          * 是否禁用Nagle算法
          */
         private boolean tcpNodelay = true;
-        
+
         /**
          * 是否启用Epoll
          */
         private boolean epollEnabled = true;
+
     }
 
     /**
@@ -198,6 +193,7 @@ public class NettyProperties {
      */
     @Data
     public static class ProtocolProperties {
+
         /**
          * 静态协议名称。
          */
@@ -236,44 +232,45 @@ public class NettyProperties {
 
         @AssertTrue(message = "protocol frame sizes must be greater than 0")
         public boolean isFrameSizesValid() {
-            return isPositive(httpMaxContentLength)
-                    && isPositive(stringMaxFrameLength)
-                    && isPositive(jsonMaxFrameLength)
-                    && isPositive(protobufMaxFrameLength)
+            return isPositive(httpMaxContentLength) && isPositive(stringMaxFrameLength)
+                    && isPositive(jsonMaxFrameLength) && isPositive(protobufMaxFrameLength)
                     && isPositive(binaryMaxFrameLength);
         }
 
         private boolean isPositive(DataSize dataSize) {
             return dataSize != null && dataSize.toBytes() > 0;
         }
+
     }
-    
+
     /**
      * 空闲时间检测配置
      */
     @Data
     public static class IdleTimeProperties {
+
         /**
          * 读空闲超时(秒)，0表示禁用
          */
         private long reader = 30;
-        
+
         /**
          * 写空闲超时(秒)，0表示禁用
          */
         private long writer = 25;
-        
+
         /**
          * 全空闲超时(秒)，0表示禁用
          */
         private long all = 0;
-        
+
         /**
          * 最大允许的空闲次数，超过后将关闭连接
          */
         private int maxIdleCount = 3;
+
     }
-    
+
     /**
      * 日志配置。
      * <p>
@@ -281,12 +278,14 @@ public class NettyProperties {
      */
     @Data
     public static class LoggingProperties {
+
         /**
          * 是否启用日志。
          */
         private boolean enabled = true;
+
     }
-    
+
     /**
      * 监控指标配置。
      * <p>
@@ -294,59 +293,66 @@ public class NettyProperties {
      */
     @Data
     public static class MetricsProperties {
+
         /**
          * 是否启用指标收集。
          */
         private boolean enabled = false;
+
     }
-    
+
     /**
      * 流量控制配置
      */
     @Data
     public static class ThrottleProperties {
+
         /**
          * 是否启用流量控制
          */
         private boolean enabled = false;
-        
+
         /**
          * 读取速率限制(字节/秒)
          */
         private long readLimit = 1048576; // 1MB/s
-        
+
         /**
          * 写入速率限制(字节/秒)
          */
         private long writeLimit = 1048576; // 1MB/s
+
     }
-    
+
     /**
      * Jackson配置
      */
     @Data
     public static class JacksonProperties {
+
         /**
          * 是否启用Message子类型扫描
          */
         private boolean enableMessageSubtypeScan = true;
+
     }
-    
+
     /**
      * TLS/SSL配置
      */
     @Data
     public static class Tls {
+
         /**
          * 密钥库路径
          */
         private String keyStorePath;
-        
+
         /**
          * 密钥库密码
          */
         private String keyStorePassword;
-        
+
     }
 
     /**
@@ -356,17 +362,15 @@ public class NettyProperties {
      */
     @Data
     public static class ConnectionProperties {
+
         /**
-         * 连接管理模式
-         * - SIMPLE: 简单模式，使用ConnectionIdHandler，适用于单节点部署
-         * - DISTRIBUTED: 分布式模式，使用分布式连接管理器，支持多节点部署
+         * 连接管理模式 - SIMPLE: 简单模式，使用ConnectionIdHandler，适用于单节点部署 - DISTRIBUTED:
+         * 分布式模式，使用分布式连接管理器，支持多节点部署
          */
         private ConnectionMode mode = ConnectionMode.SIMPLE;
 
         /**
-         * 分布式存储类型
-         * - LOCAL: 本地存储，仅用于开发测试
-         * - REDIS: 使用Redis作为分布式存储
+         * 分布式存储类型 - LOCAL: 本地存储，仅用于开发测试 - REDIS: 使用Redis作为分布式存储
          */
         private StorageType storageType = StorageType.LOCAL;
 
@@ -379,6 +383,7 @@ public class NettyProperties {
 
         @Data
         public static class RedisProperties {
+
             /**
              * Redis key 前缀，用于隔离不同应用的连接目录。
              */
@@ -404,19 +409,17 @@ public class NettyProperties {
 
             @AssertTrue(message = "redis ttl values must be greater than 0")
             public boolean isTtlValid() {
-                return connectionTtl != null
-                        && !connectionTtl.isZero()
-                        && !connectionTtl.isNegative()
-                        && nodeTtl != null
-                        && !nodeTtl.isZero()
-                        && !nodeTtl.isNegative();
+                return connectionTtl != null && !connectionTtl.isZero() && !connectionTtl.isNegative()
+                        && nodeTtl != null && !nodeTtl.isZero() && !nodeTtl.isNegative();
             }
+
         }
 
         /**
          * 连接管理模式枚举
          */
         public enum ConnectionMode {
+
             /**
              * 简单模式
              */
@@ -426,12 +429,14 @@ public class NettyProperties {
              * 分布式模式
              */
             DISTRIBUTED
+
         }
 
         /**
          * 分布式存储类型枚举
          */
         public enum StorageType {
+
             /**
              * 本地存储
              */
@@ -441,6 +446,9 @@ public class NettyProperties {
              * Redis存储
              */
             REDIS
+
         }
+
     }
+
 }

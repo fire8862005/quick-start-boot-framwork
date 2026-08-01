@@ -22,15 +22,12 @@ public class DefaultCacheFailureHandler implements CacheFailureHandler {
     @Override
     public void handle(CacheFailure failure) {
         log.warn("QuickCache 处理失败: operation={}, cacheName={}, entryKey={}, stage={}, recoverable={}, message={}",
-                failure.operationType(),
-                failure.cacheKey() == null ? "" : failure.cacheKey().cacheName(),
-                failure.cacheKey() == null ? "" : failure.cacheKey().entryKey(),
-                failure.stage(),
-                failure.recoverable(),
-                failure.cause() == null ? "" : failure.cause().getMessage(),
-                failure.cause());
+                failure.operationType(), failure.cacheKey() == null ? "" : failure.cacheKey().cacheName(),
+                failure.cacheKey() == null ? "" : failure.cacheKey().entryKey(), failure.stage(), failure.recoverable(),
+                failure.cause() == null ? "" : failure.cause().getMessage(), failure.cause());
         if (applicationEventPublisher != null) {
             applicationEventPublisher.publishEvent(failure);
         }
     }
+
 }

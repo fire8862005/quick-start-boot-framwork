@@ -27,19 +27,19 @@ class DefaultRabbitmqReliableMessageOperationsTest {
     void shouldDelegateSyncSendToReliableMessageGateway() {
         ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
         when(gateway.sendSync(any(ReliableMessage.class), any(Duration.class)))
-                .thenReturn(ReliableMessageSendResult.success("digest", null, null));
+            .thenReturn(ReliableMessageSendResult.success("digest", null, null));
         DefaultRabbitmqReliableMessageOperations operations = new DefaultRabbitmqReliableMessageOperations(gateway);
 
         operations.sendSync(RabbitmqPublishSpec.<String>builder()
-                .exchange("demo.exchange")
-                .routingKey("order.paid")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .sourceSystem("test")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .exchange("demo.exchange")
+            .routingKey("order.paid")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .sourceSystem("test")
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<ReliableMessage<String>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
@@ -61,14 +61,14 @@ class DefaultRabbitmqReliableMessageOperationsTest {
         DefaultRabbitmqReliableMessageOperations operations = new DefaultRabbitmqReliableMessageOperations(gateway);
 
         operations.sendSync(RabbitmqPublishSpec.<String>builder()
-                .exchange("demo.exchange")
-                .routingKey("order.paid")
-                .type("ORDER_PAID")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .header("x-demo", "header")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .exchange("demo.exchange")
+            .routingKey("order.paid")
+            .type("ORDER_PAID")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .header("x-demo", "header")
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         assertThat(RabbitmqSendContextHolder.get()).isNull();
     }
@@ -77,17 +77,18 @@ class DefaultRabbitmqReliableMessageOperationsTest {
     void shouldDelegateAsyncSendToReliableMessageGateway() {
         ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
         when(gateway.sendAsync(any(ReliableMessage.class)))
-                .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", null, null)));
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", null, null)));
         DefaultRabbitmqReliableMessageOperations operations = new DefaultRabbitmqReliableMessageOperations(gateway);
 
         operations.sendAsync(RabbitmqPublishSpec.<String>builder()
-                .exchange("demo.exchange")
-                .routingKey("inventory.sync")
-                .type("INVENTORY_SYNC")
-                .messageKey("ORD-2")
-                .payload("payload")
-                .build());
+            .exchange("demo.exchange")
+            .routingKey("inventory.sync")
+            .type("INVENTORY_SYNC")
+            .messageKey("ORD-2")
+            .payload("payload")
+            .build());
 
         verify(gateway).sendAsync(any(ReliableMessage.class));
     }
+
 }

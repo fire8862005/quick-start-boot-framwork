@@ -13,10 +13,10 @@ class HeartbeatProtobufMapperTest {
     @Test
     void shouldMapHeartbeatPayloadToSampleMessage() {
         MessageProto.Heartbeat payload = MessageProto.Heartbeat.newBuilder()
-                .setAlive(true)
-                .setClientId("client-1")
-                .setVersion("1.0.0")
-                .build();
+            .setAlive(true)
+            .setClientId("client-1")
+            .setVersion("1.0.0")
+            .build();
 
         HeartbeatMessage message = mapper.map(payload);
 
@@ -27,13 +27,11 @@ class HeartbeatProtobufMapperTest {
 
     @Test
     void shouldPreferExplicitStatusWhenProvided() {
-        MessageProto.Heartbeat payload = MessageProto.Heartbeat.newBuilder()
-                .setAlive(true)
-                .setStatus("busy")
-                .build();
+        MessageProto.Heartbeat payload = MessageProto.Heartbeat.newBuilder().setAlive(true).setStatus("busy").build();
 
         HeartbeatMessage message = mapper.map(payload);
 
         assertThat(message.getStatus()).isEqualTo("busy");
     }
+
 }

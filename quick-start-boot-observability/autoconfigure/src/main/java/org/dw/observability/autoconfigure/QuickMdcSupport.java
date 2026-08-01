@@ -19,7 +19,6 @@ public class QuickMdcSupport {
 
     /**
      * 在当前线程注入一组 MDC 键值，返回可关闭作用域。
-     *
      * @param values 要注入的键值
      * @return MDC 作用域
      */
@@ -44,13 +43,17 @@ public class QuickMdcSupport {
 
         @Override
         void close();
+
     }
 
     private enum NoopMdcScope implements MdcScope {
+
         INSTANCE;
 
         @Override
         public void close() {
         }
+
     }
+
 }

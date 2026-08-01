@@ -22,12 +22,9 @@ public class FrameworkBenchmarkScenarioRunner {
         warmup(scenario);
 
         try (SpringBenchmarkServer server = SpringBenchmarkServer.start(scenario);
-             SystemResourceSampler sampler = new SystemResourceSampler()) {
+                SystemResourceSampler sampler = new SystemResourceSampler()) {
             sampler.start();
-            ClientRunStats clientRunStats = SocketLoadClient.run(
-                    scenario,
-                    server.host(),
-                    server.port(),
+            ClientRunStats clientRunStats = SocketLoadClient.run(scenario, server.host(), server.port(),
                     scenario.measureSeconds());
             SystemResourceSampler.ResourceSnapshot resourceSnapshot = sampler.stop();
             BenchmarkResult result = buildResult(scenario, server.meterRegistry(), clientRunStats, resourceSnapshot);
@@ -45,40 +42,41 @@ public class FrameworkBenchmarkScenarioRunner {
         }
     }
 
-    private BenchmarkResult buildResult(BenchmarkScenario scenario,
-                                        MeterRegistry meterRegistry,
-                                        ClientRunStats clientRunStats,
-                                        SystemResourceSampler.ResourceSnapshot resourceSnapshot) {
+    private BenchmarkResult buildResult(BenchmarkScenario scenario, MeterRegistry meterRegistry,
+            ClientRunStats clientRunStats, SystemResourceSampler.ResourceSnapshot resourceSnapshot) {
         long throughputBase = scenario.mode() == org.dw.netty.benchmark.BenchmarkMode.REQUEST
-                ? clientRunStats.completedMessages()
-                : clientRunStats.sentMessages();
-        double throughput = scenario.measureSeconds() <= 0
-                ? 0
-                : throughputBase / (double) scenario.measureSeconds();
+                ? clientRunStats.completedMessages() : clientRunStats.sentMessages();
+        double throughput = scenario.measureSeconds() <= 0 ? 0 : throughputBase / (double) scenario.measureSeconds();
         String protocol = scenario.protocol().propertyValue();
-        return new BenchmarkResult(
-                scenario,
-                clientRunStats.sentMessages(),
-                clientRunStats.completedMessages(),
-                clientRunStats.errorCount(),
-                throughput,
-                resourceSnapshot.averageCpuLoad(),
-                resourceSnapshot.averageThreadCount(),
-                resourceSnapshot.gcCountDelta(),
+        return new BenchmarkResult(scenario, clientRunStats.sentMessages(), clientRunStats.completedMessages(),
+                clientRunStats.errorCount(), throughput, resourceSnapshot.averageCpuLoad(),
+                resourceSnapshot.averageThreadCount(), resourceSnapshot.gcCountDelta(),
                 resourceSnapshot.gcTimeMillisDelta(),
                 MetricSnapshotReader.counter(meterRegistry, "netty.connections.accepted.total"),
                 MetricSnapshotReader.gauge(meterRegistry, "netty.connections.active"),
-                selectPrimaryStage(MetricSnapshotReader.timer(meterRegistry, "netty.inbound.decode.duration", protocol, "JsonBenchmarkCommandMessage"),
-                        MetricSnapshotReader.timer(meterRegistry, "netty.inbound.decode.duration", protocol, "JsonBenchmarkRequestMessage"),
-                        MetricSnapshotReader.timer(meterRegistry, "netty.inbound.decode.duration", protocol, "StringMessage")),
-                selectPrimaryStage(MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.queue.delay", protocol, "JsonBenchmarkCommandMessage"),
-                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.queue.delay", protocol, "JsonBenchmarkRequestMessage"),
-                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.queue.delay", protocol, "StringMessage")),
-                selectPrimaryStage(MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.handle.duration", protocol, "JsonBenchmarkCommandMessage"),
-                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.handle.duration", protocol, "JsonBenchmarkRequestMessage"),
-                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.handle.duration", protocol, "StringMessage")),
-                selectPrimaryStage(MetricSnapshotReader.timer(meterRegistry, "netty.outbound.write.duration", protocol, "BenchmarkAckMessage"),
-                        BenchmarkStageMetrics.empty()));
+                selectPrimaryStage(
+                        MetricSnapshotReader.timer(meterRegistry, "netty.inbound.decode.duration", protocol,
+                                "JsonBenchmarkCommandMessage"),
+                        MetricSnapshotReader.timer(meterRegistry, "netty.inbound.decode.duration", protocol,
+                                "JsonBenchmarkRequestMessage"),
+                        MetricSnapshotReader.timer(meterRegistry, "netty.inbound.decode.duration", protocol,
+                                "StringMessage")),
+                selectPrimaryStage(
+                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.queue.delay", protocol,
+                                "JsonBenchmarkCommandMessage"),
+                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.queue.delay", protocol,
+                                "JsonBenchmarkRequestMessage"),
+                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.queue.delay", protocol,
+                                "StringMessage")),
+                selectPrimaryStage(
+                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.handle.duration", protocol,
+                                "JsonBenchmarkCommandMessage"),
+                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.handle.duration", protocol,
+                                "JsonBenchmarkRequestMessage"),
+                        MetricSnapshotReader.timer(meterRegistry, "netty.dispatch.handle.duration", protocol,
+                                "StringMessage")),
+                selectPrimaryStage(MetricSnapshotReader.timer(meterRegistry, "netty.outbound.write.duration", protocol,
+                        "BenchmarkAckMessage"), BenchmarkStageMetrics.empty()));
     }
 
     private BenchmarkStageMetrics selectPrimaryStage(BenchmarkStageMetrics... metricsCandidates) {
@@ -89,4 +87,5 @@ public class FrameworkBenchmarkScenarioRunner {
         }
         return BenchmarkStageMetrics.empty();
     }
+
 }

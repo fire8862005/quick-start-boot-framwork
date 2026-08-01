@@ -13,10 +13,10 @@ import org.springframework.core.env.Environment;
 public class RocketmqConfiguredSubscriptionResolver implements ReliableMessageSubscriptionResolver {
 
     private final ReliableMessageProperties properties;
+
     private final Environment environment;
 
-    public RocketmqConfiguredSubscriptionResolver(ReliableMessageProperties properties,
-                                                  Environment environment) {
+    public RocketmqConfiguredSubscriptionResolver(ReliableMessageProperties properties, Environment environment) {
         this.properties = properties;
         this.environment = environment;
     }
@@ -37,7 +37,9 @@ public class RocketmqConfiguredSubscriptionResolver implements ReliableMessageSu
             return null;
         }
         ReliableMessageProperties.Subscription logicalSubscription = properties.getSubscriptions().get(resolvedName);
-        ReliableMessageProperties.Rocketmq.RocketmqSubscription rocketmqSubscription = properties.getRocketmq().getSubscriptions().get(resolvedName);
+        ReliableMessageProperties.Rocketmq.RocketmqSubscription rocketmqSubscription = properties.getRocketmq()
+            .getSubscriptions()
+            .get(resolvedName);
         if (logicalSubscription == null && rocketmqSubscription == null) {
             return null;
         }
@@ -49,41 +51,37 @@ public class RocketmqConfiguredSubscriptionResolver implements ReliableMessageSu
         }
         RocketmqDestination destination = resolveDestination(resolvedName, rocketmqSubscription);
         Integer concurrency = logicalSubscription.getConcurrency();
-        return new ResolvedSubscriptionDefinition(
-                destination.toTopic(),
+        return new ResolvedSubscriptionDefinition(destination.toTopic(),
                 requireText(rocketmqSubscription.getConsumerGroup(), "RocketMQ 订阅绑定缺少 consumerGroup: " + resolvedName),
-                "",
-                "",
-                concurrency,
-                logicalSubscription.getTimeout(),
-                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK : logicalSubscription.getFailurePolicy(),
-                logicalSubscription.toRetryOptions(),
-                logicalSubscription.isRetryConfigured()
-        );
+                "", "", concurrency, logicalSubscription.getTimeout(),
+                logicalSubscription.getFailurePolicy() == null ? ConsumerFailurePolicy.BLOCK
+                        : logicalSubscription.getFailurePolicy(),
+                logicalSubscription.toRetryOptions(), logicalSubscription.isRetryConfigured());
     }
 
     private RocketmqDestination resolveDestination(String subscriptionName,
-                                                   ReliableMessageProperties.Rocketmq.RocketmqSubscription subscription) {
+            ReliableMessageProperties.Rocketmq.RocketmqSubscription subscription) {
         String binding = resolveText(subscription.getBinding());
         String topic = resolveText(subscription.getTopic());
         String tag = resolveText(subscription.getTag());
         String messageGroup = resolveText(subscription.getMessageGroup());
         if (!binding.isBlank() && (!topic.isBlank() || !tag.isBlank() || !messageGroup.isBlank())) {
-            throw new ReliableMessageConfigurationException("RocketMQ 订阅绑定不能同时配置 binding 和显式 topic/tag/messageGroup: " + subscriptionName);
+            throw new ReliableMessageConfigurationException(
+                    "RocketMQ 订阅绑定不能同时配置 binding 和显式 topic/tag/messageGroup: " + subscriptionName);
         }
         if (binding.isBlank() && topic.isBlank()) {
             throw new ReliableMessageConfigurationException("RocketMQ 订阅绑定必须配置 binding 或 topic: " + subscriptionName);
         }
         if (!binding.isBlank()) {
-            ReliableMessageProperties.Rocketmq.RocketmqBinding rocketmqBinding = properties.getRocketmq().getBindings().get(binding);
+            ReliableMessageProperties.Rocketmq.RocketmqBinding rocketmqBinding = properties.getRocketmq()
+                .getBindings()
+                .get(binding);
             if (rocketmqBinding == null) {
                 throw new ReliableMessageConfigurationException("未找到 RocketMQ destination 模板: " + binding);
             }
             return new RocketmqDestination(
                     requireText(rocketmqBinding.getTopic(), "RocketMQ destination 模板缺少 topic: " + binding),
-                    resolveText(rocketmqBinding.getTag()),
-                    ""
-            );
+                    resolveText(rocketmqBinding.getTag()), "");
         }
         return new RocketmqDestination(topic, tag, messageGroup);
     }
@@ -99,4 +97,5 @@ public class RocketmqConfiguredSubscriptionResolver implements ReliableMessageSu
     private String resolveText(String value) {
         return environment.resolvePlaceholders(Objects.requireNonNullElse(value, "")).trim();
     }
+
 }

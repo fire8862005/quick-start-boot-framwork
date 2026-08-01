@@ -19,27 +19,26 @@ import lombok.Setter;
 @Getter
 @Setter
 public class ExampleMessage extends AbstractMessage {
-    
+
     /**
      * 消息内容
      */
     private String content;
-    
+
     /**
      * 优先级
      */
     private int priority;
-    
+
     /**
      * 默认构造函数
      */
     public ExampleMessage() {
         super();
     }
-    
+
     /**
      * 构造函数
-     * 
      * @param content 消息内容
      * @param priority 优先级
      */
@@ -48,10 +47,9 @@ public class ExampleMessage extends AbstractMessage {
         this.content = content;
         this.priority = priority;
     }
-    
+
     /**
      * 完整构造函数
-     * 
      * @param id 消息ID
      * @param timestamp 时间戳
      * @param content 消息内容
@@ -62,4 +60,5 @@ public class ExampleMessage extends AbstractMessage {
         this.content = content;
         this.priority = priority;
     }
-} 
+
+}

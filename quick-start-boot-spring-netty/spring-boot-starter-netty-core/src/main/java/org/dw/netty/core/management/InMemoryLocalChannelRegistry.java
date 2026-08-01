@@ -60,8 +60,7 @@ public class InMemoryLocalChannelRegistry implements LocalChannelRegistry {
 
     @Override
     public long countActiveChannels() {
-        return connectionMap.values().stream()
-                .filter(Channel::isActive)
-                .count();
+        return connectionMap.values().stream().filter(Channel::isActive).count();
     }
+
 }

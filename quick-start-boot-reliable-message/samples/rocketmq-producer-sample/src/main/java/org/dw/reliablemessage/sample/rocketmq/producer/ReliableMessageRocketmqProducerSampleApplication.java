@@ -12,4 +12,5 @@ public class ReliableMessageRocketmqProducerSampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(ReliableMessageRocketmqProducerSampleApplication.class, args);
     }
+
 }

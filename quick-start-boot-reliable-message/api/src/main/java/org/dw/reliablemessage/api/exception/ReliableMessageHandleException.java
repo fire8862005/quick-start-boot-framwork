@@ -7,7 +7,9 @@ import java.util.Map;
  */
 public class ReliableMessageHandleException extends ReliableMessageException {
 
-    public ReliableMessageHandleException(String message, Throwable cause, boolean retryable, Map<String, Object> context) {
+    public ReliableMessageHandleException(String message, Throwable cause, boolean retryable,
+            Map<String, Object> context) {
         super("reliable-message.handle", message, cause, retryable, context);
     }
+
 }

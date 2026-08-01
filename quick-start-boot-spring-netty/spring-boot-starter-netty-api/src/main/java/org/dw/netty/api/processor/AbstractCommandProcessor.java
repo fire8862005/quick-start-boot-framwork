@@ -30,7 +30,8 @@ public abstract class AbstractCommandProcessor<T extends Message> implements Com
             doHandle(ctx, message);
             afterHandle(ctx, message);
             log.debug("消息处理完成: {} - {}", message.getMessageType().getSimpleName(), message.getId());
-        } finally {
+        }
+        finally {
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(null);
         }
@@ -43,4 +44,5 @@ public abstract class AbstractCommandProcessor<T extends Message> implements Com
 
     protected void afterHandle(ChannelHandlerContext ctx, T message) {
     }
+
 }

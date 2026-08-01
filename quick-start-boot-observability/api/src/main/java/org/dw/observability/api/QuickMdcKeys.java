@@ -6,8 +6,10 @@ package org.dw.observability.api;
 public final class QuickMdcKeys {
 
     public static final String TRACE_ID = "traceId";
+
     public static final String SPAN_ID = "spanId";
 
     private QuickMdcKeys() {
     }
+
 }

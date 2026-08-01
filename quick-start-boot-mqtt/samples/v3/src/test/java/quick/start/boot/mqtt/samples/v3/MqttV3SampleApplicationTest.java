@@ -19,19 +19,26 @@ import org.springframework.boot.test.context.SpringBootTest;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
         properties = "spring.mqtt.v3.inbound.auto-startup=false")
 class MqttV3SampleApplicationTest {
+
     @Autowired
     private MqttV3ProtocolGateway gateway;
+
     @Autowired
     private MqttV3RawClient rawClient;
+
     @Autowired
     private MqttV3BusinessProtocolAdapter<?> adapter;
+
     @Autowired
     private MqttV3ProtocolMessageHandler<?> handler;
+
     @Autowired
     @Qualifier("mqttV3SampleInboundInterceptor")
     private MqttV3InboundInterceptor sampleInboundInterceptor;
+
     @Autowired
     private MqttV3InboundDispatchService dispatchService;
+
     @Autowired
     private MqttV3SampleState state;
 
@@ -71,4 +78,5 @@ class MqttV3SampleApplicationTest {
         return new MqttV3InboundEnvelope("sample-test-v3", MqttV3SampleProtocolAdapter.UP_TOPIC,
                 payload.getBytes(StandardCharsets.UTF_8), 1, false, 1, Instant.now());
     }
+
 }

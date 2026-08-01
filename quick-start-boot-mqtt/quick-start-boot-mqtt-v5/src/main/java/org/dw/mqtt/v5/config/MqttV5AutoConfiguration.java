@@ -32,6 +32,7 @@ import org.dw.mqtt.v5.transport.paho.MqttV5PahoRawClient;
 @AutoConfiguration
 @EnableConfigurationProperties(MqttV5Properties.class)
 public class MqttV5AutoConfiguration {
+
     @Bean
     @ConditionalOnMissingBean
     public MqttV5PropertiesValidator mqttV5PropertiesValidator(MqttV5Properties properties) {
@@ -64,13 +65,15 @@ public class MqttV5AutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttV5ProtocolAdapterRegistry mqttV5ProtocolAdapterRegistry(ObjectProvider<MqttV5BusinessProtocolAdapter<?>> adapters) {
+    public MqttV5ProtocolAdapterRegistry mqttV5ProtocolAdapterRegistry(
+            ObjectProvider<MqttV5BusinessProtocolAdapter<?>> adapters) {
         return new MqttV5ProtocolAdapterRegistry(adapters.orderedStream().toList());
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttV5ProtocolMessageHandlerRegistry mqttV5ProtocolMessageHandlerRegistry(ObjectProvider<MqttV5ProtocolMessageHandler<?>> handlers) {
+    public MqttV5ProtocolMessageHandlerRegistry mqttV5ProtocolMessageHandlerRegistry(
+            ObjectProvider<MqttV5ProtocolMessageHandler<?>> handlers) {
         return new MqttV5ProtocolMessageHandlerRegistry(handlers.orderedStream().toList());
     }
 
@@ -83,9 +86,8 @@ public class MqttV5AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public MqttV5InboundDispatchService mqttV5InboundDispatchService(MqttV5ProtocolAdapterRegistry adapterRegistry,
-                                                                           MqttV5ProtocolMessageHandlerRegistry handlerRegistry,
-                                                                           ObjectProvider<MqttV5InboundInterceptor> interceptors,
-                                                                           MqttV5InboundFailureHandler failureHandler) {
+            MqttV5ProtocolMessageHandlerRegistry handlerRegistry, ObjectProvider<MqttV5InboundInterceptor> interceptors,
+            MqttV5InboundFailureHandler failureHandler) {
         List<MqttV5InboundInterceptor> interceptorList = new ArrayList<>(interceptors.orderedStream().toList());
         return new MqttV5InboundDispatchService(adapterRegistry, handlerRegistry, interceptorList, failureHandler);
     }
@@ -93,14 +95,15 @@ public class MqttV5AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public MqttV5RawClient mqttV5RawClient(MqttV5Properties properties,
-                                    MqttV5InboundDispatchService inboundDispatchService,
-                                    MqttExceptionTranslator exceptionTranslator) throws Exception {
+            MqttV5InboundDispatchService inboundDispatchService, MqttExceptionTranslator exceptionTranslator)
+            throws Exception {
         return new MqttV5PahoRawClient(properties, inboundDispatchService, exceptionTranslator);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public MqttV5ProtocolGateway mqttV5ProtocolGateway(MqttV5ProtocolAdapterRegistry adapterRegistry, MqttV5RawClient rawClient) {
+    public MqttV5ProtocolGateway mqttV5ProtocolGateway(MqttV5ProtocolAdapterRegistry adapterRegistry,
+            MqttV5RawClient rawClient) {
         return new MqttV5ProtocolGateway(adapterRegistry, rawClient);
     }
 
@@ -109,4 +112,5 @@ public class MqttV5AutoConfiguration {
     public MqttV5TransportLifecycle mqttV5TransportLifecycle(MqttV5RawClient rawClient, MqttV5Properties properties) {
         return new MqttV5TransportLifecycle(rawClient, properties);
     }
+
 }

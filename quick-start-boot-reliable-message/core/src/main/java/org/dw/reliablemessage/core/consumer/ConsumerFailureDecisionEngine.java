@@ -10,9 +10,8 @@ import org.dw.reliablemessage.api.listener.ConsumerRetryOptions;
  */
 class ConsumerFailureDecisionEngine {
 
-    ConsumerFailureDecision decide(ConsumerFailurePolicy failurePolicy,
-                                   ConsumerRetryOptions retryOptions,
-                                   int currentAttempt) {
+    ConsumerFailureDecision decide(ConsumerFailurePolicy failurePolicy, ConsumerRetryOptions retryOptions,
+            int currentAttempt) {
         ConsumerFailurePolicy policy = failurePolicy == null ? ConsumerFailurePolicy.BLOCK : failurePolicy;
         ConsumerRetryOptions options = retryOptions == null ? ConsumerRetryOptions.defaults() : retryOptions;
         if (policy == ConsumerFailurePolicy.RETRY_THEN_BLOCK || policy == ConsumerFailurePolicy.RETRY_THEN_PARK) {
@@ -20,8 +19,7 @@ class ConsumerFailureDecisionEngine {
                 int nextAttempt = currentAttempt + 1;
                 return ConsumerFailureDecision.scheduleRetry(nextAttempt, calculateBackoff(options, nextAttempt));
             }
-            return policy == ConsumerFailurePolicy.RETRY_THEN_BLOCK
-                    ? ConsumerFailureDecision.block()
+            return policy == ConsumerFailurePolicy.RETRY_THEN_BLOCK ? ConsumerFailureDecision.block()
                     : ConsumerFailureDecision.parkAndAdvance();
         }
         if (policy == ConsumerFailurePolicy.PARK_AND_ADVANCE) {
@@ -36,4 +34,5 @@ class ConsumerFailureDecisionEngine {
         long cappedMillis = Math.min(calculatedMillis, options.maxBackoff().toMillis());
         return Duration.ofMillis(Math.max(1L, cappedMillis));
     }
+
 }

@@ -18,13 +18,14 @@ import quick.start.boot.json.api.exception.JsonSerializeException;
 /**
  * 默认 JSON 能力实现。
  * <p>
- * 这里统一把 Jackson 抛出的底层异常包装成模块自己的异常模型，
- * 这样上层调用方只需要理解 `JsonSerializeException`、`JsonDeserializeException`
- * 和 `JsonConvertException` 等统一语义，而不必直接耦合 Jackson 异常层次。
+ * 这里统一把 Jackson 抛出的底层异常包装成模块自己的异常模型， 这样上层调用方只需要理解
+ * `JsonSerializeException`、`JsonDeserializeException` 和 `JsonConvertException`
+ * 等统一语义，而不必直接耦合 Jackson 异常层次。
  */
 public class DefaultJsonOperations implements JsonOperations {
 
     private final ObjectMapper mapper;
+
     private final ObjectWriter writer;
 
     public DefaultJsonOperations(ObjectMapper mapper) {
@@ -40,7 +41,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return writer.writeValueAsString(value);
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new JsonSerializeException("对象序列化为 JSON 字符串失败", exception);
         }
     }
@@ -52,7 +54,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return writer.writeValueAsBytes(value);
-        } catch (Exception exception) {
+        }
+        catch (Exception exception) {
             throw new JsonSerializeException("对象序列化为 JSON 字节数组失败", exception);
         }
     }
@@ -65,7 +68,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return mapper.readValue(content, type);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new JsonDeserializeException("JSON 字符串反序列化失败", exception);
         }
     }
@@ -77,7 +81,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return readerFor(typeReference).readValue(content);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new JsonDeserializeException("JSON 字符串反序列化复杂泛型失败", exception);
         }
     }
@@ -89,7 +94,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return mapper.readValue(bytes, type);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new JsonDeserializeException("JSON 字节数组反序列化失败", exception);
         }
     }
@@ -101,7 +107,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return readerFor(typeReference).readValue(bytes);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new JsonDeserializeException("JSON 字节数组反序列化复杂泛型失败", exception);
         }
     }
@@ -113,7 +120,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return mapper.convertValue(source, type);
-        } catch (IllegalArgumentException exception) {
+        }
+        catch (IllegalArgumentException exception) {
             throw new JsonConvertException("对象转换失败", exception);
         }
     }
@@ -126,7 +134,8 @@ public class DefaultJsonOperations implements JsonOperations {
         try {
             JavaType javaType = mapper.getTypeFactory().constructType(typeReference);
             return mapper.convertValue(source, javaType);
-        } catch (IllegalArgumentException exception) {
+        }
+        catch (IllegalArgumentException exception) {
             throw new JsonConvertException("对象转换复杂泛型失败", exception);
         }
     }
@@ -138,7 +147,8 @@ public class DefaultJsonOperations implements JsonOperations {
         }
         try {
             return mapper.readTree(content);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             throw new JsonDeserializeException("读取 JSON 树模型失败", exception);
         }
     }
@@ -170,4 +180,5 @@ public class DefaultJsonOperations implements JsonOperations {
         // 复杂泛型统一转成 JavaType 后再创建 reader，避免每个入口重复写类型工厂逻辑。
         return mapper.readerFor(mapper.getTypeFactory().constructType(typeReference));
     }
+
 }

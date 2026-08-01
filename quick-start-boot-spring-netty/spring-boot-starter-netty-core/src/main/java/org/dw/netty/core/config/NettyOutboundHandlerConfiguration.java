@@ -57,10 +57,11 @@ public class NettyOutboundHandlerConfiguration {
     @ConditionalOnBean(NettyRuntimeMetricsRecorder.class)
     @ConditionalOnMissingBean(OutboundWriteMetricsHandler.class)
     @ConditionalOnProperty(name = "netty.metrics.enabled", havingValue = "true", matchIfMissing = true)
-    public OutboundWriteMetricsHandler outboundWriteMetricsHandler(NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public OutboundWriteMetricsHandler outboundWriteMetricsHandler(
+            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new OutboundWriteMetricsHandler(nettyRuntimeMetricsRecorder);
     }
-    
+
     /**
      * 创建出站消息拦截器处理器
      * <p>
@@ -71,7 +72,9 @@ public class NettyOutboundHandlerConfiguration {
     @ConditionalOnMissingBean(OutboundMessageInterceptorHandler.class)
     @ConditionalOnBean(OutboundMessageInterceptor.class)
     @ConditionalOnProperty(name = "netty.outbound.interceptor.enabled", havingValue = "true", matchIfMissing = true)
-    public OutboundMessageInterceptorHandler outboundMessageInterceptorHandler(List<OutboundMessageInterceptor<?>> interceptors) {
+    public OutboundMessageInterceptorHandler outboundMessageInterceptorHandler(
+            List<OutboundMessageInterceptor<?>> interceptors) {
         return new OutboundMessageInterceptorHandler(interceptors);
     }
-} 
+
+}

@@ -12,4 +12,5 @@ public class ReliableMessageConsumerSampleApplication {
     public static void main(String[] args) {
         SpringApplication.run(ReliableMessageConsumerSampleApplication.class, args);
     }
+
 }

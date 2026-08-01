@@ -48,15 +48,13 @@ class RabbitmqTransportHookTest {
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
-        RabbitmqProducerMessageHook hook = (message, source) -> message.getMessageProperties().setHeader("x-custom", "yes");
-        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(
-                rabbitTemplate,
-                digestGenerator,
-                List.of(hook),
-                ReliableMessageTraceContextBridge.NO_OP
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid",
-                "TYPE", "DEFAULT", "key-a", "payload");
+        RabbitmqProducerMessageHook hook = (message, source) -> message.getMessageProperties()
+            .setHeader("x-custom", "yes");
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
+                List.of(hook), ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key-a",
+                "payload");
         message.setDigest("digest-a");
 
         sender.send(message);
@@ -71,20 +69,18 @@ class RabbitmqTransportHookTest {
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
-        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(
-                rabbitTemplate,
-                digestGenerator,
-                List.of(),
-                ReliableMessageTraceContextBridge.NO_OP
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid",
-                "TYPE", "DEFAULT", "key-a", "payload");
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
+                List.of(), ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key-a",
+                "payload");
         message.setDigest("digest-a");
 
         RabbitmqSendContextHolder.set(new RabbitmqSendContextHolder.RabbitmqSendContext(Map.of("x-spec", "header")));
         try {
             sender.send(message);
-        } finally {
+        }
+        finally {
             RabbitmqSendContextHolder.clear();
         }
 
@@ -101,23 +97,21 @@ class RabbitmqTransportHookTest {
         ReliableMessageTraceContextBridge traceContextBridge = new ReliableMessageTraceContextBridge() {
             @Override
             public Map<String, String> captureCurrentContext() {
-                return Map.of(
-                        ReliableMessageTraceLogKeys.TRACE_PARENT, "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
-                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rabbit"
-                );
+                return Map.of(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                        "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01",
+                        ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rabbit");
             }
         };
-        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(
-                rabbitTemplate,
-                digestGenerator,
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
                 List.of((amqpMessage, source) -> {
-                    amqpMessage.getMessageProperties().setHeader(ReliableMessageAttributeKeys.DIGEST.name(), "tampered");
-                    amqpMessage.getMessageProperties().setHeader(ReliableMessageTraceLogKeys.TRACE_PARENT, "tampered-trace");
-                }),
-                traceContextBridge
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid",
-                "TYPE", "DEFAULT", "key-a", "payload");
+                    amqpMessage.getMessageProperties()
+                        .setHeader(ReliableMessageAttributeKeys.DIGEST.name(), "tampered");
+                    amqpMessage.getMessageProperties()
+                        .setHeader(ReliableMessageTraceLogKeys.TRACE_PARENT, "tampered-trace");
+                }), traceContextBridge);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key-a",
+                "payload");
         message.setDigest("digest-a");
 
         sender.send(message);
@@ -125,10 +119,10 @@ class RabbitmqTransportHookTest {
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
         verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture());
         assertThat(messageCaptor.getValue().getMessageProperties().getHeaders())
-                .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-a")
-                .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
-                        "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
-                .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rabbit");
+            .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-a")
+            .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
+                    "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
+            .containsEntry(ReliableMessageTraceLogKeys.TRACE_STATE, "vendor=rabbit");
     }
 
     @Test
@@ -136,77 +130,72 @@ class RabbitmqTransportHookTest {
         RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
-        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(
-                rabbitTemplate,
-                digestGenerator,
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
                 List.of((amqpMessage, source) -> amqpMessage.getMessageProperties().setHeader("ignored", "x")),
-                ReliableMessageTraceContextBridge.NO_OP
-        );
-        ReliableMessage<String> message = ReliableMessage.of("rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid",
-                "TYPE", "DEFAULT", "key-a", "payload");
+                ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key-a",
+                "payload");
         message.setDigest("digest-a");
 
-        Message mutatingMessage = new Message("tampered".getBytes(StandardCharsets.UTF_8), new org.springframework.amqp.core.MessageProperties());
+        Message mutatingMessage = new Message("tampered".getBytes(StandardCharsets.UTF_8),
+                new org.springframework.amqp.core.MessageProperties());
         RabbitmqProducerMessageHook badHook = (amqpMessage, source) -> {
             org.springframework.test.util.ReflectionTestUtils.setField(amqpMessage, "body", mutatingMessage.getBody());
         };
-        RabbitmqMessageTransportSender badSender = new RabbitmqMessageTransportSender(
-                rabbitTemplate, digestGenerator, List.of(badHook), ReliableMessageTraceContextBridge.NO_OP);
+        RabbitmqMessageTransportSender badSender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
+                List.of(badHook), ReliableMessageTraceContextBridge.NO_OP);
 
-        assertThatThrownBy(() -> badSender.send(message))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("payload");
+        assertThatThrownBy(() -> badSender.send(message)).isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("payload");
     }
 
     @Test
     void shouldApplyConsumerContainerCustomizer() {
         ConnectionFactory connectionFactory = mock(ConnectionFactory.class);
-        RabbitmqConsumerContainerHook hook = (container, definition) -> container.setBeanName("custom-" + definition.getId());
-        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory, List.of(hook));
+        RabbitmqConsumerContainerHook hook = (container, definition) -> container
+            .setBeanName("custom-" + definition.getId());
+        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory,
+                List.of(hook));
         ListenerDefinition definition = ListenerDefinition.forHandler("handler", String.class)
-                .id("listener-a")
-                .topic("rabbitmq://destination?queue=order.queue")
-                .group("order.queue")
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(5))
-                .build();
+            .id("listener-a")
+            .topic("rabbitmq://destination?queue=order.queue")
+            .group("order.queue")
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(5))
+            .build();
         ListenerRegistry registry = new ListenerRegistry(List.of(new RegisteredListener(definition, msg -> {
         })));
 
-        List<org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle> handles = binder.bind(
-                registry,
-                mock(MessageTransportBatchListener.class),
-                mock(TransportConsumerRebalanceListener.class)
-        );
+        List<org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle> handles = binder.bind(registry,
+                mock(MessageTransportBatchListener.class), mock(TransportConsumerRebalanceListener.class));
 
         assertThat(handles).hasSize(1);
         Object container = org.springframework.test.util.ReflectionTestUtils.getField(handles.get(0), "container");
         assertThat(container).isInstanceOf(SimpleMessageListenerContainer.class);
         assertThat(org.springframework.test.util.ReflectionTestUtils.getField(container, "beanName"))
-                .isEqualTo("custom-listener-a");
+            .isEqualTo("custom-listener-a");
     }
 
     @Test
     void shouldAcknowledgeRabbitmqMessagesWithoutBrokerDeadLetterNackByDefault() throws Exception {
         ConnectionFactory connectionFactory = mock(ConnectionFactory.class);
-        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory, List.of());
+        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory,
+                List.of());
         ListenerDefinition definition = ListenerDefinition.forHandler("handler", String.class)
-                .id("listener-a")
-                .topic("rabbitmq://destination?queue=order.queue")
-                .group("order.queue")
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(5))
-                .build();
+            .id("listener-a")
+            .topic("rabbitmq://destination?queue=order.queue")
+            .group("order.queue")
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(5))
+            .build();
         ListenerRegistry registry = new ListenerRegistry(List.of(new RegisteredListener(definition, msg -> {
         })));
         MessageTransportBatchListener batchListener = mock(MessageTransportBatchListener.class);
-        List<org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle> handles = binder.bind(
-                registry,
-                batchListener,
-                mock(TransportConsumerRebalanceListener.class)
-        );
-        SimpleMessageListenerContainer container = (SimpleMessageListenerContainer)
-                org.springframework.test.util.ReflectionTestUtils.getField(handles.get(0), "container");
+        List<org.dw.reliablemessage.core.transport.MessageTransportConsumerHandle> handles = binder.bind(registry,
+                batchListener, mock(TransportConsumerRebalanceListener.class));
+        SimpleMessageListenerContainer container = (SimpleMessageListenerContainer) org.springframework.test.util.ReflectionTestUtils
+            .getField(handles.get(0), "container");
         ChannelAwareMessageListener listener = (ChannelAwareMessageListener) container.getMessageListener();
         MessageProperties properties = new MessageProperties();
         properties.setDeliveryTag(7L);
@@ -230,22 +219,22 @@ class RabbitmqTransportHookTest {
             container.setMaxConcurrentConsumers(2);
             container.setConcurrentConsumers(2);
         };
-        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory, List.of(hook));
+        RabbitmqMessageTransportConsumerBinder binder = new RabbitmqMessageTransportConsumerBinder(connectionFactory,
+                List.of(hook));
         ListenerDefinition definition = ListenerDefinition.forHandler("handler", String.class)
-                .id("listener-a")
-                .topic("rabbitmq://destination?queue=order.queue")
-                .group("order.queue")
-                .concurrency(1)
-                .timeout(Duration.ofSeconds(5))
-                .build();
+            .id("listener-a")
+            .topic("rabbitmq://destination?queue=order.queue")
+            .group("order.queue")
+            .concurrency(1)
+            .timeout(Duration.ofSeconds(5))
+            .build();
         ListenerRegistry registry = new ListenerRegistry(List.of(new RegisteredListener(definition, msg -> {
         })));
 
-        assertThatThrownBy(() -> binder.bind(
-                registry,
-                mock(MessageTransportBatchListener.class),
-                mock(TransportConsumerRebalanceListener.class)
-        )).isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("concurrency");
+        assertThatThrownBy(() -> binder.bind(registry, mock(MessageTransportBatchListener.class),
+                mock(TransportConsumerRebalanceListener.class)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("concurrency");
     }
+
 }

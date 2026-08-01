@@ -12,6 +12,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 public class DefaultRabbitmqNativeAccess implements RabbitmqNativeAccess {
 
     private final RabbitTemplate rabbitTemplate;
+
     private final ConnectionFactory connectionFactory;
 
     public DefaultRabbitmqNativeAccess(RabbitTemplate rabbitTemplate, ConnectionFactory connectionFactory) {
@@ -28,4 +29,5 @@ public class DefaultRabbitmqNativeAccess implements RabbitmqNativeAccess {
     public Optional<ConnectionFactory> connectionFactory() {
         return Optional.ofNullable(connectionFactory);
     }
+
 }

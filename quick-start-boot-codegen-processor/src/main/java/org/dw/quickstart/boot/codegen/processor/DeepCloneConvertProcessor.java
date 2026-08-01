@@ -71,22 +71,23 @@ public class DeepCloneConvertProcessor extends CodegenProcessorSupport {
         }
 
         AnnotationSpec mapperAnnotation = AnnotationSpec.builder(ClassName.get("org.mapstruct", "Mapper"))
-                .addMember("componentModel", "$S", "spring")
-                .addMember("mappingControl", "$T.class", ClassName.get("org.mapstruct.control", "DeepClone"))
-                .build();
+            .addMember("componentModel", "$S", "spring")
+            .addMember("mappingControl", "$T.class", ClassName.get("org.mapstruct.control", "DeepClone"))
+            .build();
         MethodSpec cloneMethod = MethodSpec.methodBuilder("deepClone")
-                .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
-                .returns(TypeName.get(sourceElement.asType()))
-                .addParameter(TypeName.get(sourceElement.asType()), "source")
-                .build();
+            .addModifiers(Modifier.PUBLIC, Modifier.ABSTRACT)
+            .returns(TypeName.get(sourceElement.asType()))
+            .addParameter(TypeName.get(sourceElement.asType()), "source")
+            .build();
         TypeSpec mapperType = TypeSpec.interfaceBuilder(mapperName)
-                .addModifiers(Modifier.PUBLIC)
-                .addAnnotation(mapperAnnotation)
-                .addMethod(cloneMethod)
-                .build();
+            .addModifiers(Modifier.PUBLIC)
+            .addAnnotation(mapperAnnotation)
+            .addMethod(cloneMethod)
+            .build();
         JavaFile javaFile = JavaFile.builder(generatedPackage(sourceElement), mapperType)
-                .skipJavaLangImports(true)
-                .build();
+            .skipJavaLangImports(true)
+            .build();
         writeJavaFile(markerElement, javaFile, "生成 MapStruct 深拷贝转换器失败");
     }
+
 }

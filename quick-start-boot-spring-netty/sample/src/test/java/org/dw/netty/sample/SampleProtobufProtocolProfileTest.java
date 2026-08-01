@@ -21,14 +21,9 @@ import org.springframework.test.context.ActiveProfiles;
  * <p>
  * 验证 `protobuf` profile 下，PB 魔数长度帧可以解出 MessageEnvelope，并映射为统一 HeartbeatMessage。
  */
-@SpringBootTest(properties = {
-        "server.port=0",
-        "netty.server.port=9494",
-        "netty.metrics.enabled=false",
-        "netty.health-check-enabled=false",
-        "netty.connection.mode=SIMPLE",
-        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2"
-})
+@SpringBootTest(properties = { "server.port=0", "netty.server.port=9494", "netty.metrics.enabled=false",
+        "netty.health-check-enabled=false", "netty.connection.mode=SIMPLE",
+        "spring.autoconfigure.exclude=org.redisson.spring.starter.RedissonAutoConfigurationV2" })
 @ActiveProfiles("protobuf")
 class SampleProtobufProtocolProfileTest {
 
@@ -45,18 +40,18 @@ class SampleProtobufProtocolProfileTest {
     @Test
     void shouldHandleProtobufProtocolMessageThroughPublicMapper() throws Exception {
         MessageProto.MessageEnvelope envelope = MessageProto.MessageEnvelope.newBuilder()
-                .setId("pb-sample-1")
-                .setTraceId("trace-pb-sample-1")
-                .setTimestamp(System.currentTimeMillis())
-                .setHeartbeat(MessageProto.Heartbeat.newBuilder()
-                        .setClientId("client-protobuf")
-                        .setVersion("1.0.0")
-                        .setStatus("alive")
-                        .build())
-                .build();
+            .setId("pb-sample-1")
+            .setTraceId("trace-pb-sample-1")
+            .setTimestamp(System.currentTimeMillis())
+            .setHeartbeat(MessageProto.Heartbeat.newBuilder()
+                .setClientId("client-protobuf")
+                .setVersion("1.0.0")
+                .setStatus("alive")
+                .build())
+            .build();
 
         try (Socket socket = new Socket("localhost", SAMPLE_PROTOBUF_PORT);
-             OutputStream outputStream = socket.getOutputStream()) {
+                OutputStream outputStream = socket.getOutputStream()) {
             outputStream.write(protobufFrame(envelope.toByteArray()));
             outputStream.flush();
         }
@@ -82,4 +77,5 @@ class SampleProtobufProtocolProfileTest {
         buffer.put(payload);
         return buffer.array();
     }
+
 }

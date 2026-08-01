@@ -15,12 +15,13 @@ import org.springframework.kafka.core.ProducerFactory;
 public class DefaultKafkaNativeAccess implements KafkaNativeAccess {
 
     private final KafkaTemplate<String, String> kafkaTemplate;
+
     private final ProducerFactory<String, String> producerFactory;
+
     private final ConsumerFactory<String, String> consumerFactory;
 
     public DefaultKafkaNativeAccess(KafkaTemplate<String, String> kafkaTemplate,
-                                    ProducerFactory<String, String> producerFactory,
-                                    ConsumerFactory<String, String> consumerFactory) {
+            ProducerFactory<String, String> producerFactory, ConsumerFactory<String, String> consumerFactory) {
         this.kafkaTemplate = kafkaTemplate;
         this.producerFactory = producerFactory;
         this.consumerFactory = consumerFactory;
@@ -40,4 +41,5 @@ public class DefaultKafkaNativeAccess implements KafkaNativeAccess {
     public Optional<ConsumerFactory<String, String>> consumerFactory() {
         return Optional.ofNullable(consumerFactory);
     }
+
 }

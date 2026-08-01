@@ -27,18 +27,18 @@ class DefaultKafkaReliableMessageOperationsTest {
     void shouldDelegateSyncSendToReliableMessageGateway() {
         ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
         when(gateway.sendSync(any(ReliableMessage.class), any(Duration.class)))
-                .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
+            .thenReturn(ReliableMessageSendResult.success("digest", 0, 1L));
         DefaultKafkaReliableMessageOperations operations = new DefaultKafkaReliableMessageOperations(gateway);
 
         operations.sendSync(KafkaPublishSpec.<String>builder()
-                .topic("topic-a")
-                .type("ORDER_PAID")
-                .subtype("EXPERT")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .sourceSystem("test")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .topic("topic-a")
+            .type("ORDER_PAID")
+            .subtype("EXPERT")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .sourceSystem("test")
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<ReliableMessage<String>> messageCaptor = ArgumentCaptor.forClass(ReliableMessage.class);
@@ -63,14 +63,14 @@ class DefaultKafkaReliableMessageOperationsTest {
         DefaultKafkaReliableMessageOperations operations = new DefaultKafkaReliableMessageOperations(gateway);
 
         operations.sendSync(KafkaPublishSpec.<String>builder()
-                .topic("topic-a")
-                .type("ORDER_PAID")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .partition(2)
-                .header("x-demo", "header")
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .topic("topic-a")
+            .type("ORDER_PAID")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .partition(2)
+            .header("x-demo", "header")
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         assertThat(KafkaSendContextHolder.get()).isNull();
     }
@@ -88,13 +88,13 @@ class DefaultKafkaReliableMessageOperationsTest {
         DefaultKafkaReliableMessageOperations operations = new DefaultKafkaReliableMessageOperations(gateway);
 
         operations.sendSync(KafkaPublishSpec.<String>builder()
-                .topic("topic-a")
-                .type("ORDER_PAID")
-                .messageKey("ORD-1")
-                .payload("payload")
-                .headers(java.util.Map.of("x-a", "1", "x-b", "2"))
-                .timeout(Duration.ofSeconds(3))
-                .build());
+            .topic("topic-a")
+            .type("ORDER_PAID")
+            .messageKey("ORD-1")
+            .payload("payload")
+            .headers(java.util.Map.of("x-a", "1", "x-b", "2"))
+            .timeout(Duration.ofSeconds(3))
+            .build());
 
         assertThat(KafkaSendContextHolder.get()).isNull();
     }
@@ -103,16 +103,17 @@ class DefaultKafkaReliableMessageOperationsTest {
     void shouldDelegateAsyncSendToReliableMessageGateway() {
         ReliableMessageGateway gateway = mock(ReliableMessageGateway.class);
         when(gateway.sendAsync(any(ReliableMessage.class)))
-                .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", 0, 1L)));
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success("digest", 0, 1L)));
         DefaultKafkaReliableMessageOperations operations = new DefaultKafkaReliableMessageOperations(gateway);
 
         operations.sendAsync(KafkaPublishSpec.<String>builder()
-                .topic("topic-b")
-                .type("INVENTORY_SYNC")
-                .messageKey("ORD-2")
-                .payload("payload")
-                .build());
+            .topic("topic-b")
+            .type("INVENTORY_SYNC")
+            .messageKey("ORD-2")
+            .payload("payload")
+            .build());
 
         verify(gateway).sendAsync(any(ReliableMessage.class));
     }
+
 }

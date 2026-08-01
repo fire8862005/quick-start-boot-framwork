@@ -17,8 +17,8 @@ import org.springframework.context.annotation.Configuration;
 class QuickCacheStarterSmokeTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-            .withUserConfiguration(SmokeConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(SmokeConfiguration.class);
 
     @Test
     void shouldCacheAnnotatedMethodResult() {
@@ -38,10 +38,12 @@ class QuickCacheStarterSmokeTest {
         DemoService demoService() {
             return new DemoService();
         }
+
     }
 
     @QuickCacheConfig(cacheName = "user")
     static class DemoService {
+
         private final AtomicInteger counter = new AtomicInteger();
 
         @QuickCacheable(key = "#id")
@@ -53,5 +55,7 @@ class QuickCacheStarterSmokeTest {
         int invocationCount() {
             return counter.get();
         }
+
     }
+
 }

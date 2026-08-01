@@ -6,4 +6,5 @@ package quick.start.boot.masking.api;
 public interface MaskingEngine {
 
     String mask(MaskingRequest request);
+
 }

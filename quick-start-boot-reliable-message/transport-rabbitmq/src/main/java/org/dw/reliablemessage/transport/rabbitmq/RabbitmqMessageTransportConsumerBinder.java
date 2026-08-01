@@ -33,10 +33,11 @@ import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
 public class RabbitmqMessageTransportConsumerBinder implements MessageTransportConsumerBinder {
 
     private final ConnectionFactory connectionFactory;
+
     private final List<RabbitmqConsumerContainerHook> hooks;
 
     public RabbitmqMessageTransportConsumerBinder(ConnectionFactory connectionFactory,
-                                                  List<RabbitmqConsumerContainerHook> hooks) {
+            List<RabbitmqConsumerContainerHook> hooks) {
         this.connectionFactory = connectionFactory;
         this.hooks = hooks;
     }
@@ -48,8 +49,7 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
 
     @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
-                                                     MessageTransportBatchListener batchListener,
-                                                     TransportConsumerRebalanceListener rebalanceListener) {
+            MessageTransportBatchListener batchListener, TransportConsumerRebalanceListener rebalanceListener) {
         List<MessageTransportConsumerHandle> handles = new ArrayList<>();
         for (RegisteredListener listener : registry.listeners()) {
             handles.add(new RabbitmqMessageTransportConsumerHandle(createContainer(listener, batchListener)));
@@ -58,8 +58,9 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
     }
 
     private SimpleMessageListenerContainer createContainer(RegisteredListener registeredListener,
-                                                           MessageTransportBatchListener batchListener) {
-        RabbitmqDestination destination = RabbitmqDestination.parse(registeredListener.definition().getTopic()).requireConsumerDestination();
+            MessageTransportBatchListener batchListener) {
+        RabbitmqDestination destination = RabbitmqDestination.parse(registeredListener.definition().getTopic())
+            .requireConsumerDestination();
         SimpleMessageListenerContainer container = new SimpleMessageListenerContainer(connectionFactory);
         container.setQueueNames(destination.queue());
         container.setConcurrentConsumers(Math.max(1, registeredListener.definition().getConcurrency()));
@@ -67,13 +68,9 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         container.setAcknowledgeMode(AcknowledgeMode.MANUAL);
         container.setPrefetchCount(1);
         container.setConsumerTagStrategy(queue -> "reliable-message-" + registeredListener.definition().getId());
-        container.setMessageListener((ChannelAwareMessageListener) (message, channel) -> batchListener.onBatch(
-                registeredListener,
-                new TransportMessageBatch(
-                        List.of(mapRecord(registeredListener, message)),
-                        new RabbitmqTransportAcknowledgment(channel, message.getMessageProperties().getDeliveryTag())
-                )
-        ));
+        container.setMessageListener((ChannelAwareMessageListener) (message, channel) -> batchListener
+            .onBatch(registeredListener, new TransportMessageBatch(List.of(mapRecord(registeredListener, message)),
+                    new RabbitmqTransportAcknowledgment(channel, message.getMessageProperties().getDeliveryTag()))));
         container.setBeanName("reliableMessageRabbitContainer-" + registeredListener.definition().getId());
         for (RabbitmqConsumerContainerHook hook : hooks) {
             hook.customize(container, registeredListener.definition());
@@ -82,20 +79,15 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         return container;
     }
 
-    private void validateContainerInvariants(SimpleMessageListenerContainer container,
-                                             String queue,
-                                             int concurrency) {
+    private void validateContainerInvariants(SimpleMessageListenerContainer container, String queue, int concurrency) {
         int expectedConcurrency = Math.max(1, concurrency);
-        if (container.getQueueNames() == null
-                || container.getQueueNames().length != 1
+        if (container.getQueueNames() == null || container.getQueueNames().length != 1
                 || !queue.equals(container.getQueueNames()[0])) {
             throw new IllegalStateException("RabbitmqConsumerContainerHook 不允许修改 queue");
         }
         Integer concurrentConsumers = readContainerConcurrency(container, "concurrentConsumers");
         Integer maxConcurrentConsumers = readContainerConcurrency(container, "maxConcurrentConsumers");
-        if (concurrentConsumers == null
-                || concurrentConsumers != expectedConcurrency
-                || maxConcurrentConsumers == null
+        if (concurrentConsumers == null || concurrentConsumers != expectedConcurrency || maxConcurrentConsumers == null
                 || maxConcurrentConsumers != expectedConcurrency) {
             throw new IllegalStateException("RabbitmqConsumerContainerHook 不允许修改 concurrency");
         }
@@ -107,14 +99,14 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         }
     }
 
-    private Integer readContainerConcurrency(SimpleMessageListenerContainer container,
-                                             String fieldName) {
+    private Integer readContainerConcurrency(SimpleMessageListenerContainer container, String fieldName) {
         try {
             Field field = SimpleMessageListenerContainer.class.getDeclaredField(fieldName);
             field.setAccessible(true);
             Object value = field.get(container);
             return value instanceof Integer integer ? integer : null;
-        } catch (ReflectiveOperationException exception) {
+        }
+        catch (ReflectiveOperationException exception) {
             return null;
         }
     }
@@ -129,14 +121,9 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
                 attributes.put(key, String.valueOf(value));
             });
         }
-        return new TransportMessageRecord(
-                registeredListener.definition().getTopic(),
-                0,
-                message.getMessageProperties().getDeliveryTag(),
-                null,
-                new String(message.getBody(), StandardCharsets.UTF_8),
-                attributes
-        );
+        return new TransportMessageRecord(registeredListener.definition().getTopic(), 0,
+                message.getMessageProperties().getDeliveryTag(), null,
+                new String(message.getBody(), StandardCharsets.UTF_8), attributes);
     }
 
     private static final class RabbitmqMessageTransportConsumerHandle implements MessageTransportConsumerHandle {
@@ -161,11 +148,13 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         public boolean isRunning() {
             return container.isRunning();
         }
+
     }
 
     private static final class RabbitmqTransportAcknowledgment implements TransportAcknowledgment {
 
         private final Channel channel;
+
         private final long deliveryTag;
 
         private RabbitmqTransportAcknowledgment(Channel channel, long deliveryTag) {
@@ -181,9 +170,12 @@ public class RabbitmqMessageTransportConsumerBinder implements MessageTransportC
         private void doAcknowledge() {
             try {
                 channel.basicAck(deliveryTag, false);
-            } catch (Exception exception) {
+            }
+            catch (Exception exception) {
                 throw new IllegalStateException("RabbitMQ acknowledge 失败", exception);
             }
         }
+
     }
+
 }

@@ -30,4 +30,5 @@ public class InventoryNotifyHandler implements ReliableMessageHandler<InventoryN
      */
     public record InventoryNotifyPayload(String orderNo, String content) {
     }
+
 }

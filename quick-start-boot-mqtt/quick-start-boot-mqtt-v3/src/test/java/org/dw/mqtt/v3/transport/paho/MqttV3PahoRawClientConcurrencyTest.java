@@ -40,11 +40,11 @@ class MqttV3PahoRawClientConcurrencyTest {
         when(outboundClient.publish(anyString(), any(MqttMessage.class))).thenReturn(publishToken);
         when(publishToken.getMessageId()).thenReturn(7);
 
-        MqttV3PahoRawClient client = new MqttV3PahoRawClient(outboundOnlyProperties(), null, null,
-                null, outboundClient, new MqttConnectOptions(), new MqttConnectOptions());
+        MqttV3PahoRawClient client = new MqttV3PahoRawClient(outboundOnlyProperties(), null, null, null, outboundClient,
+                new MqttConnectOptions(), new MqttConnectOptions());
 
         runConcurrently(() -> {
-            client.publish(new MqttV3OutboundEnvelope("devices/1/down", new byte[]{1}, 1, false));
+            client.publish(new MqttV3OutboundEnvelope("devices/1/down", new byte[] { 1 }, 1, false));
             return null;
         });
 
@@ -64,8 +64,8 @@ class MqttV3PahoRawClientConcurrencyTest {
         });
         when(inboundClient.subscribe(any(String[].class), any(int[].class))).thenReturn(token);
 
-        MqttV3PahoRawClient client = new MqttV3PahoRawClient(inboundOnlyProperties(), null, null,
-                inboundClient, null, new MqttConnectOptions(), new MqttConnectOptions());
+        MqttV3PahoRawClient client = new MqttV3PahoRawClient(inboundOnlyProperties(), null, null, inboundClient, null,
+                new MqttConnectOptions(), new MqttConnectOptions());
 
         runConcurrently(() -> {
             client.subscribe(List.of(new MqttV3Subscription("devices/+/up", 1)));
@@ -87,8 +87,8 @@ class MqttV3PahoRawClientConcurrencyTest {
             return token;
         });
 
-        MqttV3PahoRawClient client = new MqttV3PahoRawClient(outboundOnlyProperties(), null, null,
-                null, outboundClient, new MqttConnectOptions(), new MqttConnectOptions());
+        MqttV3PahoRawClient client = new MqttV3PahoRawClient(outboundOnlyProperties(), null, null, null, outboundClient,
+                new MqttConnectOptions(), new MqttConnectOptions());
         client.disconnect();
 
         assertThat(client.isConnected()).isFalse();
@@ -101,7 +101,8 @@ class MqttV3PahoRawClientConcurrencyTest {
             for (var future : executor.invokeAll(tasks)) {
                 future.get();
             }
-        } finally {
+        }
+        finally {
             executor.shutdownNow();
         }
     }
@@ -128,9 +129,10 @@ class MqttV3PahoRawClientConcurrencyTest {
 
     private static MqttV3Properties baseProperties() {
         MqttV3Properties properties = new MqttV3Properties();
-        properties.getConnection().setUris(new String[]{"tcp://localhost:1883"});
+        properties.getConnection().setUris(new String[] { "tcp://localhost:1883" });
         properties.getInbound().setClientId("v3-in");
         properties.getOutbound().setClientId("v3-out");
         return properties;
     }
+
 }

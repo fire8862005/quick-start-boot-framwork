@@ -14,20 +14,14 @@ public class ReliableMessageBusinessExecutor extends ThreadPoolExecutor {
 
     private final AtomicLong rejectedCount = new AtomicLong();
 
-    public ReliableMessageBusinessExecutor(int threadCount,
-                                           int queueCapacity,
-                                           java.util.concurrent.ThreadFactory threadFactory) {
-        super(
-                threadCount,
-                threadCount,
-                60L,
-                TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(Math.max(1, queueCapacity)),
-                threadFactory
-        );
+    public ReliableMessageBusinessExecutor(int threadCount, int queueCapacity,
+            java.util.concurrent.ThreadFactory threadFactory) {
+        super(threadCount, threadCount, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(Math.max(1, queueCapacity)),
+                threadFactory);
         setRejectedExecutionHandler((runnable, executor) -> {
             rejectedCount.incrementAndGet();
-            throw new java.util.concurrent.RejectedExecutionException("reliable-message-business-executor queue is full");
+            throw new java.util.concurrent.RejectedExecutionException(
+                    "reliable-message-business-executor queue is full");
         });
     }
 
@@ -38,4 +32,5 @@ public class ReliableMessageBusinessExecutor extends ThreadPoolExecutor {
     public int getQueueSize() {
         return getQueue().size();
     }
+
 }

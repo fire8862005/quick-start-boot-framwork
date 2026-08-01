@@ -19,10 +19,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class RocketmqAggregateSampleController {
 
     private final ReliableMessageGateway reliableMessageGateway;
+
     private final RocketmqAggregateSampleStateStore stateStore;
 
     public RocketmqAggregateSampleController(ReliableMessageGateway reliableMessageGateway,
-                                             RocketmqAggregateSampleStateStore stateStore) {
+            RocketmqAggregateSampleStateStore stateStore) {
         this.reliableMessageGateway = reliableMessageGateway;
         this.stateStore = stateStore;
     }
@@ -33,7 +34,8 @@ public class RocketmqAggregateSampleController {
     }
 
     @PostMapping("/send/order-paid")
-    public ReliableMessageSendResult sendOrderPaid(@RequestBody RocketmqAggregateOrderPaidListener.AggregateOrderPaidPayload payload) {
+    public ReliableMessageSendResult sendOrderPaid(
+            @RequestBody RocketmqAggregateOrderPaidListener.AggregateOrderPaidPayload payload) {
         return reliableMessageGateway.sendSync("aggregateOrderPaid", payload.orderNo(), payload);
     }
 
@@ -41,4 +43,5 @@ public class RocketmqAggregateSampleController {
     public List<String> events() {
         return stateStore.snapshot();
     }
+
 }

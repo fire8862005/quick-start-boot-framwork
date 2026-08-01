@@ -33,19 +33,23 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
     private static final Pattern PARTITION_SUFFIX = Pattern.compile(".*-partition-(\\d+)$");
 
     private final PulsarProducerFactory<String> producerFactory;
+
     private final ReliableMessageDigestGenerator digestGenerator;
+
     private final List<PulsarProducerBuilderHook> hooks;
+
     private final ConcurrentMap<String, Producer<String>> producerCache = new ConcurrentHashMap<>();
+
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
     public PulsarMessageTransportSender(PulsarProducerFactory<String> producerFactory,
-                                        ReliableMessageDigestGenerator digestGenerator,
-                                        List<PulsarProducerBuilderHook> hooks,
-                                        ReliableMessageTraceContextBridge traceContextBridge) {
+            ReliableMessageDigestGenerator digestGenerator, List<PulsarProducerBuilderHook> hooks,
+            ReliableMessageTraceContextBridge traceContextBridge) {
         this.producerFactory = producerFactory;
         this.digestGenerator = digestGenerator;
         this.hooks = hooks;
-        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP : traceContextBridge;
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
+                : traceContextBridge;
     }
 
     @Override
@@ -58,9 +62,7 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         String payload = digestGenerator.serialize(message);
         String key = message.getMessageKey() == null ? message.getHeader().messageId() : message.getMessageKey();
         Producer<String> producer = createProducer(message.getTopic());
-        TypedMessageBuilder<String> builder = producer.newMessage()
-                .key(key)
-                .value(payload);
+        TypedMessageBuilder<String> builder = producer.newMessage().key(key).value(payload);
         Map<String, String> effectiveProperties = new java.util.LinkedHashMap<>();
         if (PulsarSendContextHolder.get() != null && PulsarSendContextHolder.get().properties() != null) {
             effectiveProperties.putAll(PulsarSendContextHolder.get().properties());
@@ -70,15 +72,13 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         builder.property(ReliableMessageAttributeKeys.TYPE.name(), message.getType());
         builder.property(ReliableMessageAttributeKeys.SUBTYPE.name(), message.getSubtype());
         builder.property(ReliableMessageAttributeKeys.DIGEST.name(), message.getDigest());
-        builder.property(ReliableMessageAttributeKeys.MESSAGE_ID.name(), message.getHeader() == null ? "" : message.getHeader().messageId());
+        builder.property(ReliableMessageAttributeKeys.MESSAGE_ID.name(),
+                message.getHeader() == null ? "" : message.getHeader().messageId());
         builder.property(ReliableMessageAttributeKeys.MESSAGE_KEY.name(), key);
         return builder.sendAsync()
-                .toCompletableFuture()
-                .thenApply(messageId -> new TransportSendResult(
-                        message.getTopic(),
-                        resolvePartition(message.getTopic(), messageId),
-                        null
-                ));
+            .toCompletableFuture()
+            .thenApply(messageId -> new TransportSendResult(message.getTopic(),
+                    resolvePartition(message.getTopic(), messageId), null));
     }
 
     private Producer<String> createProducer(String topic) {
@@ -87,9 +87,9 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
 
     private Producer<String> buildProducer(String topic) {
         List<ProducerBuilderCustomizer<String>> customizers = hooks.stream()
-                .<ProducerBuilderCustomizer<String>>map(hook -> builder ->
-                        hook.customize(new DefaultPulsarProducerBuilderAccess(builder, topic)))
-                .collect(Collectors.toList());
+            .<ProducerBuilderCustomizer<String>>map(
+                    hook -> builder -> hook.customize(new DefaultPulsarProducerBuilderAccess(builder, topic)))
+            .collect(Collectors.toList());
         // Hook 允许补充横切能力，但不能改写框架已经确定的 destination。
         customizers.add(builder -> builder.topic(topic));
         return producerFactory.createProducer(Schema.STRING, topic, null, customizers);
@@ -132,7 +132,8 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         try {
             Object value = target.getClass().getMethod(methodName).invoke(target);
             return value instanceof Integer integer ? integer : null;
-        } catch (ReflectiveOperationException ignored) {
+        }
+        catch (ReflectiveOperationException ignored) {
             return null;
         }
     }
@@ -144,7 +145,8 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         try {
             Object value = target.getClass().getMethod(methodName).invoke(target);
             return value instanceof String text ? text : null;
-        } catch (ReflectiveOperationException ignored) {
+        }
+        catch (ReflectiveOperationException ignored) {
             return null;
         }
     }
@@ -154,16 +156,16 @@ public class PulsarMessageTransportSender implements MessageTransportSender, Dis
         producerCache.values().forEach(producer -> {
             try {
                 producer.close();
-            } catch (Exception ignored) {
+            }
+            catch (Exception ignored) {
                 // 销毁阶段只做资源兜底，不把关闭异常再向外传播。
             }
         });
         producerCache.clear();
     }
 
-    private record DefaultPulsarProducerBuilderAccess(
-            org.apache.pulsar.client.api.ProducerBuilder<String> builder,
-            String topic
-    ) implements PulsarProducerBuilderAccess {
+    private record DefaultPulsarProducerBuilderAccess(org.apache.pulsar.client.api.ProducerBuilder<String> builder,
+            String topic) implements PulsarProducerBuilderAccess {
     }
+
 }

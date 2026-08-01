@@ -26,4 +26,5 @@ public abstract class AbstractHttpProtocolDefinition extends AbstractProtocolDef
     public boolean shouldCloseAfterErrorWrite() {
         return true;
     }
+
 }

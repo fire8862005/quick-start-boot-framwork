@@ -49,10 +49,15 @@ public class ProtobufPayloadExtractorProcessor extends AbstractProcessor {
     private static final String GENERATED_MESSAGE_V3 = "com.google.protobuf.GeneratedMessageV3";
 
     private Types types;
+
     private Elements elements;
+
     private Filer filer;
+
     private Messager messager;
+
     private TypeMirror protobufMessageType;
+
     private final Set<String> generatedTypes = new LinkedHashSet<>();
 
     @Override
@@ -112,11 +117,12 @@ public class ProtobufPayloadExtractorProcessor extends AbstractProcessor {
     private Optional<TypeElement> readEnvelopeElement(Element markerElement) {
         for (AnnotationMirror annotationMirror : markerElement.getAnnotationMirrors()) {
             if (!GenerateProtobufPayloadExtractor.class.getCanonicalName()
-                    .equals(annotationMirror.getAnnotationType().toString())) {
+                .equals(annotationMirror.getAnnotationType().toString())) {
                 continue;
             }
-            for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry
-                    : annotationMirror.getElementValues().entrySet()) {
+            for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> entry : annotationMirror
+                .getElementValues()
+                .entrySet()) {
                 if (!entry.getKey().getSimpleName().contentEquals("value")) {
                     continue;
                 }
@@ -162,8 +168,7 @@ public class ProtobufPayloadExtractorProcessor extends AbstractProcessor {
 
     private boolean isPayloadPresenceMethod(ExecutableElement method) {
         String methodName = method.getSimpleName().toString();
-        return methodName.startsWith("has")
-                && methodName.length() > 3
+        return methodName.startsWith("has") && methodName.length() > 3
                 && method.getReturnType().getKind() == TypeKind.BOOLEAN;
     }
 
@@ -171,7 +176,8 @@ public class ProtobufPayloadExtractorProcessor extends AbstractProcessor {
         return protobufMessageType != null && types.isAssignable(typeMirror, protobufMessageType);
     }
 
-    private void generateExtractor(Element markerElement, TypeElement envelopeElement, List<PayloadField> payloadFields) {
+    private void generateExtractor(Element markerElement, TypeElement envelopeElement,
+            List<PayloadField> payloadFields) {
         String envelopePackage = elements.getPackageOf(envelopeElement).getQualifiedName().toString();
         String generatedPackage = envelopePackage + ".generated";
         String extractorName = envelopeElement.getSimpleName() + "PayloadExtractor";
@@ -182,30 +188,27 @@ public class ProtobufPayloadExtractorProcessor extends AbstractProcessor {
 
         ClassName generatedMessageClass = ClassName.get("com.google.protobuf", "GeneratedMessageV3");
         MethodSpec.Builder extractMethod = MethodSpec.methodBuilder("extract")
-                .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
-                .returns(generatedMessageClass)
-                .addParameter(TypeName.get(envelopeElement.asType()), "envelope");
+            .addModifiers(Modifier.PUBLIC, Modifier.STATIC)
+            .returns(generatedMessageClass)
+            .addParameter(TypeName.get(envelopeElement.asType()), "envelope");
         for (PayloadField payloadField : payloadFields) {
             extractMethod.beginControlFlow("if (envelope.$L())", payloadField.hasMethodName())
-                    .addStatement("return envelope.$L()", payloadField.getterMethodName())
-                    .endControlFlow();
+                .addStatement("return envelope.$L()", payloadField.getterMethodName())
+                .endControlFlow();
         }
         extractMethod.addStatement("return null");
 
         TypeSpec extractorType = TypeSpec.classBuilder(extractorName)
-                .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
-                .addMethod(MethodSpec.constructorBuilder()
-                        .addModifiers(Modifier.PRIVATE)
-                        .build())
-                .addMethod(extractMethod.build())
-                .build();
+            .addModifiers(Modifier.PUBLIC, Modifier.FINAL)
+            .addMethod(MethodSpec.constructorBuilder().addModifiers(Modifier.PRIVATE).build())
+            .addMethod(extractMethod.build())
+            .build();
 
-        JavaFile javaFile = JavaFile.builder(generatedPackage, extractorType)
-                .skipJavaLangImports(true)
-                .build();
+        JavaFile javaFile = JavaFile.builder(generatedPackage, extractorType).skipJavaLangImports(true).build();
         try {
             javaFile.writeTo(filer);
-        } catch (IOException exception) {
+        }
+        catch (IOException exception) {
             printError(markerElement, "生成 protobuf payload 提取器失败: " + exception.getMessage());
         }
     }
@@ -216,4 +219,5 @@ public class ProtobufPayloadExtractorProcessor extends AbstractProcessor {
 
     private record PayloadField(String hasMethodName, String getterMethodName) {
     }
+
 }

@@ -14,24 +14,24 @@ import org.dw.cache.api.port.AsyncCacheStore;
  */
 public final class NoopAsyncCacheStore implements AsyncCacheStore {
 
-	@Override
-	public String storeName() {
-		return "none-remote";
-	}
+    @Override
+    public String storeName() {
+        return "none-remote";
+    }
 
-	@Override
-	public CompletionStage<CacheStoreResult> get(String key, CacheValueType<?> type) {
-		return CompletableFuture.completedFuture(CacheStoreResult.miss());
-	}
+    @Override
+    public CompletionStage<CacheStoreResult> get(String key, CacheValueType<?> type) {
+        return CompletableFuture.completedFuture(CacheStoreResult.miss());
+    }
 
-	@Override
-	public CompletionStage<Void> put(String key, CacheEntry entry, Duration ttl) {
-		return CompletableFuture.completedFuture(null);
-	}
+    @Override
+    public CompletionStage<Void> put(String key, CacheEntry entry, Duration ttl) {
+        return CompletableFuture.completedFuture(null);
+    }
 
-	@Override
-	public CompletionStage<Void> evict(String key) {
-		return CompletableFuture.completedFuture(null);
-	}
+    @Override
+    public CompletionStage<Void> evict(String key) {
+        return CompletableFuture.completedFuture(null);
+    }
 
 }

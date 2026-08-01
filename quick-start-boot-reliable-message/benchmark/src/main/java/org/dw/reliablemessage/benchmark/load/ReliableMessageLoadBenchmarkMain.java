@@ -14,25 +14,23 @@ public final class ReliableMessageLoadBenchmarkMain {
     public static void main(String[] args) throws Exception {
         int cpuCores = Math.max(Runtime.getRuntime().availableProcessors(), 1);
         String profile = System.getProperty("benchmark.profile", "default").trim();
-        ReliableMessageBenchmarkProvider provider = ReliableMessageBenchmarkProvider.from(System.getProperty("benchmark.provider", "kafka"));
-        Path outputDirectory = Path.of(System.getProperty(
-                "benchmark.outputDir",
-                "target/benchmark-reports"));
+        ReliableMessageBenchmarkProvider provider = ReliableMessageBenchmarkProvider
+            .from(System.getProperty("benchmark.provider", "kafka"));
+        Path outputDirectory = Path.of(System.getProperty("benchmark.outputDir", "target/benchmark-reports"));
         List<ReliableMessageBenchmarkScenario> scenarios = resolveScenarios(provider, profile, cpuCores);
         ReliableMessageBenchmarkScenarioRunner runner = new ReliableMessageBenchmarkScenarioRunner();
-        System.out.println("provider=" + provider.id() + ", profile=" + profile + ", scenarios=" + scenarios.size() + ", outputDir=" + outputDirectory);
+        System.out.println("provider=" + provider.id() + ", profile=" + profile + ", scenarios=" + scenarios.size()
+                + ", outputDir=" + outputDirectory);
         for (ReliableMessageBenchmarkScenario scenario : scenarios) {
             ReliableMessageBenchmarkExecution execution = runner.run(scenario, outputDirectory);
-            System.out.println("scenario=" + execution.result().scenario().scenarioId()
-                    + ", throughput=" + execution.result().throughputPerSecond()
-                    + ", pending=" + execution.result().pendingMessages()
+            System.out.println("scenario=" + execution.result().scenario().scenarioId() + ", throughput="
+                    + execution.result().throughputPerSecond() + ", pending=" + execution.result().pendingMessages()
                     + ", markdown=" + execution.reportFiles().markdownReport());
         }
     }
 
     private static List<ReliableMessageBenchmarkScenario> resolveScenarios(ReliableMessageBenchmarkProvider provider,
-                                                                           String profile,
-                                                                           int cpuCores) {
+            String profile, int cpuCores) {
         if ("stability".equalsIgnoreCase(profile)) {
             return ReliableMessageBenchmarkScenario.stabilityScenarios(provider, cpuCores);
         }
@@ -41,4 +39,5 @@ public final class ReliableMessageLoadBenchmarkMain {
         }
         return ReliableMessageBenchmarkScenario.defaultScenarios(provider, cpuCores);
     }
+
 }

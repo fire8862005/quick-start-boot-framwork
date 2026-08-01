@@ -8,6 +8,6 @@ import java.util.concurrent.CompletionStage;
 @FunctionalInterface
 public interface AsyncCacheValueLoader<T> {
 
-	CompletionStage<T> load();
+    CompletionStage<T> load();
 
 }

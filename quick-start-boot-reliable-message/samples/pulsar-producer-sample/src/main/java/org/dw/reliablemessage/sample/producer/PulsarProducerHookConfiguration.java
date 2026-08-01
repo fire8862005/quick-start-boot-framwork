@@ -14,4 +14,5 @@ public class PulsarProducerHookConfiguration {
     public PulsarProducerBuilderHook samplePulsarProducerBuilderHook() {
         return access -> access.builder().producerName("reliable-message-pulsar-producer-sample-hook");
     }
+
 }

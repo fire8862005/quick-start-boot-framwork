@@ -5,13 +5,8 @@ import org.dw.mqtt.v5.model.MqttV5Properties;
 /**
  * MQTT v5 业务协议发送请求。
  */
-public record MqttV5ProtocolSendRequest<T>(
-        String protocolId,
-        T payload,
-        String topicOverride,
-        Integer qosOverride,
-        Boolean retainedOverride,
-        MqttV5Properties properties) {
+public record MqttV5ProtocolSendRequest<T>(String protocolId, T payload, String topicOverride, Integer qosOverride,
+        Boolean retainedOverride, MqttV5Properties properties) {
 
     public MqttV5ProtocolSendRequest {
         if (protocolId == null || protocolId.isBlank()) {

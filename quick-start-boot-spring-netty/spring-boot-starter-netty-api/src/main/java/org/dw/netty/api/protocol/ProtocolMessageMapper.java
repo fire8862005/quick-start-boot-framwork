@@ -28,4 +28,5 @@ public interface ProtocolMessageMapper<R, S extends Message> extends Ordered {
     default Class<S> getOutBoundMessageType() {
         return ClassUtil.getActualType(this, ProtocolMessageMapper.class, "S");
     }
+
 }

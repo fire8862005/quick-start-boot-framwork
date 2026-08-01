@@ -10,19 +10,33 @@ import java.util.Objects;
 public final class ListenerDefinition implements Serializable {
 
     private final String id;
+
     private final ListenerMode mode;
+
     private final String beanName;
+
     private final String methodName;
+
     private final String subscription;
+
     private final String topic;
+
     private final String group;
+
     private final String clientIdPrefix;
+
     private final String subscriptionType;
+
     private final int concurrency;
+
     private final Duration timeout;
+
     private final ConsumerFailurePolicy failurePolicy;
+
     private final ConsumerRetryOptions retryOptions;
+
     private final boolean retryConfigured;
+
     private final Class<?> payloadType;
 
     private ListenerDefinition(Builder builder) {
@@ -124,23 +138,12 @@ public final class ListenerDefinition implements Serializable {
 
     @Override
     public String toString() {
-        return "ListenerDefinition{" +
-                "id='" + id + '\'' +
-                ", mode=" + mode +
-                ", beanName='" + beanName + '\'' +
-                ", methodName='" + methodName + '\'' +
-                ", subscription='" + subscription + '\'' +
-                ", topic='" + topic + '\'' +
-                ", group='" + group + '\'' +
-                ", clientIdPrefix='" + clientIdPrefix + '\'' +
-                ", subscriptionType='" + subscriptionType + '\'' +
-                ", concurrency=" + concurrency +
-                ", timeout=" + timeout +
-                ", failurePolicy=" + failurePolicy +
-                ", retryOptions=" + retryOptions +
-                ", retryConfigured=" + retryConfigured +
-                ", payloadType=" + payloadType +
-                '}';
+        return "ListenerDefinition{" + "id='" + id + '\'' + ", mode=" + mode + ", beanName='" + beanName + '\''
+                + ", methodName='" + methodName + '\'' + ", subscription='" + subscription + '\'' + ", topic='" + topic
+                + '\'' + ", group='" + group + '\'' + ", clientIdPrefix='" + clientIdPrefix + '\''
+                + ", subscriptionType='" + subscriptionType + '\'' + ", concurrency=" + concurrency + ", timeout="
+                + timeout + ", failurePolicy=" + failurePolicy + ", retryOptions=" + retryOptions + ", retryConfigured="
+                + retryConfigured + ", payloadType=" + payloadType + '}';
     }
 
     @Override
@@ -157,20 +160,13 @@ public final class ListenerDefinition implements Serializable {
         if (!(obj instanceof ListenerDefinition other)) {
             return false;
         }
-        return Objects.equals(id, other.id)
-                && mode == other.mode
-                && Objects.equals(beanName, other.beanName)
-                && Objects.equals(methodName, other.methodName)
-                && Objects.equals(subscription, other.subscription)
-                && Objects.equals(topic, other.topic)
-                && Objects.equals(group, other.group)
+        return Objects.equals(id, other.id) && mode == other.mode && Objects.equals(beanName, other.beanName)
+                && Objects.equals(methodName, other.methodName) && Objects.equals(subscription, other.subscription)
+                && Objects.equals(topic, other.topic) && Objects.equals(group, other.group)
                 && Objects.equals(clientIdPrefix, other.clientIdPrefix)
-                && Objects.equals(subscriptionType, other.subscriptionType)
-                && concurrency == other.concurrency
-                && Objects.equals(timeout, other.timeout)
-                && failurePolicy == other.failurePolicy
-                && Objects.equals(retryOptions, other.retryOptions)
-                && retryConfigured == other.retryConfigured
+                && Objects.equals(subscriptionType, other.subscriptionType) && concurrency == other.concurrency
+                && Objects.equals(timeout, other.timeout) && failurePolicy == other.failurePolicy
+                && Objects.equals(retryOptions, other.retryOptions) && retryConfigured == other.retryConfigured
                 && Objects.equals(payloadType, other.payloadType);
     }
 
@@ -186,20 +182,35 @@ public final class ListenerDefinition implements Serializable {
     }
 
     public static final class Builder {
+
         private String id;
+
         private final ListenerMode mode;
+
         private final String beanName;
+
         private String methodName;
+
         private String subscription;
+
         private String topic;
+
         private String group;
+
         private String clientIdPrefix;
+
         private String subscriptionType;
+
         private int concurrency;
+
         private Duration timeout;
+
         private ConsumerFailurePolicy failurePolicy;
+
         private ConsumerRetryOptions retryOptions;
+
         private boolean retryConfigured;
+
         private final Class<?> payloadType;
 
         private Builder(ListenerMode mode, String beanName, Class<?> payloadType) {
@@ -271,5 +282,7 @@ public final class ListenerDefinition implements Serializable {
         public ListenerDefinition build() {
             return new ListenerDefinition(this);
         }
+
     }
+
 }

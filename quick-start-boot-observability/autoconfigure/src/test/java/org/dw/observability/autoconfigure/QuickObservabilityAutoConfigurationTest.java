@@ -17,8 +17,8 @@ import org.springframework.context.annotation.Configuration;
  */
 class QuickObservabilityAutoConfigurationTest {
 
-    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(org.springframework.boot.autoconfigure.AutoConfigurations.of(QuickObservabilityAutoConfiguration.class));
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner().withConfiguration(
+            org.springframework.boot.autoconfigure.AutoConfigurations.of(QuickObservabilityAutoConfiguration.class));
 
     @Test
     void shouldCreateDefaultMeterRegistryAndObservationRegistry() {
@@ -32,20 +32,18 @@ class QuickObservabilityAutoConfigurationTest {
 
     @Test
     void shouldUseCustomMeterRegistryWhenProvided() {
-        contextRunner.withUserConfiguration(CustomRegistryConfiguration.class)
-                .run(context -> {
-                    assertThat(context).hasSingleBean(MeterRegistry.class);
-                    assertThat(context).doesNotHaveBean(SimpleMeterRegistry.class);
-                });
+        contextRunner.withUserConfiguration(CustomRegistryConfiguration.class).run(context -> {
+            assertThat(context).hasSingleBean(MeterRegistry.class);
+            assertThat(context).doesNotHaveBean(SimpleMeterRegistry.class);
+        });
     }
 
     @Test
     void shouldDisableLogCorrelationWhenConfigured() {
-        contextRunner.withPropertyValues("quick.observability.log-correlation-enabled=false")
-                .run(context -> {
-                    QuickMdcSupport mdcSupport = context.getBean(QuickMdcSupport.class);
-                    assertThat(mdcSupport.open(java.util.Map.of("demo", "value"))).isNotNull();
-                });
+        contextRunner.withPropertyValues("quick.observability.log-correlation-enabled=false").run(context -> {
+            QuickMdcSupport mdcSupport = context.getBean(QuickMdcSupport.class);
+            assertThat(mdcSupport.open(java.util.Map.of("demo", "value"))).isNotNull();
+        });
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -55,5 +53,7 @@ class QuickObservabilityAutoConfigurationTest {
         MeterRegistry customMeterRegistry() {
             return Mockito.mock(MeterRegistry.class);
         }
+
     }
+
 }

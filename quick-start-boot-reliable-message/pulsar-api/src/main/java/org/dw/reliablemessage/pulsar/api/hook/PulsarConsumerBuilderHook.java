@@ -10,8 +10,8 @@ public interface PulsarConsumerBuilderHook {
 
     /**
      * 定制 Pulsar consumer builder。
-     *
      * @param builderAccess builder 访问接口
      */
     void customize(PulsarConsumerBuilderAccess builderAccess);
+
 }

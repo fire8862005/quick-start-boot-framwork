@@ -20,8 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/sample")
 public class MqttV3SampleController {
+
     private final MqttV3ProtocolGateway gateway;
+
     private final MqttV3RawClient rawClient;
+
     private final MqttV3SampleState state;
 
     public MqttV3SampleController(MqttV3ProtocolGateway gateway, MqttV3RawClient rawClient, MqttV3SampleState state) {
@@ -32,8 +35,8 @@ public class MqttV3SampleController {
 
     @GetMapping("/summary")
     public Map<String, Object> summary() {
-        return Map.of("version", "MQTT 3.1.1", "protocolId", MqttV3SampleProtocolAdapter.PROTOCOL_ID,
-                "connected", rawClient.isConnected(), "intercepted", state.intercepted());
+        return Map.of("version", "MQTT 3.1.1", "protocolId", MqttV3SampleProtocolAdapter.PROTOCOL_ID, "connected",
+                rawClient.isConnected(), "intercepted", state.intercepted());
     }
 
     @PostMapping("/protocol/send")
@@ -48,8 +51,9 @@ public class MqttV3SampleController {
     }
 
     @PostMapping("/raw/subscribe")
-    public Map<String, Object> rawSubscribe(@RequestParam(defaultValue = MqttV3SampleProtocolAdapter.RAW_TOPIC) String topic,
-                                             @RequestParam(defaultValue = "1") int qos) {
+    public Map<String, Object> rawSubscribe(
+            @RequestParam(defaultValue = MqttV3SampleProtocolAdapter.RAW_TOPIC) String topic,
+            @RequestParam(defaultValue = "1") int qos) {
         rawClient.subscribe(List.of(new MqttV3Subscription(topic, qos)));
         return Map.of("topic", topic, "qos", qos);
     }
@@ -63,4 +67,5 @@ public class MqttV3SampleController {
     public List<MqttV3SampleState.FailureMessage> failures() {
         return state.failures();
     }
+
 }

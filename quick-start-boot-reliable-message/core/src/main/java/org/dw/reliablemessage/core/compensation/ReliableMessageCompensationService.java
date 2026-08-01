@@ -35,32 +35,36 @@ import org.dw.reliablemessage.core.support.ReliableMessageTraceEventLogger;
 public class ReliableMessageCompensationService {
 
     private final ProducerLogStore producerLogStore;
+
     private final DistributedExecutionLock executionLock;
+
     private final ReliableMessageDispatcher dispatcher;
+
     private final ReliableMessageRecordFactory recordFactory;
+
     private final String lockName;
+
     private final Duration readyResendDelay;
+
     private final Duration deadAfter;
+
     private final int maxRetryTimes;
+
     private final int batchSize;
+
     private final Duration waitTimeout;
+
     private final Duration leaseTimeout;
+
     private final ReliableMessageObservationCollector observationCollector;
+
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
-    public ReliableMessageCompensationService(ProducerLogStore producerLogStore,
-                                              DistributedExecutionLock executionLock,
-                                              ReliableMessageDispatcher dispatcher,
-                                              ReliableMessageRecordFactory recordFactory,
-                                              String lockName,
-                                              Duration readyResendDelay,
-                                              Duration deadAfter,
-                                              int maxRetryTimes,
-                                              int batchSize,
-                                              Duration waitTimeout,
-                                              Duration leaseTimeout,
-                                              ReliableMessageObservationCollector observationCollector,
-                                              ReliableMessageTraceContextBridge traceContextBridge) {
+    public ReliableMessageCompensationService(ProducerLogStore producerLogStore, DistributedExecutionLock executionLock,
+            ReliableMessageDispatcher dispatcher, ReliableMessageRecordFactory recordFactory, String lockName,
+            Duration readyResendDelay, Duration deadAfter, int maxRetryTimes, int batchSize, Duration waitTimeout,
+            Duration leaseTimeout, ReliableMessageObservationCollector observationCollector,
+            ReliableMessageTraceContextBridge traceContextBridge) {
         this.producerLogStore = producerLogStore;
         this.executionLock = executionLock;
         this.dispatcher = dispatcher;
@@ -72,33 +76,29 @@ public class ReliableMessageCompensationService {
         this.batchSize = batchSize;
         this.waitTimeout = waitTimeout;
         this.leaseTimeout = leaseTimeout;
-        this.observationCollector = observationCollector == null
-                ? ReliableMessageObservationCollector.NO_OP
+        this.observationCollector = observationCollector == null ? ReliableMessageObservationCollector.NO_OP
                 : observationCollector;
-        this.traceContextBridge = traceContextBridge == null
-                ? ReliableMessageTraceContextBridge.NO_OP
+        this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
                 : traceContextBridge;
     }
 
     public void scanAndCompensate() {
         ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
-                new ReliableMessageCompensationObservationContext("scan", "unknown", "", "", "", "", "")
-        );
+                new ReliableMessageCompensationObservationContext("scan", "unknown", "", "", "", "", ""));
         try (ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
             boolean locked = executionLock.tryLock(lockName, waitTimeout.toMillis(), leaseTimeout.toMillis());
             if (!locked) {
                 observationHandle.stop("skipped", "lock-not-acquired", null);
                 return;
             }
-            try (CompensationScanLeaseGuard leaseGuard = CompensationScanLeaseGuard.start(executionLock, lockName, leaseTimeout)) {
+            try (CompensationScanLeaseGuard leaseGuard = CompensationScanLeaseGuard.start(executionLock, lockName,
+                    leaseTimeout)) {
                 List<ProcessingMessageRecord> candidates = producerLogStore.findCompensationCandidates(batchSize);
                 observationCollector.recordCompensationScan(resolveProvider(candidates), candidates.size());
                 ReliableMessageTraceEventLogger.info("rm.compensation.scan",
-                        Map.of(
-                                ReliableMessageTraceLogKeys.PROVIDER, resolveProvider(candidates),
+                        Map.of(ReliableMessageTraceLogKeys.PROVIDER, resolveProvider(candidates),
                                 ReliableMessageTraceLogKeys.RESULT, "candidateCount=" + candidates.size(),
-                                ReliableMessageTraceLogKeys.CODE, "0"
-                        ),
+                                ReliableMessageTraceLogKeys.CODE, "0"),
                         "可靠消息补偿扫描完成");
                 for (ProcessingMessageRecord candidate : candidates) {
                     leaseGuard.assertActive();
@@ -106,10 +106,12 @@ public class ReliableMessageCompensationService {
                 }
                 leaseGuard.assertActive();
                 observationHandle.stop("success", "0", null);
-            } catch (Exception exception) {
+            }
+            catch (Exception exception) {
                 observationHandle.stop("fail", "reliable-message.compensation.scan", exception);
                 throw exception;
-            } finally {
+            }
+            finally {
                 executionLock.unlock(lockName);
             }
         }
@@ -127,30 +129,35 @@ public class ReliableMessageCompensationService {
         if (!shouldRetry(record)) {
             return;
         }
-        ProcessingMessageRecord retryRecord = record.withRetryStatus(record.retryTimes() == null ? 1 : record.retryTimes() + 1);
+        ProcessingMessageRecord retryRecord = record
+            .withRetryStatus(record.retryTimes() == null ? 1 : record.retryTimes() + 1);
         if (!producerLogStore.tryUpdateProcessingRecord(record, retryRecord)) {
             return;
         }
-        try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge.openScope(buildTraceContext(retryRecord))) {
-            ReliableMessageObservationHandle observationHandle = observationCollector.startCompensation(
-                    buildCompensationContext("retry", retryRecord)
-            );
-            ReliableMessageTraceEventLogger.info("rm.compensation.retry", buildCompensationFields(retryRecord, "0", "retry"), "可靠消息进入补偿重试");
+        try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge
+            .openScope(buildTraceContext(retryRecord))) {
+            ReliableMessageObservationHandle observationHandle = observationCollector
+                .startCompensation(buildCompensationContext("retry", retryRecord));
+            ReliableMessageTraceEventLogger.info("rm.compensation.retry",
+                    buildCompensationFields(retryRecord, "0", "retry"), "可靠消息进入补偿重试");
             try {
                 dispatcher.resend(retryRecord).thenAccept(result -> {
-                    try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge.openScope(buildTraceContext(retryRecord));
-                         ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+                    try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge
+                        .openScope(buildTraceContext(retryRecord));
+                            ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
                         handleResendResult(retryRecord, result);
                         observationHandle.stop(result.success() ? "success" : "fail",
                                 result.success() ? "0" : result.code(),
                                 result.success() ? null : new IllegalStateException(result.message()));
                     }
                 });
-            } catch (Exception exception) {
-                try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge.openScope(buildTraceContext(retryRecord));
-                     ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
+            }
+            catch (Exception exception) {
+                try (ReliableMessageTraceContextBridge.TraceScope callbackTraceScope = traceContextBridge
+                    .openScope(buildTraceContext(retryRecord));
+                        ReliableMessageObservationHandle.ObservationScope ignored = observationHandle.openScope()) {
                     producerLogStore.findProcessingRecord(retryRecord.id())
-                            .ifPresent(existing -> producerLogStore.updateProcessingRecord(existing.markFailed()));
+                        .ifPresent(existing -> producerLogStore.updateProcessingRecord(existing.markFailed()));
                     observationHandle.stop("fail", "reliable-message.compensation.retry", exception);
                 }
                 throw exception;
@@ -160,7 +167,8 @@ public class ReliableMessageCompensationService {
 
     private void handleResendResult(ProcessingMessageRecord record, ReliableMessageSendResult sendResult) {
         if (!sendResult.success()) {
-            producerLogStore.findProcessingRecord(record.id()).ifPresent(existing -> producerLogStore.updateProcessingRecord(existing.markFailed()));
+            producerLogStore.findProcessingRecord(record.id())
+                .ifPresent(existing -> producerLogStore.updateProcessingRecord(existing.markFailed()));
         }
     }
 
@@ -212,25 +220,17 @@ public class ReliableMessageCompensationService {
         }
         producerLogStore.saveDeadRecord(recordFactory.buildDeadRecord(deadRecord));
         producerLogStore.deleteProcessingRecord(deadRecord.id());
-        ReliableMessageTraceEventLogger.warn("rm.compensation.dead", buildCompensationFields(deadRecord, "0", "dead"), "可靠消息进入死信");
-        observationCollector.recordDeadLetter(
-                ReliableMessageProviderDetector.detect(deadRecord.topic(), ""),
-                deadRecord.topic(),
-                deadRecord.type(),
-                deadRecord.subtype()
-        );
+        ReliableMessageTraceEventLogger.warn("rm.compensation.dead", buildCompensationFields(deadRecord, "0", "dead"),
+                "可靠消息进入死信");
+        observationCollector.recordDeadLetter(ReliableMessageProviderDetector.detect(deadRecord.topic(), ""),
+                deadRecord.topic(), deadRecord.type(), deadRecord.subtype());
     }
 
-    private ReliableMessageCompensationObservationContext buildCompensationContext(String action, ProcessingMessageRecord record) {
-        return new ReliableMessageCompensationObservationContext(
-                action,
-                ReliableMessageProviderDetector.detect(record.topic(), ""),
-                record.topic(),
-                record.type(),
-                record.subtype(),
-                record.id(),
-                record.messageKey()
-        );
+    private ReliableMessageCompensationObservationContext buildCompensationContext(String action,
+            ProcessingMessageRecord record) {
+        return new ReliableMessageCompensationObservationContext(action,
+                ReliableMessageProviderDetector.detect(record.topic(), ""), record.topic(), record.type(),
+                record.subtype(), record.id(), record.messageKey());
     }
 
     private Map<String, String> buildCompensationFields(ProcessingMessageRecord record, String code, String result) {
@@ -271,33 +271,32 @@ public class ReliableMessageCompensationService {
     }
 
     /**
-     * 补偿扫描是“拿到分布式锁后整批遍历候选”的模型。
-     * 如果扫描时间超过租约，而锁又没有续租，就会出现两个实例同时基于不同批次快照推进补偿。
+     * 补偿扫描是“拿到分布式锁后整批遍历候选”的模型。 如果扫描时间超过租约，而锁又没有续租，就会出现两个实例同时基于不同批次快照推进补偿。
      * 这里在扫描期间持续续租；一旦续租失败，则保守地中断本轮扫描，避免继续处理陈旧快照。
      */
     private static final class CompensationScanLeaseGuard implements AutoCloseable {
 
         private final ScheduledExecutorService scheduler;
+
         private final AtomicReference<CompletableFuture<?>> renewFutureRef;
+
         private final AtomicBoolean lost;
+
         private final AtomicBoolean closed;
 
         private CompensationScanLeaseGuard(ScheduledExecutorService scheduler,
-                                           AtomicReference<CompletableFuture<?>> renewFutureRef,
-                                           AtomicBoolean lost,
-                                           AtomicBoolean closed) {
+                AtomicReference<CompletableFuture<?>> renewFutureRef, AtomicBoolean lost, AtomicBoolean closed) {
             this.scheduler = scheduler;
             this.renewFutureRef = renewFutureRef;
             this.lost = lost;
             this.closed = closed;
         }
 
-        private static CompensationScanLeaseGuard start(DistributedExecutionLock executionLock,
-                                                        String lockName,
-                                                        Duration leaseTimeout) {
+        private static CompensationScanLeaseGuard start(DistributedExecutionLock executionLock, String lockName,
+                Duration leaseTimeout) {
             if (leaseTimeout == null || leaseTimeout.isZero() || leaseTimeout.isNegative()) {
-                return new CompensationScanLeaseGuard(
-                        null, new AtomicReference<>(), new AtomicBoolean(false), new AtomicBoolean(false));
+                return new CompensationScanLeaseGuard(null, new AtomicReference<>(), new AtomicBoolean(false),
+                        new AtomicBoolean(false));
             }
             long renewIntervalMillis = Math.max(10L, Math.min(leaseTimeout.toMillis() / 3L, 30_000L));
             ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -306,23 +305,21 @@ public class ReliableMessageCompensationService {
                 return thread;
             });
             AtomicBoolean lost = new AtomicBoolean(false);
-            CompensationScanLeaseGuard leaseGuard = new CompensationScanLeaseGuard(
-                    scheduler, new AtomicReference<>(), lost, new AtomicBoolean(false));
+            CompensationScanLeaseGuard leaseGuard = new CompensationScanLeaseGuard(scheduler, new AtomicReference<>(),
+                    lost, new AtomicBoolean(false));
             leaseGuard.scheduleRenew(() -> {
                 try {
                     boolean renewed = executionLock.renewLock(lockName, leaseTimeout.toMillis());
                     if (!renewed) {
                         lost.set(true);
                     }
-                } catch (Exception exception) {
+                }
+                catch (Exception exception) {
                     lost.set(true);
                     ReliableMessageTraceEventLogger.error("rm.compensation.lock_renew_fail",
-                            Map.of(
-                                    ReliableMessageTraceLogKeys.CODE, "reliable-message.compensation.lock-renew",
-                                    ReliableMessageTraceLogKeys.RESULT, "lock-renew-fail"
-                            ),
-                            "可靠消息补偿扫描续租失败，本轮扫描将保守中止",
-                            exception);
+                            Map.of(ReliableMessageTraceLogKeys.CODE, "reliable-message.compensation.lock-renew",
+                                    ReliableMessageTraceLogKeys.RESULT, "lock-renew-fail"),
+                            "可靠消息补偿扫描续租失败，本轮扫描将保守中止", exception);
                 }
             }, renewIntervalMillis);
             return leaseGuard;
@@ -333,8 +330,8 @@ public class ReliableMessageCompensationService {
                 return;
             }
             // 补偿续租需要继承启动扫描时的业务上下文，后续递归调度也在恢复后的上下文内重新捕获。
-            CompletableFuture<Void> renewFuture = ReliableMessageAsyncOperations.runDelayed(
-                    renewIntervalMillis, TimeUnit.MILLISECONDS, scheduler, () -> {
+            CompletableFuture<Void> renewFuture = ReliableMessageAsyncOperations.runDelayed(renewIntervalMillis,
+                    TimeUnit.MILLISECONDS, scheduler, () -> {
                         if (lost.get() || closed.get()) {
                             return;
                         }
@@ -360,5 +357,7 @@ public class ReliableMessageCompensationService {
                 scheduler.shutdownNow();
             }
         }
+
     }
+
 }

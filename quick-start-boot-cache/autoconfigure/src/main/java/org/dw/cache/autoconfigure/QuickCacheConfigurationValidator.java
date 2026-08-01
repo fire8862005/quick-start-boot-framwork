@@ -13,25 +13,25 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
  */
 public final class QuickCacheConfigurationValidator implements SmartInitializingSingleton {
 
-	private final QuickCacheProperties properties;
+    private final QuickCacheProperties properties;
 
-	private final ObjectProvider<RedissonClient> redissonClient;
+    private final ObjectProvider<RedissonClient> redissonClient;
 
-	public QuickCacheConfigurationValidator(QuickCacheProperties properties,
-			ObjectProvider<RedissonClient> redissonClient) {
-		this.properties = properties;
-		this.redissonClient = redissonClient;
-	}
+    public QuickCacheConfigurationValidator(QuickCacheProperties properties,
+            ObjectProvider<RedissonClient> redissonClient) {
+        this.properties = properties;
+        this.redissonClient = redissonClient;
+    }
 
-	@Override
-	public void afterSingletonsInstantiated() {
-		boolean requiresRedis = properties.getPolicies()
-			.values()
-			.stream()
-			.anyMatch(policy -> policy.isRemoteEnabled() || policy.isInvalidationEnabled());
-		if (requiresRedis && redissonClient.getIfAvailable() == null) {
-			throw new CacheConfigurationException("缓存策略启用了远程能力，但容器中不存在 RedissonClient", null, Map.of());
-		}
-	}
+    @Override
+    public void afterSingletonsInstantiated() {
+        boolean requiresRedis = properties.getPolicies()
+            .values()
+            .stream()
+            .anyMatch(policy -> policy.isRemoteEnabled() || policy.isInvalidationEnabled());
+        if (requiresRedis && redissonClient.getIfAvailable() == null) {
+            throw new CacheConfigurationException("缓存策略启用了远程能力，但容器中不存在 RedissonClient", null, Map.of());
+        }
+    }
 
 }

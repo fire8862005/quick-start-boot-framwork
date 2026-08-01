@@ -19,24 +19,24 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 class QuickCacheRuntimeMetricsTest {
 
-	@Test
-	void shouldRegisterBoundedRuntimeMetricsWithoutBusinessKeyTags() {
-		SimpleMeterRegistry registry = new SimpleMeterRegistry();
-		var scheduler = Executors.newSingleThreadScheduledExecutor();
-		CaffeineCacheStore local = new CaffeineCacheStore(10, Duration.ofMinutes(1));
+    @Test
+    void shouldRegisterBoundedRuntimeMetricsWithoutBusinessKeyTags() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        var scheduler = Executors.newSingleThreadScheduledExecutor();
+        CaffeineCacheStore local = new CaffeineCacheStore(10, Duration.ofMinutes(1));
 
-		new QuickCacheRuntimeMetrics(registry, new SyncSingleFlight(10, Duration.ofSeconds(1)),
-				new AsyncSingleFlight(10, Duration.ofSeconds(1)), new ReactiveSingleFlight(10, Duration.ofSeconds(1)),
-				new CacheLeaseCoordinator(scheduler), new CacheRefreshCoordinator((key, cooldown) -> true, scheduler),
-				new ReactiveRefreshCoordinator((key, cooldown) -> true), local);
+        new QuickCacheRuntimeMetrics(registry, new SyncSingleFlight(10, Duration.ofSeconds(1)),
+                new AsyncSingleFlight(10, Duration.ofSeconds(1)), new ReactiveSingleFlight(10, Duration.ofSeconds(1)),
+                new CacheLeaseCoordinator(scheduler), new CacheRefreshCoordinator((key, cooldown) -> true, scheduler),
+                new ReactiveRefreshCoordinator((key, cooldown) -> true), local);
 
-		assertThat(registry.find("quick.cache.single.flight.inflight").gauges()).hasSize(3);
-		assertThat(registry.find("quick.cache.refresh.submitted").functionCounters()).hasSize(2);
-		assertThat(registry.find("quick.cache.lease.renewal.failures").functionCounter()).isNotNull();
-		assertThat(registry.find("quick.cache.local.size").gauge()).isNotNull();
-		assertThat(registry.getMeters())
-			.allSatisfy(meter -> assertThat(meter.getId().getTags()).noneMatch(tag -> tag.getKey().equals("key")));
-		scheduler.shutdownNow();
-	}
+        assertThat(registry.find("quick.cache.single.flight.inflight").gauges()).hasSize(3);
+        assertThat(registry.find("quick.cache.refresh.submitted").functionCounters()).hasSize(2);
+        assertThat(registry.find("quick.cache.lease.renewal.failures").functionCounter()).isNotNull();
+        assertThat(registry.find("quick.cache.local.size").gauge()).isNotNull();
+        assertThat(registry.getMeters())
+            .allSatisfy(meter -> assertThat(meter.getId().getTags()).noneMatch(tag -> tag.getKey().equals("key")));
+        scheduler.shutdownNow();
+    }
 
 }

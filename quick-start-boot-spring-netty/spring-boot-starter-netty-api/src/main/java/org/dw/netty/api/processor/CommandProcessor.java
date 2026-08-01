@@ -20,4 +20,5 @@ public interface CommandProcessor<T extends Message> extends MessageProcessor<T>
     default void handle(ChannelHandlerContext ctx, T message) {
         processCommand(ctx, message);
     }
+
 }

@@ -10,24 +10,24 @@ import reactor.core.publisher.Mono;
 
 final class NoopReactiveCacheStore implements ReactiveCacheStore {
 
-	@Override
-	public String storeName() {
-		return "none-remote";
-	}
+    @Override
+    public String storeName() {
+        return "none-remote";
+    }
 
-	@Override
-	public Mono<CacheStoreResult> get(String key, CacheValueType<?> type) {
-		return Mono.just(CacheStoreResult.miss());
-	}
+    @Override
+    public Mono<CacheStoreResult> get(String key, CacheValueType<?> type) {
+        return Mono.just(CacheStoreResult.miss());
+    }
 
-	@Override
-	public Mono<Void> put(String key, CacheEntry entry, Duration ttl) {
-		return Mono.empty();
-	}
+    @Override
+    public Mono<Void> put(String key, CacheEntry entry, Duration ttl) {
+        return Mono.empty();
+    }
 
-	@Override
-	public Mono<Void> evict(String key) {
-		return Mono.empty();
-	}
+    @Override
+    public Mono<Void> evict(String key) {
+        return Mono.empty();
+    }
 
 }

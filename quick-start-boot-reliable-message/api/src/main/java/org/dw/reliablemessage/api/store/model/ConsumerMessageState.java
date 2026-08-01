@@ -46,4 +46,5 @@ public enum ConsumerMessageState {
         }
         return ConsumerMessageState.valueOf(value.trim().toUpperCase());
     }
+
 }

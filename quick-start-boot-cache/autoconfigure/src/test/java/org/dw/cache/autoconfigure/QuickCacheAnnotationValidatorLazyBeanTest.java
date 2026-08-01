@@ -18,10 +18,10 @@ class QuickCacheAnnotationValidatorLazyBeanTest {
     void shouldNotInstantiateLazyBeanDuringValidation() {
         AtomicInteger createCount = new AtomicInteger();
         new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-                .withBean(AtomicInteger.class, () -> createCount)
-                .withUserConfiguration(LazyConfiguration.class)
-                .run(context -> assertThat(createCount).hasValue(0));
+            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+            .withBean(AtomicInteger.class, () -> createCount)
+            .withUserConfiguration(LazyConfiguration.class)
+            .run(context -> assertThat(createCount).hasValue(0));
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -33,8 +33,11 @@ class QuickCacheAnnotationValidatorLazyBeanTest {
             createCount.incrementAndGet();
             return new ExpensiveBean();
         }
+
     }
 
     static class ExpensiveBean {
+
     }
+
 }

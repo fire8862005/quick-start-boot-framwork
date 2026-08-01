@@ -38,12 +38,13 @@ class MessageDispatcherThreadModelTest {
         AtomicInteger threadIndex = new AtomicInteger(1);
 
         MessageDispatchService messageDispatchService = mock(MessageDispatchService.class);
-        when(messageDispatchService.dispatch(any(ChannelHandlerContext.class), any(StringMessage.class))).thenAnswer(invocation -> {
-            businessThreads.add(Thread.currentThread().getName());
-            mdcConnectionIds.add(MDC.get("connectionId"));
-            handledLatch.countDown();
-            return true;
-        });
+        when(messageDispatchService.dispatch(any(ChannelHandlerContext.class), any(StringMessage.class)))
+            .thenAnswer(invocation -> {
+                businessThreads.add(Thread.currentThread().getName());
+                mdcConnectionIds.add(MDC.get("connectionId"));
+                handledLatch.countDown();
+                return true;
+            });
 
         EventExecutorGroup businessGroup = new DefaultEventExecutorGroup(2, runnable -> {
             Thread thread = new Thread(runnable);
@@ -62,7 +63,8 @@ class MessageDispatcherThreadModelTest {
                 super.channelRead(ctx, msg);
             }
         });
-        channel.pipeline().addLast(businessGroup, "dispatcherHandler", new MessageDispatcherHandler(messageDispatchService));
+        channel.pipeline()
+            .addLast(businessGroup, "dispatcherHandler", new MessageDispatcherHandler(messageDispatchService));
 
         try {
             for (int index = 0; index < messageCount; index++) {
@@ -75,10 +77,13 @@ class MessageDispatcherThreadModelTest {
             assertThat(businessThreads).allMatch(name -> name.startsWith("netty-business-test-"));
             assertThat(businessThreads).doesNotContain(ioThreadName);
             assertThat(mdcConnectionIds).containsOnly("conn-test-1");
-            verify(messageDispatchService, times(messageCount)).dispatch(any(ChannelHandlerContext.class), any(StringMessage.class));
-        } finally {
+            verify(messageDispatchService, times(messageCount)).dispatch(any(ChannelHandlerContext.class),
+                    any(StringMessage.class));
+        }
+        finally {
             channel.finishAndReleaseAll();
             businessGroup.shutdownGracefully().syncUninterruptibly();
         }
     }
+
 }

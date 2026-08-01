@@ -20,4 +20,5 @@ public class RocketmqConsumerSampleStateStore {
     public List<String> events() {
         return List.copyOf(events);
     }
+
 }

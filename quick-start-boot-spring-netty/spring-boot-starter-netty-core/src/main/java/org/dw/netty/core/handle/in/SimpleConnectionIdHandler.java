@@ -16,8 +16,7 @@ import lombok.extern.slf4j.Slf4j;
 /**
  * 连接ID处理器。
  * <p>
- * 为每个新建立的连接分配一个全局唯一的真实连接ID，并将 ID 存储在通道属性中。
- * 当连接关闭时，会同步清理该连接下挂载的业务别名映射。
+ * 为每个新建立的连接分配一个全局唯一的真实连接ID，并将 ID 存储在通道属性中。 当连接关闭时，会同步清理该连接下挂载的业务别名映射。
  *
  * @author praying
  * @date 2024/08/28
@@ -58,16 +57,12 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
 
     /**
      * 构造函数 - 完整版。
-     *
      * @param nodeId 节点ID
      * @param connectionRegistrationService 连接注册服务
      * @param connectionAliasRegistry 连接别名注册表
      */
-    public SimpleConnectionIdHandler(
-            String nodeId,
-            ConnectionRegistrationService connectionRegistrationService,
-            ConnectionAliasRegistry connectionAliasRegistry,
-            NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
+    public SimpleConnectionIdHandler(String nodeId, ConnectionRegistrationService connectionRegistrationService,
+            ConnectionAliasRegistry connectionAliasRegistry, NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         this.nodeId = nodeId != null ? nodeId : generateDefaultNodeId();
         this.connectionRegistrationService = connectionRegistrationService;
         this.connectionAliasRegistry = connectionAliasRegistry;
@@ -77,7 +72,6 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
 
     /**
      * 构造函数 - 带连接注册服务。
-     *
      * @param nodeId 节点ID
      * @param connectionRegistrationService 连接注册服务
      */
@@ -87,7 +81,6 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
 
     /**
      * 构造函数 - 仅带别名注册表。
-     *
      * @param nodeId 节点ID
      * @param connectionAliasRegistry 连接别名注册表
      */
@@ -97,7 +90,6 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
 
     /**
      * 构造函数 - 简化版。
-     *
      * @param nodeId 节点ID
      */
     public SimpleConnectionIdHandler(String nodeId) {
@@ -126,9 +118,7 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
             if (connectionRegistrationService != null) {
                 connectionRegistrationService.registerConnection(connectionId, ctx.channel());
             }
-            log.debug("【连接建立】: connectionId={}, 远程地址={}, Pipeline={} ",
-                    connectionId,
-                    ctx.channel().remoteAddress(),
+            log.debug("【连接建立】: connectionId={}, 远程地址={}, Pipeline={} ", connectionId, ctx.channel().remoteAddress(),
                     ctx.pipeline().names());
         });
         ctx.fireChannelActive();
@@ -152,9 +142,7 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
             if (connectionRegistrationService != null && connectionId != null) {
                 connectionRegistrationService.unregisterConnection(connectionId);
             }
-            log.debug("【连接断开】: connectionId={}, 远程地址={}, Pipeline={}",
-                    connectionId,
-                    ctx.channel().remoteAddress(),
+            log.debug("【连接断开】: connectionId={}, 远程地址={}, Pipeline={}", connectionId, ctx.channel().remoteAddress(),
                     ctx.pipeline().names());
         });
         ctx.channel().attr(ChannelAttributes.TRACE_ID).set(null);
@@ -177,10 +165,10 @@ public class SimpleConnectionIdHandler extends ChannelInboundHandlerAdapter {
 
     /**
      * 获取当前节点ID。
-     *
      * @return 节点ID
      */
     public String getNodeId() {
         return nodeId;
     }
+
 }

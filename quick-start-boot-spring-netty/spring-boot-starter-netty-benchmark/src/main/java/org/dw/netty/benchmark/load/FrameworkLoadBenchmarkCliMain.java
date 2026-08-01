@@ -19,21 +19,15 @@ public final class FrameworkLoadBenchmarkCliMain {
 
     public static void main(String[] args) throws Exception {
         int cpuCores = Math.max(Runtime.getRuntime().availableProcessors(), 1);
-        BenchmarkScenario scenario = new BenchmarkScenario(
-                protocol(),
-                mode(),
-                intProperty("benchmark.connections", cpuCores),
-                intProperty("benchmark.depth", 4),
-                intProperty("benchmark.messageSize", 4096),
-                intProperty("benchmark.warmupSeconds", 10),
-                intProperty("benchmark.measureSeconds", 30),
-                intProperty("benchmark.bossThreads", 1),
+        BenchmarkScenario scenario = new BenchmarkScenario(protocol(), mode(),
+                intProperty("benchmark.connections", cpuCores), intProperty("benchmark.depth", 4),
+                intProperty("benchmark.messageSize", 4096), intProperty("benchmark.warmupSeconds", 10),
+                intProperty("benchmark.measureSeconds", 30), intProperty("benchmark.bossThreads", 1),
                 intProperty("benchmark.workerThreads", cpuCores * 2),
                 intProperty("benchmark.businessThreads", cpuCores * 2),
                 intProperty("benchmark.targetMpsPerConnection", 0));
 
-        Path outputDirectory = Path.of(System.getProperty(
-                "benchmark.outputDir",
+        Path outputDirectory = Path.of(System.getProperty("benchmark.outputDir",
                 "quick-start-boot-spring-netty/spring-boot-starter-netty-benchmark/target/benchmark-reports"));
 
         BenchmarkResult result = new FrameworkBenchmarkScenarioRunner().run(scenario, outputDirectory);
@@ -65,4 +59,5 @@ public final class FrameworkLoadBenchmarkCliMain {
         }
         return Integer.parseInt(raw.trim());
     }
+
 }

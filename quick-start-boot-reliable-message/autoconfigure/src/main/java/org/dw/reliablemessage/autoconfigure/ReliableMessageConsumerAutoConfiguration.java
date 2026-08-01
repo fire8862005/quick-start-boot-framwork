@@ -28,13 +28,11 @@ import org.springframework.core.env.Environment;
  * 可靠消息消费侧自动装配。
  */
 @AutoConfiguration
-@AutoConfigureAfter(name = {
-        "org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration",
+@AutoConfigureAfter(name = { "org.dw.reliablemessage.autoconfigure.ReliableMessageCommonAutoConfiguration",
         "org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration",
         "org.springframework.boot.autoconfigure.pulsar.PulsarAutoConfiguration",
         "org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration",
-        "org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration"
-})
+        "org.apache.rocketmq.spring.autoconfigure.RocketMQAutoConfiguration" })
 @Conditional(ReliableMessageConsumerStarterCondition.class)
 @ConditionalOnProperty(prefix = "quick.reliable-message", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class ReliableMessageConsumerAutoConfiguration {
@@ -42,58 +40,63 @@ public class ReliableMessageConsumerAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public ReliableMessageListenerRegistrar reliableMessageListenerRegistrar(ApplicationContext applicationContext,
-                                                                             ReliableMessageProperties properties,
-                                                                             ReliableMessageSubscriptionResolver subscriptionResolver) {
+            ReliableMessageProperties properties, ReliableMessageSubscriptionResolver subscriptionResolver) {
         return new ReliableMessageListenerRegistrar(applicationContext, properties, subscriptionResolver);
     }
 
     @Bean
-    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.springframework.kafka.core.ConsumerFactory")
+    @ConditionalOnClass(
+            name = "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            type = "org.springframework.kafka.core.ConsumerFactory")
     @ConditionalOnMissingBean
-    public ReliableMessageSubscriptionResolver kafkaReliableMessageSubscriptionResolver(ReliableMessageProperties properties,
-                                                                                       Environment environment) {
+    public ReliableMessageSubscriptionResolver kafkaReliableMessageSubscriptionResolver(
+            ReliableMessageProperties properties, Environment environment) {
         return new KafkaConfiguredSubscriptionResolver(properties, environment);
     }
 
     @Bean
-    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker")
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.springframework.pulsar.core.PulsarConsumerFactory")
+    @ConditionalOnClass(
+            name = "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            type = "org.springframework.pulsar.core.PulsarConsumerFactory")
     @ConditionalOnMissingBean
-    public ReliableMessageSubscriptionResolver pulsarReliableMessageSubscriptionResolver(ReliableMessageProperties properties,
-                                                                                         Environment environment) {
+    public ReliableMessageSubscriptionResolver pulsarReliableMessageSubscriptionResolver(
+            ReliableMessageProperties properties, Environment environment) {
         return new PulsarConfiguredSubscriptionResolver(properties, environment);
     }
 
     @Bean
-    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker")
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.springframework.amqp.rabbit.connection.ConnectionFactory")
+    @ConditionalOnClass(
+            name = "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            type = "org.springframework.amqp.rabbit.connection.ConnectionFactory")
     @ConditionalOnMissingBean
-    public ReliableMessageSubscriptionResolver rabbitmqReliableMessageSubscriptionResolver(ReliableMessageProperties properties,
-                                                                                           Environment environment) {
+    public ReliableMessageSubscriptionResolver rabbitmqReliableMessageSubscriptionResolver(
+            ReliableMessageProperties properties, Environment environment) {
         return new RabbitmqConfiguredSubscriptionResolver(properties, environment);
     }
 
     @Bean
-    @ConditionalOnClass(name = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker")
-    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(type = "org.apache.rocketmq.spring.autoconfigure.RocketMQProperties")
+    @ConditionalOnClass(
+            name = "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker")
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnBean(
+            type = "org.apache.rocketmq.spring.autoconfigure.RocketMQProperties")
     @ConditionalOnMissingBean
-    public ReliableMessageSubscriptionResolver rocketmqReliableMessageSubscriptionResolver(ReliableMessageProperties properties,
-                                                                                           Environment environment) {
+    public ReliableMessageSubscriptionResolver rocketmqReliableMessageSubscriptionResolver(
+            ReliableMessageProperties properties, Environment environment) {
         return new RocketmqConfiguredSubscriptionResolver(properties, environment);
     }
 
     @Bean("reliableMessageBusinessExecutor")
     @ConditionalOnMissingBean(name = "reliableMessageBusinessExecutor")
     public ReliableMessageBusinessExecutor reliableMessageBusinessExecutor(ReliableMessageProperties properties) {
-        return new ReliableMessageBusinessExecutor(
-                properties.getConsumer().getBusinessExecutorThreads(),
-                properties.getConsumer().getBusinessExecutorQueueCapacity(),
-                runnable -> {
-            Thread thread = new Thread(runnable, "reliable-message-business");
-            thread.setDaemon(true);
-            return thread;
-        });
+        return new ReliableMessageBusinessExecutor(properties.getConsumer().getBusinessExecutorThreads(),
+                properties.getConsumer().getBusinessExecutorQueueCapacity(), runnable -> {
+                    Thread thread = new Thread(runnable, "reliable-message-business");
+                    thread.setDaemon(true);
+                    return thread;
+                });
     }
 
     @Bean
@@ -101,32 +104,25 @@ public class ReliableMessageConsumerAutoConfiguration {
     public ConsumerRuntimeOrchestrator consumerRuntimeOrchestrator(
             ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
             ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
-            ReliableMessageDigestGenerator digestGenerator,
-            ReliableMessageRecordFactory recordFactory,
+            ReliableMessageDigestGenerator digestGenerator, ReliableMessageRecordFactory recordFactory,
             @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor,
             ReliableMessageProperties properties,
             ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
             ReliableMessageTraceContextBridge traceContextBridge) {
-        return new ConsumerRuntimeOrchestrator(
-                consumerBinderProvider.getIfAvailable(),
-                consumerStateStoreProvider.getIfAvailable(),
-                digestGenerator,
-                recordFactory,
-                reliableMessageBusinessExecutor,
-                properties.getConsumer().getDefaultTimeout(),
-                properties.getConsumer().getPollTimeout(),
-                properties.getConsumer().getBatchCommitSize(),
+        return new ConsumerRuntimeOrchestrator(consumerBinderProvider.getIfAvailable(),
+                consumerStateStoreProvider.getIfAvailable(), digestGenerator, recordFactory,
+                reliableMessageBusinessExecutor, properties.getConsumer().getDefaultTimeout(),
+                properties.getConsumer().getPollTimeout(), properties.getConsumer().getBatchCommitSize(),
                 observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP),
-                traceContextBridge
-        );
+                traceContextBridge);
     }
 
     @Bean
-    @ConditionalOnBean({ReliableMessageListenerRegistrar.class, ConsumerRuntimeOrchestrator.class})
+    @ConditionalOnBean({ ReliableMessageListenerRegistrar.class, ConsumerRuntimeOrchestrator.class })
     @ConditionalOnMissingBean
-    public ReliableMessageConsumerLifecycle reliableMessageConsumerLifecycle(ReliableMessageListenerRegistrar listenerRegistrar,
-                                                                            ConsumerRuntimeOrchestrator orchestrator,
-                                                                            ReliableMessageProperties properties) {
+    public ReliableMessageConsumerLifecycle reliableMessageConsumerLifecycle(
+            ReliableMessageListenerRegistrar listenerRegistrar, ConsumerRuntimeOrchestrator orchestrator,
+            ReliableMessageProperties properties) {
         return new ReliableMessageConsumerLifecycle(listenerRegistrar, orchestrator, properties);
     }
 
@@ -152,4 +148,5 @@ public class ReliableMessageConsumerAutoConfiguration {
             @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor) {
         return new ReliableMessageShutdownCoordinator(reliableMessageBusinessExecutor);
     }
+
 }

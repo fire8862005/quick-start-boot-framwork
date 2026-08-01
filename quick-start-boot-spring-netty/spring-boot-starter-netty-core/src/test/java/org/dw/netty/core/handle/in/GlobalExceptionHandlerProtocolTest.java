@@ -104,7 +104,8 @@ class GlobalExceptionHandlerProtocolTest {
         byte[] payload = new byte[payloadLength];
         outbound.readBytes(payload);
 
-        org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope envelope = org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope.parseFrom(payload);
+        org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope envelope = org.dw.netty.api.protocol.protobuf.MessageProto.MessageEnvelope
+            .parseFrom(payload);
         assertThat(envelope.hasError()).isTrue();
         assertThat(envelope.getError().getCode()).isEqualTo("PB_ERROR");
         assertThat(envelope.getError().getRequestId()).isEqualTo("req-pb-1");
@@ -140,8 +141,7 @@ class GlobalExceptionHandlerProtocolTest {
     void 应记录异常指标() {
         ProtocolDefinitionRegistry registry = registryWithDefaults();
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        GlobalExceptionHandler handler = new GlobalExceptionHandler(
-                registry,
+        GlobalExceptionHandler handler = new GlobalExceptionHandler(registry,
                 new NettyRuntimeMetricsRecorder(meterRegistry));
         EmbeddedChannel channel = new EmbeddedChannel(handler);
         channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.STRING);
@@ -149,11 +149,11 @@ class GlobalExceptionHandlerProtocolTest {
         channel.pipeline().fireExceptionCaught(new DecoderException("bad string payload"));
 
         assertThat(meterRegistry.get("netty.exceptions.total")
-                .tag("protocol", ProtocolNames.STRING)
-                .tag("category", NettyExceptionCategory.CODEC.name())
-                .tag("action", NettyExceptionHandlingAction.WRITE_PROTOCOL_ERROR.name())
-                .counter()
-                .count()).isEqualTo(1.0);
+            .tag("protocol", ProtocolNames.STRING)
+            .tag("category", NettyExceptionCategory.CODEC.name())
+            .tag("action", NettyExceptionHandlingAction.WRITE_PROTOCOL_ERROR.name())
+            .counter()
+            .count()).isEqualTo(1.0);
 
         channel.finishAndReleaseAll();
     }
@@ -161,25 +161,61 @@ class GlobalExceptionHandlerProtocolTest {
     private ProtocolDefinitionRegistry registryWithDefaults() {
         ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
         registry.registerDefinition(new AbstractHttpProtocolDefinition() {
-            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
-            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override
+            protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
+
+            @Override
+            protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
         });
         registry.registerDefinition(new AbstractJsonProtocolDefinition() {
-            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
-            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override
+            protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
+
+            @Override
+            protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
         });
         registry.registerDefinition(new AbstractStringProtocolDefinition() {
-            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
-            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override
+            protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
+
+            @Override
+            protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
         });
         registry.registerDefinition(new AbstractProtobufProtocolDefinition() {
-            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
-            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override
+            protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
+
+            @Override
+            protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
         });
         registry.registerDefinition(new AbstractBinaryProtocolDefinition() {
-            @Override protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
-            @Override protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline, ProtocolRuntimeContext context) {}
+            @Override
+            protected void addProtocolSpecificInboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
+
+            @Override
+            protected void addProtocolSpecificOutboundHandlers(io.netty.channel.ChannelPipeline pipeline,
+                    ProtocolRuntimeContext context) {
+            }
         });
         return registry;
     }
+
 }

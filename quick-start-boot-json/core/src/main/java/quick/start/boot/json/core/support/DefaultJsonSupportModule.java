@@ -26,4 +26,5 @@ public class DefaultJsonSupportModule extends SimpleModule {
             addSerializer(BigDecimal.class, ToStringSerializer.instance);
         }
     }
+
 }

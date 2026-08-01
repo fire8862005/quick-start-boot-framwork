@@ -33,6 +33,7 @@ import io.netty.util.CharsetUtil;
 public class StringDecodeDispatchBenchmark {
 
     private EmbeddedChannel channel;
+
     private byte[] payload;
 
     @Setup(Level.Trial)
@@ -49,10 +50,8 @@ public class StringDecodeDispatchBenchmark {
             }
         });
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
-        channel = new EmbeddedChannel(
-                new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()),
-                new StringDecoder(CharsetUtil.UTF_8),
-                new org.dw.netty.common.codec.StringToMessageDecoder(),
+        channel = new EmbeddedChannel(new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()),
+                new StringDecoder(CharsetUtil.UTF_8), new org.dw.netty.common.codec.StringToMessageDecoder(),
                 new ChannelInboundHandlerAdapter() {
                     @Override
                     public void channelRead(ChannelHandlerContext ctx, Object msg) {
@@ -66,4 +65,5 @@ public class StringDecodeDispatchBenchmark {
     public boolean decodeAndDispatch() {
         return channel.writeInbound(Unpooled.wrappedBuffer(payload.clone()));
     }
+
 }

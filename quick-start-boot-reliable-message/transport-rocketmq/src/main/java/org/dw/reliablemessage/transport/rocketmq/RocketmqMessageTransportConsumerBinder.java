@@ -44,10 +44,11 @@ import org.springframework.util.StringUtils;
 public class RocketmqMessageTransportConsumerBinder implements MessageTransportConsumerBinder {
 
     private final RocketMQProperties rocketMQProperties;
+
     private final List<RocketmqConsumerHook> hooks;
 
     public RocketmqMessageTransportConsumerBinder(RocketMQProperties rocketMQProperties,
-                                                  List<RocketmqConsumerHook> hooks) {
+            List<RocketmqConsumerHook> hooks) {
         this.rocketMQProperties = rocketMQProperties;
         this.hooks = hooks;
     }
@@ -59,8 +60,7 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
 
     @Override
     public List<MessageTransportConsumerHandle> bind(ListenerRegistry registry,
-                                                     MessageTransportBatchListener batchListener,
-                                                     TransportConsumerRebalanceListener rebalanceListener) {
+            MessageTransportBatchListener batchListener, TransportConsumerRebalanceListener rebalanceListener) {
         List<MessageTransportConsumerHandle> handles = new ArrayList<>();
         for (RegisteredListener listener : registry.listeners()) {
             handles.add(new RocketmqMessageTransportConsumerHandle(listener, batchListener));
@@ -71,13 +71,17 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
     private final class RocketmqMessageTransportConsumerHandle implements MessageTransportConsumerHandle {
 
         private final RegisteredListener listener;
+
         private final MessageTransportBatchListener batchListener;
+
         private final AtomicBoolean running = new AtomicBoolean(false);
+
         private final AtomicBoolean paused = new AtomicBoolean(false);
+
         private DefaultMQPushConsumer consumer;
 
         private RocketmqMessageTransportConsumerHandle(RegisteredListener listener,
-                                                       MessageTransportBatchListener batchListener) {
+                MessageTransportBatchListener batchListener) {
             this.listener = listener;
             this.batchListener = batchListener;
         }
@@ -92,7 +96,8 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
                 consumer.start();
                 running.set(true);
                 paused.set(false);
-            } catch (Exception exception) {
+            }
+            catch (Exception exception) {
                 throw new ReliableMessageConfigurationException("RocketMQ consumer 启动失败", exception,
                         Map.of("listenerId", listener.definition().getId()));
             }
@@ -140,10 +145,11 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
         public boolean isPaused() {
             return paused.get();
         }
+
     }
 
     private DefaultMQPushConsumer createConsumer(RegisteredListener listener,
-                                                 MessageTransportBatchListener batchListener) throws Exception {
+            MessageTransportBatchListener batchListener) throws Exception {
         RocketmqDestination destination = RocketmqDestination.parse(listener.definition().getTopic());
         RocketMQProperties.PushConsumer consumerProperties = resolveConsumerProperties();
         DefaultMQPushConsumer consumer = buildConsumer(listener.definition().getGroup(), consumerProperties);
@@ -157,21 +163,19 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
             consumer.setConsumeMessageBatchMaxSize(1);
             MessageListenerOrderly orderlyListener = (messages, context) -> {
                 AtomicInteger ackIndex = new AtomicInteger(-1);
-                batchListener.onBatch(listener, new TransportMessageBatch(
-                        mapRecords(listener, messages),
-                        new RocketmqTransportAcknowledgment(messages.size(), ackIndex)
-                ));
-                return ackIndex.get() >= 0 ? ConsumeOrderlyStatus.SUCCESS : ConsumeOrderlyStatus.SUSPEND_CURRENT_QUEUE_A_MOMENT;
+                batchListener.onBatch(listener, new TransportMessageBatch(mapRecords(listener, messages),
+                        new RocketmqTransportAcknowledgment(messages.size(), ackIndex)));
+                return ackIndex.get() >= 0 ? ConsumeOrderlyStatus.SUCCESS
+                        : ConsumeOrderlyStatus.SUSPEND_CURRENT_QUEUE_A_MOMENT;
             };
             frameworkMessageListener = orderlyListener;
             consumer.registerMessageListener(orderlyListener);
-        } else {
+        }
+        else {
             MessageListenerConcurrently concurrentListener = (messages, context) -> {
                 AtomicInteger ackIndex = new AtomicInteger(-1);
-                batchListener.onBatch(listener, new TransportMessageBatch(
-                        mapRecords(listener, messages),
-                        new RocketmqTransportAcknowledgment(messages.size(), ackIndex)
-                ));
+                batchListener.onBatch(listener, new TransportMessageBatch(mapRecords(listener, messages),
+                        new RocketmqTransportAcknowledgment(messages.size(), ackIndex)));
                 int committedIndex = ackIndex.get();
                 if (committedIndex < 0) {
                     return ConsumeConcurrentlyStatus.RECONSUME_LATER;
@@ -197,38 +201,29 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
     }
 
     private RocketMQProperties.PushConsumer resolveConsumerProperties() {
-        return rocketMQProperties.getConsumer() == null
-                ? new RocketMQProperties.PushConsumer()
+        return rocketMQProperties.getConsumer() == null ? new RocketMQProperties.PushConsumer()
                 : rocketMQProperties.getConsumer();
     }
 
     private DefaultMQPushConsumer buildConsumer(String consumerGroup,
-                                                RocketMQProperties.PushConsumer consumerProperties) {
+            RocketMQProperties.PushConsumer consumerProperties) {
         boolean hasAkSk = StringUtils.hasText(consumerProperties.getAccessKey())
                 && StringUtils.hasText(consumerProperties.getSecretKey());
         if (hasAkSk) {
-            DefaultMQPushConsumer consumer = new DefaultMQPushConsumer(
-                    consumerGroup,
-                    new AclClientRPCHook(new SessionCredentials(
-                            consumerProperties.getAccessKey(),
-                            consumerProperties.getSecretKey()
-                    )),
-                    new AllocateMessageQueueAveragely(),
-                    consumerProperties.isEnableMsgTrace(),
-                    consumerProperties.getCustomizedTraceTopic()
-            );
+            DefaultMQPushConsumer consumer = new DefaultMQPushConsumer(consumerGroup,
+                    new AclClientRPCHook(new SessionCredentials(consumerProperties.getAccessKey(),
+                            consumerProperties.getSecretKey())),
+                    new AllocateMessageQueueAveragely(), consumerProperties.isEnableMsgTrace(),
+                    consumerProperties.getCustomizedTraceTopic());
             consumer.setVipChannelEnabled(false);
             return consumer;
         }
-        return new DefaultMQPushConsumer(
-                consumerGroup,
-                consumerProperties.isEnableMsgTrace(),
-                consumerProperties.getCustomizedTraceTopic()
-        );
+        return new DefaultMQPushConsumer(consumerGroup, consumerProperties.isEnableMsgTrace(),
+                consumerProperties.getCustomizedTraceTopic());
     }
 
     private void applyFrameworkConsumerProperties(DefaultMQPushConsumer consumer,
-                                                  RocketMQProperties.PushConsumer consumerProperties) {
+            RocketMQProperties.PushConsumer consumerProperties) {
         consumer.setNamesrvAddr(rocketMQProperties.getNameServer());
         if (StringUtils.hasText(rocketMQProperties.getAccessChannel())) {
             consumer.setAccessChannel(AccessChannel.valueOf(rocketMQProperties.getAccessChannel().trim()));
@@ -257,24 +252,18 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
                 attributes.putAll(message.getProperties());
             }
             attributes.putIfAbsent(ReliableMessageAttributeKeys.ROCKETMQ_MESSAGE_ID.name(), message.getMsgId());
-            records.add(new TransportMessageRecord(
-                    listener.definition().getTopic(),
-                    message.getQueueId(),
-                    message.getQueueOffset(),
-                    null,
-                    new String(message.getBody(), StandardCharsets.UTF_8),
-                    attributes
-            ));
+            records.add(new TransportMessageRecord(listener.definition().getTopic(), message.getQueueId(),
+                    message.getQueueOffset(), null, new String(message.getBody(), StandardCharsets.UTF_8), attributes));
         }
         return records;
     }
 
     private void validateConsumerInvariants(DefaultMQPushConsumer consumer,
-                                            org.dw.reliablemessage.api.listener.ListenerDefinition definition,
-                                            RocketmqDestination destination) {
+            org.dw.reliablemessage.api.listener.ListenerDefinition definition, RocketmqDestination destination) {
         int expectedConcurrency = Math.max(1, definition.getConcurrency());
-        org.apache.rocketmq.client.consumer.listener.MessageListener frameworkListener =
-                consumer.getDefaultMQPushConsumerImpl().getMessageListenerInner();
+        org.apache.rocketmq.client.consumer.listener.MessageListener frameworkListener = consumer
+            .getDefaultMQPushConsumerImpl()
+            .getMessageListenerInner();
         if (!definition.getGroup().equals(consumer.getConsumerGroup())) {
             throw new IllegalStateException("RocketmqConsumerHook 不允许修改 consumerGroup");
         }
@@ -303,11 +292,12 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
     private void refreshSubscriptionSnapshot(DefaultMQPushConsumer consumer) {
         try {
             java.lang.reflect.Method copySubscription = consumer.getDefaultMQPushConsumerImpl()
-                    .getClass()
-                    .getDeclaredMethod("copySubscription");
+                .getClass()
+                .getDeclaredMethod("copySubscription");
             copySubscription.setAccessible(true);
             copySubscription.invoke(consumer.getDefaultMQPushConsumerImpl());
-        } catch (ReflectiveOperationException exception) {
+        }
+        catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("RocketMQ subscription 校验准备失败", exception);
         }
     }
@@ -315,6 +305,7 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
     private static final class RocketmqTransportAcknowledgment implements TransportAcknowledgment {
 
         private final int size;
+
         private final AtomicInteger ackIndex;
 
         private RocketmqTransportAcknowledgment(int size, AtomicInteger ackIndex) {
@@ -336,5 +327,7 @@ public class RocketmqMessageTransportConsumerBinder implements MessageTransportC
         public void acknowledgePrefix(int index) {
             ackIndex.set(index);
         }
+
     }
+
 }

@@ -14,4 +14,5 @@ public class CacheConfigurationException extends QuickCacheException {
     public CacheConfigurationException(String message, Throwable cause, Map<String, Object> context) {
         super("CACHE_CONFIGURATION_ERROR", false, message, cause, context);
     }
+
 }

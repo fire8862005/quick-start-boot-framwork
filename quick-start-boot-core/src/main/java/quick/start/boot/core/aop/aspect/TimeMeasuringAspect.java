@@ -1,6 +1,5 @@
 package quick.start.boot.core.aop.aspect;
 
-
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -22,15 +21,17 @@ public class TimeMeasuringAspect {
 
     @Around("@annotation(timeMeasuring)")
     public Object measureExecutionTime(ProceedingJoinPoint joinPoint, TimeMeasuring timeMeasuring) throws Throwable {
-        StopWatch stopWatch =new StopWatch();
+        StopWatch stopWatch = new StopWatch();
         stopWatch.start();
         try {
             return joinPoint.proceed();
-        } finally {
+        }
+        finally {
             stopWatch.stop();
             String className = joinPoint.getTarget().getClass().getSimpleName();
             String methodName = joinPoint.getSignature().getName();
             LOGGER.info("Method [{}#{}] execution time: {}ms", className, methodName, stopWatch.getTotalTimeMillis());
         }
     }
+
 }

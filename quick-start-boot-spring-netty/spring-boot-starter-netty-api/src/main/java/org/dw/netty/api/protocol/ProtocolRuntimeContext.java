@@ -33,4 +33,5 @@ public interface ProtocolRuntimeContext {
      * 返回公开协议消息映射注册表。
      */
     ProtocolMessageMapperRegistry protocolMessageMapperRegistry();
+
 }

@@ -26,4 +26,5 @@ public enum ConsumerCommitState {
         }
         return ConsumerCommitState.valueOf(value.trim().toUpperCase());
     }
+
 }

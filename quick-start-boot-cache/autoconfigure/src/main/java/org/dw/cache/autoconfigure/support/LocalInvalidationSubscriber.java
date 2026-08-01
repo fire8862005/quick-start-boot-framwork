@@ -9,7 +9,8 @@ import org.dw.cache.api.port.CacheStore;
  */
 public class LocalInvalidationSubscriber {
 
-    public LocalInvalidationSubscriber(String instanceId, CacheInvalidationBus invalidationBus, CacheStore localCacheStore) {
+    public LocalInvalidationSubscriber(String instanceId, CacheInvalidationBus invalidationBus,
+            CacheStore localCacheStore) {
         invalidationBus.addListener(event -> handle(instanceId, localCacheStore, event));
     }
 
@@ -22,4 +23,5 @@ public class LocalInvalidationSubscriber {
         }
         localCacheStore.evict(event.storageKey());
     }
+
 }

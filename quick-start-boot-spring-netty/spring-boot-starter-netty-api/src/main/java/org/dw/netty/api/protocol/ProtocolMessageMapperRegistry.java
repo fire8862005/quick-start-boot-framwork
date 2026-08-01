@@ -28,14 +28,16 @@ public class ProtocolMessageMapperRegistry {
      */
     @FunctionalInterface
     public interface FailureRecorder {
+
         void record(String protocolName, String mapperKey, String reason);
+
     }
 
     private static final FailureRecorder NOOP_FAILURE_RECORDER = (protocolName, mapperKey, reason) -> {
     };
 
-    private final Map<String, Map<String, Collection<ProtocolMessageMapper<?, ?>>>> mappersByProtocol =
-            new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Collection<ProtocolMessageMapper<?, ?>>>> mappersByProtocol = new ConcurrentHashMap<>();
+
     private final FailureRecorder failureRecorder;
 
     public ProtocolMessageMapperRegistry() {
@@ -56,66 +58,65 @@ public class ProtocolMessageMapperRegistry {
         if (mapperKey == null || mapperKey.isBlank()) {
             throw new IllegalArgumentException("mapper key must not be blank");
         }
-        mappersByProtocol
-                .computeIfAbsent(protocolName, ignored -> new ConcurrentHashMap<>())
-                .computeIfAbsent(mapperKey, ignored -> ConcurrentHashMap.newKeySet())
-                .add(mapper);
+        mappersByProtocol.computeIfAbsent(protocolName, ignored -> new ConcurrentHashMap<>())
+            .computeIfAbsent(mapperKey, ignored -> ConcurrentHashMap.newKeySet())
+            .add(mapper);
     }
 
     public int size() {
-        return mappersByProtocol.values().stream()
-                .flatMap(protocolMappers -> protocolMappers.values().stream())
-                .mapToInt(Collection::size)
-                .sum();
+        return mappersByProtocol.values()
+            .stream()
+            .flatMap(protocolMappers -> protocolMappers.values().stream())
+            .mapToInt(Collection::size)
+            .sum();
     }
 
     public int size(String protocolName) {
         return Optional.ofNullable(mappersByProtocol.get(protocolName))
-                .stream()
-                .flatMap(protocolMappers -> protocolMappers.values().stream())
-                .mapToInt(Collection::size)
-                .sum();
+            .stream()
+            .flatMap(protocolMappers -> protocolMappers.values().stream())
+            .mapToInt(Collection::size)
+            .sum();
     }
 
     public Map<String, Map<String, List<ProtocolMessageMapper<?, ?>>>> snapshot() {
-        return mappersByProtocol.entrySet().stream()
-                .sorted(Map.Entry.comparingByKey())
-                .collect(Collectors.toMap(
-                        Map.Entry::getKey,
-                        protocolEntry -> protocolEntry.getValue().entrySet().stream()
-                                .sorted(Map.Entry.comparingByKey())
-                                .collect(Collectors.toMap(
-                                        Map.Entry::getKey,
-                                        mapperEntry -> mapperEntry.getValue().stream()
-                                                .sorted(Comparator.comparingInt(Ordered::getOrder)
-                                                        .thenComparing(mapper -> mapper.getClass().getName()))
-                                                .toList(),
-                                        (left, right) -> right,
-                                        LinkedHashMap::new)),
-                        (left, right) -> right,
-                        LinkedHashMap::new));
+        return mappersByProtocol.entrySet()
+            .stream()
+            .sorted(Map.Entry.comparingByKey())
+            .collect(Collectors.toMap(Map.Entry::getKey,
+                    protocolEntry -> protocolEntry.getValue()
+                        .entrySet()
+                        .stream()
+                        .sorted(Map.Entry.comparingByKey())
+                        .collect(Collectors.toMap(Map.Entry::getKey,
+                                mapperEntry -> mapperEntry.getValue()
+                                    .stream()
+                                    .sorted(Comparator.comparingInt(Ordered::getOrder)
+                                        .thenComparing(mapper -> mapper.getClass().getName()))
+                                    .toList(),
+                                (left, right) -> right, LinkedHashMap::new)),
+                    (left, right) -> right, LinkedHashMap::new));
     }
 
     public <R, S extends Message> S performExactlyOnce(String protocolName, String mapperKey, R message) {
         List<ProtocolMessageMapper<R, S>> matchedMappers = Optional.ofNullable(mappersByProtocol.get(protocolName))
-                .map(protocolMappers -> protocolMappers.get(mapperKey))
-                .orElseGet(LinkedHashSet::new)
-                .stream()
-                .map(ProtocolMessageMapperRegistry::<R, S>cast)
-                .filter(mapper -> mapper.supports(message))
-                .sorted(Comparator.comparingInt(Ordered::getOrder)
-                        .thenComparing(mapper -> mapper.getClass().getName()))
-                .toList();
+            .map(protocolMappers -> protocolMappers.get(mapperKey))
+            .orElseGet(LinkedHashSet::new)
+            .stream()
+            .map(ProtocolMessageMapperRegistry::<R, S>cast)
+            .filter(mapper -> mapper.supports(message))
+            .sorted(Comparator.comparingInt(Ordered::getOrder).thenComparing(mapper -> mapper.getClass().getName()))
+            .toList();
         if (matchedMappers.isEmpty()) {
             failureRecorder.record(protocolName, mapperKey, "no_match");
-            throw new IllegalStateException("No protocol message mapper matched, protocol: " + protocolName
-                    + ", key: " + mapperKey + ", message: " + message.getClass().getSimpleName());
+            throw new IllegalStateException("No protocol message mapper matched, protocol: " + protocolName + ", key: "
+                    + mapperKey + ", message: " + message.getClass().getSimpleName());
         }
         if (matchedMappers.size() > 1) {
             failureRecorder.record(protocolName, mapperKey, "multiple_match");
             throw new IllegalStateException("Multiple protocol message mappers matched, protocol: " + protocolName
-                    + ", key: " + mapperKey + ", message: " + message.getClass().getSimpleName()
-                    + ", matched mappers: " + matchedMappers.size());
+                    + ", key: " + mapperKey + ", message: " + message.getClass().getSimpleName() + ", matched mappers: "
+                    + matchedMappers.size());
         }
         return matchedMappers.get(0).map(message);
     }
@@ -124,4 +125,5 @@ public class ProtocolMessageMapperRegistry {
     private static <R, S extends Message> ProtocolMessageMapper<R, S> cast(ProtocolMessageMapper<?, ?> mapper) {
         return (ProtocolMessageMapper<R, S>) mapper;
     }
+
 }

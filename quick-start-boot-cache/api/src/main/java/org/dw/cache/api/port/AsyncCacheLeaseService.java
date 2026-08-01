@@ -9,6 +9,6 @@ import java.util.concurrent.CompletionStage;
  */
 public interface AsyncCacheLeaseService {
 
-	CompletionStage<Optional<AsyncCacheLease>> tryAcquire(String resourceKey, Duration leaseTime);
+    CompletionStage<Optional<AsyncCacheLease>> tryAcquire(String resourceKey, Duration leaseTime);
 
 }

@@ -16,8 +16,8 @@ import reactor.core.publisher.Flux;
 class QuickCacheAnnotationValidatorTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-            .withUserConfiguration(FluxServiceConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(FluxServiceConfiguration.class);
 
     @Test
     void shouldFailWhenAnnotatedMethodReturnsFlux() {
@@ -34,6 +34,7 @@ class QuickCacheAnnotationValidatorTest {
         FluxService fluxService() {
             return new FluxService();
         }
+
     }
 
     @QuickCacheConfig(cacheName = "flux")
@@ -43,5 +44,7 @@ class QuickCacheAnnotationValidatorTest {
         public Flux<String> stream(String id) {
             return Flux.just(id);
         }
+
     }
+
 }

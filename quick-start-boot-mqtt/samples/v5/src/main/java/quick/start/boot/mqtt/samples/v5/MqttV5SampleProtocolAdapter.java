@@ -13,8 +13,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class MqttV5SampleProtocolAdapter implements MqttV5BusinessProtocolAdapter<MqttV5SampleMessage> {
+
     public static final String PROTOCOL_ID = "sample-v5";
+
     public static final String UP_TOPIC = "sample/v5/up";
+
     public static final String RAW_TOPIC = "sample/v5/raw";
 
     @Override
@@ -47,6 +50,8 @@ public class MqttV5SampleProtocolAdapter implements MqttV5BusinessProtocolAdapte
         int qos = request.qosOverride() == null ? 1 : request.qosOverride();
         boolean retained = request.retainedOverride() != null && request.retainedOverride();
         String payload = request.payload().deviceId() + "|" + request.payload().body();
-        return new MqttV5OutboundEnvelope(topic, payload.getBytes(StandardCharsets.UTF_8), qos, retained, request.properties());
+        return new MqttV5OutboundEnvelope(topic, payload.getBytes(StandardCharsets.UTF_8), qos, retained,
+                request.properties());
     }
+
 }

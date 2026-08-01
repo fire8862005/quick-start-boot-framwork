@@ -27,20 +27,10 @@ class InboundMessageInterceptionServiceTest {
     void shouldApplyInterceptorsInOrderAndAllowMessageReplacement() throws Exception {
         InboundMessageInterceptorRegistry registry = new InboundMessageInterceptorRegistry();
         List<String> invocations = new ArrayList<>();
-        registry.register(new TestInterceptor(
-                "globalAudit",
-                Message.class,
-                0,
-                InboundInterceptorFailurePolicy.BLOCK,
-                invocations,
-                message -> new ReplacedMessage(((OriginalMessage) message).getValue() + "-replaced")));
-        registry.register(new TestInterceptor(
-                "replacedEnricher",
-                ReplacedMessage.class,
-                10,
-                InboundInterceptorFailurePolicy.BLOCK,
-                invocations,
-                message -> {
+        registry.register(new TestInterceptor("globalAudit", Message.class, 0, InboundInterceptorFailurePolicy.BLOCK,
+                invocations, message -> new ReplacedMessage(((OriginalMessage) message).getValue() + "-replaced")));
+        registry.register(new TestInterceptor("replacedEnricher", ReplacedMessage.class, 10,
+                InboundInterceptorFailurePolicy.BLOCK, invocations, message -> {
                     ReplacedMessage replacedMessage = (ReplacedMessage) message;
                     replacedMessage.setValue(replacedMessage.getValue() + "-enriched");
                     return replacedMessage;
@@ -60,29 +50,18 @@ class InboundMessageInterceptionServiceTest {
         InboundMessageInterceptorRegistry registry = new InboundMessageInterceptorRegistry();
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         List<String> invocations = new ArrayList<>();
-        registry.register(new TestInterceptor(
-                "continueFirst",
-                OriginalMessage.class,
-                0,
-                InboundInterceptorFailurePolicy.CONTINUE,
-                invocations,
-                message -> {
+        registry.register(new TestInterceptor("continueFirst", OriginalMessage.class, 0,
+                InboundInterceptorFailurePolicy.CONTINUE, invocations, message -> {
                     throw new IllegalStateException("continue failure");
                 }));
-        registry.register(new TestInterceptor(
-                "secondPass",
-                OriginalMessage.class,
-                10,
-                InboundInterceptorFailurePolicy.BLOCK,
-                invocations,
-                message -> {
+        registry.register(new TestInterceptor("secondPass", OriginalMessage.class, 10,
+                InboundInterceptorFailurePolicy.BLOCK, invocations, message -> {
                     OriginalMessage originalMessage = (OriginalMessage) message;
                     originalMessage.setValue(originalMessage.getValue() + "-ok");
                     return originalMessage;
                 }));
 
-        InboundMessageInterceptionService service = new InboundMessageInterceptionService(
-                registry,
+        InboundMessageInterceptionService service = new InboundMessageInterceptionService(registry,
                 new NettyRuntimeMetricsRecorder(meterRegistry));
 
         Message intercepted = service.intercept(mockContext(), new OriginalMessage("payload"));
@@ -90,40 +69,30 @@ class InboundMessageInterceptionServiceTest {
         assertThat(((OriginalMessage) intercepted).getValue()).isEqualTo("payload-ok");
         assertThat(invocations).containsExactly("continueFirst", "secondPass");
         assertThat(meterRegistry.get("netty.inbound.interceptor.failures.total")
-                .tag("protocol", ProtocolNames.JSON)
-                .tag("interceptor", "continueFirst")
-                .tag("messageType", "OriginalMessage")
-                .tag("failurePolicy", "CONTINUE")
-                .counter()
-                .count()).isEqualTo(1.0d);
+            .tag("protocol", ProtocolNames.JSON)
+            .tag("interceptor", "continueFirst")
+            .tag("messageType", "OriginalMessage")
+            .tag("failurePolicy", "CONTINUE")
+            .counter()
+            .count()).isEqualTo(1.0d);
     }
 
     @Test
     void shouldBlockWhenInterceptorFailsWithBlockPolicy() {
         InboundMessageInterceptorRegistry registry = new InboundMessageInterceptorRegistry();
         List<String> invocations = new ArrayList<>();
-        registry.register(new TestInterceptor(
-                "blockingFirst",
-                OriginalMessage.class,
-                0,
-                InboundInterceptorFailurePolicy.BLOCK,
-                invocations,
-                message -> {
+        registry.register(new TestInterceptor("blockingFirst", OriginalMessage.class, 0,
+                InboundInterceptorFailurePolicy.BLOCK, invocations, message -> {
                     throw new IllegalStateException("block failure");
                 }));
-        registry.register(new TestInterceptor(
-                "shouldNotRun",
-                OriginalMessage.class,
-                10,
-                InboundInterceptorFailurePolicy.BLOCK,
-                invocations,
-                message -> message));
+        registry.register(new TestInterceptor("shouldNotRun", OriginalMessage.class, 10,
+                InboundInterceptorFailurePolicy.BLOCK, invocations, message -> message));
 
         InboundMessageInterceptionService service = new InboundMessageInterceptionService(registry);
 
         assertThatThrownBy(() -> service.intercept(mockContext(), new OriginalMessage("payload")))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("block failure");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("block failure");
         assertThat(invocations).containsExactly("blockingFirst");
     }
 
@@ -153,6 +122,7 @@ class InboundMessageInterceptionServiceTest {
         private void setValue(String value) {
             this.value = value;
         }
+
     }
 
     private static final class ReplacedMessage extends AbstractMessage {
@@ -170,28 +140,33 @@ class InboundMessageInterceptionServiceTest {
         private void setValue(String value) {
             this.value = value;
         }
+
     }
 
     @FunctionalInterface
     private interface InterceptFunction {
+
         Message apply(Message message) throws Exception;
+
     }
 
     private static final class TestInterceptor implements InboundMessageInterceptorDelegate {
 
         private final String name;
+
         private final Class<? extends Message> messageType;
+
         private final int order;
+
         private final InboundInterceptorFailurePolicy failurePolicy;
+
         private final List<String> invocations;
+
         private final InterceptFunction interceptFunction;
 
-        private TestInterceptor(String name,
-                                Class<? extends Message> messageType,
-                                int order,
-                                InboundInterceptorFailurePolicy failurePolicy,
-                                List<String> invocations,
-                                InterceptFunction interceptFunction) {
+        private TestInterceptor(String name, Class<? extends Message> messageType, int order,
+                InboundInterceptorFailurePolicy failurePolicy, List<String> invocations,
+                InterceptFunction interceptFunction) {
             this.name = name;
             this.messageType = messageType;
             this.order = order;
@@ -230,5 +205,7 @@ class InboundMessageInterceptionServiceTest {
         public int getOrder() {
             return order;
         }
+
     }
+
 }

@@ -20,14 +20,17 @@ import quick.start.boot.core.utils.UniqueIdGeneratorUtil;
 public class ReliableMessageNormalizer {
 
     private static final Log LOGGER = LogFactory.getLog(ReliableMessageNormalizer.class);
+
     private static final AtomicBoolean FALLBACK_DIGEST_WARNED = new AtomicBoolean();
 
     private final ReliableMessageDigestGenerator digestGenerator;
+
     private final ReliableMessageMapper messageMapper;
+
     private final String sourceSystem;
 
-    public ReliableMessageNormalizer(ReliableMessageDigestGenerator digestGenerator, ReliableMessageMapper messageMapper,
-                                     String sourceSystem) {
+    public ReliableMessageNormalizer(ReliableMessageDigestGenerator digestGenerator,
+            ReliableMessageMapper messageMapper, String sourceSystem) {
         this.digestGenerator = digestGenerator;
         this.messageMapper = messageMapper;
         this.sourceSystem = sourceSystem;
@@ -50,24 +53,21 @@ public class ReliableMessageNormalizer {
         ReliableMessageHeader header = source.getHeader();
         Instant createdAt = header == null || header.createdAt() == null ? Instant.now() : header.createdAt();
         String messageId = header == null || header.messageId() == null || header.messageId().isBlank()
-                ? UniqueIdGeneratorUtil.generateStringId()
-                : header.messageId();
-        String sourceMessageId = header == null || header.sourceMessageId() == null || header.sourceMessageId().isBlank()
-                ? messageId
-                : header.sourceMessageId();
-        ReliableMessageHeader normalizedHeader = new ReliableMessageHeader(
-                messageId,
-                sourceMessageId,
-                header == null || header.sourceSystem() == null || header.sourceSystem().isBlank() ? sourceSystem : header.sourceSystem(),
+                ? UniqueIdGeneratorUtil.generateStringId() : header.messageId();
+        String sourceMessageId = header == null || header.sourceMessageId() == null
+                || header.sourceMessageId().isBlank() ? messageId : header.sourceMessageId();
+        ReliableMessageHeader normalizedHeader = new ReliableMessageHeader(messageId, sourceMessageId,
+                header == null || header.sourceSystem() == null || header.sourceSystem().isBlank() ? sourceSystem
+                        : header.sourceSystem(),
                 header == null || header.sourceHost() == null || header.sourceHost().isBlank()
                         ? ReliableMessageHostResolver.localHostAddress() : header.sourceHost(),
-                createdAt
-        );
+                createdAt);
         ReliableMessage<Object> normalized = copyMessage(source);
         // mapper 负责保留原消息字段，标准化流程只覆盖框架需要补齐或归一化的字段。
         normalized.setStatus(source.getStatus() == null ? ReliableMessageStatus.READY : source.getStatus());
         normalized.setHeader(normalizedHeader);
-        normalized.setBody(new ReliableMessageBody<>(messageKey == null || messageKey.isBlank() ? messageId : messageKey, source.getPayload()));
+        normalized.setBody(new ReliableMessageBody<>(
+                messageKey == null || messageKey.isBlank() ? messageId : messageKey, source.getPayload()));
         boolean needsFallbackDigest = source.getDigest() == null || source.getDigest().isBlank();
         if (needsFallbackDigest && (source.getBusinessDigest() == null || source.getBusinessDigest().isBlank())) {
             warnFallbackDigestIfNecessary();
@@ -90,4 +90,5 @@ public class ReliableMessageNormalizer {
     private ReliableMessage<Object> copyMessage(ReliableMessage<?> source) {
         return (ReliableMessage<Object>) messageMapper.convertToReliableMessage(source);
     }
+
 }

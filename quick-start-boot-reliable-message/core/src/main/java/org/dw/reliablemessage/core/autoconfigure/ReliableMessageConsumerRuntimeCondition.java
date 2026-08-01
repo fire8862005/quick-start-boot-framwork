@@ -6,11 +6,11 @@ package org.dw.reliablemessage.core.autoconfigure;
 public class ReliableMessageConsumerRuntimeCondition extends ReliableMessageRuntimeRoleCondition {
 
     public ReliableMessageConsumerRuntimeCondition() {
-        super(
-                "META-INF/reliable-message/consumer-starter",
+        super("META-INF/reliable-message/consumer-starter",
                 "org.dw.reliablemessage.starter.kafka.consumer.ReliableMessageKafkaConsumerStarterMarker",
                 "org.dw.reliablemessage.starter.pulsar.consumer.ReliableMessagePulsarConsumerStarterMarker",
                 "org.dw.reliablemessage.starter.rabbitmq.consumer.ReliableMessageRabbitmqConsumerStarterMarker",
                 "org.dw.reliablemessage.starter.rocketmq.consumer.ReliableMessageRocketmqConsumerStarterMarker");
     }
+
 }

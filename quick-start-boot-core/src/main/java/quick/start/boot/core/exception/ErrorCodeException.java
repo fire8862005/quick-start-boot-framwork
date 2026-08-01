@@ -1,6 +1,5 @@
 package quick.start.boot.core.exception;
 
-
 import org.apache.commons.lang3.StringUtils;
 
 import quick.start.boot.core.enums.ErrorCodeEnums;
@@ -18,12 +17,12 @@ public class ErrorCodeException extends RuntimeException {
 
     String enDesc;
 
-    public ErrorCodeException(ErrorCodeEnums errorCodeEnums){
+    public ErrorCodeException(ErrorCodeEnums errorCodeEnums) {
         super(errorCodeEnums.getChDesc());
         this.errorCodeEnums = errorCodeEnums;
     }
 
-    public ErrorCodeException(ErrorCodeEnums errorCodeEnums, String desc){
+    public ErrorCodeException(ErrorCodeEnums errorCodeEnums, String desc) {
         super(desc);
         this.errorCodeEnums = errorCodeEnums;
         this.chDesc = desc;
@@ -33,7 +32,7 @@ public class ErrorCodeException extends RuntimeException {
      * 获取错误状态码
      * @return
      */
-    public int getErrorCode(){
+    public int getErrorCode() {
         return errorCodeEnums.getCode();
     }
 
@@ -41,8 +40,8 @@ public class ErrorCodeException extends RuntimeException {
      * 获取中文版错误信息
      * @return
      */
-    public String getErrorChDesc(){
-        if (StringUtils.isNotBlank(chDesc)){
+    public String getErrorChDesc() {
+        if (StringUtils.isNotBlank(chDesc)) {
             return chDesc;
         }
         return errorCodeEnums.getChDesc();
@@ -52,7 +51,8 @@ public class ErrorCodeException extends RuntimeException {
      * 获取英文版本错误信息
      * @return
      */
-    public String getErrorEnDesc(){
+    public String getErrorEnDesc() {
         return errorCodeEnums.getEnDesc();
     }
+
 }

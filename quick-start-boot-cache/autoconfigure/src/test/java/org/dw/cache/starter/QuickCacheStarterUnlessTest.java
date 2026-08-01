@@ -17,8 +17,8 @@ import org.springframework.context.annotation.Configuration;
 class QuickCacheStarterUnlessTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
-            .withUserConfiguration(UnlessConfiguration.class);
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withUserConfiguration(UnlessConfiguration.class);
 
     @Test
     void shouldSkipCachingWhenUnlessMatches() {
@@ -38,10 +38,12 @@ class QuickCacheStarterUnlessTest {
         UnlessService unlessService() {
             return new UnlessService();
         }
+
     }
 
     @QuickCacheConfig(cacheName = "unless")
     static class UnlessService {
+
         private final AtomicInteger counter = new AtomicInteger();
 
         @QuickCacheable(key = "#id", unless = "#result.startsWith('skip')")
@@ -53,5 +55,7 @@ class QuickCacheStarterUnlessTest {
         int invocationCount() {
             return counter.get();
         }
+
     }
+
 }

@@ -29,17 +29,11 @@ class SampleControllerTest {
 
     @Test
     void shouldUsePathVariableAsTargetUserAndRequestUsernameAsSender() {
-        Map<String, Object> serviceResponse = Map.of(
-                "success", true,
-                "sender", "dw",
-                "targetUser", "dw1");
+        Map<String, Object> serviceResponse = Map.of("success", true, "sender", "dw", "targetUser", "dw1");
         when(sampleCommandService.sendDirectMessage("dw", "dw1", "콱봤")).thenReturn(serviceResponse);
 
-        ResponseEntity<Map<String, Object>> response = sampleController.sendMessage(
-                "dw1",
-                Map.of(
-                        "username", "dw",
-                        "content", "콱봤"));
+        ResponseEntity<Map<String, Object>> response = sampleController.sendMessage("dw1",
+                Map.of("username", "dw", "content", "콱봤"));
 
         verify(sampleCommandService).sendDirectMessage("dw", "dw1", "콱봤");
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
@@ -49,9 +43,7 @@ class SampleControllerTest {
 
     @Test
     void shouldDelegateMockLoginToCommandService() {
-        Map<String, Object> serviceResponse = Map.of(
-                "username", "dw1",
-                "password", "456");
+        Map<String, Object> serviceResponse = Map.of("username", "dw1", "password", "456");
         when(sampleCommandService.mockLogin("dw1")).thenReturn(serviceResponse);
 
         ResponseEntity<Map<String, Object>> response = sampleController.login("dw1");
@@ -61,4 +53,5 @@ class SampleControllerTest {
         assertThat(response.getBody()).containsEntry("username", "dw1");
         assertThat(response.getBody()).containsEntry("password", "456");
     }
+
 }

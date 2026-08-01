@@ -33,9 +33,7 @@ public class MetricsConfiguration {
      */
     @Bean
     @ConditionalOnProperty(name = "netty.metrics.enabled", havingValue = "true", matchIfMissing = true)
-    public DuplexMetricsHandler duplexMetricsHandler(
-            NettyProperties nettyProperties,
-            MeterRegistry meterRegistry,
+    public DuplexMetricsHandler duplexMetricsHandler(NettyProperties nettyProperties, MeterRegistry meterRegistry,
             ConnectionMessagingService connectionMessagingService) {
         return new DuplexMetricsHandler(nettyProperties, meterRegistry, connectionMessagingService);
     }
@@ -50,4 +48,5 @@ public class MetricsConfiguration {
     public NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder(MeterRegistry meterRegistry) {
         return new NettyRuntimeMetricsRecorder(meterRegistry);
     }
+
 }

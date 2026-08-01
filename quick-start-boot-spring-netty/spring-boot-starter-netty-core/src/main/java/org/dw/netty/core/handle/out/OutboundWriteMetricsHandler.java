@@ -33,11 +33,8 @@ public class OutboundWriteMetricsHandler extends ChannelOutboundHandlerAdapter {
         long startNanos = System.nanoTime();
         String protocol = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
         String messageType = resolveMessageType(message);
-        promise.addListener(future -> nettyRuntimeMetricsRecorder.recordOutboundWriteDuration(
-                protocol,
-                messageType,
-                System.nanoTime() - startNanos,
-                TimeUnit.NANOSECONDS));
+        promise.addListener(future -> nettyRuntimeMetricsRecorder.recordOutboundWriteDuration(protocol, messageType,
+                System.nanoTime() - startNanos, TimeUnit.NANOSECONDS));
         ctx.write(message, promise);
     }
 
@@ -45,4 +42,5 @@ public class OutboundWriteMetricsHandler extends ChannelOutboundHandlerAdapter {
         Class<? extends Message> messageType = message.getMessageType();
         return messageType == null ? message.getClass().getSimpleName() : messageType.getSimpleName();
     }
+
 }

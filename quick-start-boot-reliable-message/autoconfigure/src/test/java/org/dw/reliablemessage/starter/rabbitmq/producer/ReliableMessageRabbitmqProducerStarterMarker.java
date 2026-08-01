@@ -7,4 +7,5 @@ public final class ReliableMessageRabbitmqProducerStarterMarker {
 
     private ReliableMessageRabbitmqProducerStarterMarker() {
     }
+
 }

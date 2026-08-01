@@ -23,8 +23,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/sample")
 public class MqttV5SampleController {
+
     private final MqttV5ProtocolGateway gateway;
+
     private final MqttV5RawClient rawClient;
+
     private final MqttV5SampleState state;
 
     public MqttV5SampleController(MqttV5ProtocolGateway gateway, MqttV5RawClient rawClient, MqttV5SampleState state) {
@@ -35,16 +38,16 @@ public class MqttV5SampleController {
 
     @GetMapping("/summary")
     public Map<String, Object> summary() {
-        return Map.of("version", "MQTT 5", "protocolId", MqttV5SampleProtocolAdapter.PROTOCOL_ID,
-                "connected", rawClient.isConnected(), "intercepted", state.intercepted());
+        return Map.of("version", "MQTT 5", "protocolId", MqttV5SampleProtocolAdapter.PROTOCOL_ID, "connected",
+                rawClient.isConnected(), "intercepted", state.intercepted());
     }
 
     @PostMapping("/protocol/send")
     public MqttV5PublishResult protocolSend(@RequestParam String deviceId, @RequestParam String body) {
         MqttV5Properties properties = sampleProperties(deviceId);
         MqttV5ProtocolSendRequest<MqttV5SampleMessage> request = new MqttV5ProtocolSendRequest<>(
-                MqttV5SampleProtocolAdapter.PROTOCOL_ID, new MqttV5SampleMessage(deviceId, body),
-                null, null, null, properties);
+                MqttV5SampleProtocolAdapter.PROTOCOL_ID, new MqttV5SampleMessage(deviceId, body), null, null, null,
+                properties);
         return gateway.send(request);
     }
 
@@ -56,8 +59,9 @@ public class MqttV5SampleController {
     }
 
     @PostMapping("/raw/subscribe")
-    public Map<String, Object> rawSubscribe(@RequestParam(defaultValue = MqttV5SampleProtocolAdapter.RAW_TOPIC) String topic,
-                                             @RequestParam(defaultValue = "1") int qos) {
+    public Map<String, Object> rawSubscribe(
+            @RequestParam(defaultValue = MqttV5SampleProtocolAdapter.RAW_TOPIC) String topic,
+            @RequestParam(defaultValue = "1") int qos) {
         rawClient.subscribe(List.of(new MqttV5Subscription(topic, qos)));
         return Map.of("topic", topic, "qos", qos);
     }
@@ -77,4 +81,5 @@ public class MqttV5SampleController {
                 List.of(new MqttV5UserProperty("deviceId", deviceId), new MqttV5UserProperty("source", "sample-v5")),
                 "sample/v5/reply", deviceId.getBytes(StandardCharsets.UTF_8), "text/plain", 1, 60L);
     }
+
 }

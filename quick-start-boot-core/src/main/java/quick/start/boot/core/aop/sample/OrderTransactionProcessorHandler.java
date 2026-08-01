@@ -13,15 +13,14 @@ import quick.start.boot.core.support.UnifiedTransactionEvent;
 public class OrderTransactionProcessorHandler {
 
     public void handleOrderSuccess(UnifiedTransactionEvent event) {
-        log.info("Order success handled. txId: {}, businessType: {}, extra: {}",
-                event.getTransactionId(), event.getBusinessType(), event.getExtraParams());
+        log.info("Order success handled. txId: {}, businessType: {}, extra: {}", event.getTransactionId(),
+                event.getBusinessType(), event.getExtraParams());
     }
 
     public void handleOrderFailure(UnifiedTransactionEvent event) {
-        log.warn("Order failure handled. txId: {}, businessType: {}, error: {}, extra: {}",
-                event.getTransactionId(),
-                event.getBusinessType(),
-                event.getException() == null ? null : event.getException().getMessage(),
+        log.warn("Order failure handled. txId: {}, businessType: {}, error: {}, extra: {}", event.getTransactionId(),
+                event.getBusinessType(), event.getException() == null ? null : event.getException().getMessage(),
                 event.getExtraParams());
     }
+
 }

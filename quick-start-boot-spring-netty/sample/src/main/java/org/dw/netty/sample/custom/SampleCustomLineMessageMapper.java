@@ -40,7 +40,8 @@ public class SampleCustomLineMessageMapper implements ProtocolMessageMapper<Stri
         int priority;
         try {
             priority = Integer.parseInt(parts[1]);
-        } catch (NumberFormatException exception) {
+        }
+        catch (NumberFormatException exception) {
             throw new IllegalArgumentException("自定义协议 priority 必须为整数", exception);
         }
 
@@ -51,4 +52,5 @@ public class SampleCustomLineMessageMapper implements ProtocolMessageMapper<Stri
     public int getOrder() {
         return 0;
     }
+
 }

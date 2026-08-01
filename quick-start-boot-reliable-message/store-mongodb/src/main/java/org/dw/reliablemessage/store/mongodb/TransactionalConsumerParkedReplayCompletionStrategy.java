@@ -19,8 +19,8 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * 基于 Mongo multi-document transaction 的停车场回放完成策略。
  * <p>
- * 该策略要求 Mongo 部署支持事务。任一步状态 CAS 失败都会 abort transaction 并返回 false，避免调用方误以为
- * 停车记录和原 claim 已共同进入完成态。
+ * 该策略要求 Mongo 部署支持事务。任一步状态 CAS 失败都会 abort transaction 并返回 false，避免调用方误以为 停车记录和原 claim
+ * 已共同进入完成态。
  */
 public class TransactionalConsumerParkedReplayCompletionStrategy implements ConsumerParkedReplayCompletionStrategy {
 
@@ -33,7 +33,7 @@ public class TransactionalConsumerParkedReplayCompletionStrategy implements Cons
     @Override
     public boolean complete(ConsumerParkedReplayCompletionCommand command) {
         try (ClientSession session = mongoTemplate.getMongoDatabaseFactory()
-                .getSession(ClientSessionOptions.builder().causallyConsistent(true).build())) {
+            .getSession(ClientSessionOptions.builder().causallyConsistent(true).build())) {
             session.startTransaction();
             try {
                 MongoOperations operations = mongoTemplate.withSession(session);
@@ -44,7 +44,8 @@ public class TransactionalConsumerParkedReplayCompletionStrategy implements Cons
                 }
                 session.abortTransaction();
                 return false;
-            } catch (RuntimeException exception) {
+            }
+            catch (RuntimeException exception) {
                 session.abortTransaction();
                 throw exception;
             }
@@ -54,26 +55,27 @@ public class TransactionalConsumerParkedReplayCompletionStrategy implements Cons
     private boolean complete(ConsumerParkedReplayCompletionCommand command, MongoOperations operations) {
         Instant now = command.completedAt() == null ? Instant.now() : command.completedAt();
         boolean parkedReplayed = operations.updateFirst(
-                        Query.query(Criteria.where("_id").is(command.parkedId())
-                                .and("status").is(ConsumerParkedStatus.PARKED.name())
-                                .and("replayOwner").is(command.replayOwner())),
-                        new Update()
-                                .set("status", ConsumerParkedStatus.REPLAYED.name())
-                                .set("replayedAt", now)
-                                .unset("replayOwner")
-                                .unset("replayStartedAt"),
-                        ConsumerParkedDocument.class)
-                .getModifiedCount() > 0;
+                Query.query(Criteria.where("_id")
+                    .is(command.parkedId())
+                    .and("status")
+                    .is(ConsumerParkedStatus.PARKED.name())
+                    .and("replayOwner")
+                    .is(command.replayOwner())),
+                new Update().set("status", ConsumerParkedStatus.REPLAYED.name())
+                    .set("replayedAt", now)
+                    .unset("replayOwner")
+                    .unset("replayStartedAt"),
+                ConsumerParkedDocument.class)
+            .getModifiedCount() > 0;
         if (!parkedReplayed) {
             return false;
         }
-        return operations.updateFirst(
-                        Query.query(Criteria.where("_id").is(command.claimId())
-                                .and("state").is(ConsumerMessageState.PARKED.name())),
-                        new Update()
-                                .set("state", ConsumerMessageState.CONSUMED.name())
-                                .set("updatedAt", now),
-                        ConsumerMessageDocument.class)
-                .getModifiedCount() > 0;
+        return operations
+            .updateFirst(Query
+                .query(Criteria.where("_id").is(command.claimId()).and("state").is(ConsumerMessageState.PARKED.name())),
+                    new Update().set("state", ConsumerMessageState.CONSUMED.name()).set("updatedAt", now),
+                    ConsumerMessageDocument.class)
+            .getModifiedCount() > 0;
     }
+
 }

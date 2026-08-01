@@ -25,7 +25,6 @@ public interface ProducerLogStore {
      * 基于当前记录快照做一次 compare-and-set 更新。
      * <p>
      * 主要用于补偿扫描场景，避免多个扫描线程基于同一份旧快照把记录重复推进到补偿发送态。
-     *
      * @return true 表示当前快照仍然有效且状态切换成功
      */
     default boolean tryUpdateProcessingRecord(ProcessingMessageRecord current, ProcessingMessageRecord next) {
@@ -35,17 +34,13 @@ public interface ProducerLogStore {
 
     /**
      * 发送仍在进行时刷新 dispatching 记录活动时间，避免补偿线程把活跃发送误判成僵尸记录。
-     *
      * @return true 表示仍存在可刷新的 dispatching 记录
      */
     default boolean touchDispatchingRecord(String digest) {
-        return findProcessingRecord(digest)
-                .filter(ProcessingMessageRecord::isDispatching)
-                .map(record -> {
-                    updateProcessingRecord(record.touchDispatching());
-                    return true;
-                })
-                .orElse(false);
+        return findProcessingRecord(digest).filter(ProcessingMessageRecord::isDispatching).map(record -> {
+            updateProcessingRecord(record.touchDispatching());
+            return true;
+        }).orElse(false);
     }
 
     void deleteProcessingRecord(String digest);
@@ -73,4 +68,5 @@ public interface ProducerLogStore {
     default long countCompensationBacklog() {
         return 0L;
     }
+
 }

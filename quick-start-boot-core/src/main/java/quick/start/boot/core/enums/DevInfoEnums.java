@@ -13,8 +13,7 @@ public enum DevInfoEnums {
 
     ;
 
-
-    DevInfoEnums(String key,int code,String desc,Class<? extends DevInfo> curClass){
+    DevInfoEnums(String key, int code, String desc, Class<? extends DevInfo> curClass) {
         this.key = key;
         this.code = code;
         this.desc = desc;
@@ -26,11 +25,11 @@ public enum DevInfoEnums {
     static {
         DevInfoEnums[] values = DevInfoEnums.values();
         for (DevInfoEnums value : values) {
-            dataMap.put(value.getCode(),value);
+            dataMap.put(value.getCode(), value);
         }
     }
 
-    public static DevInfoEnums findEnumByCode(int code){
+    public static DevInfoEnums findEnumByCode(int code) {
         return dataMap.get(code);
     }
 
@@ -56,4 +55,5 @@ public enum DevInfoEnums {
      */
     @Getter
     private Class<? extends DevInfo> curClass;
+
 }

@@ -1,6 +1,5 @@
 package quick.start.boot.core.utils;
 
-
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Array;
 import java.lang.reflect.GenericArrayType;
@@ -22,7 +21,7 @@ public interface ClassUtil {
 
         final Class<?> thisClass = object.getClass();
         Class<?> currentClass = thisClass;
-        for (; ; ) {
+        for (;;) {
 
             if (currentClass.getSuperclass() == parametrizedSuperclass) {
                 int typeParamIndex = -1;
@@ -94,15 +93,11 @@ public interface ClassUtil {
 
     /**
      * 扫描指定路径下所有类定义的集合
-     *
      * @param packageName-扫描包路径，可以有多个，以逗号隔开
      * @return 类定义的集合
      */
     public static Set<Class<?>> scanClassDefinations(String... packageName) {
-        try (ScanResult scanResult
-                     = new ClassGraph()
-                .acceptPackages(packageName)
-                .enableClassInfo().scan()) {
+        try (ScanResult scanResult = new ClassGraph().acceptPackages(packageName).enableClassInfo().scan()) {
             return scanResult.getAllClasses().stream().map(ClassInfo::loadClass).collect(Collectors.toSet());
 
         }
@@ -110,42 +105,37 @@ public interface ClassUtil {
 
     /**
      * 扫描指定路径下所有具有指定注解的类定义的集合
-     *
      * @param annotation-指定注解
      * @param packageName-扫描包路径，可以有多个，以逗号隔开
      * @return 所有具有指定注解的类定义的集合
      */
-    public static Set<Class<?>> scanClassDefinationsByAnnotation(Class<? extends Annotation> annotation
-            , String... packageName) {
-        try (ScanResult scanResult
-                     = new ClassGraph()
-                .acceptPackages(packageName)
-                .enableClassInfo()
-                .enableAnnotationInfo().scan()) {
+    public static Set<Class<?>> scanClassDefinationsByAnnotation(Class<? extends Annotation> annotation,
+            String... packageName) {
+        try (ScanResult scanResult = new ClassGraph().acceptPackages(packageName)
+            .enableClassInfo()
+            .enableAnnotationInfo()
+            .scan()) {
             return scanResult.getClassesWithAnnotation(annotation)
-                    .stream().map(ClassInfo::loadClass).collect(Collectors.toSet());
+                .stream()
+                .map(ClassInfo::loadClass)
+                .collect(Collectors.toSet());
 
         }
     }
 
     /**
      * 扫描指定路径下所有具有指定注解的类定义的集合
-     *
      * @param simpleClassName-简单类名
      * @param packageName-扫描包路径，可以有多个，以逗号隔开
      * @return 所有具有指定注解的类定义的集合
      */
-    public static List<Class<?>> scanClassDefinationsBySimpleClassName(String simpleClassName
-            , String... packageName) {
-        try (ScanResult scanResult
-                     = new ClassGraph()
-                .acceptPackages(packageName)
-                .enableClassInfo()
-                .scan()) {
+    public static List<Class<?>> scanClassDefinationsBySimpleClassName(String simpleClassName, String... packageName) {
+        try (ScanResult scanResult = new ClassGraph().acceptPackages(packageName).enableClassInfo().scan()) {
             return scanResult.getAllClasses()
-                    .stream()
-                    .filter(classInfo -> classInfo.getSimpleName().equals(simpleClassName))
-                    .map(ClassInfo::loadClass).collect(Collectors.toList());
+                .stream()
+                .filter(classInfo -> classInfo.getSimpleName().equals(simpleClassName))
+                .map(ClassInfo::loadClass)
+                .collect(Collectors.toList());
 
         }
     }

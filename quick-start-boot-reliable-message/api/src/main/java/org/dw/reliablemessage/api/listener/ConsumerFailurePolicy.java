@@ -32,4 +32,5 @@ public enum ConsumerFailurePolicy {
      * 重试等待期间保持同分区阻断；耗尽后把失败消息隔离到停车场，解除框架 block 并允许后续消息继续派发与提交。
      */
     RETRY_THEN_PARK
+
 }

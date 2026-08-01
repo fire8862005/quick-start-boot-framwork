@@ -18,7 +18,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 public class RedisConnectionDirectory implements ConnectionDirectory {
 
     private final StringRedisTemplate redisTemplate;
+
     private final String nodeId;
+
     private final RedisProperties redisProperties;
 
     public RedisConnectionDirectory(StringRedisTemplate redisTemplate, String nodeId, RedisProperties redisProperties) {
@@ -75,17 +77,13 @@ public class RedisConnectionDirectory implements ConnectionDirectory {
     @Override
     public List<String> getAllConnectionIds() {
         String keyPrefix = connectionKeyPrefix();
-        return scanKeys(keyPrefix + "*").stream()
-                .map(key -> key.substring(keyPrefix.length()))
-                .toList();
+        return scanKeys(keyPrefix + "*").stream().map(key -> key.substring(keyPrefix.length())).toList();
     }
 
     @Override
     public List<String> getAllNodeIds() {
         String keyPrefix = nodeKeyPrefix();
-        return scanKeys(keyPrefix + "*").stream()
-                .map(key -> key.substring(keyPrefix.length()))
-                .toList();
+        return scanKeys(keyPrefix + "*").stream().map(key -> key.substring(keyPrefix.length())).toList();
     }
 
     private String buildConnectionKey(String connectionId) {
@@ -119,9 +117,9 @@ public class RedisConnectionDirectory implements ConnectionDirectory {
         List<String> keys = redisTemplate.execute((RedisConnection connection) -> {
             List<String> scannedKeys = new ArrayList<>();
             ScanOptions options = ScanOptions.scanOptions()
-                    .match(pattern)
-                    .count(redisProperties.getScanCount())
-                    .build();
+                .match(pattern)
+                .count(redisProperties.getScanCount())
+                .build();
             try (Cursor<byte[]> cursor = connection.scan(options)) {
                 while (cursor.hasNext()) {
                     scannedKeys.add(new String(cursor.next(), StandardCharsets.UTF_8));
@@ -131,4 +129,5 @@ public class RedisConnectionDirectory implements ConnectionDirectory {
         });
         return keys == null ? new ArrayList<>() : keys;
     }
+
 }

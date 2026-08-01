@@ -10,9 +10,13 @@ import org.dw.reliablemessage.api.listener.ListenerDefinition;
 public final class KafkaSubscriptionSpec {
 
     private final String topic;
+
     private final String group;
+
     private final String clientIdPrefix;
+
     private final Integer concurrency;
+
     private final Duration timeout;
 
     private KafkaSubscriptionSpec(Builder builder) {
@@ -49,15 +53,14 @@ public final class KafkaSubscriptionSpec {
 
     /**
      * 转成当前框架内部仍然使用的 ListenerDefinition。
-     *
-     * @param beanName    处理器 Bean 名
+     * @param beanName 处理器 Bean 名
      * @param payloadType 载荷类型
      * @return 监听器定义
      */
     public ListenerDefinition toListenerDefinition(String beanName, Class<?> payloadType) {
         ListenerDefinition.Builder builder = ListenerDefinition.forHandler(beanName, payloadType)
-                .topic(topic)
-                .group(group);
+            .topic(topic)
+            .group(group);
         if (!clientIdPrefix.isBlank()) {
             builder.clientIdPrefix(clientIdPrefix);
         }
@@ -78,10 +81,15 @@ public final class KafkaSubscriptionSpec {
     }
 
     public static final class Builder {
+
         private String topic;
+
         private String group;
+
         private String clientIdPrefix;
+
         private Integer concurrency;
+
         private Duration timeout;
 
         public Builder topic(String topic) {
@@ -112,5 +120,7 @@ public final class KafkaSubscriptionSpec {
         public KafkaSubscriptionSpec build() {
             return new KafkaSubscriptionSpec(this);
         }
+
     }
+
 }
