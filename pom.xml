@@ -463,10 +463,22 @@
             <plugin>
                 <groupId>io.spring.javaformat</groupId>
                 <artifactId>spring-javaformat-maven-plugin</artifactId>
+                <version>0.0.41</version>
+                <!-- 格式规则由仓库根目录的 .springjavaformatconfig 统一定义。 -->
+                <configuration combine.self="override">
+                    <lineSeparator>LF</lineSeparator>
+                </configuration>
                 <executions>
                     <execution>
                         <id>default</id>
                         <phase>none</phase>
+                    </execution>
+                    <execution>
+                        <id>format-check</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>validate</goal>
+                        </goals>
                     </execution>
                     <execution>
                         <id>format-staged-main</id>

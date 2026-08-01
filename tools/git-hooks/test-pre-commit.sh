@@ -222,4 +222,51 @@ assert_contains "$failed_worktree" "// formatted"
 failed_index=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
 assert_not_contains "$failed_index" "// formatted"
 
-echo "PASS: pre-commit hook integration tests"
+assert_contains "$(cat "$project_root/.springjavaformatconfig")" "java-baseline=11"
+assert_contains "$(cat "$project_root/.springjavaformatconfig")" "indentation-style=spaces"
+
+if command -v mvn >/dev/null 2>&1 && mvn -version >/dev/null 2>&1; then
+    formatter_repo="$temp_root/formatter"
+    mkdir -p "$formatter_repo/src/main/java/example"
+    cp "$project_root/.springjavaformatconfig" "$formatter_repo/.springjavaformatconfig"
+    cat >"$formatter_repo/pom.xml" <<'FORMATTER_POM'
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>example</groupId>
+    <artifactId>formatter-test</artifactId>
+    <version>1.0.0</version>
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>io.spring.javaformat</groupId>
+                <artifactId>spring-javaformat-maven-plugin</artifactId>
+                <version>0.0.41</version>
+            </plugin>
+        </plugins>
+    </build>
+</project>
+FORMATTER_POM
+    printf 'package example;\n\nclass FormatterSample {\n\tprivate int value;\n}\n' \
+        >"$formatter_repo/src/main/java/example/FormatterSample.java"
+    (
+        cd "$formatter_repo"
+        mvn -q -DskipTests io.spring.javaformat:spring-javaformat-maven-plugin:0.0.41:apply
+    )
+    formatted_file="$formatter_repo/src/main/java/example/FormatterSample.java"
+    assert_contains "$(cat "$formatted_file")" "    private int value;"
+    if grep -q "$(printf '\t')" "$formatted_file"; then
+        fail "Spring Java Format should use spaces instead of tabs"
+    fi
+
+    cp "$formatted_file" "$formatter_repo/FormatterSample.before-validate.java"
+    (
+        cd "$formatter_repo"
+        mvn -q -DskipTests io.spring.javaformat:spring-javaformat-maven-plugin:0.0.41:validate
+    )
+    cmp "$formatted_file" "$formatter_repo/FormatterSample.before-validate.java" >/dev/null \
+        || fail "Spring Java Format validate should not modify source files"
+else
+    echo "SKIP: formatter integration test requires Maven and Java in the Bash environment"
+fi
+
+echo "PASS: pre-commit and formatter integration tests"

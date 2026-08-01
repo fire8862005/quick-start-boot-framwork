@@ -571,8 +571,10 @@ quick:
 
 ## 提交前 Java 自动格式化
 
-父 POM 已统一管理 Spring Java Format 版本和格式规则。本仓库通过项目级 pre-commit hook，
-只格式化本次已经暂存的 Java 文件，并将格式化结果自动加入当前 commit。
+本仓库统一使用 Spring Java Format 0.0.41，并通过根目录的 `.springjavaformatconfig` 固定为
+Spring Java Format 11 基线和 4 空格缩进。项目编译版本仍为 JDK 17，格式基线不改变编译版本。
+
+项目级 pre-commit hook 只格式化本次已经暂存的 Java 文件，并将格式化结果自动加入当前 commit。
 
 首次克隆后，在仓库根目录执行一次：
 
@@ -586,14 +588,28 @@ powershell -ExecutionPolicy Bypass -File tools/install-git-hooks.ps1
 git config core.hooksPath .githooks
 ```
 
-手动格式化某个 Maven 模块：
+手动格式化整个 Maven reactor：
 
 ```bash
-mvn -f <module>/pom.xml spring-javaformat:apply
+mvn -DskipTests spring-javaformat:apply
+```
+
+只检查格式而不修改文件：
+
+```bash
+mvn -DskipTests spring-javaformat:validate
+```
+
+标准 Maven 门禁绑定在 `verify` 阶段，后续 CI 直接执行以下命令即可同时完成构建和格式检查：
+
+```bash
+mvn verify
 ```
 
 注意事项：
 
+- `mvn compile` 和 `mvn test` 不会自动修改或校验源码格式。
+- `mvn verify` 发现格式违规时会失败，但不会修改源码。
 - 未执行 git add 的 Java 文件不会参与本次格式化。
 - 同一个 Java 文件同时存在已暂存和未暂存修改时，hook 会中止 commit，避免未暂存内容被误提交。
 - Java 源码在 source root 下的相对路径包含逗号时，由于 `spring-javaformat.includes` 使用逗号分隔，
