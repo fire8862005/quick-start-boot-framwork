@@ -105,6 +105,11 @@ done
 if [ "${FAKE_MVN_FAIL:-0}" = "1" ]; then
     exit 9
 fi
+if [ "${FAKE_MVN_FAIL_WORKTREE:-0}" = "1" ]; then
+    case "$PWD" in
+        */working-format) exit 9 ;;
+    esac
+fi
 FAKE_MVN
     chmod +x "$repo/bin/mvn"
     export repo
@@ -131,6 +136,17 @@ run_hook
 index_demo=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
 assert_contains "$index_demo" "// formatted"
 [ -s "$FAKE_MVN_LOG" ] || fail "Maven should run for staged Java files"
+
+create_repo idea_temporary_index
+idea_index="$repo/idea-index"
+cp "$repo/.git/index" "$idea_index"
+export GIT_INDEX_FILE="$idea_index"
+printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
+git -C "$repo" add module/src/main/java/example/Demo.java
+run_hook
+assert_contains "$(git -C "$repo" show :module/src/main/java/example/Demo.java)" "// formatted"
+unset GIT_INDEX_FILE
+assert_not_contains "$(git -C "$repo" show :module/src/main/java/example/Demo.java)" "// formatted"
 
 create_repo unrelated_java
 printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
@@ -197,16 +213,34 @@ assert_contains "$(git -C "$repo" show :module/src/test/java/example/Demo.java)"
 assert_contains "$(cat "$FAKE_MVN_LOG")" "apply@format-staged-test"
 
 create_repo partial_stage
+printf 'class Demo {\n    int staged;\n    int untouched;\n}\n' >"$repo/module/src/main/java/example/Demo.java"
+git -C "$repo" add module/src/main/java/example/Demo.java
+sed -i 's/int untouched;/int unstaged;/' "$repo/module/src/main/java/example/Demo.java"
+run_hook
+partial_index=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
+assert_contains "$partial_index" "// formatted"
+assert_not_contains "$partial_index" "int unstaged;"
+partial_worktree=$(cat "$repo/module/src/main/java/example/Demo.java")
+assert_contains "$partial_worktree" "// formatted"
+assert_contains "$partial_worktree" "int unstaged;"
+assert_contains "$(git -C "$repo" diff -- module/src/main/java/example/Demo.java)" "int unstaged;"
+
+create_repo partial_stage_conflict
 printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
 git -C "$repo" add module/src/main/java/example/Demo.java
 printf '// unstaged\n' >>"$repo/module/src/main/java/example/Demo.java"
-if partial_output=$(run_hook 2>&1); then
-    fail "Hook should reject partially staged Java files"
+conflict_worktree_before=$(cat "$repo/module/src/main/java/example/Demo.java")
+conflict_index_before=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
+export FAKE_MVN_FAIL_WORKTREE=1
+if conflict_output=$(run_hook 2>&1); then
+    fail "Hook should reject formatter conflicts with unstaged changes"
 fi
-assert_contains "$partial_output" "提交已中止：module/src/main/java/example/Demo.java 同时存在已暂存和未暂存修改。"
-assert_contains "$partial_output" "请整理该文件并重新执行 git add 后再提交。"
-partial_index=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
-assert_not_contains "$partial_index" "// unstaged"
+unset FAKE_MVN_FAIL_WORKTREE
+assert_contains "$conflict_output" "格式化结果无法与未暂存修改安全合并"
+[ "$(cat "$repo/module/src/main/java/example/Demo.java")" = "$conflict_worktree_before" ] \
+    || fail "Formatter conflict should not modify the working tree"
+[ "$(git -C "$repo" show :module/src/main/java/example/Demo.java)" = "$conflict_index_before" ] \
+    || fail "Formatter conflict should not modify the index"
 
 create_repo maven_failure
 printf 'class Demo{ }\n' >"$repo/module/src/main/java/example/Demo.java"
@@ -218,7 +252,7 @@ fi
 unset FAKE_MVN_FAIL
 assert_contains "$maven_failure_output" "提交已中止：Maven Java 格式化失败。"
 failed_worktree=$(cat "$repo/module/src/main/java/example/Demo.java")
-assert_contains "$failed_worktree" "// formatted"
+assert_not_contains "$failed_worktree" "// formatted"
 failed_index=$(git -C "$repo" show :module/src/main/java/example/Demo.java)
 assert_not_contains "$failed_index" "// formatted"
 

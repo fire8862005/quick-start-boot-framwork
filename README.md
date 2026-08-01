@@ -574,18 +574,19 @@ quick:
 本仓库统一使用 Spring Java Format 0.0.41，并通过根目录的 `.springjavaformatconfig` 固定为
 Spring Java Format 11 基线和 4 空格缩进。项目编译版本仍为 JDK 17，格式基线不改变编译版本。
 
-项目级 pre-commit hook 只格式化本次已经暂存的 Java 文件，并将格式化结果自动加入当前 commit。
+项目级 pre-commit hook 只格式化 Git index 中准备提交的 Java 版本，并将格式化结果写回当前 commit。
+同一个 Java 文件可以在 IDEA 中按 ChangeList 拆分提交；未选择的代码不会进入 Git index。
 
-首次克隆后，在仓库根目录执行一次：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File tools/install-git-hooks.ps1
-```
-
-也可以直接执行：
+首次克隆后，在仓库内执行一次以下命令。该命令可直接用于 PowerShell、CMD、Bash、Zsh 和 IDEA Terminal：
 
 ```bash
-git config core.hooksPath .githooks
+git config --local core.hooksPath .githooks
+```
+
+执行以下命令确认配置已经生效，预期输出为 `.githooks`：
+
+```bash
+git config --local --get core.hooksPath
 ```
 
 手动格式化整个 Maven reactor：
@@ -611,8 +612,10 @@ mvn verify
 - `mvn compile` 和 `mvn test` 不会自动修改或校验源码格式。
 - `mvn verify` 发现格式违规时会失败，但不会修改源码。
 - 未执行 git add 的 Java 文件不会参与本次格式化。
-- 同一个 Java 文件同时存在已暂存和未暂存修改时，hook 会中止 commit，避免未暂存内容被误提交。
+- 同一个 Java 文件同时存在已暂存和未暂存修改时，hook 会在临时目录分别格式化暂存版本和工作区版本，
+  只将暂存版本写入 commit，并保留工作区中的未提交内容。若工作区版本暂时无法格式化，hook 会尝试通过
+  三方合并同步格式变化；只有无法安全合并时才会保持工作区和 Git index 不变并中止提交。此时请先在
+  IDEA 中格式化该文件，或调整 ChangeList 后重试。
 - Java 源码在 source root 下的相对路径包含逗号时，由于 `spring-javaformat.includes` 使用逗号分隔，
   hook 会安全中止并提示调整路径。
-- Maven 或格式化插件执行失败时，hook 会中止 commit，但失败前可能已经修改工作区中的格式化目标；
-  请先检查格式化结果，确认无误后重新执行 `git add`，再执行 `git commit`。
+- Maven 或格式化插件执行失败时，hook 会中止 commit，并保持工作区和 Git index 不变。
