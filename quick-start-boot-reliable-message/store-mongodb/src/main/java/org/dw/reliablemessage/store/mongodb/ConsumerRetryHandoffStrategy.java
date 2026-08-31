@@ -8,7 +8,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerRetryHandoffCommand;
 /**
  * Mongo 消费 retry handoff 策略扩展点。
  * <p>
- * core 只依赖 ConsumerStateStore 的 handoff 语义；Mongo 模块内部可以在不改变 core 的前提下， 在可恢复状态机和 Mongo
+ * core 只依赖 ConsumerRetryHandoff 的 handoff 能力；Mongo 模块内部可以在不改变 core 的前提下， 在可恢复状态机和 Mongo
  * transaction 等实现之间切换。
  */
 public interface ConsumerRetryHandoffStrategy {

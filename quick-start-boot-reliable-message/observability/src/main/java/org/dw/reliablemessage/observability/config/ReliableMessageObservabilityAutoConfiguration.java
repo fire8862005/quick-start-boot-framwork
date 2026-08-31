@@ -11,7 +11,9 @@ import org.dw.observability.autoconfigure.QuickMdcSupport;
 import org.dw.observability.autoconfigure.QuickObservabilityProperties;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerIdempotencyStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
+import org.dw.reliablemessage.api.port.ConsumerWorkStore;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageCompensationLifecycle;
 import org.dw.reliablemessage.autoconfigure.ReliableMessageBusinessExecutor;
@@ -111,7 +113,9 @@ public class ReliableMessageObservabilityAutoConfiguration {
             ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
             ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
             ObjectProvider<ReliableMessageCompensationService> compensationServiceProvider,
-            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
+            ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider,
+            ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider,
+            ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider,
             ObjectProvider<ProducerLogStore> producerLogStoreProvider,
             ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
             ReliableMessageDigestGenerator digestGenerator, ReliableMessageRecordFactory recordFactory,
@@ -119,9 +123,9 @@ public class ReliableMessageObservabilityAutoConfiguration {
             ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
             ReliableMessageProperties properties) {
         return new ReliableMessageOpsService(orchestratorProvider, listenerRegistrarProvider,
-                compensationServiceProvider, consumerStateStoreProvider, producerLogStoreProvider,
-                businessExecutorProvider, digestGenerator, recordFactory, traceContextBridge,
-                observationCollectorProvider, properties);
+                compensationServiceProvider, consumerParkedStoreProvider, consumerIdempotencyStoreProvider,
+                consumerWorkStoreProvider, producerLogStoreProvider, businessExecutorProvider, digestGenerator,
+                recordFactory, traceContextBridge, observationCollectorProvider, properties);
     }
 
     @Bean

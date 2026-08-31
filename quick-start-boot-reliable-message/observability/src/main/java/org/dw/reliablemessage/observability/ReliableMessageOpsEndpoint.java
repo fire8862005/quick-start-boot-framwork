@@ -26,8 +26,8 @@ public class ReliableMessageOpsEndpoint {
     }
 
     @ReadOperation
-    public Map<String, Object> parked(@Selector String resource, String digest, String listenerId, String groupId,
-            String status, Integer limit) {
+    public Map<String, Object> parked(@Selector String resource, @Nullable String digest, @Nullable String listenerId,
+            @Nullable String groupId, @Nullable String status, @Nullable Integer limit) {
         if (!"parked".equals(resource)) {
             return Map.of("status", "not_found", "message", "unsupported-read-resource");
         }

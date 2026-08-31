@@ -16,8 +16,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceLogKeys;
+import org.dw.reliablemessage.api.port.ConsumerIdempotencyStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
 import org.dw.reliablemessage.api.port.ConsumerParkedRecordQuery;
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerWorkStore;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
@@ -47,7 +49,11 @@ public class ReliableMessageOpsService {
 
     private final ObjectProvider<ReliableMessageCompensationService> compensationServiceProvider;
 
-    private final ObjectProvider<ConsumerStateStore> consumerStateStoreProvider;
+    private final ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider;
+
+    private final ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider;
+
+    private final ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider;
 
     private final ObjectProvider<ProducerLogStore> producerLogStoreProvider;
 
@@ -68,7 +74,9 @@ public class ReliableMessageOpsService {
     public ReliableMessageOpsService(ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
             ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
             ObjectProvider<ReliableMessageCompensationService> compensationServiceProvider,
-            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
+            ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider,
+            ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider,
+            ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider,
             ObjectProvider<ProducerLogStore> producerLogStoreProvider,
             ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
             ReliableMessageDigestGenerator digestGenerator, ReliableMessageRecordFactory recordFactory,
@@ -78,7 +86,9 @@ public class ReliableMessageOpsService {
         this.orchestratorProvider = orchestratorProvider;
         this.listenerRegistrarProvider = listenerRegistrarProvider;
         this.compensationServiceProvider = compensationServiceProvider;
-        this.consumerStateStoreProvider = consumerStateStoreProvider;
+        this.consumerParkedStoreProvider = consumerParkedStoreProvider;
+        this.consumerIdempotencyStoreProvider = consumerIdempotencyStoreProvider;
+        this.consumerWorkStoreProvider = consumerWorkStoreProvider;
         this.producerLogStoreProvider = producerLogStoreProvider;
         this.businessExecutorProvider = businessExecutorProvider;
         this.digestGenerator = digestGenerator;
@@ -138,23 +148,24 @@ public class ReliableMessageOpsService {
 
     public Map<String, Object> queryParked(String digest, String listenerId, String groupId, String status,
             Integer limit) {
-        ConsumerStateStore consumerStateStore = consumerStateStoreProvider.getIfAvailable();
-        if (consumerStateStore == null) {
+        ConsumerParkedStore consumerParkedStore = consumerParkedStoreProvider.getIfAvailable();
+        if (consumerParkedStore == null) {
             return actionResult("unavailable", "consumer-state-store-unavailable");
         }
         ConsumerParkedStatus parkedStatus = parseParkedStatus(status);
-        List<ConsumerParkedRecord> records = consumerStateStore.findParkedRecords(
+        List<ConsumerParkedRecord> records = consumerParkedStore.findParkedRecords(
                 new ConsumerParkedRecordQuery(digest, listenerId, groupId, parkedStatus, limit == null ? 20 : limit));
         return Map.of("status", "ok", "items", records.stream().map(this::toParkedView).toList());
     }
 
     public Map<String, Object> replayParked(String parkedId) {
-        ConsumerStateStore consumerStateStore = consumerStateStoreProvider.getIfAvailable();
+        ConsumerParkedStore consumerParkedStore = consumerParkedStoreProvider.getIfAvailable();
+        ConsumerIdempotencyStore consumerIdempotencyStore = consumerIdempotencyStoreProvider.getIfAvailable();
         ReliableMessageListenerRegistrar listenerRegistrar = listenerRegistrarProvider.getIfAvailable();
-        if (consumerStateStore == null || listenerRegistrar == null) {
+        if (consumerParkedStore == null || consumerIdempotencyStore == null || listenerRegistrar == null) {
             return actionResult("unavailable", "consumer-runtime-unavailable");
         }
-        Optional<ConsumerParkedRecord> parkedRecordOptional = consumerStateStore.findParkedRecord(parkedId);
+        Optional<ConsumerParkedRecord> parkedRecordOptional = consumerParkedStore.findParkedRecord(parkedId);
         if (parkedRecordOptional.isEmpty()) {
             return actionResult("not_found", "parked-record-not-found");
         }
@@ -162,10 +173,10 @@ public class ReliableMessageOpsService {
         if (parkedRecord.status() == ConsumerParkedStatus.REPLAYED) {
             return actionResult("conflict", "parked-record-already-replayed");
         }
-        boolean acquired = consumerStateStore.tryAcquireParkedReplay(parkedId, instanceReplayOwner, Instant.now(),
+        boolean acquired = consumerParkedStore.tryAcquireParkedReplay(parkedId, instanceReplayOwner, Instant.now(),
                 properties.getOps().getReplayLockTimeout());
         if (!acquired) {
-            Optional<ConsumerParkedRecord> latest = consumerStateStore.findParkedRecord(parkedId);
+            Optional<ConsumerParkedRecord> latest = consumerParkedStore.findParkedRecord(parkedId);
             if (latest.isPresent() && latest.get().status() == ConsumerParkedStatus.REPLAYED) {
                 return actionResult("conflict", "parked-record-already-replayed");
             }
@@ -174,13 +185,14 @@ public class ReliableMessageOpsService {
 
         Instant begin = Instant.now();
         boolean replayed = false;
-        try (ParkedReplayLeaseGuard leaseGuard = ParkedReplayLeaseGuard.start(consumerStateStore, parkedId,
+        try (ParkedReplayLeaseGuard leaseGuard = ParkedReplayLeaseGuard.start(consumerParkedStore, parkedId,
                 instanceReplayOwner, properties.getOps().getReplayLockTimeout())) {
             RegisteredListener listener = listenerRegistrar.getListenerRegistry()
                 .getRequired(parkedRecord.listenerId());
             String claimId = resolveClaimId(parkedRecord, listener);
-            if (consumerStateStore.isConsumed(parkedRecord.digest(), parkedRecord.topic(), parkedRecord.groupId())) {
-                replayed = consumerStateStore.markParkedRecordReplayed(parkedId, instanceReplayOwner, Instant.now());
+            if (consumerIdempotencyStore.isConsumed(parkedRecord.digest(), parkedRecord.topic(),
+                    parkedRecord.groupId())) {
+                replayed = consumerParkedStore.markParkedRecordReplayed(parkedId, instanceReplayOwner, Instant.now());
                 saveReplayWorkRecord(listener, parkedRecord, null, begin, "parked-replay-success");
                 return actionResult(replayed ? "ok" : "conflict",
                         replayed ? "parked-record-replayed" : "parked-record-replay-finalize-conflict");
@@ -193,7 +205,7 @@ public class ReliableMessageOpsService {
                 leaseGuard.assertActive(parkedId);
                 listener.invoker().invoke(message);
                 leaseGuard.renewAndAssertActive();
-                replayed = consumerStateStore.completeParkedReplay(parkedId, claimId, instanceReplayOwner,
+                replayed = consumerParkedStore.completeParkedReplay(parkedId, claimId, instanceReplayOwner,
                         Instant.now());
                 if (!replayed) {
                     throw new IllegalStateException("停车记录回放成功后原 claim 或停车记录状态已变化: " + parkedId);
@@ -209,7 +221,7 @@ public class ReliableMessageOpsService {
             }
         }
         catch (Exception exception) {
-            consumerStateStore.releaseParkedReplay(parkedId, instanceReplayOwner);
+            consumerParkedStore.releaseParkedReplay(parkedId, instanceReplayOwner);
             parkedRecordOptional.ifPresent(record -> {
                 RegisteredListener listener = safeResolveListener(listenerRegistrar, record.listenerId());
                 saveReplayWorkRecord(listener, record, null, begin, "parked-replay-fail");
@@ -248,14 +260,14 @@ public class ReliableMessageOpsService {
             org.dw.reliablemessage.api.model.ReliableMessage<?> message, Instant begin, String result) {
         try {
             if (listener == null || message == null) {
-                consumerStateStoreProvider.getIfAvailable()
+                consumerWorkStoreProvider.getIfAvailable()
                     .saveConsumerWorkRecord(recordFactory.buildRawConsumerWorkRecord(parkedRecord.topic(),
                             parkedRecord.partition(), parkedRecord.groupId(), parkedRecord.offset(), begin,
                             (int) java.time.Duration.between(begin, Instant.now()).toMillis(), REPLAY_CODE, result,
                             parkedRecord.messageJson()));
                 return;
             }
-            consumerStateStoreProvider.getIfAvailable()
+            consumerWorkStoreProvider.getIfAvailable()
                 .saveConsumerWorkRecord(recordFactory.buildConsumerWorkRecord(message, parkedRecord.topic(),
                         parkedRecord.partition(), parkedRecord.groupId(), parkedRecord.offset(), begin,
                         (int) java.time.Duration.between(begin, Instant.now()).toMillis(), REPLAY_CODE, result));
@@ -336,7 +348,7 @@ public class ReliableMessageOpsService {
 
         private final AtomicBoolean lost;
 
-        private final ConsumerStateStore consumerStateStore;
+        private final ConsumerParkedStore consumerParkedStore;
 
         private final String parkedId;
 
@@ -345,21 +357,21 @@ public class ReliableMessageOpsService {
         private final boolean renewalEnabled;
 
         private ParkedReplayLeaseGuard(ScheduledExecutorService scheduler, ScheduledFuture<?> renewFuture,
-                AtomicBoolean lost, ConsumerStateStore consumerStateStore, String parkedId, String replayOwner,
+                AtomicBoolean lost, ConsumerParkedStore consumerParkedStore, String parkedId, String replayOwner,
                 boolean renewalEnabled) {
             this.scheduler = scheduler;
             this.renewFuture = renewFuture;
             this.lost = lost;
-            this.consumerStateStore = consumerStateStore;
+            this.consumerParkedStore = consumerParkedStore;
             this.parkedId = parkedId;
             this.replayOwner = replayOwner;
             this.renewalEnabled = renewalEnabled;
         }
 
-        private static ParkedReplayLeaseGuard start(ConsumerStateStore consumerStateStore, String parkedId,
+        private static ParkedReplayLeaseGuard start(ConsumerParkedStore consumerParkedStore, String parkedId,
                 String replayOwner, Duration replayLockTimeout) {
             if (replayLockTimeout == null || replayLockTimeout.isZero() || replayLockTimeout.isNegative()) {
-                return new ParkedReplayLeaseGuard(null, null, new AtomicBoolean(false), consumerStateStore, parkedId,
+                return new ParkedReplayLeaseGuard(null, null, new AtomicBoolean(false), consumerParkedStore, parkedId,
                         replayOwner, false);
             }
             long renewIntervalMillis = Math.max(10L, Math.min(replayLockTimeout.toMillis() / 3L, 30_000L));
@@ -371,7 +383,7 @@ public class ReliableMessageOpsService {
             AtomicBoolean lost = new AtomicBoolean(false);
             ScheduledFuture<?> renewFuture = scheduler.scheduleWithFixedDelay(() -> {
                 try {
-                    boolean renewed = consumerStateStore.renewParkedReplay(parkedId, replayOwner, Instant.now());
+                    boolean renewed = consumerParkedStore.renewParkedReplay(parkedId, replayOwner, Instant.now());
                     if (!renewed) {
                         lost.set(true);
                     }
@@ -384,7 +396,7 @@ public class ReliableMessageOpsService {
                             "停车消息回放租约续租失败，当前实例将保守终止本次回放确认");
                 }
             }, renewIntervalMillis, renewIntervalMillis, TimeUnit.MILLISECONDS);
-            return new ParkedReplayLeaseGuard(scheduler, renewFuture, lost, consumerStateStore, parkedId, replayOwner,
+            return new ParkedReplayLeaseGuard(scheduler, renewFuture, lost, consumerParkedStore, parkedId, replayOwner,
                     true);
         }
 
@@ -403,7 +415,7 @@ public class ReliableMessageOpsService {
                 return;
             }
             try {
-                boolean renewed = consumerStateStore.renewParkedReplay(parkedId, replayOwner, Instant.now());
+                boolean renewed = consumerParkedStore.renewParkedReplay(parkedId, replayOwner, Instant.now());
                 if (!renewed) {
                     lost.set(true);
                 }

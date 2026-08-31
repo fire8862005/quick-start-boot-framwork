@@ -25,7 +25,8 @@ import org.dw.reliablemessage.api.listener.ReliableMessageHandler;
 import org.dw.reliablemessage.api.listener.ReliableMessageListener;
 import org.dw.reliablemessage.api.model.ReliableMessage;
 import org.dw.reliablemessage.api.model.ReliableMessageSendResult;
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerClaimStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
@@ -47,7 +48,7 @@ import org.dw.reliablemessage.rabbitmq.api.nativeaccess.RabbitmqNativeAccess;
 import org.dw.reliablemessage.rocketmq.api.RocketmqReliableMessageOperations;
 import org.dw.reliablemessage.rocketmq.api.nativeaccess.RocketmqNativeAccess;
 import org.dw.reliablemessage.lock.redisson.config.RedissonReliableMessageLockAutoConfiguration;
-import org.dw.reliablemessage.store.mongodb.MongoConsumerStateStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerParkedStore;
 import org.dw.reliablemessage.store.mongodb.RecoverableConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.TransactionalConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.config.MongoReliableMessageStoreAutoConfiguration;
@@ -186,16 +187,16 @@ class ReliableMessageAutoConfigurationTest {
                     "quick.reliable-message.rabbitmq.publishers.orderPaid.binding=orderPaid")
             .run(context -> {
                 assertThat(context).hasSingleBean(ProducerLogStore.class);
-                assertThat(context).hasSingleBean(ConsumerStateStore.class);
+                assertThat(context).hasSingleBean(ConsumerClaimStore.class);
             });
     }
 
     @Test
     void shouldUseRecoverableParkedReplayCompletionStrategyByDefault() {
         contextRunner.withUserConfiguration(RequiredBeansConfiguration.class).run(context -> {
-            ConsumerStateStore consumerStateStore = context.getBean(ConsumerStateStore.class);
+            MongoConsumerParkedStore consumerStateStore = context.getBean(MongoConsumerParkedStore.class);
 
-            assertThat(consumerStateStore).isInstanceOf(MongoConsumerStateStore.class);
+            assertThat(context).hasSingleBean(ConsumerParkedStore.class);
             Object strategy = ReflectionTestUtils.getField(consumerStateStore, "parkedReplayCompletionStrategy");
             assertThat(strategy).isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
         });
@@ -206,9 +207,9 @@ class ReliableMessageAutoConfigurationTest {
         contextRunner.withUserConfiguration(RequiredBeansConfiguration.class)
             .withPropertyValues("quick.reliable-message.store.mongodb.parked-replay-completion-strategy=transactional")
             .run(context -> {
-                ConsumerStateStore consumerStateStore = context.getBean(ConsumerStateStore.class);
+                MongoConsumerParkedStore consumerStateStore = context.getBean(MongoConsumerParkedStore.class);
 
-                assertThat(consumerStateStore).isInstanceOf(MongoConsumerStateStore.class);
+                assertThat(context).hasSingleBean(ConsumerParkedStore.class);
                 Object strategy = ReflectionTestUtils.getField(consumerStateStore, "parkedReplayCompletionStrategy");
                 assertThat(strategy).isInstanceOf(TransactionalConsumerParkedReplayCompletionStrategy.class);
             });
@@ -257,7 +258,7 @@ class ReliableMessageAutoConfigurationTest {
                     "quick.reliable-message.rocketmq.publishers.orderPaid.binding=orderPaid")
             .run(context -> {
                 assertThat(context).hasSingleBean(ProducerLogStore.class);
-                assertThat(context).hasSingleBean(ConsumerStateStore.class);
+                assertThat(context).hasSingleBean(ConsumerClaimStore.class);
             });
     }
 
@@ -564,7 +565,8 @@ class ReliableMessageAutoConfigurationTest {
                     "quick.reliable-message.kafka.subscriptions.orderPaid.group=demo-annotated-group")
             .run(context -> {
                 ConsumerRuntimeOrchestrator orchestrator = context.getBean(ConsumerRuntimeOrchestrator.class);
-                assertThat(ReflectionTestUtils.getField(orchestrator, "batchCommitSize")).isEqualTo(7);
+                Object ackCoordinator = ReflectionTestUtils.getField(orchestrator, "ackCoordinator");
+                assertThat(ReflectionTestUtils.getField(ackCoordinator, "batchCommitSize")).isEqualTo(7);
             });
     }
 

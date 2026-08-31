@@ -23,7 +23,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerClaimStore;
+import org.dw.reliablemessage.api.port.ConsumerIdempotencyStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
+import org.dw.reliablemessage.api.port.ConsumerWorkStore;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerParkedStatus;
@@ -34,6 +37,7 @@ import org.dw.reliablemessage.autoconfigure.ReliableMessageProperties;
 import org.dw.reliablemessage.core.consumer.ConsumerControlResult;
 import org.dw.reliablemessage.core.compensation.ReliableMessageCompensationService;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
+import org.dw.reliablemessage.core.consumer.ListenerRuntimeSnapshot;
 import org.dw.reliablemessage.core.listener.ListenerInvoker;
 import org.dw.reliablemessage.core.listener.ListenerRegistry;
 import org.dw.reliablemessage.core.listener.RegisteredListener;
@@ -46,6 +50,11 @@ import org.springframework.beans.factory.ObjectProvider;
  * 运维止血服务测试。
  */
 class ReliableMessageOpsServiceTest {
+
+    private interface TestConsumerOpsStore
+            extends ConsumerParkedStore, ConsumerIdempotencyStore, ConsumerWorkStore, ConsumerClaimStore {
+
+    }
 
     @Test
     void shouldPauseAndResumeCurrentInstanceListener() {
@@ -79,7 +88,7 @@ class ReliableMessageOpsServiceTest {
 
     @Test
     void shouldReplayParkedMessageAndMarkReplayed() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
@@ -116,7 +125,7 @@ class ReliableMessageOpsServiceTest {
 
     @Test
     void shouldFailReplayWhenParkedClaimCannotBeCompletedAtomically() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
@@ -148,7 +157,7 @@ class ReliableMessageOpsServiceTest {
 
     @Test
     void shouldKeepParkedWhenReplayFails() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
@@ -181,7 +190,7 @@ class ReliableMessageOpsServiceTest {
 
     @Test
     void shouldRenewReplayLeaseWhileHandlerIsStillRunning() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
@@ -225,7 +234,7 @@ class ReliableMessageOpsServiceTest {
 
     @Test
     void shouldFailReplayWhenLeaseWasLostDuringHandlerExecution() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
@@ -267,7 +276,7 @@ class ReliableMessageOpsServiceTest {
 
     @Test
     void shouldFailReplayWhenLeaseRenewThrows() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ReliableMessageObservationCollector observationCollector = mock(ReliableMessageObservationCollector.class);
@@ -312,10 +321,10 @@ class ReliableMessageOpsServiceTest {
     void shouldExposeCurrentStateAndParkedQuery() {
         ConsumerRuntimeOrchestrator orchestrator = mock(ConsumerRuntimeOrchestrator.class);
         ProducerLogStore producerLogStore = mock(ProducerLogStore.class);
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerOpsStore consumerStateStore = mock(TestConsumerOpsStore.class);
         ReliableMessageBusinessExecutor executor = mock(ReliableMessageBusinessExecutor.class);
-        when(orchestrator.listenerSnapshots()).thenReturn(List
-            .of(new ConsumerRuntimeOrchestrator.ListenerRuntimeSnapshot("listener-a", true, false, 2, true, 1, null)));
+        when(orchestrator.listenerSnapshots())
+            .thenReturn(List.of(new ListenerRuntimeSnapshot("listener-a", true, false, 2, true, 1, null)));
         when(producerLogStore.countProcessingBacklog()).thenReturn(5L);
         when(producerLogStore.countCompensationBacklog()).thenReturn(2L);
         when(executor.getQueueSize()).thenReturn(7);
@@ -337,17 +346,19 @@ class ReliableMessageOpsServiceTest {
     private ReliableMessageOpsService newService(ObjectProvider<ConsumerRuntimeOrchestrator> orchestratorProvider,
             ObjectProvider<ReliableMessageListenerRegistrar> listenerRegistrarProvider,
             ObjectProvider<ReliableMessageCompensationService> compensationServiceProvider,
-            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
+            ObjectProvider<TestConsumerOpsStore> consumerStateStoreProvider,
             ObjectProvider<ProducerLogStore> producerLogStoreProvider,
             ObjectProvider<ReliableMessageBusinessExecutor> businessExecutorProvider,
             ReliableMessageDigestGenerator digestGenerator, ReliableMessageRecordFactory recordFactory,
             ReliableMessageTraceContextBridge traceContextBridge,
             ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
             ReliableMessageProperties properties) {
+        TestConsumerOpsStore consumerStateStore = consumerStateStoreProvider.getIfAvailable();
         return new ReliableMessageOpsService(orchestratorProvider, listenerRegistrarProvider,
-                compensationServiceProvider, consumerStateStoreProvider, producerLogStoreProvider,
-                businessExecutorProvider, digestGenerator, recordFactory, traceContextBridge,
-                observationCollectorProvider, properties);
+                compensationServiceProvider, provider((ConsumerParkedStore) consumerStateStore),
+                provider((ConsumerIdempotencyStore) consumerStateStore),
+                provider((ConsumerWorkStore) consumerStateStore), producerLogStoreProvider, businessExecutorProvider,
+                digestGenerator, recordFactory, traceContextBridge, observationCollectorProvider, properties);
     }
 
     private ReliableMessageProperties properties() {

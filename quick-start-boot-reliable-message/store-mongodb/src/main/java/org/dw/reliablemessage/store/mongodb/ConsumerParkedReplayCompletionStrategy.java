@@ -5,7 +5,7 @@ import org.dw.reliablemessage.api.store.model.ConsumerParkedReplayCompletionComm
 /**
  * Mongo 停车场人工回放完成策略扩展点。
  * <p>
- * core/observability 只依赖 ConsumerStateStore 的完成语义；Mongo 模块内部可以在不改变上层调用的前提下， 在可恢复 CAS 和
+ * observability 只依赖 ConsumerParkedStore 的回放完成能力；Mongo 模块内部可以在不改变上层调用的前提下， 在可恢复 CAS 和
  * Mongo transaction 两种实现之间切换。
  */
 public interface ConsumerParkedReplayCompletionStrategy {

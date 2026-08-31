@@ -1,12 +1,27 @@
 package org.dw.reliablemessage.store.mongodb.config;
 
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
 import org.dw.reliablemessage.api.port.ProducerLogStore;
 import org.dw.reliablemessage.core.autoconfigure.ReliableMessageConsumerRuntimeCondition;
 import org.dw.reliablemessage.core.autoconfigure.ReliableMessageProducerRuntimeCondition;
 import org.dw.reliablemessage.store.mongodb.ConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.ConsumerRetryHandoffStrategy;
-import org.dw.reliablemessage.store.mongodb.MongoConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerBlockStore;
+import org.dw.reliablemessage.api.port.ConsumerClaimStore;
+import org.dw.reliablemessage.api.port.ConsumerCommitLedger;
+import org.dw.reliablemessage.api.port.ConsumerIdempotencyStore;
+import org.dw.reliablemessage.api.port.ConsumerOffsetStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
+import org.dw.reliablemessage.api.port.ConsumerRetryHandoff;
+import org.dw.reliablemessage.api.port.ConsumerRetryStore;
+import org.dw.reliablemessage.api.port.ConsumerWorkStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerBlockStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerClaimStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerCommitStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerParkedStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerRetryHandoff;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerRetryStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerWorkStore;
+import org.dw.reliablemessage.store.mongodb.MongoPendingHandoffBlockReader;
 import org.dw.reliablemessage.store.mongodb.MongoProducerLogStore;
 import org.dw.reliablemessage.store.mongodb.RecoverableConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.RecoverableConsumerRetryHandoffStrategy;
@@ -50,13 +65,86 @@ public class MongoReliableMessageStoreAutoConfiguration {
     @ConditionalOnBean(MongoTemplate.class)
     @ConditionalOnMissingBean
     @Conditional(ConsumerStarterCondition.class)
-    public ConsumerStateStore consumerStateStore(MongoTemplate mongoTemplate,
+    public ConsumerRetryHandoffStrategy consumerRetryHandoffStrategy(MongoTemplate mongoTemplate,
             MongoReliableMessageStoreProperties properties) {
         logMongoConsistencyMode(properties);
-        ConsumerRetryHandoffStrategy retryHandoffStrategy = retryHandoffStrategy(mongoTemplate, properties);
-        ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy = parkedReplayCompletionStrategy(
-                mongoTemplate, properties);
-        return new MongoConsumerStateStore(mongoTemplate, retryHandoffStrategy, parkedReplayCompletionStrategy);
+        return retryHandoffStrategy(mongoTemplate, properties);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public ConsumerParkedReplayCompletionStrategy consumerParkedReplayCompletionStrategy(MongoTemplate mongoTemplate,
+            MongoReliableMessageStoreProperties properties) {
+        return parkedReplayCompletionStrategy(mongoTemplate, properties);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoPendingHandoffBlockReader mongoPendingHandoffBlockReader(MongoTemplate mongoTemplate) {
+        return new MongoPendingHandoffBlockReader(mongoTemplate);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerClaimStore mongoConsumerClaimStore(MongoTemplate mongoTemplate) {
+        return new MongoConsumerClaimStore(mongoTemplate);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerRetryHandoff mongoConsumerRetryHandoff(ConsumerRetryHandoffStrategy retryHandoffStrategy) {
+        return new MongoConsumerRetryHandoff(retryHandoffStrategy);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerRetryStore mongoConsumerRetryStore(MongoTemplate mongoTemplate,
+            MongoConsumerRetryHandoff pendingHandoffRecovery) {
+        return new MongoConsumerRetryStore(mongoTemplate, pendingHandoffRecovery);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerParkedStore mongoConsumerParkedStore(MongoTemplate mongoTemplate,
+            ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy) {
+        return new MongoConsumerParkedStore(mongoTemplate, parkedReplayCompletionStrategy);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerBlockStore mongoConsumerBlockStore(MongoTemplate mongoTemplate,
+            MongoPendingHandoffBlockReader pendingHandoffBlockReader) {
+        return new MongoConsumerBlockStore(mongoTemplate, pendingHandoffBlockReader);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerCommitStore mongoConsumerCommitStore(MongoTemplate mongoTemplate) {
+        return new MongoConsumerCommitStore(mongoTemplate);
+    }
+
+    @Bean
+    @ConditionalOnBean(MongoTemplate.class)
+    @ConditionalOnMissingBean
+    @Conditional(ConsumerStarterCondition.class)
+    public MongoConsumerWorkStore mongoConsumerWorkStore(MongoTemplate mongoTemplate) {
+        return new MongoConsumerWorkStore(mongoTemplate);
     }
 
     private void logMongoConsistencyMode(MongoReliableMessageStoreProperties properties) {

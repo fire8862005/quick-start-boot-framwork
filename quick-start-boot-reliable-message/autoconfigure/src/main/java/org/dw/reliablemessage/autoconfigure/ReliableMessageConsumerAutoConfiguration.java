@@ -5,7 +5,15 @@ import java.util.concurrent.ExecutorService;
 import org.dw.reliablemessage.api.exception.ReliableMessageConfigurationException;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerBlockStore;
+import org.dw.reliablemessage.api.port.ConsumerClaimStore;
+import org.dw.reliablemessage.api.port.ConsumerCommitLedger;
+import org.dw.reliablemessage.api.port.ConsumerIdempotencyStore;
+import org.dw.reliablemessage.api.port.ConsumerOffsetStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
+import org.dw.reliablemessage.api.port.ConsumerRetryHandoff;
+import org.dw.reliablemessage.api.port.ConsumerRetryStore;
+import org.dw.reliablemessage.api.port.ConsumerWorkStore;
 import org.dw.reliablemessage.core.consumer.ConsumerRuntimeOrchestrator;
 import org.dw.reliablemessage.core.support.ReliableMessageDigestGenerator;
 import org.dw.reliablemessage.core.support.ReliableMessageRecordFactory;
@@ -103,14 +111,26 @@ public class ReliableMessageConsumerAutoConfiguration {
     @ConditionalOnMissingBean
     public ConsumerRuntimeOrchestrator consumerRuntimeOrchestrator(
             ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
-            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider,
+            ObjectProvider<ConsumerClaimStore> consumerClaimStoreProvider,
+            ObjectProvider<ConsumerRetryStore> consumerRetryStoreProvider,
+            ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider,
+            ObjectProvider<ConsumerBlockStore> consumerBlockStoreProvider,
+            ObjectProvider<ConsumerCommitLedger> consumerCommitLedgerProvider,
+            ObjectProvider<ConsumerOffsetStore> consumerOffsetStoreProvider,
+            ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider,
+            ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider,
+            ObjectProvider<ConsumerRetryHandoff> consumerRetryHandoffProvider,
             ReliableMessageDigestGenerator digestGenerator, ReliableMessageRecordFactory recordFactory,
             @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor,
             ReliableMessageProperties properties,
             ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
             ReliableMessageTraceContextBridge traceContextBridge) {
         return new ConsumerRuntimeOrchestrator(consumerBinderProvider.getIfAvailable(),
-                consumerStateStoreProvider.getIfAvailable(), digestGenerator, recordFactory,
+                consumerClaimStoreProvider.getIfAvailable(), consumerRetryStoreProvider.getIfAvailable(),
+                consumerParkedStoreProvider.getIfAvailable(), consumerBlockStoreProvider.getIfAvailable(),
+                consumerCommitLedgerProvider.getIfAvailable(), consumerOffsetStoreProvider.getIfAvailable(),
+                consumerIdempotencyStoreProvider.getIfAvailable(), consumerWorkStoreProvider.getIfAvailable(),
+                consumerRetryHandoffProvider.getIfAvailable(), digestGenerator, recordFactory,
                 reliableMessageBusinessExecutor, properties.getConsumer().getDefaultTimeout(),
                 properties.getConsumer().getPollTimeout(), properties.getConsumer().getBatchCommitSize(),
                 observationCollectorProvider.getIfAvailable(() -> ReliableMessageObservationCollector.NO_OP),
@@ -130,12 +150,28 @@ public class ReliableMessageConsumerAutoConfiguration {
     @ConditionalOnMissingBean(name = "reliableMessageConsumerStartupValidator")
     public InitializingBean reliableMessageConsumerStartupValidator(
             ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
-            ObjectProvider<ConsumerStateStore> consumerStateStoreProvider) {
+            ObjectProvider<ConsumerClaimStore> consumerClaimStoreProvider,
+            ObjectProvider<ConsumerRetryStore> consumerRetryStoreProvider,
+            ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider,
+            ObjectProvider<ConsumerBlockStore> consumerBlockStoreProvider,
+            ObjectProvider<ConsumerCommitLedger> consumerCommitLedgerProvider,
+            ObjectProvider<ConsumerOffsetStore> consumerOffsetStoreProvider,
+            ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider,
+            ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider,
+            ObjectProvider<ConsumerRetryHandoff> consumerRetryHandoffProvider) {
         return () -> {
             if (consumerBinderProvider.getIfAvailable() == null) {
                 throw new ReliableMessageConfigurationException("未检测到消费传输绑定器，请确认是否已接入 consumer transport");
             }
-            if (consumerStateStoreProvider.getIfAvailable() == null) {
+            if (consumerClaimStoreProvider.getIfAvailable() == null
+                    || consumerRetryStoreProvider.getIfAvailable() == null
+                    || consumerParkedStoreProvider.getIfAvailable() == null
+                    || consumerBlockStoreProvider.getIfAvailable() == null
+                    || consumerCommitLedgerProvider.getIfAvailable() == null
+                    || consumerOffsetStoreProvider.getIfAvailable() == null
+                    || consumerIdempotencyStoreProvider.getIfAvailable() == null
+                    || consumerWorkStoreProvider.getIfAvailable() == null
+                    || consumerRetryHandoffProvider.getIfAvailable() == null) {
                 throw new ReliableMessageConfigurationException("未检测到消费状态存储，请确认 MongoDB 配置是否完整");
             }
         };

@@ -263,25 +263,25 @@ sequenceDiagram
     participant Broker as Kafka / Pulsar
     participant Binder as Provider Consumer Binder
     participant Orchestrator as ConsumerRuntimeOrchestrator
-    participant State as ConsumerStateStore
+    participant Stores as Consumer Capability Stores
     participant Listener as Listener Invoker
     participant Obs as Observation / Trace Log
 
     Broker-->>Binder: 拉取消息批次
     Binder->>Orchestrator: 转为 TransportMessageRecord
     Orchestrator->>Obs: 记录 rm.consume.received
-    Orchestrator->>State: 原子抢占消费 claim
+    Orchestrator->>Stores: 原子抢占消费 claim
     alt 重复消息
         Orchestrator->>Obs: 记录 rm.consume.duplicate
         Orchestrator->>Orchestrator: 允许进入连续区间 ack
     else claim 成功
         Orchestrator->>Listener: 解码并执行业务处理
         alt 处理成功
-            Orchestrator->>State: 保存消费日志 / 工作日志 / offset
+        Orchestrator->>Stores: 保存消费日志 / 工作日志 / offset
             Orchestrator->>Obs: 记录 rm.consume.handle_success
             Orchestrator->>Obs: 逐条记录 rm.consume.ack_committed
         else 解码失败 / 业务失败 / 基础设施失败
-            Orchestrator->>State: 保留失败工作日志，必要时回滚 claim
+            Orchestrator->>Stores: 保留失败工作日志，必要时回滚 claim
             Orchestrator->>Obs: 记录 rm.consume.decode_fail 或 rm.consume.handle_fail
             Orchestrator->>Obs: 记录 rm.consume.blocked
         end

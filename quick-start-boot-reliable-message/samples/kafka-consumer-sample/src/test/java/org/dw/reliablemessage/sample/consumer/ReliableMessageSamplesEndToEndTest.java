@@ -272,7 +272,7 @@ class ReliableMessageSamplesEndToEndTest {
     private JsonNode getJson(HttpClient httpClient, ObjectMapper objectMapper, String url) throws Exception {
         HttpResponse<String> response = httpClient.send(HttpRequest.newBuilder(URI.create(url)).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.statusCode()).as("GET %s returned %s", url, response.body()).isEqualTo(200);
         return objectMapper.readTree(response.body());
     }
 

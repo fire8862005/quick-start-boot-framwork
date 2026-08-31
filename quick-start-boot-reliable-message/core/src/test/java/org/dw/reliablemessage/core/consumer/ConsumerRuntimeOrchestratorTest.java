@@ -15,11 +15,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,7 +35,15 @@ import org.dw.reliablemessage.api.model.ReliableMessageHeader;
 import org.dw.reliablemessage.api.observability.ReliableMessageObservationCollector;
 import org.dw.reliablemessage.api.observability.ReliableMessageTraceContextBridge;
 import org.dw.reliablemessage.api.port.ConsumerMessageClaimResult;
-import org.dw.reliablemessage.api.port.ConsumerStateStore;
+import org.dw.reliablemessage.api.port.ConsumerBlockStore;
+import org.dw.reliablemessage.api.port.ConsumerClaimStore;
+import org.dw.reliablemessage.api.port.ConsumerCommitLedger;
+import org.dw.reliablemessage.api.port.ConsumerIdempotencyStore;
+import org.dw.reliablemessage.api.port.ConsumerOffsetStore;
+import org.dw.reliablemessage.api.port.ConsumerParkedStore;
+import org.dw.reliablemessage.api.port.ConsumerRetryHandoff;
+import org.dw.reliablemessage.api.port.ConsumerRetryStore;
+import org.dw.reliablemessage.api.port.ConsumerWorkStore;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockRecord;
 import org.dw.reliablemessage.api.store.model.ConsumerBlockState;
 import org.dw.reliablemessage.api.store.model.ConsumerCommitRecord;
@@ -72,15 +77,24 @@ import quick.start.boot.core.context.TTLContext;
  */
 class ConsumerRuntimeOrchestratorTest {
 
+    private interface TestConsumerStore extends ConsumerClaimStore, ConsumerRetryStore, ConsumerParkedStore,
+            ConsumerBlockStore, ConsumerCommitLedger, ConsumerOffsetStore, ConsumerIdempotencyStore, ConsumerWorkStore,
+            ConsumerRetryHandoff {
+
+    }
+
     @Test
     void shouldFailFastWhenNoRegisteredListeners() {
         ExecutorService executor = newBusinessExecutor();
         try {
             MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(consumerBinder,
-                    mock(ConsumerStateStore.class), mock(ReliableMessageDigestGenerator.class),
-                    mock(ReliableMessageRecordFactory.class), executor, Duration.ofSeconds(5), Duration.ofMillis(100),
-                    1, ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP);
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    mock(ReliableMessageDigestGenerator.class), mock(ReliableMessageRecordFactory.class), executor,
+                    Duration.ofSeconds(5), Duration.ofMillis(100), 1, ReliableMessageObservationCollector.NO_OP,
+                    ReliableMessageTraceContextBridge.NO_OP);
 
             assertThatThrownBy(
                     () -> orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(List.of())))
@@ -99,7 +113,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldSkipBusinessInvocationWhenMessageAlreadyConsumed() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-duplicate", TestPayload.class))
@@ -116,7 +130,7 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processRecord",
+            recordProcessor(orchestrator).processRecord(
                     buildListener("listener-a", "topic-a", "group-a", message -> invoked.set(true)),
                     buildRecord("topic-a", 0L, "record-duplicate"));
 
@@ -133,7 +147,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldSkipBusinessInvocationWhenMessageAlreadyParked() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-parked", TestPayload.class))
@@ -152,7 +166,7 @@ class ConsumerRuntimeOrchestratorTest {
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             AtomicReference<Boolean> invoked = new AtomicReference<>(false);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-parked", "topic-parked", "group-parked", message -> invoked.set(true)),
                     new TransportMessageBatch(List.of(buildRecord("topic-parked", 0L, "record-parked")),
                             acknowledgment));
@@ -174,7 +188,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldCommitOffsetsByBatchBoundary() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -209,12 +223,9 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
-                    buildListener("listener-b", "topic-b", "group-b", message -> {
-                    }),
-                    new TransportMessageBatch(List.of(buildRecord("topic-b", 0L, "record-1"),
-                            buildRecord("topic-b", 1L, "record-2"), buildRecord("topic-b", 2L, "record-3")),
-                            acknowledgment));
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-b", "topic-b", "group-b", message -> {
+            }), new TransportMessageBatch(List.of(buildRecord("topic-b", 0L, "record-1"),
+                    buildRecord("topic-b", 1L, "record-2"), buildRecord("topic-b", 2L, "record-3")), acknowledgment));
 
             awaitAssertion(() -> {
                 ArgumentCaptor<ConsumerOffsetRecord> offsetCaptor = ArgumentCaptor.forClass(ConsumerOffsetRecord.class);
@@ -243,7 +254,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldCommitAckablePrefixAndBlockAfterHandleFail() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -279,16 +290,15 @@ class ConsumerRuntimeOrchestratorTest {
                     digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
-                    buildListener("listener-block", "topic-block", "group-block", message -> {
-                        TestPayload payload = (TestPayload) message.getPayload();
-                        if ("ORD-2".equals(payload.orderNo())) {
-                            throw new IllegalStateException("boom");
-                        }
-                    }),
-                    new TransportMessageBatch(List.of(buildRecord("topic-block", 0L, "record-ok-1"),
-                            buildRecord("topic-block", 1L, "record-fail"),
-                            buildRecord("topic-block", 2L, "record-ok-2")), acknowledgment));
+            ackCoordinator(orchestrator)
+                .handleBatch(buildListener("listener-block", "topic-block", "group-block", message -> {
+                    TestPayload payload = (TestPayload) message.getPayload();
+                    if ("ORD-2".equals(payload.orderNo())) {
+                        throw new IllegalStateException("boom");
+                    }
+                }), new TransportMessageBatch(List.of(buildRecord("topic-block", 0L, "record-ok-1"),
+                        buildRecord("topic-block", 1L, "record-fail"), buildRecord("topic-block", 2L, "record-ok-2")),
+                        acknowledgment));
 
             awaitAssertion(() -> {
                 ArgumentCaptor<ConsumerOffsetRecord> offsetCaptor = ArgumentCaptor.forClass(ConsumerOffsetRecord.class);
@@ -307,7 +317,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldScheduleRetryAckCurrentRecordAndBlockFollowingRecordsWhenRetryThenBlockFailsInitially() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -325,8 +335,8 @@ class ConsumerRuntimeOrchestratorTest {
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             java.util.concurrent.atomic.AtomicInteger invokedCount = new java.util.concurrent.atomic.AtomicInteger();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-retry-block",
-                    "topic-retry", "group-retry", ConsumerFailurePolicy.RETRY_THEN_BLOCK,
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-retry-block", "topic-retry", "group-retry",
+                    ConsumerFailurePolicy.RETRY_THEN_BLOCK,
                     new ConsumerRetryOptions(3, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30)), message -> {
                         invokedCount.incrementAndGet();
                         TestPayload payload = (TestPayload) message.getPayload();
@@ -382,7 +392,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepBlockPolicyWithoutCreatingRetryTask() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-block-no-retry", TestPayload.class)).thenReturn(
@@ -393,8 +403,8 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-block-no-retry",
-                    "topic-block-no-retry", "group-block-no-retry", message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-block-no-retry", "topic-block-no-retry",
+                    "group-block-no-retry", message -> {
                         throw new IllegalStateException("block-me");
                     }), new TransportMessageBatch(
                             List.of(buildRecord("topic-block-no-retry", 0L, "record-block-no-retry")), acknowledgment));
@@ -415,7 +425,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepParkPolicyWithoutCreatingRetryTask() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-park-no-retry", TestPayload.class)).thenReturn(
@@ -426,8 +436,8 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-park-no-retry",
-                    "topic-park-no-retry", "group-park-no-retry", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-park-no-retry", "topic-park-no-retry",
+                    "group-park-no-retry", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                         throw new IllegalStateException("park-me");
                     }), new TransportMessageBatch(
                             List.of(buildRecord("topic-park-no-retry", 0L, "record-park-no-retry")), acknowledgment));
@@ -449,7 +459,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldNotCommitWhenRetryHandoffCannotBeCompletedAtomically() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-retry-owner-lost", TestPayload.class)).thenReturn(buildMessage(
@@ -461,14 +471,14 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
-                    buildListener("listener-retry-owner-lost", "topic-retry-owner-lost", "group-retry-owner-lost",
-                            ConsumerFailurePolicy.RETRY_THEN_BLOCK, message -> {
-                                throw new IllegalStateException("owner-lost");
-                            }),
-                    new TransportMessageBatch(
-                            List.of(buildRecord("topic-retry-owner-lost", 0L, "record-retry-owner-lost")),
-                            acknowledgment));
+            ackCoordinator(orchestrator)
+                .handleBatch(buildListener("listener-retry-owner-lost", "topic-retry-owner-lost",
+                        "group-retry-owner-lost", ConsumerFailurePolicy.RETRY_THEN_BLOCK, message -> {
+                            throw new IllegalStateException("owner-lost");
+                        }),
+                        new TransportMessageBatch(
+                                List.of(buildRecord("topic-retry-owner-lost", 0L, "record-retry-owner-lost")),
+                                acknowledgment));
 
             awaitAssertion(() -> {
                 verify(consumerStateStore).handoffConsumerMessageToRetry(any());
@@ -490,7 +500,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldSkipDispatchWhenDurableBlockExistsForPartition() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             stubDefaultRecordFactories(recordFactory);
@@ -505,7 +515,7 @@ class ConsumerRuntimeOrchestratorTest {
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-durable-block", "topic-durable-block", "group-durable-block",
                             message -> invoked.set(true)),
                     new TransportMessageBatch(List.of(buildRecord("topic-durable-block", 1L, "record-durable-block")),
@@ -529,7 +539,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldCompleteRetryAndDeleteBlockWhenConsumerRetrySucceeds() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -537,8 +547,9 @@ class ConsumerRuntimeOrchestratorTest {
             RegisteredListener listener = buildListener("listener-retry-success", "topic-retry-success",
                     "group-retry-success", ConsumerFailurePolicy.RETRY_THEN_BLOCK, message -> {
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-success", "msg-success",
                     listener.definition().getId(), "topic-retry-success", "group-retry-success", "record-retry-success",
@@ -553,7 +564,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerStateStore.markConsumerRetryCompleted(eq("retry-success"), anyString(), any()))
                 .thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             verify(consumerStateStore).markConsumerMessageConsumedAfterRetry(eq("msg-success"), any());
             verify(consumerStateStore).markConsumerRetryCompleted(eq("retry-success"), anyString(), any());
@@ -571,7 +582,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldReleaseRetryWithoutTerminalWritesWhenRetryLeaseLost() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -582,8 +593,9 @@ class ConsumerRuntimeOrchestratorTest {
                     new ConsumerRetryOptions(3, Duration.ofMillis(300), 2.0d, Duration.ofSeconds(1)), message -> {
                         awaitLatch(renewAttempted);
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-lease-lost", "msg-lease-lost",
                     listener.definition().getId(), "topic-retry-lease-lost", "group-retry-lease-lost",
@@ -600,7 +612,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(digestGenerator.deserialize("record-retry-lease-lost", TestPayload.class)).thenReturn(buildMessage(
                     "topic-retry-lease-lost", "digest-retry-lease-lost", new TestPayload("ORD-RLL", "ok")));
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             verify(consumerStateStore).renewConsumerRetry(eq("retry-lease-lost"), anyString(), any());
             verify(consumerStateStore, never()).markConsumerMessageConsumedAfterRetry(anyString(), any());
@@ -618,7 +630,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldCompleteRetryTaskWithoutInvokingListenerWhenClaimAlreadyResolved() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -626,8 +638,9 @@ class ConsumerRuntimeOrchestratorTest {
             AtomicReference<Boolean> invoked = new AtomicReference<>(false);
             RegisteredListener listener = buildListener("listener-retry-resolved", "topic-retry-resolved",
                     "group-retry-resolved", ConsumerFailurePolicy.RETRY_THEN_BLOCK, message -> invoked.set(true));
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-resolved", "msg-resolved",
                     listener.definition().getId(), "topic-retry-resolved", "group-retry-resolved",
@@ -639,7 +652,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerStateStore.markConsumerRetryCompleted(eq("retry-resolved"), anyString(), any()))
                 .thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             assertThat(invoked.get()).isFalse();
             verify(digestGenerator, never()).deserialize(anyString(), any());
@@ -656,7 +669,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepDurableBlockWhenResolvedClaimWasRetryExhausted() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -665,8 +678,9 @@ class ConsumerRuntimeOrchestratorTest {
                     "topic-retry-exhausted-resolved", "group-retry-exhausted-resolved",
                     ConsumerFailurePolicy.RETRY_THEN_BLOCK, message -> {
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-exhausted-resolved", "msg-exhausted-resolved",
                     listener.definition().getId(), "topic-retry-exhausted-resolved", "group-retry-exhausted-resolved",
@@ -679,7 +693,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerStateStore.markConsumerRetryCompleted(eq("retry-exhausted-resolved"), anyString(), any()))
                 .thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             verify(digestGenerator, never()).deserialize(anyString(), any());
             verify(consumerStateStore).markConsumerRetryCompleted(eq("retry-exhausted-resolved"), anyString(), any());
@@ -695,7 +709,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldMarkRetryOrphanedWhenListenerWasRemoved() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -703,7 +717,7 @@ class ConsumerRuntimeOrchestratorTest {
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-orphaned", "msg-orphaned", "listener-removed",
                     "topic-orphaned", "group-orphaned", "record-orphaned", 2, 3);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processConsumerRetry", retryRecord);
+            retryProcessor(orchestrator).processConsumerRetry(retryRecord);
 
             verify(consumerStateStore).markConsumerRetryOrphaned(eq("retry-orphaned"), eq("listener-not-found"), any());
             verify(consumerStateStore, never()).tryAcquireConsumerRetry(anyString(), anyString(), any(), any());
@@ -719,7 +733,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldNotRequireConsumerHandleWhenRetrySucceeds() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -727,8 +741,9 @@ class ConsumerRuntimeOrchestratorTest {
             RegisteredListener listener = buildListener("listener-retry-recovery-fail", "topic-retry-recovery-fail",
                     "group-retry-recovery-fail", ConsumerFailurePolicy.RETRY_THEN_BLOCK, message -> {
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-recovery-fail", "msg-recovery-fail",
                     listener.definition().getId(), "topic-retry-recovery-fail", "group-retry-recovery-fail",
@@ -744,7 +759,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerStateStore.markConsumerRetryCompleted(eq("retry-recovery-fail"), anyString(), any()))
                 .thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             verify(consumerStateStore).markConsumerMessageConsumedAfterRetry(eq("msg-recovery-fail"), any());
             verify(consumerStateStore).markConsumerRetryCompleted(eq("retry-recovery-fail"), anyString(), any());
@@ -761,7 +776,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldRescheduleRetryWhenAttemptStillAvailable() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -771,8 +786,9 @@ class ConsumerRuntimeOrchestratorTest {
                     new ConsumerRetryOptions(4, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30)), message -> {
                         throw new IllegalStateException("again");
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-reschedule", "msg-reschedule",
                     listener.definition().getId(), "topic-retry-reschedule", "group-retry-reschedule",
@@ -785,7 +801,7 @@ class ConsumerRuntimeOrchestratorTest {
                     "topic-retry-reschedule", "digest-retry-reschedule", new TestPayload("ORD-RR", "bad")));
             when(consumerStateStore.rescheduleConsumerRetryRecord(any(), anyString())).thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             ArgumentCaptor<ConsumerRetryRecord> retryCaptor = ArgumentCaptor.forClass(ConsumerRetryRecord.class);
             verify(consumerStateStore).rescheduleConsumerRetryRecord(retryCaptor.capture(), anyString());
@@ -805,7 +821,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldBlockClaimWhenRetryThenBlockExhausted() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
@@ -815,8 +831,9 @@ class ConsumerRuntimeOrchestratorTest {
                     new ConsumerRetryOptions(2, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30)), message -> {
                         throw new IllegalStateException("still-bad");
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-exhausted", "msg-exhausted",
                     listener.definition().getId(), "topic-retry-exhausted", "group-retry-exhausted",
@@ -831,7 +848,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerStateStore.markConsumerRetryCompleted(eq("retry-exhausted"), anyString(), any()))
                 .thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             verify(consumerStateStore).markConsumerMessageFailedAfterRetry(eq("msg-exhausted"), any());
             verify(consumerStateStore).markConsumerRetryCompleted(eq("retry-exhausted"), anyString(), any());
@@ -850,7 +867,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldParkClaimWhenRetryThenParkExhausted() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             stubDefaultRecordFactories(recordFactory);
@@ -861,12 +878,13 @@ class ConsumerRuntimeOrchestratorTest {
                     new ConsumerRetryOptions(2, Duration.ofSeconds(1), 2.0d, Duration.ofSeconds(30)), message -> {
                         throw new IllegalStateException("park-me");
                     });
-            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) ReflectionTestUtils
-                .getField(orchestrator, "listenersById");
+            Map<String, RegisteredListener> listenersById = (Map<String, RegisteredListener>) lifecycleManager(
+                    orchestrator)
+                .registeredListeners();
             listenersById.put(listener.definition().getId(), listener);
             TestMessageTransportConsumerHandle handle = new TestMessageTransportConsumerHandle();
-            Map<String, MessageTransportConsumerHandle> handlesByListenerId = (Map<String, MessageTransportConsumerHandle>) ReflectionTestUtils
-                .getField(orchestrator, "handlesByListenerId");
+            Map<String, MessageTransportConsumerHandle> handlesByListenerId = lifecycleManager(orchestrator)
+                .consumerHandles();
             handlesByListenerId.put(listener.definition().getId(), handle);
             ConsumerRetryRecord retryRecord = buildRetryRecord("retry-park", "msg-park", listener.definition().getId(),
                     "topic-retry-park", "group-retry-park", "record-retry-park", 2, 2);
@@ -879,7 +897,7 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerStateStore.parkConsumerMessageRecordAfterRetry(eq("msg-park"), any(), any())).thenReturn(true);
             when(consumerStateStore.markConsumerRetryCompleted(eq("retry-park"), anyString(), any())).thenReturn(true);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processDueConsumerRetries");
+            retryProcessor(orchestrator).processDueConsumerRetries();
 
             verify(consumerStateStore).saveConsumerParkedRecord(any());
             verify(consumerStateStore).parkConsumerMessageRecordAfterRetry(eq("msg-park"), any(), any());
@@ -896,7 +914,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldNotCommitPastDecodeFail() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class))).thenAnswer(invocation -> {
@@ -939,7 +957,7 @@ class ConsumerRuntimeOrchestratorTest {
                     digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-decode-block", "topic-decode-block", "group-decode-block", message -> {
                     }), new TransportMessageBatch(List.of(buildRecord("topic-decode-block", 0L, "record-ok"),
                             buildRecord("topic-decode-block", 1L, "record-decode-fail")), acknowledgment));
@@ -961,7 +979,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldBlockAckWhenClaimStillInProgress() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-in-progress", TestPayload.class)).thenReturn(
@@ -981,7 +999,7 @@ class ConsumerRuntimeOrchestratorTest {
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             AtomicReference<Boolean> invoked = new AtomicReference<>(false);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-in-progress", "topic-in-progress", "group-in-progress",
                             message -> invoked.set(true)),
                     new TransportMessageBatch(List.of(buildRecord("topic-in-progress", 0L, "record-in-progress")),
@@ -1004,7 +1022,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepAckBlockedWhenClaimStillInProgressUnderParkAndAdvancePolicy() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-in-progress", TestPayload.class)).thenReturn(
@@ -1023,8 +1041,8 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-in-progress-park",
-                    "topic-in-progress", "group-in-progress", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-in-progress-park", "topic-in-progress",
+                    "group-in-progress", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                     }), new TransportMessageBatch(List.of(buildRecord("topic-in-progress", 0L, "record-in-progress")),
                             acknowledgment));
 
@@ -1044,7 +1062,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldNotCommitAcrossBatchesUntilEarlierFailureRecovered() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1080,20 +1098,20 @@ class ConsumerRuntimeOrchestratorTest {
                     });
 
             TestTransportAcknowledgment firstBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener,
+            ackCoordinator(orchestrator).handleBatch(listener,
                     new TransportMessageBatch(List.of(buildRecord("topic-cross-batch", 0L, "record-ok-0"),
                             buildRecord("topic-cross-batch", 1L, "record-fail-1")), firstBatchAck));
 
             TestTransportAcknowledgment secondBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-cross-batch", 2L, "record-ok-2")), secondBatchAck));
 
             TestTransportAcknowledgment thirdBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-cross-batch", 1L, "record-retry-1")), thirdBatchAck));
 
             TestTransportAcknowledgment fourthBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-cross-batch", 2L, "record-retry-2")), fourthBatchAck));
 
             awaitAssertion(() -> {
@@ -1118,7 +1136,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepLaterFailureBlockedAfterEarlierFailureRecovered() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1157,32 +1175,32 @@ class ConsumerRuntimeOrchestratorTest {
                     });
 
             TestTransportAcknowledgment firstBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener,
+            ackCoordinator(orchestrator).handleBatch(listener,
                     new TransportMessageBatch(List.of(buildRecord("topic-multi-block", 0L, "record-fail-0"),
                             buildRecord("topic-multi-block", 1L, "record-fail-1")), firstBatchAck));
 
             TestTransportAcknowledgment secondBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-multi-block", 0L, "record-retry-0")), secondBatchAck));
 
             TestTransportAcknowledgment thirdBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-multi-block", 2L, "record-ok-2")), thirdBatchAck));
 
             TestTransportAcknowledgment fourthBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-multi-block", 1L, "record-retry-1")), fourthBatchAck));
 
             TestTransportAcknowledgment fifthBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-multi-block", 2L, "record-retry-2")), fifthBatchAck));
 
             TestTransportAcknowledgment sixthBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-multi-block", 1L, "record-retry-1")), sixthBatchAck));
 
             TestTransportAcknowledgment seventhBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-multi-block", 2L, "record-retry-2")), seventhBatchAck));
 
             awaitAssertion(() -> {
@@ -1213,7 +1231,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldParkHandleFailureAndAllowBatchAckWhenPolicyAllows() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1232,8 +1250,8 @@ class ConsumerRuntimeOrchestratorTest {
                     digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-park-handle",
-                    "topic-park-handle", "group-park-handle", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-park-handle", "topic-park-handle",
+                    "group-park-handle", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                         if ("ORD-2".equals(((TestPayload) message.getPayload()).orderNo())) {
                             throw new IllegalStateException("boom");
                         }
@@ -1266,7 +1284,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldParkDecodeFailureAndAllowBatchAckWhenPolicyAllows() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1287,8 +1305,8 @@ class ConsumerRuntimeOrchestratorTest {
                     digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-park-decode",
-                    "topic-park-decode", "group-park-decode", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-park-decode", "topic-park-decode",
+                    "group-park-decode", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                     }),
                     new TransportMessageBatch(List.of(buildRecord("topic-park-decode", 0L, "record-ok-1"),
                             buildRecord("topic-park-decode", 1L, "record-decode-fail"),
@@ -1316,7 +1334,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldNotCommitWhenParkingPersistenceFails() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1336,8 +1354,8 @@ class ConsumerRuntimeOrchestratorTest {
                     digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-park-fail",
-                    "topic-park-fail", "group-park-fail", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-park-fail", "topic-park-fail",
+                    "group-park-fail", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                         if ("ORD-2".equals(((TestPayload) message.getPayload()).orderNo())) {
                             throw new IllegalStateException("boom");
                         }
@@ -1361,7 +1379,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldRollbackParkedRecordWhenClaimParkingFails() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1381,8 +1399,8 @@ class ConsumerRuntimeOrchestratorTest {
                     digestGenerator, recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-park-rollback",
-                    "topic-park-rollback", "group-park-rollback", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-park-rollback", "topic-park-rollback",
+                    "group-park-rollback", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                         if ("ORD-2".equals(((TestPayload) message.getPayload()).orderNo())) {
                             throw new IllegalStateException("boom");
                         }
@@ -1408,7 +1426,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldNotBlockFollowingBatchAfterEarlierRecordWasParked() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize(anyString(), eq(TestPayload.class)))
@@ -1438,12 +1456,12 @@ class ConsumerRuntimeOrchestratorTest {
                     });
 
             TestTransportAcknowledgment firstBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener,
+            ackCoordinator(orchestrator).handleBatch(listener,
                     new TransportMessageBatch(List.of(buildRecord("topic-park-cross-batch", 0L, "record-ok-0"),
                             buildRecord("topic-park-cross-batch", 1L, "record-fail-1")), firstBatchAck));
 
             TestTransportAcknowledgment secondBatchAck = new TestTransportAcknowledgment();
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", listener, new TransportMessageBatch(
+            ackCoordinator(orchestrator).handleBatch(listener, new TransportMessageBatch(
                     List.of(buildRecord("topic-park-cross-batch", 2L, "record-ok-2")), secondBatchAck));
 
             awaitAssertion(() -> {
@@ -1463,7 +1481,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldInvokeBusinessHandlerOnDedicatedExecutor() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-executor", TestPayload.class))
@@ -1487,7 +1505,7 @@ class ConsumerRuntimeOrchestratorTest {
                 acknowledgment.ackThreadName().set(Thread.currentThread().getName());
             });
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-c", "topic-c", "group-c",
                             message -> threadName.set(Thread.currentThread().getName())),
                     new TransportMessageBatch(List.of(buildRecord("topic-c", 0L, "record-executor")), acknowledgment));
@@ -1509,7 +1527,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldPropagateTtlAndMdcToBusinessHandler() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-context", TestPayload.class))
@@ -1533,12 +1551,12 @@ class ConsumerRuntimeOrchestratorTest {
 
             TTLContext.put("rm-trace-id", "ttl-consume-1");
             MDC.put("rm-trace-id", "mdc-consume-1");
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
-                    buildListener("listener-context", "topic-context", "group-context", message -> {
-                        ttlTraceId.set(TTLContext.get("rm-trace-id"));
-                        mdcTraceId.set(MDC.get("rm-trace-id"));
-                    }), new TransportMessageBatch(List.of(buildRecord("topic-context", 0L, "record-context")),
-                            new TestTransportAcknowledgment()));
+            ackCoordinator(orchestrator)
+                .handleBatch(buildListener("listener-context", "topic-context", "group-context", message -> {
+                    ttlTraceId.set(TTLContext.get("rm-trace-id"));
+                    mdcTraceId.set(MDC.get("rm-trace-id"));
+                }), new TransportMessageBatch(List.of(buildRecord("topic-context", 0L, "record-context")),
+                        new TestTransportAcknowledgment()));
 
             awaitAssertion(() -> {
                 assertThat(ttlTraceId.get()).isEqualTo("ttl-consume-1");
@@ -1556,7 +1574,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldPropagateTtlAndMdcToClaimLeaseRenewTask() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             CountDownLatch renewObserved = new CountDownLatch(1);
@@ -1590,7 +1608,7 @@ class ConsumerRuntimeOrchestratorTest {
 
             TTLContext.put("rm-lease-trace-id", "ttl-lease-1");
             MDC.put("rm-lease-trace-id", "mdc-lease-1");
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-lease-context", "topic-lease-context", "group-lease-context",
                             message -> awaitLatch(renewObserved)),
                     new TransportMessageBatch(List.of(buildRecord("topic-lease-context", 0L, "record-lease-context")),
@@ -1610,7 +1628,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldRestoreTraceScopeFromTransportAttributesBeforeHandling() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-trace", TestPayload.class))
@@ -1626,16 +1644,16 @@ class ConsumerRuntimeOrchestratorTest {
             stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             RecordingTraceContextBridge traceContextBridge = new RecordingTraceContextBridge();
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
-                    mock(MessageTransportConsumerBinder.class), consumerStateStore, digestGenerator, recordFactory,
-                    executor, Duration.ofSeconds(5), Duration.ofMillis(100), 1,
-                    ReliableMessageObservationCollector.NO_OP, traceContextBridge);
+                    mock(MessageTransportConsumerBinder.class), consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, digestGenerator, recordFactory, executor,
+                    Duration.ofSeconds(5), Duration.ofMillis(100), 1, ReliableMessageObservationCollector.NO_OP,
+                    traceContextBridge);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processRecord",
-                    buildListener("listener-trace", "topic-trace", "group-trace", message -> {
-                    }),
-                    new TransportMessageRecord("topic-trace", 0, 0L, null, "record-trace",
-                            Map.of("traceparent", "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01",
-                                    "tracestate", "vendor=consume")));
+            recordProcessor(orchestrator)
+                .processRecord(buildListener("listener-trace", "topic-trace", "group-trace", message -> {
+                }), new TransportMessageRecord("topic-trace", 0, 0L, null, "record-trace", Map.of("traceparent",
+                        "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01", "tracestate", "vendor=consume")));
 
             awaitAssertion(() -> assertThat(traceContextBridge.lastOpened())
                 .containsEntry("traceparent", "00-1234567890abcdef1234567890abcdef-1234567890abcdef-01")
@@ -1650,7 +1668,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldRestoreTraceScopeForAckCommittedEventPerRecord() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-ack-trace", TestPayload.class))
@@ -1669,19 +1687,20 @@ class ConsumerRuntimeOrchestratorTest {
             stubClaimResult(consumerStateStore, ConsumerMessageClaimResult.ACQUIRED);
             RecordingTraceContextBridge traceContextBridge = new RecordingTraceContextBridge();
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(
-                    mock(MessageTransportConsumerBinder.class), consumerStateStore, digestGenerator, recordFactory,
-                    executor, Duration.ofSeconds(5), Duration.ofMillis(100), 1,
-                    ReliableMessageObservationCollector.NO_OP, traceContextBridge);
+                    mock(MessageTransportConsumerBinder.class), consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, digestGenerator, recordFactory, executor,
+                    Duration.ofSeconds(5), Duration.ofMillis(100), 1, ReliableMessageObservationCollector.NO_OP,
+                    traceContextBridge);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             Map<String, String> attributes = Map.of("traceparent",
                     "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01", "tracestate", "vendor=ack");
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
-                    buildListener("listener-ack-trace", "topic-ack-trace", "group-ack-trace", message -> {
-                    }),
-                    new TransportMessageBatch(List
-                        .of(new TransportMessageRecord("topic-ack-trace", 0, 0L, null, "record-ack-trace", attributes)),
-                            acknowledgment));
+            ackCoordinator(orchestrator)
+                .handleBatch(buildListener("listener-ack-trace", "topic-ack-trace", "group-ack-trace", message -> {
+                }), new TransportMessageBatch(List
+                    .of(new TransportMessageRecord("topic-ack-trace", 0, 0L, null, "record-ack-trace", attributes)),
+                        acknowledgment));
 
             awaitAssertion(() -> {
                 assertThat(acknowledgment.acknowledgedAll()).isTrue();
@@ -1700,7 +1719,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldMarkConsumerClaimFailedWhenBusinessHandlerFails() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-handle-fail", TestPayload.class))
@@ -1720,7 +1739,7 @@ class ConsumerRuntimeOrchestratorTest {
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
                     recordFactory);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processRecord",
+            recordProcessor(orchestrator).processRecord(
                     buildListener("listener-handle-fail", "topic-handle-fail", "group-handle-fail", message -> {
                         throw new IllegalStateException("boom");
                     }), new TransportMessageRecord("topic-handle-fail", 0, 0L, null, "record-handle-fail", Map.of()));
@@ -1737,7 +1756,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepConsumeFailureBlockedUnderParkAndAdvancePolicy() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-consume-fail", TestPayload.class)).thenReturn(buildMessage(
@@ -1755,8 +1774,8 @@ class ConsumerRuntimeOrchestratorTest {
                     recordFactory);
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch", buildListener("listener-consume-fail",
-                    "topic-consume-fail", "group-consume-fail", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
+            ackCoordinator(orchestrator).handleBatch(buildListener("listener-consume-fail", "topic-consume-fail",
+                    "group-consume-fail", ConsumerFailurePolicy.PARK_AND_ADVANCE, message -> {
                         throw new IllegalStateException("boom");
                     }), new TransportMessageBatch(List.of(buildRecord("topic-consume-fail", 0L, "record-consume-fail")),
                             acknowledgment));
@@ -1777,7 +1796,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldAckRecordWhenBusinessSucceededButConfirmPersistenceFailed() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-confirm-fail", TestPayload.class)).thenReturn(buildMessage(
@@ -1805,7 +1824,7 @@ class ConsumerRuntimeOrchestratorTest {
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-confirm-fail", "topic-confirm-fail", "group-confirm-fail",
                             message -> invoked.set(true)),
                     new TransportMessageBatch(List.of(buildRecord("topic-confirm-fail", 0L, "record-confirm-fail")),
@@ -1829,7 +1848,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldKeepAckBlockedWhenClaimOwnerLostAfterBusinessSucceeded() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-owner-lost", TestPayload.class)).thenReturn(
@@ -1853,7 +1872,7 @@ class ConsumerRuntimeOrchestratorTest {
             TestTransportAcknowledgment acknowledgment = new TestTransportAcknowledgment();
             java.util.concurrent.atomic.AtomicBoolean invoked = new java.util.concurrent.atomic.AtomicBoolean(false);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "handleBatch",
+            ackCoordinator(orchestrator).handleBatch(
                     buildListener("listener-owner-lost", "topic-owner-lost", "group-owner-lost",
                             message -> invoked.set(true)),
                     new TransportMessageBatch(List.of(buildRecord("topic-owner-lost", 0L, "record-owner-lost")),
@@ -1878,7 +1897,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldPersistConsumerWorkRecordWhenDecodeFails() {
         ExecutorService executor = newBusinessExecutor();
         try {
-            ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+            TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
             ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
             ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
             when(digestGenerator.deserialize("record-decode-fail", TestPayload.class))
@@ -1892,7 +1911,7 @@ class ConsumerRuntimeOrchestratorTest {
             ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(consumerStateStore, executor, 1, digestGenerator,
                     recordFactory);
 
-            ReflectionTestUtils.invokeMethod(orchestrator, "processRecord",
+            recordProcessor(orchestrator).processRecord(
                     buildListener("listener-decode-fail", "topic-decode-fail", "group-decode-fail", message -> {
                     }), new TransportMessageRecord("topic-decode-fail", 0, 0L, null, "record-decode-fail", Map.of()));
 
@@ -1908,7 +1927,7 @@ class ConsumerRuntimeOrchestratorTest {
 
     @Test
     void shouldRestoreAndPersistOffsetsAroundRebalance() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         TransportTopicPartition topicPartition = new TransportTopicPartition("topic-r", 0);
         ConsumerOffsetRecord storedOffset = new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 5L,
@@ -1918,24 +1937,14 @@ class ConsumerRuntimeOrchestratorTest {
             .thenReturn(new ConsumerOffsetRecord("topic-r-0-group-r", "topic-r", 0, "group-r", 6L, null,
                     java.time.Instant.now(), java.time.Instant.now()));
 
-        Class<?> rebalanceListenerClass = Arrays.stream(ConsumerRuntimeOrchestrator.class.getDeclaredClasses())
-            .filter(candidate -> candidate.getSimpleName().equals("ReliableConsumerRebalanceListener"))
-            .findFirst()
-            .orElseThrow();
-        Constructor<?> constructor = rebalanceListenerClass.getDeclaredConstructor(ConsumerStateStore.class,
-                ReliableMessageRecordFactory.class);
-        constructor.setAccessible(true);
-        Object rebalanceListener = constructor.newInstance(consumerStateStore, recordFactory);
-        Method onPartitionsAssigned = rebalanceListenerClass.getMethod("onPartitionsAssigned",
-                TransportSeekableConsumer.class, java.util.Collection.class, String.class);
-        Method onPartitionsRevokedAfterCommit = rebalanceListenerClass.getMethod("onPartitionsRevokedAfterCommit",
-                TransportSeekableConsumer.class, java.util.Collection.class, String.class);
+        ReliableConsumerRebalanceListener rebalanceListener = new ReliableConsumerRebalanceListener(consumerStateStore,
+                consumerStateStore, recordFactory);
 
         TestSeekableConsumer consumer = new TestSeekableConsumer();
         consumer.position = new org.dw.reliablemessage.core.transport.TransportConsumerPosition(6L, null);
 
-        onPartitionsAssigned.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-r");
-        onPartitionsRevokedAfterCommit.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-r");
+        rebalanceListener.onPartitionsAssigned(consumer, List.of(topicPartition), "group-r");
+        rebalanceListener.onPartitionsRevokedAfterCommit(consumer, List.of(topicPartition), "group-r");
 
         assertThat(consumer.seekPartition).isEqualTo(topicPartition);
         assertThat(consumer.seekPosition.offset()).isEqualTo(5L);
@@ -1944,7 +1953,7 @@ class ConsumerRuntimeOrchestratorTest {
 
     @Test
     void shouldPreferLatestAckedCommitLedgerWhenOffsetRecordLaggedBehind() throws Exception {
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         TransportTopicPartition topicPartition = new TransportTopicPartition("topic-ledger", 0);
         Instant now = Instant.now();
@@ -1956,19 +1965,11 @@ class ConsumerRuntimeOrchestratorTest {
         when(consumerStateStore.findLatestAckedConsumerCommit("topic-ledger", 0, "group-ledger"))
             .thenReturn(Optional.of(latestAckedCommit));
 
-        Class<?> rebalanceListenerClass = Arrays.stream(ConsumerRuntimeOrchestrator.class.getDeclaredClasses())
-            .filter(candidate -> candidate.getSimpleName().equals("ReliableConsumerRebalanceListener"))
-            .findFirst()
-            .orElseThrow();
-        Constructor<?> constructor = rebalanceListenerClass.getDeclaredConstructor(ConsumerStateStore.class,
-                ReliableMessageRecordFactory.class);
-        constructor.setAccessible(true);
-        Object rebalanceListener = constructor.newInstance(consumerStateStore, recordFactory);
-        Method onPartitionsAssigned = rebalanceListenerClass.getMethod("onPartitionsAssigned",
-                TransportSeekableConsumer.class, java.util.Collection.class, String.class);
+        ReliableConsumerRebalanceListener rebalanceListener = new ReliableConsumerRebalanceListener(consumerStateStore,
+                consumerStateStore, recordFactory);
         TestSeekableConsumer consumer = new TestSeekableConsumer();
 
-        onPartitionsAssigned.invoke(rebalanceListener, consumer, List.of(topicPartition), "group-ledger");
+        rebalanceListener.onPartitionsAssigned(consumer, List.of(topicPartition), "group-ledger");
 
         assertThat(consumer.seekPartition).isEqualTo(topicPartition);
         assertThat(consumer.seekPosition.offset()).isEqualTo(7L);
@@ -1976,23 +1977,18 @@ class ConsumerRuntimeOrchestratorTest {
 
     @Test
     void shouldUseCursorInCommitLedgerIdWhenOffsetIsMissing() throws Exception {
-        ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(mock(ConsumerStateStore.class),
-                newBusinessExecutor(), 1, mock(ReliableMessageDigestGenerator.class),
-                mock(ReliableMessageRecordFactory.class));
+        ConsumerRuntimeOrchestrator orchestrator = newOrchestrator(mock(TestConsumerStore.class), newBusinessExecutor(),
+                1, mock(ReliableMessageDigestGenerator.class), mock(ReliableMessageRecordFactory.class));
         try {
-            Method buildCommitRecord = ConsumerRuntimeOrchestrator.class.getDeclaredMethod("buildConsumerCommitRecord",
-                    String.class, TransportTopicPartition.class,
-                    org.dw.reliablemessage.core.transport.TransportConsumerPosition.class);
-            buildCommitRecord.setAccessible(true);
             TransportTopicPartition topicPartition = new TransportTopicPartition("topic-cursor-ledger", 0);
 
-            ConsumerCommitRecord first = (ConsumerCommitRecord) buildCommitRecord.invoke(orchestrator,
-                    "group-cursor-ledger", topicPartition,
+            ConsumerCommitRecord first = ackCoordinator(orchestrator).buildConsumerCommitRecord("group-cursor-ledger",
+                    topicPartition,
                     new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-a"));
-            ConsumerCommitRecord second = (ConsumerCommitRecord) buildCommitRecord.invoke(orchestrator,
-                    "group-cursor-ledger", topicPartition,
+            ConsumerCommitRecord second = ackCoordinator(orchestrator).buildConsumerCommitRecord("group-cursor-ledger",
+                    topicPartition,
                     new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-b"));
-            ConsumerCommitRecord retrySameCursor = (ConsumerCommitRecord) buildCommitRecord.invoke(orchestrator,
+            ConsumerCommitRecord retrySameCursor = ackCoordinator(orchestrator).buildConsumerCommitRecord(
                     "group-cursor-ledger", topicPartition,
                     new org.dw.reliablemessage.core.transport.TransportConsumerPosition(null, "cursor-a"));
 
@@ -2002,37 +1998,33 @@ class ConsumerRuntimeOrchestratorTest {
             assertThat(second.id()).contains("cursor-");
         }
         finally {
-            ((ExecutorService) ReflectionTestUtils.getField(orchestrator, "businessExecutor")).shutdownNow();
+            ackCoordinator(orchestrator).businessExecutor().shutdownNow();
         }
     }
 
     @Test
     void shouldUseProcessIndependentCommitLedgerIdForSameCursorAfterRestart() throws Exception {
-        ConsumerRuntimeOrchestrator firstOrchestrator = newOrchestrator(mock(ConsumerStateStore.class),
+        ConsumerRuntimeOrchestrator firstOrchestrator = newOrchestrator(mock(TestConsumerStore.class),
                 newBusinessExecutor(), 1, mock(ReliableMessageDigestGenerator.class),
                 mock(ReliableMessageRecordFactory.class));
-        ConsumerRuntimeOrchestrator restartedOrchestrator = newOrchestrator(mock(ConsumerStateStore.class),
+        ConsumerRuntimeOrchestrator restartedOrchestrator = newOrchestrator(mock(TestConsumerStore.class),
                 newBusinessExecutor(), 1, mock(ReliableMessageDigestGenerator.class),
                 mock(ReliableMessageRecordFactory.class));
         try {
-            Method buildCommitRecord = ConsumerRuntimeOrchestrator.class.getDeclaredMethod("buildConsumerCommitRecord",
-                    String.class, TransportTopicPartition.class,
-                    org.dw.reliablemessage.core.transport.TransportConsumerPosition.class);
-            buildCommitRecord.setAccessible(true);
             TransportTopicPartition topicPartition = new TransportTopicPartition("topic-cursor-ledger", 0);
             org.dw.reliablemessage.core.transport.TransportConsumerPosition position = new org.dw.reliablemessage.core.transport.TransportConsumerPosition(
                     null, "cursor-a");
 
-            ConsumerCommitRecord first = (ConsumerCommitRecord) buildCommitRecord.invoke(firstOrchestrator,
-                    "group-cursor-ledger", topicPartition, position);
-            ConsumerCommitRecord afterRestart = (ConsumerCommitRecord) buildCommitRecord.invoke(restartedOrchestrator,
-                    "group-cursor-ledger", topicPartition, position);
+            ConsumerCommitRecord first = ackCoordinator(firstOrchestrator)
+                .buildConsumerCommitRecord("group-cursor-ledger", topicPartition, position);
+            ConsumerCommitRecord afterRestart = ackCoordinator(restartedOrchestrator)
+                .buildConsumerCommitRecord("group-cursor-ledger", topicPartition, position);
 
             assertThat(first.id()).isNotEqualTo(afterRestart.id());
         }
         finally {
-            ((ExecutorService) ReflectionTestUtils.getField(firstOrchestrator, "businessExecutor")).shutdownNow();
-            ((ExecutorService) ReflectionTestUtils.getField(restartedOrchestrator, "businessExecutor")).shutdownNow();
+            ackCoordinator(firstOrchestrator).businessExecutor().shutdownNow();
+            ackCoordinator(restartedOrchestrator).businessExecutor().shutdownNow();
         }
     }
 
@@ -2040,7 +2032,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldReturnUnsupportedWhenTransportHandleDoesNotSupportPauseResume() {
         MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
         MessageTransportConsumerHandle handle = mock(MessageTransportConsumerHandle.class);
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ExecutorService executor = newBusinessExecutor();
@@ -2048,9 +2040,10 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerBinder.bind(any(), any(), any())).thenReturn(List.of(handle));
             when(consumerStateStore.findDueConsumerRetryRecords(any(), anyInt())).thenReturn(List.of());
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(consumerBinder,
-                    consumerStateStore, digestGenerator, recordFactory, executor, Duration.ofSeconds(5),
-                    Duration.ofSeconds(60), 1, ReliableMessageObservationCollector.NO_OP,
-                    ReliableMessageTraceContextBridge.NO_OP);
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, digestGenerator,
+                    recordFactory, executor, Duration.ofSeconds(5), Duration.ofSeconds(60), 1,
+                    ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP);
             orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(
                     List.of(buildListener("listener-no-control", "topic-no-control", "group-no-control", message -> {
                     }))));
@@ -2071,7 +2064,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldPauseAndResumeWhenTransportHandleSupportsControl() {
         MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
         MessageTransportConsumerHandle handle = mock(MessageTransportConsumerHandle.class);
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ExecutorService executor = newBusinessExecutor();
@@ -2080,9 +2073,10 @@ class ConsumerRuntimeOrchestratorTest {
             when(handle.supportsPauseResume()).thenReturn(true);
             when(consumerStateStore.findDueConsumerRetryRecords(any(), anyInt())).thenReturn(List.of());
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(consumerBinder,
-                    consumerStateStore, digestGenerator, recordFactory, executor, Duration.ofSeconds(5),
-                    Duration.ofSeconds(60), 1, ReliableMessageObservationCollector.NO_OP,
-                    ReliableMessageTraceContextBridge.NO_OP);
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, digestGenerator,
+                    recordFactory, executor, Duration.ofSeconds(5), Duration.ofSeconds(60), 1,
+                    ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP);
             orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(
                     List.of(buildListener("listener-control", "topic-control", "group-control", message -> {
                     }))));
@@ -2105,7 +2099,7 @@ class ConsumerRuntimeOrchestratorTest {
     void shouldReportNotRunningWhenAnyTransportHandleStops() {
         MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
         MessageTransportConsumerHandle handle = mock(MessageTransportConsumerHandle.class);
-        ConsumerStateStore consumerStateStore = mock(ConsumerStateStore.class);
+        TestConsumerStore consumerStateStore = mock(TestConsumerStore.class);
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         ReliableMessageRecordFactory recordFactory = mock(ReliableMessageRecordFactory.class);
         ExecutorService executor = newBusinessExecutor();
@@ -2113,9 +2107,10 @@ class ConsumerRuntimeOrchestratorTest {
             when(consumerBinder.bind(any(), any(), any())).thenReturn(List.of(handle));
             when(handle.isRunning()).thenReturn(false);
             ConsumerRuntimeOrchestrator orchestrator = new ConsumerRuntimeOrchestrator(consumerBinder,
-                    consumerStateStore, digestGenerator, recordFactory, executor, Duration.ofSeconds(5),
-                    Duration.ofMillis(100), 1, ReliableMessageObservationCollector.NO_OP,
-                    ReliableMessageTraceContextBridge.NO_OP);
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                    consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, digestGenerator,
+                    recordFactory, executor, Duration.ofSeconds(5), Duration.ofMillis(100), 1,
+                    ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP);
 
             orchestrator.start(new org.dw.reliablemessage.core.listener.ListenerRegistry(
                     List.of(buildListener("listener-running", "topic-running", "group-running", message -> {
@@ -2129,7 +2124,7 @@ class ConsumerRuntimeOrchestratorTest {
         }
     }
 
-    private void stubClaimResult(ConsumerStateStore consumerStateStore, ConsumerMessageClaimResult claimResult) {
+    private void stubClaimResult(TestConsumerStore consumerStateStore, ConsumerMessageClaimResult claimResult) {
         when(consumerStateStore.tryClaimConsumerMessageRecord(any(), any())).thenReturn(claimResult);
         when(consumerStateStore.findBlockingConsumerBlockRecord(anyString(), anyString(), anyString(), anyInt()))
                 .thenReturn(Optional.empty());
@@ -2246,14 +2241,32 @@ class ConsumerRuntimeOrchestratorTest {
     }
 
     @SuppressWarnings("unchecked")
-    private ConsumerRuntimeOrchestrator newOrchestrator(ConsumerStateStore consumerStateStore, ExecutorService executor,
+    private ConsumerRuntimeOrchestrator newOrchestrator(TestConsumerStore consumerStateStore, ExecutorService executor,
             int batchCommitSize, ReliableMessageDigestGenerator digestGenerator,
             ReliableMessageRecordFactory recordFactory) {
         MessageTransportConsumerBinder consumerBinder = mock(MessageTransportConsumerBinder.class);
         when(consumerStateStore.renewConsumerRetry(anyString(), anyString(), any())).thenReturn(true);
-        return new ConsumerRuntimeOrchestrator(consumerBinder, consumerStateStore, digestGenerator, recordFactory,
-                executor, Duration.ofSeconds(5), Duration.ofMillis(100), batchCommitSize,
-                ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP);
+        return new ConsumerRuntimeOrchestrator(consumerBinder, consumerStateStore, consumerStateStore,
+                consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore, consumerStateStore,
+                consumerStateStore, consumerStateStore, digestGenerator, recordFactory, executor, Duration.ofSeconds(5),
+                Duration.ofMillis(100), batchCommitSize, ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP);
+    }
+
+    private ConsumerRetryProcessor retryProcessor(ConsumerRuntimeOrchestrator orchestrator) {
+        return (ConsumerRetryProcessor) ReflectionTestUtils.getField(orchestrator, "retryProcessor");
+    }
+
+    private ConsumerRecordProcessor recordProcessor(ConsumerRuntimeOrchestrator orchestrator) {
+        return (ConsumerRecordProcessor) ReflectionTestUtils.getField(orchestrator, "recordProcessor");
+    }
+
+    private ContiguousAckCoordinator ackCoordinator(ConsumerRuntimeOrchestrator orchestrator) {
+        return (ContiguousAckCoordinator) ReflectionTestUtils.getField(orchestrator, "ackCoordinator");
+    }
+
+    private ConsumerLifecycleManager lifecycleManager(ConsumerRuntimeOrchestrator orchestrator) {
+        return (ConsumerLifecycleManager) ReflectionTestUtils.getField(orchestrator, "lifecycleManager");
     }
 
     private RegisteredListener buildListener(String id, String topic, String group,
@@ -2341,7 +2354,7 @@ class ConsumerRuntimeOrchestratorTest {
         }
     }
 
-    private List<String> commitLedgerInvocationSequence(ConsumerStateStore consumerStateStore) {
+    private List<String> commitLedgerInvocationSequence(TestConsumerStore consumerStateStore) {
         return org.mockito.Mockito.mockingDetails(consumerStateStore)
             .getInvocations()
             .stream()

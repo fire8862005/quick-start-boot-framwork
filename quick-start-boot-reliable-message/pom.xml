@@ -49,8 +49,20 @@
         <module>samples</module>
     </modules>
 
+    <properties>
+        <!-- 统一 Testcontainers 及其 Docker Java 客户端版本，避免旧客户端无法连接新版 Docker Desktop。 -->
+        <testcontainers.version>1.21.4</testcontainers.version>
+    </properties>
+
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers-bom</artifactId>
+                <version>${testcontainers.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-reliable-message-api</artifactId>
