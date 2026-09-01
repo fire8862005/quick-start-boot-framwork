@@ -18,12 +18,22 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * MongoDB 消费存储 Adapter。
  */
-public class MongoConsumerCommitStore implements ConsumerCommitLedger, ConsumerOffsetStore {
+public class MongoConsumerCommitStore implements ConsumerCommitLedger, ConsumerOffsetStore, ConsumerStorageAdapter {
 
     private final MongoTemplate mongoTemplate;
 
     public MongoConsumerCommitStore(MongoTemplate mongoTemplate) {
         this.mongoTemplate = mongoTemplate;
+    }
+
+    @Override
+    public String providerId() {
+        return "mongo";
+    }
+
+    @Override
+    public Set<ConsumerStorageCapability> capabilities() {
+        return Set.of(ConsumerStorageCapability.COMMIT, ConsumerStorageCapability.OFFSET);
     }
 
     @Override

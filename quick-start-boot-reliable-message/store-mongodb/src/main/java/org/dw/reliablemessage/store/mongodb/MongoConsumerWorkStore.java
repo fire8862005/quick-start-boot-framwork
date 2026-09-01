@@ -18,12 +18,22 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * MongoDB 消费存储 Adapter。
  */
-public class MongoConsumerWorkStore implements ConsumerWorkStore {
+public class MongoConsumerWorkStore implements ConsumerWorkStore, ConsumerStorageAdapter {
 
     private final MongoTemplate mongoTemplate;
 
     public MongoConsumerWorkStore(MongoTemplate mongoTemplate) {
         this.mongoTemplate = mongoTemplate;
+    }
+
+    @Override
+    public String providerId() {
+        return "mongo";
+    }
+
+    @Override
+    public Set<ConsumerStorageCapability> capabilities() {
+        return Set.of(ConsumerStorageCapability.WORK);
     }
 
     @Override

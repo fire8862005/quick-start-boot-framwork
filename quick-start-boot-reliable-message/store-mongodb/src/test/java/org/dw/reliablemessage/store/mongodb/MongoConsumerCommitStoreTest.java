@@ -87,10 +87,10 @@ class MongoConsumerCommitStoreTest {
     @Test
     void shouldSaveConsumerCommitRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerCommitStore consumerStateStore = new MongoConsumerCommitStore(mongoTemplate);
+        MongoConsumerCommitStore consumerStorage = new MongoConsumerCommitStore(mongoTemplate);
         ConsumerCommitRecord commitRecord = buildCommitRecord("commit-save", ConsumerCommitState.PENDING, 7L);
 
-        consumerStateStore.saveConsumerCommitRecord(commitRecord);
+        consumerStorage.saveConsumerCommitRecord(commitRecord);
 
         verify(mongoTemplate).insert(ConsumerCommitDocument.fromRecord(commitRecord));
     }
@@ -102,9 +102,9 @@ class MongoConsumerCommitStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerCommitDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerCommitStore consumerStateStore = new MongoConsumerCommitStore(mongoTemplate);
+        MongoConsumerCommitStore consumerStorage = new MongoConsumerCommitStore(mongoTemplate);
 
-        boolean acked = consumerStateStore.markConsumerCommitAcked("commit-acked", Instant.now());
+        boolean acked = consumerStorage.markConsumerCommitAcked("commit-acked", Instant.now());
 
         assertThat(acked).isTrue();
         verify(mongoTemplate).updateFirst(
@@ -120,9 +120,9 @@ class MongoConsumerCommitStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerCommitDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerCommitStore consumerStateStore = new MongoConsumerCommitStore(mongoTemplate);
+        MongoConsumerCommitStore consumerStorage = new MongoConsumerCommitStore(mongoTemplate);
 
-        boolean saved = consumerStateStore.markConsumerCommitOffsetSaved("commit-offset-saved", Instant.now());
+        boolean saved = consumerStorage.markConsumerCommitOffsetSaved("commit-offset-saved", Instant.now());
 
         assertThat(saved).isTrue();
         verify(mongoTemplate).updateFirst(argThat(
@@ -138,9 +138,9 @@ class MongoConsumerCommitStoreTest {
         ConsumerCommitRecord commitRecord = buildCommitRecord("commit-latest", ConsumerCommitState.ACKED, 9L);
         when(mongoTemplate.findOne(any(Query.class), eq(ConsumerCommitDocument.class)))
             .thenReturn(ConsumerCommitDocument.fromRecord(commitRecord));
-        MongoConsumerCommitStore consumerStateStore = new MongoConsumerCommitStore(mongoTemplate);
+        MongoConsumerCommitStore consumerStorage = new MongoConsumerCommitStore(mongoTemplate);
 
-        Optional<ConsumerCommitRecord> found = consumerStateStore.findLatestAckedConsumerCommit("topic-commit", 0,
+        Optional<ConsumerCommitRecord> found = consumerStorage.findLatestAckedConsumerCommit("topic-commit", 0,
                 "group-commit");
 
         assertThat(found).contains(commitRecord);
@@ -158,9 +158,9 @@ class MongoConsumerCommitStoreTest {
                 null, "cursor-9", ConsumerCommitState.ACKED, Instant.now(), Instant.now(), Instant.now(), null);
         when(mongoTemplate.findOne(any(Query.class), eq(ConsumerCommitDocument.class)))
             .thenReturn(ConsumerCommitDocument.fromRecord(commitRecord));
-        MongoConsumerCommitStore consumerStateStore = new MongoConsumerCommitStore(mongoTemplate);
+        MongoConsumerCommitStore consumerStorage = new MongoConsumerCommitStore(mongoTemplate);
 
-        Optional<ConsumerCommitRecord> found = consumerStateStore.findLatestAckedConsumerCommit("topic-commit", 0,
+        Optional<ConsumerCommitRecord> found = consumerStorage.findLatestAckedConsumerCommit("topic-commit", 0,
                 "group-commit");
 
         assertThat(found).contains(commitRecord);

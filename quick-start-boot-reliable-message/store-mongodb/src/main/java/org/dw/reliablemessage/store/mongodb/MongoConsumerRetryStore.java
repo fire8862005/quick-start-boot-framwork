@@ -18,19 +18,25 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * MongoDB 消费存储 Adapter。
  */
-public class MongoConsumerRetryStore implements ConsumerRetryStore {
+public class MongoConsumerRetryStore implements ConsumerRetryStore, ConsumerStorageAdapter {
 
     private final MongoTemplate mongoTemplate;
 
     private final MongoPendingHandoffRecovery pendingHandoffRecovery;
 
-    public MongoConsumerRetryStore(MongoTemplate mongoTemplate) {
-        this(mongoTemplate, new MongoConsumerRetryHandoff(mongoTemplate));
-    }
-
     public MongoConsumerRetryStore(MongoTemplate mongoTemplate, MongoConsumerRetryHandoff pendingHandoffRecovery) {
         this.mongoTemplate = mongoTemplate;
         this.pendingHandoffRecovery = pendingHandoffRecovery;
+    }
+
+    @Override
+    public String providerId() {
+        return "mongo";
+    }
+
+    @Override
+    public Set<ConsumerStorageCapability> capabilities() {
+        return Set.of(ConsumerStorageCapability.RETRY);
     }
 
     @Override

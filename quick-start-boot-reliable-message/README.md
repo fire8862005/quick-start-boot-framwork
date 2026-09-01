@@ -120,6 +120,23 @@ provider 层负责把这些公共语义落到各自 MQ 的自然机制上；如�
 | `samples` | 聚合模块 | Kafka / Pulsar / RabbitMQ / RocketMQ 12 个样例 |
 | `benchmark` | 聚合模块 | benchmark 与 smoke |
 
+### 2.5 消费存储的替换边界
+
+消费运行时通过 9 个窄 port 注入存储能力，但这些能力不是任意独立可拼接的插件。每个存储 Adapter 还必须实现
+`ConsumerStorageAdapter`，声明稳定的 `providerId` 和准确的 `ConsumerStorageCapability` 集合。启动时会校验声明和一致性组合，
+因此错误的跨存储组合会在应用启动阶段失败，而不会等到首次重试或停车回放时才暴露。
+
+合法替换边界如下：
+
+- 消息生命周期组：`CLAIM`、`IDEMPOTENCY`、`RETRY`、`BLOCK`、`RETRY_HANDOFF`
+- 停车回放组：`CLAIM`、`PARKED`
+- 提交协议组：`COMMIT`、`OFFSET`
+- 执行流水：`WORK`，可以独立使用
+
+同一一致性组内的 Adapter 必须返回相同 `providerId`。因此不能只替换 `ConsumerRetryStore` 后继续复用其他 provider 的
+retry handoff；应整体替换受影响的一致性组，或提供属于现有一致性域的实现。默认 Mongo 实现按职责提供 7 个 Adapter，
+不再提供总存储门面，也不支持旧 Adapter 构造方式。
+
 RabbitMQ / RocketMQ 当前也已经补了 producer-only 与 consumer-only 示例工程。
 
 ### 2.5 依赖怎么选

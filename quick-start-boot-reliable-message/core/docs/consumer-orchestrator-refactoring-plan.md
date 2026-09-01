@@ -269,7 +269,18 @@ org.dw.reliablemessage.api.port
 | 3.4 lifecycle manager | start/stop/pause/resume、快照、blocked 刷新和 in-flight 等待集中在 `ConsumerLifecycleManager`；orchestrator 仅装配和转发 | `ConsumerLifecycleManagerTest` 覆盖 listener 缺失、基础设施缺失在 bind 前失败、pause/resume、stop 顺序及等待 in-flight | 已完成 |
 | 4 store 接口隔离 | 已删除旧消费存储聚合接口；拆为 `ConsumerClaimStore`、`ConsumerRetryStore`、`ConsumerParkedStore`、`ConsumerBlockStore`、`ConsumerCommitLedger`、`ConsumerOffsetStore`、`ConsumerIdempotencyStore`、`ConsumerWorkStore`、`ConsumerRetryHandoff`；Mongo 生产代码由 7 个职责 Adapter 提供全部九个 port 能力 | processor/lifecycle 构造参数只暴露实际依赖；Mongo bean、autoconfigure、observability 与测试均已迁移；旧聚合接口和总存储实现引用最终 `rg` 扫描为零 | 已完成 |
 
-### 7.2 结果归属与覆盖率口径
+### 7.2 消费存储能力组合约束
+
+窄 port 表达调用方需要的最小能力，但不意味着 9 个能力可以任意跨 provider 拼接。每个实现窄 port 的 Adapter 必须同时实现
+`ConsumerStorageAdapter`，声明稳定的 `providerId` 和准确的 `ConsumerStorageCapability` 集合。自动配置在创建消费运行时前校验：
+缺失或重复候选、未声明实际能力、空 provider，以及一致性组 provider 不一致都会以明确的配置异常终止启动。
+
+一致性组是可替换的最小单位：`MESSAGE_LIFECYCLE` 包含 `CLAIM`、`IDEMPOTENCY`、`RETRY`、`BLOCK`、`RETRY_HANDOFF`；
+`PARKED_REPLAY` 包含 `CLAIM`、`PARKED`；`COMMIT_PROTOCOL` 包含 `COMMIT`、`OFFSET`。`WORK` 可以独立替换。
+这项约束避免把例如 Mongo claim、Redis retry 和 Mongo handoff 组合成语义非法的运行时。默认 Mongo Adapter 的 providerId 为
+`mongo`，不提供旧总存储门面、旧 Bean 名称或旧构造方式兼容层。
+
+### 7.3 结果归属与覆盖率口径
 
 - `ConsumerRecordProcessor.processRecord` 产生 11 种单条结果：`SUCCESS`、`CONFIRM_PENDING`、`DUPLICATE`、`PARKED`、`PARKED_DUPLICATE`、`RETRY_HANDOFF`、`IN_PROGRESS`、`CLAIM_OWNER_LOST`、`DECODE_FAIL`、`HANDLE_FAIL`、`CONSUME_FAIL`。
 - 第 12 种 `PREVIOUS_FAILURE_BLOCKED` 是 `ContiguousAckCoordinator` 在同分区前序失败后生成的批次协调结果，不能通过直接调用 `processRecord` 产生。
@@ -278,13 +289,13 @@ org.dw.reliablemessage.api.port
 - `ContiguousAckCoordinator.BatchDispatchCoordinator.commitContiguousOffsets` 为 31/31 行、22/22 分支。
 - 因此验收结论是“源码业务决策分支已覆盖”，不是“JaCoCo 原始分支 100%”；不通过 static mock 返回不可能的 null 或人为制造 `close()` 异常来刷覆盖率。
 
-### 7.3 收敛结果
+### 7.4 收敛结果
 
 - `ConsumerRuntimeOrchestrator` 由基线 2075 行收敛为 105 行，只负责构造装配、`handleBatch` 委托和生命周期门面转发。
 - 独立组件当前为：`ConsumerRecordProcessor`、`ConsumerRetryProcessor`、`ContiguousAckCoordinator`、`ConsumerLifecycleManager`、`LeaseGuard`、`BusinessMessageInvoker`、`ConsumerTraceFields`。
 - 不保留旧消费存储聚合接口、旧 nested records、旧双租约守卫或旧构造方式兼容层。
 
-### 7.4 最终门禁
+### 7.5 最终门禁
 
 - 可靠消息聚合测试：`mvn -f quick-start-boot-reliable-message/pom.xml test`，42 个 reactor 模块全部 `SUCCESS`，退出码 0；core 执行 122 个测试，失败 0、错误 0、跳过 0。
 - 全仓测试：仓库根目录执行 `mvn test -q`，退出码 0。
@@ -292,7 +303,7 @@ org.dw.reliablemessage.api.port
 - 结构残留：`git ls-files quick-start-boot-reliable-message | rg '(^|/)target/'` 无结果；本次迁移涉及的非构建空目录已清理。
 - 编码门禁：`--check-question-runs` 检查 53 个现存变更文件，`--preset active-source` 检查 1413 个仓库源码/文本文件，均为 `skipped=0`、`missing=0` 并通过。
 
-### 7.5 Testcontainers 风险闭环
+### 7.6 Testcontainers 风险闭环
 
 - reliable-message 聚合此前继承 Testcontainers 1.20.6，Docker 客户端以 API 1.32 请求当前 Docker Desktop，导致 11 个容器测试被跳过。
 - 已在 reliable-message 聚合 POM 导入 Testcontainers BOM，并统一升级到 1.21.4；依赖树确认 `junit-jupiter`、`testcontainers`、`kafka` 和 `mongodb` 均解析为 1.21.4。

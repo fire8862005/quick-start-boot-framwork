@@ -18,20 +18,26 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * MongoDB 消费存储 Adapter。
  */
-public class MongoConsumerBlockStore implements ConsumerBlockStore {
+public class MongoConsumerBlockStore implements ConsumerBlockStore, ConsumerStorageAdapter {
 
     private final MongoTemplate mongoTemplate;
 
     private final MongoPendingHandoffBlockReader pendingHandoffBlockReader;
 
-    public MongoConsumerBlockStore(MongoTemplate mongoTemplate) {
-        this(mongoTemplate, new MongoPendingHandoffBlockReader(mongoTemplate));
-    }
-
     public MongoConsumerBlockStore(MongoTemplate mongoTemplate,
             MongoPendingHandoffBlockReader pendingHandoffBlockReader) {
         this.mongoTemplate = mongoTemplate;
         this.pendingHandoffBlockReader = pendingHandoffBlockReader;
+    }
+
+    @Override
+    public String providerId() {
+        return "mongo";
+    }
+
+    @Override
+    public Set<ConsumerStorageCapability> capabilities() {
+        return Set.of(ConsumerStorageCapability.BLOCK);
     }
 
     @Override

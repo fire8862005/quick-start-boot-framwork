@@ -63,9 +63,9 @@ class MongoConsumerClaimStoreTest {
             .thenReturn(ConsumerMessageDocument.fromRecord(new ConsumerMessageRecord(claim.id(), claim.digest(),
                     claim.messageId(), claim.topic(), claim.partition(), claim.groupId(), claim.offset(),
                     claim.messageKey(), claim.createdAt(), ConsumerMessageState.CONSUMED.name(), claim.updatedAt())));
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
+        ConsumerMessageClaimResult claimResult = consumerStorage.tryClaimConsumerMessageRecord(claim,
                 Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ALREADY_CONSUMED);
@@ -80,9 +80,9 @@ class MongoConsumerClaimStoreTest {
         when(mongoTemplate.insert(any(ConsumerMessageDocument.class))).thenThrow(new DuplicateKeyException("dup"));
         when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
             .thenReturn(ConsumerMessageDocument.fromRecord(claim));
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
+        ConsumerMessageClaimResult claimResult = consumerStorage.tryClaimConsumerMessageRecord(claim,
                 Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
@@ -104,9 +104,9 @@ class MongoConsumerClaimStoreTest {
             .thenReturn(ConsumerMessageDocument.fromRecord(failedClaim));
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
+        ConsumerMessageClaimResult claimResult = consumerStorage.tryClaimConsumerMessageRecord(claim,
                 Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ACQUIRED);
@@ -127,9 +127,9 @@ class MongoConsumerClaimStoreTest {
             .thenReturn(ConsumerMessageDocument.fromRecord(expiredClaim));
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
+        ConsumerMessageClaimResult claimResult = consumerStorage.tryClaimConsumerMessageRecord(claim,
                 Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ACQUIRED);
@@ -143,9 +143,9 @@ class MongoConsumerClaimStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        boolean renewed = consumerStateStore.renewConsumerMessageClaim("claim-renew", "owner-1", renewedAt);
+        boolean renewed = consumerStorage.renewConsumerMessageClaim("claim-renew", "owner-1", renewedAt);
 
         assertThat(renewed).isTrue();
         verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("owner-1")),
@@ -159,9 +159,9 @@ class MongoConsumerClaimStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(0L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        boolean consumed = consumerStateStore.markConsumerMessageConsumed("claim-owned", "stale-owner");
+        boolean consumed = consumerStorage.markConsumerMessageConsumed("claim-owned", "stale-owner");
 
         assertThat(consumed).isFalse();
         verify(mongoTemplate).updateFirst(argThat(query -> query.toString().contains("stale-owner")), any(Update.class),
@@ -175,9 +175,9 @@ class MongoConsumerClaimStoreTest {
         when(updateResult.getMatchedCount()).thenReturn(0L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore consumerStorage = new MongoConsumerClaimStore(mongoTemplate);
 
-        assertThatThrownBy(() -> consumerStateStore.markConsumerMessageConsumed("missing-claim"))
+        assertThatThrownBy(() -> consumerStorage.markConsumerMessageConsumed("missing-claim"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("missing-claim");
     }

@@ -63,10 +63,9 @@ class MongoConsumerParkedStoreTest {
             .thenReturn(ConsumerMessageDocument.fromRecord(new ConsumerMessageRecord(claim.id(), claim.digest(),
                     claim.messageId(), claim.topic(), claim.partition(), claim.groupId(), claim.offset(),
                     claim.messageKey(), claim.createdAt(), ConsumerMessageState.PARKED.name(), claim.updatedAt())));
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
-                Duration.ofSeconds(5));
+        ConsumerMessageClaimResult claimResult = store.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.ALREADY_PARKED);
     }
@@ -170,11 +169,10 @@ class MongoConsumerParkedStoreTest {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         ConsumerParkedReplayCompletionStrategy completionStrategy = mock(ConsumerParkedReplayCompletionStrategy.class);
         when(completionStrategy.complete(any(ConsumerParkedReplayCompletionCommand.class))).thenReturn(true);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate, completionStrategy);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate, completionStrategy);
         Instant replayedAt = Instant.now();
 
-        boolean completed = consumerStateStore.completeParkedReplay("parked-delegate", "claim-delegate", "ops-node",
-                replayedAt);
+        boolean completed = store.completeParkedReplay("parked-delegate", "claim-delegate", "ops-node", replayedAt);
 
         assertThat(completed).isTrue();
         verify(completionStrategy).complete(argThat(
@@ -214,13 +212,13 @@ class MongoConsumerParkedStoreTest {
     @Test
     void shouldPromoteExistingClaimToParkedState() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
         ConsumerMessageRecord existing = buildClaim("claim-existing-park", Instant.now().minusSeconds(10));
         ConsumerMessageRecord latest = buildClaim("claim-existing-park", Instant.now());
         when(mongoTemplate.findById(existing.id(), ConsumerMessageDocument.class))
             .thenReturn(ConsumerMessageDocument.fromRecord(existing));
 
-        consumerStateStore.parkConsumerMessageRecord(latest);
+        store.parkConsumerMessageRecord(latest);
 
         verify(mongoTemplate).save(argThat(
                 (ConsumerMessageDocument document) -> ConsumerMessageState.PARKED.name().equals(document.state())
@@ -230,11 +228,11 @@ class MongoConsumerParkedStoreTest {
     @Test
     void shouldInsertParkedClaimWhenClaimDoesNotExist() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
         ConsumerMessageRecord claim = buildClaim("claim-insert-park", Instant.now());
         when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class)).thenReturn(null);
 
-        consumerStateStore.parkConsumerMessageRecord(claim);
+        store.parkConsumerMessageRecord(claim);
 
         verify(mongoTemplate).save(argThat(
                 (ConsumerMessageDocument document) -> ConsumerMessageState.PARKED.name().equals(document.state())
@@ -244,13 +242,14 @@ class MongoConsumerParkedStoreTest {
     @Test
     void shouldSaveParkedRecordIntoDedicatedCollection() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
         ConsumerParkedRecord parkedRecord = new ConsumerParkedRecord("parked-1", "claim-1", "digest-1", "message-1",
                 "topic-1", 0, "group-1", 1L, "listener-1", "ORD-1", "TYPE", "DEFAULT", "reliable-message.handle",
                 "boom", "{}", "traceparent-value", "tracestate-value", "", null, ConsumerParkedStatus.PARKED, null,
                 Instant.now());
 
-        consumerStateStore.saveConsumerParkedRecord(parkedRecord);
+        store.saveConsumerParkedRecord(parkedRecord);
 
         verify(mongoTemplate).save(ConsumerParkedDocument.fromRecord(parkedRecord));
     }
@@ -264,9 +263,10 @@ class MongoConsumerParkedStoreTest {
                 Instant.now());
         when(mongoTemplate.findById("parked-find", ConsumerParkedDocument.class))
             .thenReturn(ConsumerParkedDocument.fromRecord(parkedRecord));
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        Optional<ConsumerParkedRecord> result = consumerStateStore.findParkedRecord("parked-find");
+        Optional<ConsumerParkedRecord> result = store.findParkedRecord("parked-find");
 
         assertThat(result).contains(parkedRecord);
     }
@@ -280,10 +280,11 @@ class MongoConsumerParkedStoreTest {
                 Instant.now());
         when(mongoTemplate.find(any(Query.class), eq(ConsumerParkedDocument.class)))
             .thenReturn(List.of(ConsumerParkedDocument.fromRecord(parkedRecord)));
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        List<ConsumerParkedRecord> result = consumerStateStore.findParkedRecords(new ConsumerParkedRecordQuery(
-                "digest-list", "listener-list", "group-list", ConsumerParkedStatus.PARKED, 10));
+        List<ConsumerParkedRecord> result = store.findParkedRecords(new ConsumerParkedRecordQuery("digest-list",
+                "listener-list", "group-list", ConsumerParkedStatus.PARKED, 10));
 
         assertThat(result).containsExactly(parkedRecord);
     }
@@ -295,9 +296,10 @@ class MongoConsumerParkedStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        boolean acquired = consumerStateStore.tryAcquireParkedReplay("parked-lease", "ops-node", Instant.now(),
+        boolean acquired = store.tryAcquireParkedReplay("parked-lease", "ops-node", Instant.now(),
                 Duration.ofMinutes(5));
 
         assertThat(acquired).isTrue();
@@ -306,9 +308,10 @@ class MongoConsumerParkedStoreTest {
     @Test
     void shouldReleaseParkedReplayLease() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        consumerStateStore.releaseParkedReplay("parked-release", "ops-node");
+        store.releaseParkedReplay("parked-release", "ops-node");
 
         verify(mongoTemplate).updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class));
     }
@@ -320,9 +323,10 @@ class MongoConsumerParkedStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        boolean renewed = consumerStateStore.renewParkedReplay("parked-renew", "ops-node", Instant.now());
+        boolean renewed = store.renewParkedReplay("parked-renew", "ops-node", Instant.now());
 
         assertThat(renewed).isTrue();
     }
@@ -334,9 +338,10 @@ class MongoConsumerParkedStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerParkedDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        boolean replayed = consumerStateStore.markParkedRecordReplayed("parked-replayed", "ops-node", Instant.now());
+        boolean replayed = store.markParkedRecordReplayed("parked-replayed", "ops-node", Instant.now());
 
         assertThat(replayed).isTrue();
     }
@@ -344,9 +349,10 @@ class MongoConsumerParkedStoreTest {
     @Test
     void shouldDeleteParkedRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerParkedStore consumerStateStore = new MongoConsumerParkedStore(mongoTemplate);
+        MongoConsumerParkedStore store = new MongoConsumerParkedStore(mongoTemplate,
+                new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
 
-        consumerStateStore.deleteConsumerParkedRecord("parked-delete");
+        store.deleteConsumerParkedRecord("parked-delete");
 
         verify(mongoTemplate).remove(any(Query.class), eq(ConsumerParkedDocument.class));
     }

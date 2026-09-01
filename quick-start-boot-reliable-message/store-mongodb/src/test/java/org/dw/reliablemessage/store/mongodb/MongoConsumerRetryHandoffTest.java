@@ -61,10 +61,9 @@ class MongoConsumerRetryHandoffTest {
         when(mongoTemplate.insert(any(ConsumerMessageDocument.class))).thenThrow(new DuplicateKeyException("dup"));
         when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class)).thenReturn(
                 ConsumerMessageDocument.fromRecord(claim.withState(ConsumerMessageState.RETRY_HANDOFF_PENDING)));
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
-                Duration.ofSeconds(5));
+        ConsumerMessageClaimResult claimResult = store.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
         verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
@@ -82,10 +81,11 @@ class MongoConsumerRetryHandoffTest {
             .thenReturn(pendingResult, waitingResult);
         ConsumerRetryRecord retryRecord = buildRetryRecord("retry-handoff", Instant.now());
         ConsumerBlockRecord blockRecord = buildBlockRecord("block-handoff", ConsumerBlockState.ACTIVE);
-        MongoConsumerRetryHandoff consumerStateStore = new MongoConsumerRetryHandoff(mongoTemplate);
+        MongoConsumerRetryHandoff store = new MongoConsumerRetryHandoff(
+                new RecoverableConsumerRetryHandoffStrategy(mongoTemplate));
 
-        boolean handedOff = consumerStateStore.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(
-                retryRecord.claimId(), "owner-handoff", retryRecord, blockRecord, Instant.now()));
+        boolean handedOff = store.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(retryRecord.claimId(),
+                "owner-handoff", retryRecord, blockRecord, Instant.now()));
 
         assertThat(handedOff).isTrue();
         verify(mongoTemplate, never()).getMongoDatabaseFactory();
@@ -116,9 +116,9 @@ class MongoConsumerRetryHandoffTest {
         ConsumerRetryHandoffCommand command = new ConsumerRetryHandoffCommand(retryRecord.claimId(),
                 "owner-custom-strategy", retryRecord, blockRecord, Instant.now());
         when(retryHandoffStrategy.handoff(command)).thenReturn(true);
-        MongoConsumerRetryHandoff consumerStateStore = new MongoConsumerRetryHandoff(retryHandoffStrategy);
+        MongoConsumerRetryHandoff store = new MongoConsumerRetryHandoff(retryHandoffStrategy);
 
-        boolean handedOff = consumerStateStore.handoffConsumerMessageToRetry(command);
+        boolean handedOff = store.handoffConsumerMessageToRetry(command);
 
         assertThat(handedOff).isTrue();
         verify(retryHandoffStrategy).handoff(command);
@@ -135,10 +135,11 @@ class MongoConsumerRetryHandoffTest {
             .thenThrow(new IllegalStateException("finalize down"));
         ConsumerRetryRecord retryRecord = buildRetryRecord("retry-handoff-fail", Instant.now());
         ConsumerBlockRecord blockRecord = buildBlockRecord("block-handoff-fail", ConsumerBlockState.ACTIVE);
-        MongoConsumerRetryHandoff consumerStateStore = new MongoConsumerRetryHandoff(mongoTemplate);
+        MongoConsumerRetryHandoff store = new MongoConsumerRetryHandoff(
+                new RecoverableConsumerRetryHandoffStrategy(mongoTemplate));
 
-        boolean handedOff = consumerStateStore.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(
-                retryRecord.claimId(), "owner-handoff", retryRecord, blockRecord, Instant.now()));
+        boolean handedOff = store.handoffConsumerMessageToRetry(new ConsumerRetryHandoffCommand(retryRecord.claimId(),
+                "owner-handoff", retryRecord, blockRecord, Instant.now()));
 
         assertThat(handedOff).isTrue();
         verify(mongoTemplate).save(ConsumerRetryDocument.fromRecord(retryRecord));
@@ -160,9 +161,10 @@ class MongoConsumerRetryHandoffTest {
             .thenReturn(waitingResult);
         when(mongoTemplate.find(any(Query.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(List.of(ConsumerRetryDocument.fromRecord(retryRecord)));
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        List<ConsumerRetryRecord> dueRecords = consumerStateStore.findDueConsumerRetryRecords(Instant.now(), 10);
+        List<ConsumerRetryRecord> dueRecords = store.findDueConsumerRetryRecords(Instant.now(), 10);
 
         assertThat(dueRecords).containsExactly(retryRecord);
         verify(mongoTemplate).save(ConsumerRetryDocument.fromRecord(retryRecord));
@@ -173,9 +175,9 @@ class MongoConsumerRetryHandoffTest {
     void shouldTreatPendingRetryHandoffAsRetryWaitingForRetryWorker() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(true);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        boolean waiting = consumerStateStore.isConsumerMessageRetryWaiting("claim-pending-retry");
+        boolean waiting = store.isConsumerMessageRetryWaiting("claim-pending-retry");
 
         assertThat(waiting).isTrue();
         verify(mongoTemplate).exists(argThat(query -> query.toString().contains("claim-pending-retry")

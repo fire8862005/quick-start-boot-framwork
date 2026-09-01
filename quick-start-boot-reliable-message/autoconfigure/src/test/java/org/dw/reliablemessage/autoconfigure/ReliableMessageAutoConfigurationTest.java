@@ -194,10 +194,10 @@ class ReliableMessageAutoConfigurationTest {
     @Test
     void shouldUseRecoverableParkedReplayCompletionStrategyByDefault() {
         contextRunner.withUserConfiguration(RequiredBeansConfiguration.class).run(context -> {
-            MongoConsumerParkedStore consumerStateStore = context.getBean(MongoConsumerParkedStore.class);
+            MongoConsumerParkedStore consumerStorage = context.getBean(MongoConsumerParkedStore.class);
 
             assertThat(context).hasSingleBean(ConsumerParkedStore.class);
-            Object strategy = ReflectionTestUtils.getField(consumerStateStore, "parkedReplayCompletionStrategy");
+            Object strategy = ReflectionTestUtils.getField(consumerStorage, "parkedReplayCompletionStrategy");
             assertThat(strategy).isInstanceOf(RecoverableConsumerParkedReplayCompletionStrategy.class);
         });
     }
@@ -207,10 +207,10 @@ class ReliableMessageAutoConfigurationTest {
         contextRunner.withUserConfiguration(RequiredBeansConfiguration.class)
             .withPropertyValues("quick.reliable-message.store.mongodb.parked-replay-completion-strategy=transactional")
             .run(context -> {
-                MongoConsumerParkedStore consumerStateStore = context.getBean(MongoConsumerParkedStore.class);
+                MongoConsumerParkedStore consumerStorage = context.getBean(MongoConsumerParkedStore.class);
 
                 assertThat(context).hasSingleBean(ConsumerParkedStore.class);
-                Object strategy = ReflectionTestUtils.getField(consumerStateStore, "parkedReplayCompletionStrategy");
+                Object strategy = ReflectionTestUtils.getField(consumerStorage, "parkedReplayCompletionStrategy");
                 assertThat(strategy).isInstanceOf(TransactionalConsumerParkedReplayCompletionStrategy.class);
             });
     }

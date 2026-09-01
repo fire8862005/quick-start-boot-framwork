@@ -109,6 +109,24 @@ public class ReliableMessageConsumerAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
+    public ConsumerStorageCapabilityValidator consumerStorageCapabilityValidator(
+            ObjectProvider<ConsumerClaimStore> consumerClaimStoreProvider,
+            ObjectProvider<ConsumerRetryStore> consumerRetryStoreProvider,
+            ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider,
+            ObjectProvider<ConsumerBlockStore> consumerBlockStoreProvider,
+            ObjectProvider<ConsumerCommitLedger> consumerCommitLedgerProvider,
+            ObjectProvider<ConsumerOffsetStore> consumerOffsetStoreProvider,
+            ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider,
+            ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider,
+            ObjectProvider<ConsumerRetryHandoff> consumerRetryHandoffProvider) {
+        return new ConsumerStorageCapabilityValidator(consumerClaimStoreProvider, consumerRetryStoreProvider,
+                consumerParkedStoreProvider, consumerBlockStoreProvider, consumerCommitLedgerProvider,
+                consumerOffsetStoreProvider, consumerIdempotencyStoreProvider, consumerWorkStoreProvider,
+                consumerRetryHandoffProvider);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
     public ConsumerRuntimeOrchestrator consumerRuntimeOrchestrator(
             ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
             ObjectProvider<ConsumerClaimStore> consumerClaimStoreProvider,
@@ -124,7 +142,9 @@ public class ReliableMessageConsumerAutoConfiguration {
             @Qualifier("reliableMessageBusinessExecutor") ExecutorService reliableMessageBusinessExecutor,
             ReliableMessageProperties properties,
             ObjectProvider<ReliableMessageObservationCollector> observationCollectorProvider,
-            ReliableMessageTraceContextBridge traceContextBridge) {
+            ReliableMessageTraceContextBridge traceContextBridge,
+            ConsumerStorageCapabilityValidator storageCapabilityValidator) {
+        storageCapabilityValidator.validate();
         return new ConsumerRuntimeOrchestrator(consumerBinderProvider.getIfAvailable(),
                 consumerClaimStoreProvider.getIfAvailable(), consumerRetryStoreProvider.getIfAvailable(),
                 consumerParkedStoreProvider.getIfAvailable(), consumerBlockStoreProvider.getIfAvailable(),
@@ -150,30 +170,12 @@ public class ReliableMessageConsumerAutoConfiguration {
     @ConditionalOnMissingBean(name = "reliableMessageConsumerStartupValidator")
     public InitializingBean reliableMessageConsumerStartupValidator(
             ObjectProvider<MessageTransportConsumerBinder> consumerBinderProvider,
-            ObjectProvider<ConsumerClaimStore> consumerClaimStoreProvider,
-            ObjectProvider<ConsumerRetryStore> consumerRetryStoreProvider,
-            ObjectProvider<ConsumerParkedStore> consumerParkedStoreProvider,
-            ObjectProvider<ConsumerBlockStore> consumerBlockStoreProvider,
-            ObjectProvider<ConsumerCommitLedger> consumerCommitLedgerProvider,
-            ObjectProvider<ConsumerOffsetStore> consumerOffsetStoreProvider,
-            ObjectProvider<ConsumerIdempotencyStore> consumerIdempotencyStoreProvider,
-            ObjectProvider<ConsumerWorkStore> consumerWorkStoreProvider,
-            ObjectProvider<ConsumerRetryHandoff> consumerRetryHandoffProvider) {
+            ConsumerStorageCapabilityValidator storageCapabilityValidator) {
         return () -> {
             if (consumerBinderProvider.getIfAvailable() == null) {
                 throw new ReliableMessageConfigurationException("未检测到消费传输绑定器，请确认是否已接入 consumer transport");
             }
-            if (consumerClaimStoreProvider.getIfAvailable() == null
-                    || consumerRetryStoreProvider.getIfAvailable() == null
-                    || consumerParkedStoreProvider.getIfAvailable() == null
-                    || consumerBlockStoreProvider.getIfAvailable() == null
-                    || consumerCommitLedgerProvider.getIfAvailable() == null
-                    || consumerOffsetStoreProvider.getIfAvailable() == null
-                    || consumerIdempotencyStoreProvider.getIfAvailable() == null
-                    || consumerWorkStoreProvider.getIfAvailable() == null
-                    || consumerRetryHandoffProvider.getIfAvailable() == null) {
-                throw new ReliableMessageConfigurationException("未检测到消费状态存储，请确认 MongoDB 配置是否完整");
-            }
+            storageCapabilityValidator.validate();
         };
     }
 

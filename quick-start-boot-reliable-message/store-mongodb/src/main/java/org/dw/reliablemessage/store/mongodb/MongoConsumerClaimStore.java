@@ -18,12 +18,22 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * MongoDB 消费存储 Adapter。
  */
-public class MongoConsumerClaimStore implements ConsumerClaimStore, ConsumerIdempotencyStore {
+public class MongoConsumerClaimStore implements ConsumerClaimStore, ConsumerIdempotencyStore, ConsumerStorageAdapter {
 
     private final MongoTemplate mongoTemplate;
 
     public MongoConsumerClaimStore(MongoTemplate mongoTemplate) {
         this.mongoTemplate = mongoTemplate;
+    }
+
+    @Override
+    public String providerId() {
+        return "mongo";
+    }
+
+    @Override
+    public Set<ConsumerStorageCapability> capabilities() {
+        return Set.of(ConsumerStorageCapability.CLAIM, ConsumerStorageCapability.IDEMPOTENCY);
     }
 
     @Override

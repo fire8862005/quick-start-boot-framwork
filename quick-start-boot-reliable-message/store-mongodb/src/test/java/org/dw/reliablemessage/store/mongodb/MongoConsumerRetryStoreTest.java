@@ -61,10 +61,9 @@ class MongoConsumerRetryStoreTest {
         when(mongoTemplate.insert(any(ConsumerMessageDocument.class))).thenThrow(new DuplicateKeyException("dup"));
         when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
             .thenReturn(ConsumerMessageDocument.fromRecord(claim.withState(ConsumerMessageState.RETRY_WAITING)));
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
-                Duration.ofSeconds(5));
+        ConsumerMessageClaimResult claimResult = store.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
         verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
@@ -78,10 +77,9 @@ class MongoConsumerRetryStoreTest {
         when(mongoTemplate.insert(any(ConsumerMessageDocument.class))).thenThrow(new DuplicateKeyException("dup"));
         when(mongoTemplate.findById(claim.id(), ConsumerMessageDocument.class))
             .thenReturn(ConsumerMessageDocument.fromRecord(claim.withState(ConsumerMessageState.RETRY_EXHAUSTED)));
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        ConsumerMessageClaimResult claimResult = consumerStateStore.tryClaimConsumerMessageRecord(claim,
-                Duration.ofSeconds(5));
+        ConsumerMessageClaimResult claimResult = store.tryClaimConsumerMessageRecord(claim, Duration.ofSeconds(5));
 
         assertThat(claimResult).isEqualTo(ConsumerMessageClaimResult.IN_PROGRESS);
         verify(mongoTemplate, never()).updateFirst(any(Query.class), any(Update.class),
@@ -91,10 +89,11 @@ class MongoConsumerRetryStoreTest {
     @Test
     void shouldSaveConsumerRetryRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
         ConsumerRetryRecord retryRecord = buildRetryRecord("retry-save", Instant.now());
 
-        consumerStateStore.saveConsumerRetryRecord(retryRecord);
+        store.saveConsumerRetryRecord(retryRecord);
 
         verify(mongoTemplate).save(ConsumerRetryDocument.fromRecord(retryRecord));
     }
@@ -105,9 +104,10 @@ class MongoConsumerRetryStoreTest {
         ConsumerRetryRecord dueRecord = buildRetryRecord("retry-due", Instant.now().minusSeconds(1));
         when(mongoTemplate.find(any(Query.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(List.of(ConsumerRetryDocument.fromRecord(dueRecord)));
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        List<ConsumerRetryRecord> records = consumerStateStore.findDueConsumerRetryRecords(Instant.now(), 10);
+        List<ConsumerRetryRecord> records = store.findDueConsumerRetryRecords(Instant.now(), 10);
 
         assertThat(records).containsExactly(dueRecord);
         verify(mongoTemplate).find(
@@ -119,9 +119,9 @@ class MongoConsumerRetryStoreTest {
     void shouldCheckConsumerMessageRetryWaitingBeforeExecutingRetry() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         when(mongoTemplate.exists(any(Query.class), eq(ConsumerMessageDocument.class))).thenReturn(true);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        boolean waiting = consumerStateStore.isConsumerMessageRetryWaiting("claim-waiting");
+        boolean waiting = store.isConsumerMessageRetryWaiting("claim-waiting");
 
         assertThat(waiting).isTrue();
         verify(mongoTemplate).exists(argThat(
@@ -136,11 +136,11 @@ class MongoConsumerRetryStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
         Instant now = Instant.now();
 
-        boolean acquired = consumerStateStore.tryAcquireConsumerRetry("retry-acquire", "owner-1", now,
-                Duration.ofMinutes(5));
+        boolean acquired = store.tryAcquireConsumerRetry("retry-acquire", "owner-1", now, Duration.ofMinutes(5));
 
         assertThat(acquired).isTrue();
         verify(mongoTemplate).updateFirst(
@@ -156,10 +156,10 @@ class MongoConsumerRetryStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(0L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        boolean completed = consumerStateStore.markConsumerRetryCompleted("retry-complete", "stale-owner",
-                Instant.now());
+        boolean completed = store.markConsumerRetryCompleted("retry-complete", "stale-owner", Instant.now());
 
         assertThat(completed).isFalse();
         verify(mongoTemplate).updateFirst(
@@ -174,10 +174,11 @@ class MongoConsumerRetryStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(0L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
         ConsumerRetryRecord retryRecord = buildRetryRecord("retry-reschedule-owner", Instant.now().plusSeconds(10));
 
-        boolean rescheduled = consumerStateStore.rescheduleConsumerRetryRecord(retryRecord, "stale-owner");
+        boolean rescheduled = store.rescheduleConsumerRetryRecord(retryRecord, "stale-owner");
 
         assertThat(rescheduled).isFalse();
         verify(mongoTemplate).updateFirst(
@@ -194,9 +195,10 @@ class MongoConsumerRetryStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(0L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        boolean renewed = consumerStateStore.renewConsumerRetry("retry-renew-owner", "stale-owner", Instant.now());
+        boolean renewed = store.renewConsumerRetry("retry-renew-owner", "stale-owner", Instant.now());
 
         assertThat(renewed).isFalse();
         verify(mongoTemplate).updateFirst(
@@ -208,9 +210,10 @@ class MongoConsumerRetryStoreTest {
     @Test
     void shouldReleaseConsumerRetryOnlyWhenOwnerMatches() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        consumerStateStore.releaseConsumerRetry("retry-release-owner", "stale-owner");
+        store.releaseConsumerRetry("retry-release-owner", "stale-owner");
 
         verify(mongoTemplate).updateFirst(
                 argThat(query -> query.toString().contains("retry-release-owner")
@@ -222,9 +225,10 @@ class MongoConsumerRetryStoreTest {
     @Test
     void shouldDeleteConsumerRetryRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        consumerStateStore.deleteConsumerRetryRecord("retry-delete");
+        store.deleteConsumerRetryRecord("retry-delete");
 
         verify(mongoTemplate).remove(argThat(query -> query.toString().contains("retry-delete")),
                 eq(ConsumerRetryDocument.class));
@@ -237,10 +241,10 @@ class MongoConsumerRetryStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerRetryDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerRetryStore consumerStateStore = new MongoConsumerRetryStore(mongoTemplate);
+        MongoConsumerRetryStore store = new MongoConsumerRetryStore(mongoTemplate,
+                new MongoConsumerRetryHandoff(new RecoverableConsumerRetryHandoffStrategy(mongoTemplate)));
 
-        boolean orphaned = consumerStateStore.markConsumerRetryOrphaned("retry-orphaned", "listener-not-found",
-                Instant.now());
+        boolean orphaned = store.markConsumerRetryOrphaned("retry-orphaned", "listener-not-found", Instant.now());
 
         assertThat(orphaned).isTrue();
         verify(mongoTemplate).updateFirst(

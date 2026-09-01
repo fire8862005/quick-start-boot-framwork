@@ -3,6 +3,15 @@ package org.dw.reliablemessage.store.mongodb.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import org.dw.reliablemessage.api.port.ConsumerStorageAdapter;
+import org.dw.reliablemessage.api.port.ConsumerStorageCapability;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerBlockStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerClaimStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerCommitStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerParkedStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerRetryHandoff;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerRetryStore;
+import org.dw.reliablemessage.store.mongodb.MongoConsumerWorkStore;
 import org.dw.reliablemessage.store.mongodb.RecoverableConsumerParkedReplayCompletionStrategy;
 import org.dw.reliablemessage.store.mongodb.RecoverableConsumerRetryHandoffStrategy;
 import org.dw.reliablemessage.store.mongodb.TransactionalConsumerParkedReplayCompletionStrategy;
@@ -18,6 +27,34 @@ import org.springframework.data.mongodb.core.MongoTemplate;
  */
 @ExtendWith(OutputCaptureExtension.class)
 class MongoReliableMessageStoreAutoConfigurationTest {
+
+    @Test
+    void shouldDeclareMongoAdaptersAsOneConsistencyDomain() {
+        MongoReliableMessageStoreAutoConfiguration configuration = new MongoReliableMessageStoreAutoConfiguration();
+        MongoTemplate mongoTemplate = mock(MongoTemplate.class);
+        MongoConsumerRetryHandoff handoff = configuration
+            .mongoConsumerRetryHandoff(mock(org.dw.reliablemessage.store.mongodb.ConsumerRetryHandoffStrategy.class));
+        MongoConsumerRetryStore retry = configuration.mongoConsumerRetryStore(mongoTemplate, handoff);
+        MongoConsumerParkedStore parked = configuration.mongoConsumerParkedStore(mongoTemplate,
+                mock(org.dw.reliablemessage.store.mongodb.ConsumerParkedReplayCompletionStrategy.class));
+        MongoConsumerBlockStore block = configuration.mongoConsumerBlockStore(mongoTemplate,
+                mock(org.dw.reliablemessage.store.mongodb.MongoPendingHandoffBlockReader.class));
+
+        assertMongoCapabilities(configuration.mongoConsumerClaimStore(mongoTemplate), ConsumerStorageCapability.CLAIM,
+                ConsumerStorageCapability.IDEMPOTENCY);
+        assertMongoCapabilities(retry, ConsumerStorageCapability.RETRY);
+        assertMongoCapabilities(parked, ConsumerStorageCapability.PARKED);
+        assertMongoCapabilities(block, ConsumerStorageCapability.BLOCK);
+        assertMongoCapabilities(configuration.mongoConsumerCommitStore(mongoTemplate), ConsumerStorageCapability.COMMIT,
+                ConsumerStorageCapability.OFFSET);
+        assertMongoCapabilities(configuration.mongoConsumerWorkStore(mongoTemplate), ConsumerStorageCapability.WORK);
+        assertMongoCapabilities(handoff, ConsumerStorageCapability.RETRY_HANDOFF);
+    }
+
+    private void assertMongoCapabilities(ConsumerStorageAdapter adapter, ConsumerStorageCapability... capabilities) {
+        assertThat(adapter.providerId()).isEqualTo("mongo");
+        assertThat(adapter.capabilities()).containsExactlyInAnyOrder(capabilities);
+    }
 
     @Test
     void shouldUseRecoverableRetryHandoffStrategyByDefault(CapturedOutput output) {

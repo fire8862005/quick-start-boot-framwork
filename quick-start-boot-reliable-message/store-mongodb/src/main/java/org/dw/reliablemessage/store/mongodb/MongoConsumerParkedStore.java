@@ -18,20 +18,26 @@ import org.springframework.data.mongodb.core.query.Update;
 /**
  * MongoDB 消费存储 Adapter。
  */
-public class MongoConsumerParkedStore implements ConsumerParkedStore {
+public class MongoConsumerParkedStore implements ConsumerParkedStore, ConsumerStorageAdapter {
 
     private final MongoTemplate mongoTemplate;
 
     private final ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy;
 
-    public MongoConsumerParkedStore(MongoTemplate mongoTemplate) {
-        this(mongoTemplate, new RecoverableConsumerParkedReplayCompletionStrategy(mongoTemplate));
-    }
-
     public MongoConsumerParkedStore(MongoTemplate mongoTemplate,
             ConsumerParkedReplayCompletionStrategy parkedReplayCompletionStrategy) {
         this.mongoTemplate = mongoTemplate;
         this.parkedReplayCompletionStrategy = parkedReplayCompletionStrategy;
+    }
+
+    @Override
+    public String providerId() {
+        return "mongo";
+    }
+
+    @Override
+    public Set<ConsumerStorageCapability> capabilities() {
+        return Set.of(ConsumerStorageCapability.PARKED);
     }
 
     @Override

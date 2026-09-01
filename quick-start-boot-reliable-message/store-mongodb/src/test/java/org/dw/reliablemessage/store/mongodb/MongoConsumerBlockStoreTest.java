@@ -57,10 +57,11 @@ class MongoConsumerBlockStoreTest {
     @Test
     void shouldSaveConsumerBlockRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerBlockStore consumerStateStore = new MongoConsumerBlockStore(mongoTemplate);
+        MongoConsumerBlockStore store = new MongoConsumerBlockStore(mongoTemplate,
+                new MongoPendingHandoffBlockReader(mongoTemplate));
         ConsumerBlockRecord blockRecord = buildBlockRecord("block-save", ConsumerBlockState.ACTIVE);
 
-        consumerStateStore.saveConsumerBlockRecord(blockRecord);
+        store.saveConsumerBlockRecord(blockRecord);
 
         verify(mongoTemplate).save(ConsumerBlockDocument.fromRecord(blockRecord));
     }
@@ -71,10 +72,11 @@ class MongoConsumerBlockStoreTest {
         ConsumerBlockRecord blockRecord = buildBlockRecord("block-active", ConsumerBlockState.ACTIVE);
         when(mongoTemplate.findOne(any(Query.class), eq(ConsumerBlockDocument.class)))
             .thenReturn(ConsumerBlockDocument.fromRecord(blockRecord));
-        MongoConsumerBlockStore consumerStateStore = new MongoConsumerBlockStore(mongoTemplate);
+        MongoConsumerBlockStore store = new MongoConsumerBlockStore(mongoTemplate,
+                new MongoPendingHandoffBlockReader(mongoTemplate));
 
-        Optional<ConsumerBlockRecord> found = consumerStateStore.findBlockingConsumerBlockRecord(
-                blockRecord.listenerId(), blockRecord.groupId(), blockRecord.topic(), blockRecord.partition());
+        Optional<ConsumerBlockRecord> found = store.findBlockingConsumerBlockRecord(blockRecord.listenerId(),
+                blockRecord.groupId(), blockRecord.topic(), blockRecord.partition());
 
         assertThat(found).contains(blockRecord);
         verify(mongoTemplate).findOne(argThat(query -> query.toString().contains("ACTIVE")
@@ -89,10 +91,11 @@ class MongoConsumerBlockStoreTest {
         ConsumerBlockRecord blockRecord = buildBlockRecord("block-retry-exhausted", ConsumerBlockState.RETRY_EXHAUSTED);
         when(mongoTemplate.findOne(any(Query.class), eq(ConsumerBlockDocument.class)))
             .thenReturn(ConsumerBlockDocument.fromRecord(blockRecord));
-        MongoConsumerBlockStore consumerStateStore = new MongoConsumerBlockStore(mongoTemplate);
+        MongoConsumerBlockStore store = new MongoConsumerBlockStore(mongoTemplate,
+                new MongoPendingHandoffBlockReader(mongoTemplate));
 
-        Optional<ConsumerBlockRecord> found = consumerStateStore.findBlockingConsumerBlockRecord(
-                blockRecord.listenerId(), blockRecord.groupId(), blockRecord.topic(), blockRecord.partition());
+        Optional<ConsumerBlockRecord> found = store.findBlockingConsumerBlockRecord(blockRecord.listenerId(),
+                blockRecord.groupId(), blockRecord.topic(), blockRecord.partition());
 
         assertThat(found).contains(blockRecord);
     }
@@ -100,9 +103,10 @@ class MongoConsumerBlockStoreTest {
     @Test
     void shouldDeleteConsumerBlockRecord() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
-        MongoConsumerBlockStore consumerStateStore = new MongoConsumerBlockStore(mongoTemplate);
+        MongoConsumerBlockStore store = new MongoConsumerBlockStore(mongoTemplate,
+                new MongoPendingHandoffBlockReader(mongoTemplate));
 
-        consumerStateStore.deleteConsumerBlockRecord("block-delete");
+        store.deleteConsumerBlockRecord("block-delete");
 
         verify(mongoTemplate).remove(argThat(query -> query.toString().contains("block-delete")),
                 eq(ConsumerBlockDocument.class));
@@ -115,9 +119,10 @@ class MongoConsumerBlockStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerBlockDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerBlockStore consumerStateStore = new MongoConsumerBlockStore(mongoTemplate);
+        MongoConsumerBlockStore store = new MongoConsumerBlockStore(mongoTemplate,
+                new MongoPendingHandoffBlockReader(mongoTemplate));
 
-        boolean marked = consumerStateStore.markConsumerBlockRetryExhausted("block-exhausted", Instant.now());
+        boolean marked = store.markConsumerBlockRetryExhausted("block-exhausted", Instant.now());
 
         assertThat(marked).isTrue();
         verify(mongoTemplate).updateFirst(
@@ -132,9 +137,9 @@ class MongoConsumerBlockStoreTest {
         when(updateResult.getModifiedCount()).thenReturn(1L);
         when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(ConsumerMessageDocument.class)))
             .thenReturn(updateResult);
-        MongoConsumerClaimStore consumerStateStore = new MongoConsumerClaimStore(mongoTemplate);
+        MongoConsumerClaimStore store = new MongoConsumerClaimStore(mongoTemplate);
 
-        boolean marked = consumerStateStore.markConsumerMessageFailedAfterRetry("claim-exhausted", Instant.now());
+        boolean marked = store.markConsumerMessageFailedAfterRetry("claim-exhausted", Instant.now());
 
         assertThat(marked).isTrue();
         verify(mongoTemplate).updateFirst(argThat(
