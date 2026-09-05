@@ -4,7 +4,7 @@ import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.protocol.AbstractProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolErrorResponseSupport;
-import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolDispatchMode;
 
 /**
  * 默认 `binary` 协议覆盖基类。
@@ -14,7 +14,7 @@ import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
 public abstract class AbstractBinaryProtocolDefinition extends AbstractProtocolDefinition {
 
     protected AbstractBinaryProtocolDefinition() {
-        super(ProtocolNames.BINARY, ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true);
+        super(ProtocolNames.BINARY, ProtocolDispatchMode.BUSINESS_MESSAGE);
     }
 
     @Override

@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.api.message.AbstractMessage;
 import org.dw.netty.api.processor.CommandProcessor;
@@ -44,8 +45,6 @@ class MessageDispatchServiceTest {
 
         MessageDispatchService dispatchService = new MessageDispatchService(registry);
         ChannelHandlerContext ctx = mockContext();
-        Channel channel = ctx.channel();
-
         ResponseMessage response = new ResponseMessage();
         processor.response = response;
 
@@ -53,7 +52,8 @@ class MessageDispatchServiceTest {
 
         assertThat(handled).isTrue();
         assertThat(processor.invoked).isTrue();
-        verify(channel).writeAndFlush(response);
+        verify(ctx.channel()).writeAndFlush(org.mockito.ArgumentMatchers.eq(response),
+                org.mockito.ArgumentMatchers.any(io.netty.channel.ChannelPromise.class));
     }
 
     @Test
@@ -99,12 +99,12 @@ class MessageDispatchServiceTest {
             }
 
             @Override
-            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.api.message.Message message) {
+            public boolean supports(MessageContext context, org.dw.netty.api.message.Message message) {
                 return true;
             }
 
             @Override
-            public org.dw.netty.api.message.Message intercept(ChannelHandlerContext ctx,
+            public org.dw.netty.api.message.Message intercept(MessageContext context,
                     org.dw.netty.api.message.Message message) {
                 return new ReplacementMessage();
             }
@@ -148,12 +148,12 @@ class MessageDispatchServiceTest {
             }
 
             @Override
-            public boolean supports(ChannelHandlerContext ctx, org.dw.netty.api.message.Message message) {
+            public boolean supports(MessageContext context, org.dw.netty.api.message.Message message) {
                 return true;
             }
 
             @Override
-            public org.dw.netty.api.message.Message intercept(ChannelHandlerContext ctx,
+            public org.dw.netty.api.message.Message intercept(MessageContext context,
                     org.dw.netty.api.message.Message message) {
                 throw new IllegalStateException("interceptor failed");
             }
@@ -201,7 +201,7 @@ class MessageDispatchServiceTest {
         private boolean invoked;
 
         @Override
-        public void processCommand(ChannelHandlerContext ctx, CommandMessage command) {
+        public void processCommand(MessageContext context, CommandMessage command) {
             this.invoked = true;
         }
 
@@ -219,7 +219,7 @@ class MessageDispatchServiceTest {
         private ResponseMessage response;
 
         @Override
-        public ResponseMessage processRequest(ChannelHandlerContext ctx, RequestMessage request) {
+        public ResponseMessage processRequest(MessageContext context, RequestMessage request) {
             this.invoked = true;
             return response;
         }
@@ -236,7 +236,7 @@ class MessageDispatchServiceTest {
         private final AtomicBoolean invoked = new AtomicBoolean(false);
 
         @Override
-        public void processCommand(ChannelHandlerContext ctx, ReplacementMessage command) {
+        public void processCommand(MessageContext context, ReplacementMessage command) {
             invoked.set(true);
         }
 
@@ -252,7 +252,7 @@ class MessageDispatchServiceTest {
         private final IllegalStateException exception = new IllegalStateException("processor failed");
 
         @Override
-        public void processCommand(ChannelHandlerContext ctx, CommandMessage command) {
+        public void processCommand(MessageContext context, CommandMessage command) {
             throw exception;
         }
 
@@ -269,9 +269,15 @@ class MessageDispatchServiceTest {
         Channel channel = mock(Channel.class);
         Attribute<String> messageIdAttribute = mock(Attribute.class);
         Attribute<String> messageTypeAttribute = mock(Attribute.class);
+        Attribute<String> connectionIdAttribute = mock(Attribute.class);
+        Attribute<String> protocolTypeAttribute = mock(Attribute.class);
         when(ctx.channel()).thenReturn(channel);
         when(channel.attr(ChannelAttributes.CURRENT_MESSAGE_ID)).thenReturn(messageIdAttribute);
         when(channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE)).thenReturn(messageTypeAttribute);
+        when(channel.attr(ChannelAttributes.CONNECTION_ID)).thenReturn(connectionIdAttribute);
+        when(channel.attr(ChannelAttributes.PROTOCOL_TYPE)).thenReturn(protocolTypeAttribute);
+        when(connectionIdAttribute.get()).thenReturn("test-connection");
+        when(protocolTypeAttribute.get()).thenReturn("test-protocol");
         return ctx;
     }
 

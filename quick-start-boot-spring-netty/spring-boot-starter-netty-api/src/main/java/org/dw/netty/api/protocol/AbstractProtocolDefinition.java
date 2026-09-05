@@ -18,9 +18,8 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
 
     private final ProtocolMetadata metadata;
 
-    protected AbstractProtocolDefinition(String protocolName, ProtocolMessageExchangePattern messageExchangePattern,
-            boolean businessMessageProtocol) {
-        this.metadata = new ProtocolMetadata(protocolName, messageExchangePattern, businessMessageProtocol);
+    protected AbstractProtocolDefinition(String protocolName, ProtocolDispatchMode dispatchMode) {
+        this.metadata = new ProtocolMetadata(protocolName, dispatchMode);
     }
 
     @Override
@@ -53,8 +52,7 @@ public abstract class AbstractProtocolDefinition implements ProtocolDefinition {
     }
 
     protected boolean usesBusinessMessageDispatch() {
-        return metadata.businessMessageProtocol()
-                && metadata.messageExchangePattern() == ProtocolMessageExchangePattern.BUSINESS_MESSAGE;
+        return metadata.dispatchMode() == ProtocolDispatchMode.BUSINESS_MESSAGE;
     }
 
     protected abstract void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,

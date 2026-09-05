@@ -3,11 +3,10 @@ package org.dw.netty.core.message;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.message.AbstractMessage;
 import org.dw.netty.api.processor.MessageProcessor;
 import org.junit.jupiter.api.Test;
-
-import io.netty.channel.ChannelHandlerContext;
 
 class MessageProcessorRegistryTest {
 
@@ -39,7 +38,7 @@ class MessageProcessorRegistryTest {
     private static final class TestProcessor implements MessageProcessor<TestMessage> {
 
         @Override
-        public void handle(ChannelHandlerContext ctx, TestMessage message) {
+        public void handle(MessageContext context, TestMessage message) {
         }
 
         @Override
@@ -52,7 +51,7 @@ class MessageProcessorRegistryTest {
     private static final class DuplicateTestProcessor implements MessageProcessor<TestMessage> {
 
         @Override
-        public void handle(ChannelHandlerContext ctx, TestMessage message) {
+        public void handle(MessageContext context, TestMessage message) {
         }
 
         @Override

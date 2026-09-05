@@ -13,7 +13,7 @@ class RequestValidationInterceptorTest {
     void shouldAcceptValidLoginMessage() {
         LoginMessage message = new LoginMessage("dw", "123");
 
-        boolean allowed = interceptor.preProcess(null, message);
+        boolean allowed = interceptor.beforeSend(null, message);
 
         assertThat(allowed).isTrue();
     }
@@ -22,7 +22,7 @@ class RequestValidationInterceptorTest {
     void shouldRejectTooShortPassword() {
         LoginMessage message = new LoginMessage("dw", "12");
 
-        boolean allowed = interceptor.preProcess(null, message);
+        boolean allowed = interceptor.beforeSend(null, message);
 
         assertThat(allowed).isFalse();
     }

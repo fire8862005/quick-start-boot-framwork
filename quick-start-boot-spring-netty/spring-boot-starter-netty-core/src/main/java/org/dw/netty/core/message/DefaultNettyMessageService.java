@@ -1,15 +1,21 @@
 package org.dw.netty.core.message;
 
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 import org.dw.netty.api.message.Message;
 import org.dw.netty.api.message.NettyMessageService;
+import org.dw.netty.api.message.BatchSendResult;
+import org.dw.netty.api.message.BroadcastResult;
+import org.dw.netty.api.message.ConnectionStatistics;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.message.SendRoute;
+import org.dw.netty.api.message.SendStatus;
+import org.dw.netty.api.message.SendTargetType;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
-import org.dw.netty.core.management.ConnectionRegistrationService;
-
-import io.netty.channel.Channel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -22,22 +28,9 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class DefaultNettyMessageService implements NettyMessageService {
 
-    private final ConnectionRegistrationService connectionRegistrationService;
-
     private final ConnectionMessagingService connectionMessagingService;
 
     private final ConnectionAliasRegistry connectionAliasRegistry;
-
-    @Override
-    public boolean registerConnection(String connectionId, Channel channel) {
-        return connectionRegistrationService.registerConnection(connectionId, channel);
-    }
-
-    @Override
-    public boolean unregisterConnection(String connectionId) {
-        connectionAliasRegistry.unbindAll(connectionId);
-        return connectionRegistrationService.unregisterConnection(connectionId);
-    }
 
     @Override
     public boolean bindConnectionAlias(String aliasNamespace, String alias, String connectionId) {
@@ -50,50 +43,33 @@ public class DefaultNettyMessageService implements NettyMessageService {
     }
 
     @Override
-    public void sendMessage(String connectionId, Message message) {
-        try {
-            connectionMessagingService.sendMessage(connectionId, message);
-        }
-        catch (Exception e) {
-            log.error("发送消息失败: target={}, messageId={}", connectionId, message.getId(), e);
-        }
+    public CompletionStage<SendResult> send(String connectionId, Message message) {
+        return connectionMessagingService.send(connectionId, message);
     }
 
     @Override
-    public void sendMessageByAlias(String aliasNamespace, String alias, Message message) {
+    public CompletionStage<SendResult> sendByAlias(String aliasNamespace, String alias, Message message) {
+        requireText(aliasNamespace, "aliasNamespace");
+        requireText(alias, "alias");
+        Objects.requireNonNull(message, "message must not be null");
         String resolvedConnectionId = connectionAliasRegistry.resolveConnectionId(aliasNamespace, alias);
         if (resolvedConnectionId == null || resolvedConnectionId.isBlank()) {
-            log.warn("发送消息失败: 未找到别名映射, namespace={}, alias={}, messageId={}", aliasNamespace, alias, message.getId());
-            return;
+            return CompletableFuture.completedFuture(SendResult.failed(alias, SendTargetType.ALIAS, SendRoute.NONE,
+                    SendStatus.TARGET_NOT_FOUND, "alias not found in namespace " + aliasNamespace));
         }
-        try {
-            connectionMessagingService.sendMessage(resolvedConnectionId, message);
-        }
-        catch (Exception e) {
-            log.error("按别名发送消息失败: namespace={}, alias={}, resolvedTarget={}, messageId={}", aliasNamespace, alias,
-                    resolvedConnectionId, message.getId(), e);
-        }
+        return connectionMessagingService.send(resolvedConnectionId, message)
+            .thenApply(result -> new SendResult(alias, SendTargetType.ALIAS, result.route(), result.status(),
+                    result.failureMessage()));
     }
 
     @Override
-    public void sendMessageToMultipleByIds(List<String> connectionIds, Message message) {
-        try {
-            connectionMessagingService.sendToMultipleByIds(connectionIds, message);
-        }
-        catch (Exception e) {
-            log.error("批量发送消息失败: targets={}, messageId={}", connectionIds.size(), message.getId(), e);
-        }
+    public CompletionStage<BatchSendResult> sendToMultiple(List<String> connectionIds, Message message) {
+        return connectionMessagingService.sendToMultiple(connectionIds, message);
     }
 
     @Override
-    public void broadcastMessage(Message message) {
-        try {
-            connectionMessagingService.broadcast(message);
-            log.debug("广播消息: messageId={}, messageType={}", message.getId(), message.getMessageType().getSimpleName());
-        }
-        catch (Exception e) {
-            log.error("广播消息失败: messageId={}", message.getId(), e);
-        }
+    public CompletionStage<BroadcastResult> broadcast(Message message) {
+        return connectionMessagingService.broadcast(message);
     }
 
     @Override
@@ -107,8 +83,14 @@ public class DefaultNettyMessageService implements NettyMessageService {
     }
 
     @Override
-    public Map<String, Object> getConnectionStatistics() {
+    public ConnectionStatistics getConnectionStatistics() {
         return connectionMessagingService.getConnectionStatistics();
+    }
+
+    private void requireText(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
     }
 
 }

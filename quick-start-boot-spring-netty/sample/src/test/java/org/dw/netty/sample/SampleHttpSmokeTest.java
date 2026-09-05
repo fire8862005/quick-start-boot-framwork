@@ -60,7 +60,7 @@ class SampleHttpSmokeTest {
     }
 
     @Test
-    void shouldEnforceCommandSemanticsOverHttp() {
+    void shouldEnforceDeliverySemanticsOverHttp() {
         ResponseEntity<Map> directMessageWithoutLoginResponse = testRestTemplate.postForEntity(url("/api/send/dw1"),
                 Map.of("username", "dw", "content", "hello"), Map.class);
         assertThat(directMessageWithoutLoginResponse.getStatusCode().is4xxClientError()).isTrue();
@@ -84,11 +84,11 @@ class SampleHttpSmokeTest {
         assertThat(loginDw1Response.getStatusCode().is2xxSuccessful()).isTrue();
         assertThat(loginDw1Response.getBody()).containsEntry("username", "dw1");
 
-        ResponseEntity<Map> directMessageSuccessResponse = testRestTemplate.postForEntity(url("/api/send/dw1"),
+        ResponseEntity<Map> directMessageAfterMockLoginResponse = testRestTemplate.postForEntity(url("/api/send/dw1"),
                 Map.of("username", "dw", "content", "hello"), Map.class);
-        assertThat(directMessageSuccessResponse.getStatusCode().is2xxSuccessful()).isTrue();
-        assertThat(directMessageSuccessResponse.getBody()).containsEntry("success", true);
-        assertThat(directMessageSuccessResponse.getBody()).containsEntry("targetUser", "dw1");
+        assertThat(directMessageAfterMockLoginResponse.getStatusCode().is4xxClientError()).isTrue();
+        assertThat(directMessageAfterMockLoginResponse.getBody()).containsEntry("error", "目标用户不在线");
+        assertThat(directMessageAfterMockLoginResponse.getBody()).containsEntry("targetUser", "dw1");
     }
 
     private String url(String path) {

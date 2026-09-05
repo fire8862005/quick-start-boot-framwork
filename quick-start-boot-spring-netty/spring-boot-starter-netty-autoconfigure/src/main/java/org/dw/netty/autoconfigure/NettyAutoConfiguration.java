@@ -4,6 +4,8 @@ import java.io.InputStream;
 import java.security.KeyStore;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.List;
+import java.util.Map;
 
 import javax.net.ssl.KeyManagerFactory;
 
@@ -27,12 +29,13 @@ import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.InboundMessageInterceptionService;
 import org.dw.netty.core.message.InboundMessageInterceptorRegistry;
 import org.dw.netty.core.message.MessageDispatchService;
-import org.dw.netty.core.message.MessageProcessorRegistrar;
 import org.dw.netty.core.message.MessageProcessorRegistry;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolDefinition;
+import org.dw.netty.api.processor.MessageProcessor;
+import org.dw.netty.api.inbound.InboundMessageInterceptor;
 import org.dw.netty.api.protocol.ProtocolRuntimeContext;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 import org.dw.netty.core.message.DefaultNettyMessageService;
 import org.dw.netty.api.message.NettyMessageService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -92,15 +95,8 @@ public class NettyAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public ProtocolDefinitionRegistry protocolDefinitionRegistry() {
-        return new ProtocolDefinitionRegistry();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public ProtocolDefinitionRegistrar protocolDefinitionRegistrar(
-            ProtocolDefinitionRegistry protocolDefinitionRegistry, NettyProperties nettyProperties) {
-        return new ProtocolDefinitionRegistrar(protocolDefinitionRegistry, nettyProperties);
+    public ActiveProtocolDefinition activeProtocolDefinition(List<ProtocolDefinition> definitions) {
+        return new ActiveProtocolDefinition(nettyProperties.getProtocol().getName(), definitions);
     }
 
     @Bean
@@ -112,30 +108,25 @@ public class NettyAutoConfiguration {
             org.dw.netty.common.handle.out.OutboundExceptionHandler outboundExceptionHandler,
             @Autowired(required = false) OutboundWriteMetricsHandler outboundWriteMetricsHandler,
             @Autowired(required = false) OutboundMessageInterceptorHandler outboundMessageInterceptorHandler,
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry) {
+            ProtocolMessageMapperResolver protocolMessageMapperResolver) {
         // 协议定义在拼 pipeline 时需要的一整套“运行时积木”统一收口到这里，
         // 避免每个协议定义都自己去 Spring 容器里零散找 Bean。
         return new org.dw.netty.core.protocol.ProtocolRuntimeContext(businessGroup, messageDispatchPreparationHandler,
                 messageDispatcherHandler, globalExceptionHandler, outboundLoggingHandler, outboundExceptionHandler,
-                outboundWriteMetricsHandler, outboundMessageInterceptorHandler, protocolMessageMapperRegistry);
+                outboundWriteMetricsHandler, outboundMessageInterceptorHandler, protocolMessageMapperResolver);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public MessageProcessorRegistry messageProcessorRegistry() {
-        return new MessageProcessorRegistry();
+    public MessageProcessorRegistry messageProcessorRegistry(List<MessageProcessor<?>> processors) {
+        return new MessageProcessorRegistry(processors);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    public MessageProcessorRegistrar messageProcessorRegistrar(MessageProcessorRegistry messageProcessorRegistry) {
-        return new MessageProcessorRegistrar(messageProcessorRegistry);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public InboundMessageInterceptorRegistry inboundMessageInterceptorRegistry() {
-        return new InboundMessageInterceptorRegistry();
+    public InboundMessageInterceptorRegistry inboundMessageInterceptorRegistry(
+            Map<String, InboundMessageInterceptor<?>> interceptors) {
+        return new InboundMessageInterceptorRegistry(interceptors);
     }
 
     @Bean
@@ -144,13 +135,6 @@ public class NettyAutoConfiguration {
             InboundMessageInterceptorRegistry inboundMessageInterceptorRegistry, @Autowired(
                     required = false) org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         return new InboundMessageInterceptionService(inboundMessageInterceptorRegistry, nettyRuntimeMetricsRecorder);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public InboundMessageInterceptorRegistrar inboundMessageInterceptorRegistrar(
-            InboundMessageInterceptorRegistry inboundMessageInterceptorRegistry) {
-        return new InboundMessageInterceptorRegistrar(inboundMessageInterceptorRegistry);
     }
 
     @Bean
@@ -166,10 +150,9 @@ public class NettyAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(NettyMessageService.class)
-    public NettyMessageService nettyMessageService(ConnectionRegistrationService connectionRegistrationService,
-            ConnectionMessagingService connectionMessagingService, ConnectionAliasRegistry connectionAliasRegistry) {
-        return new DefaultNettyMessageService(connectionRegistrationService, connectionMessagingService,
-                connectionAliasRegistry);
+    public NettyMessageService nettyMessageService(ConnectionMessagingService connectionMessagingService,
+            ConnectionAliasRegistry connectionAliasRegistry) {
+        return new DefaultNettyMessageService(connectionMessagingService, connectionAliasRegistry);
     }
 
     @Bean

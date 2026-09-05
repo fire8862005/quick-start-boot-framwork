@@ -1,8 +1,9 @@
 package org.dw.netty.api.outbound;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.context.MessageContext;
 
-import io.netty.channel.ChannelHandlerContext;
 import quick.start.boot.core.utils.ClassUtil;
 
 /**
@@ -12,9 +13,9 @@ import quick.start.boot.core.utils.ClassUtil;
  */
 public interface OutboundMessageInterceptor<T extends Message> {
 
-    boolean preProcess(ChannelHandlerContext ctx, T message);
+    boolean beforeSend(MessageContext context, T message);
 
-    void postProcess(ChannelHandlerContext ctx, T message, boolean success);
+    void afterSend(MessageContext context, T message, SendResult result);
 
     default Class<T> getMessageType() {
         return ClassUtil.getActualType(this, OutboundMessageInterceptor.class, "T");

@@ -17,6 +17,7 @@ import org.openjdk.jmh.annotations.State;
 
 import io.netty.buffer.Unpooled;
 import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DelimiterBasedFrameDecoder;
@@ -41,7 +42,7 @@ public class StringDecodeDispatchBenchmark {
         MessageProcessorRegistry registry = new MessageProcessorRegistry();
         registry.register(new AbstractCommandProcessor<org.dw.netty.api.message.StringMessage>() {
             @Override
-            protected void doHandle(ChannelHandlerContext ctx, org.dw.netty.api.message.StringMessage message) {
+            protected void doHandle(MessageContext context, org.dw.netty.api.message.StringMessage message) {
             }
 
             @Override

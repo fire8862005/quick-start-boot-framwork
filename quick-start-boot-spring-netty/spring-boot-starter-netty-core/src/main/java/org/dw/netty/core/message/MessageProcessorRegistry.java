@@ -2,6 +2,7 @@ package org.dw.netty.core.message;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
@@ -16,6 +17,13 @@ import lombok.extern.slf4j.Slf4j;
 public class MessageProcessorRegistry {
 
     private final Map<Class<? extends Message>, MessageProcessor<?>> processors = new ConcurrentHashMap<>();
+
+    public MessageProcessorRegistry() {
+    }
+
+    public MessageProcessorRegistry(List<MessageProcessor<?>> processors) {
+        processors.forEach(this::register);
+    }
 
     public void register(MessageProcessor<?> processor) {
         Class<? extends Message> messageType = processor.getMessageType();

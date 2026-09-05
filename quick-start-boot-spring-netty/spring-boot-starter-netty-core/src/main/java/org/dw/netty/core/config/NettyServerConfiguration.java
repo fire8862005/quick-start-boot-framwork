@@ -9,7 +9,7 @@ import org.dw.netty.core.channel.NettyServerChannelInitializer;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
 import org.dw.netty.api.protocol.ProtocolRuntimeContext;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
 import org.dw.netty.core.server.NettyServer;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,12 +61,10 @@ public class NettyServerConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public NettyServerChannelInitializer channelInitializer(ProtocolDefinitionRegistry protocolDefinitionRegistry,
-            ProtocolRuntimeContext protocolRuntimeContext, NettyProperties nettyProperties,
-            TransportChannelConfigurator transportChannelConfigurator) {
+    public NettyServerChannelInitializer channelInitializer(ActiveProtocolDefinition activeProtocol,
+            ProtocolRuntimeContext protocolRuntimeContext, TransportChannelConfigurator transportChannelConfigurator) {
 
-        return new NettyServerChannelInitializer(protocolDefinitionRegistry, protocolRuntimeContext, nettyProperties,
-                transportChannelConfigurator);
+        return new NettyServerChannelInitializer(activeProtocol, protocolRuntimeContext, transportChannelConfigurator);
     }
 
     /**

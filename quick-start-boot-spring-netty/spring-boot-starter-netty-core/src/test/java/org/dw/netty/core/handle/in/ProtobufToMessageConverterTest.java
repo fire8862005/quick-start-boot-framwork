@@ -3,7 +3,7 @@ package org.dw.netty.core.handle.in;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.dw.netty.api.protocol.protobuf.MessageProto;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 import org.junit.jupiter.api.Test;
 
 import io.netty.channel.embedded.EmbeddedChannel;
@@ -13,7 +13,7 @@ class ProtobufToMessageConverterTest {
     @Test
     void shouldFailWhenEnvelopePayloadIsMissing() {
         EmbeddedChannel channel = new EmbeddedChannel(
-                new ProtobufToMessageConverter(new ProtocolMessageMapperRegistry()));
+                new ProtobufToMessageConverter(new ProtocolMessageMapperResolver()));
 
         MessageProto.MessageEnvelope envelope = MessageProto.MessageEnvelope.newBuilder()
             .setId("missing-payload")

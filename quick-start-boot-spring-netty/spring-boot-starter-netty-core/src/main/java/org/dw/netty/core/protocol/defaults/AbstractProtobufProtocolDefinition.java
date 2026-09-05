@@ -4,7 +4,7 @@ import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.protocol.AbstractProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolErrorResponseSupport;
-import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolDispatchMode;
 
 /**
  * 默认 `protobuf` 协议覆盖基类。
@@ -14,7 +14,7 @@ import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
 public abstract class AbstractProtobufProtocolDefinition extends AbstractProtocolDefinition {
 
     protected AbstractProtobufProtocolDefinition() {
-        super(ProtocolNames.PROTOBUF, ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true);
+        super(ProtocolNames.PROTOBUF, ProtocolDispatchMode.BUSINESS_MESSAGE);
     }
 
     @Override

@@ -6,7 +6,7 @@ import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.core.protocol.defaults.BuiltinProtocolMapperKeys;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -22,11 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byte[]> {
 
-    private final ProtocolMessageMapperRegistry mappers;
+    private final ProtocolMessageMapperResolver mappers;
 
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
-    public RawBinaryToMessageConverter(ProtocolMessageMapperRegistry mappers) {
+    public RawBinaryToMessageConverter(ProtocolMessageMapperResolver mappers) {
         this(mappers, null);
     }
 
@@ -37,7 +37,7 @@ public class RawBinaryToMessageConverter extends SimpleChannelInboundHandler<byt
             throw new IllegalArgumentException("Raw binary payload cannot be null");
         }
         // binary 协议默认只暴露一个固定 mapperKey，具体把字节流翻成哪种业务消息完全交给 mapper 注册表决定。
-        Message message = mappers.performExactlyOnce(ProtocolNames.BINARY, BuiltinProtocolMapperKeys.RAW_BINARY_PAYLOAD,
+        Message message = mappers.mapExactlyOnce(ProtocolNames.BINARY, BuiltinProtocolMapperKeys.RAW_BINARY_PAYLOAD,
                 payload);
         if (nettyRuntimeMetricsRecorder != null) {
             nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(ProtocolNames.BINARY, resolveMessageType(message),

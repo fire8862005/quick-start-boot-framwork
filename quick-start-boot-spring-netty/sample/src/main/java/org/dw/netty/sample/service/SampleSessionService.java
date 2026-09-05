@@ -2,10 +2,17 @@ package org.dw.netty.sample.service;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.dw.netty.api.message.NettyMessageService;
+import org.dw.netty.api.message.BroadcastResult;
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.NettyMessageService;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.message.SendRoute;
+import org.dw.netty.api.message.SendStatus;
+import org.dw.netty.api.message.SendTargetType;
 import org.dw.netty.sample.support.SampleConnectionAliasNamespaces;
 import org.springframework.stereotype.Service;
 
@@ -130,24 +137,24 @@ public class SampleSessionService {
     /**
      * 按用户名别名发送消息。
      */
-    public boolean sendMessageToUser(String username, Message message) {
+    public CompletionStage<SendResult> sendMessageToUser(String username, Message message) {
         if (!isUserOnline(username) || message == null) {
             log.warn("按用户名发送消息失败: username={}, messageNull={}", username, message == null);
-            return false;
+            return CompletableFuture.completedFuture(SendResult.failed(username, SendTargetType.ALIAS, SendRoute.NONE,
+                    SendStatus.TARGET_NOT_FOUND, message == null ? "消息为空" : "用户不在线"));
         }
-        nettyMessageService.sendMessageByAlias(SampleConnectionAliasNamespaces.USERNAME, username, message);
-        return true;
+        return nettyMessageService.sendByAlias(SampleConnectionAliasNamespaces.USERNAME, username, message);
     }
 
     /**
      * 广播消息到当前所有连接。
      */
-    public void broadcast(Message message) {
+    public CompletionStage<BroadcastResult> broadcast(Message message) {
         if (message == null) {
             log.warn("广播消息失败: 消息为空");
-            return;
+            return CompletableFuture.failedFuture(new IllegalArgumentException("广播消息不能为空"));
         }
-        nettyMessageService.broadcastMessage(message);
+        return nettyMessageService.broadcast(message);
     }
 
     /**
@@ -168,11 +175,12 @@ public class SampleSessionService {
     /**
      * 通过示例 clientId 发送消息。
      */
-    public void sendMessageToClient(String clientId, Message message) {
+    public CompletionStage<SendResult> sendMessageToClient(String clientId, Message message) {
         if (!hasText(clientId) || message == null) {
-            return;
+            return CompletableFuture.completedFuture(SendResult.failed(clientId, SendTargetType.ALIAS, SendRoute.NONE,
+                    SendStatus.TARGET_NOT_FOUND, message == null ? "消息为空" : "clientId 为空"));
         }
-        nettyMessageService.sendMessageByAlias(SampleConnectionAliasNamespaces.CLIENT_ID, clientId, message);
+        return nettyMessageService.sendByAlias(SampleConnectionAliasNamespaces.CLIENT_ID, clientId, message);
     }
 
     /**

@@ -1,12 +1,9 @@
 package org.dw.netty.core.channel;
 
-import org.dw.netty.api.constant.ProtocolNames;
-import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.api.protocol.ProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolRuntimeContext;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
-import org.springframework.util.StringUtils;
 
 import io.netty.channel.ChannelInitializer;
 import io.netty.channel.socket.SocketChannel;
@@ -20,20 +17,16 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class NettyServerChannelInitializer extends ChannelInitializer<SocketChannel> {
 
-    private final ProtocolDefinitionRegistry protocolDefinitionRegistry;
+    private final ActiveProtocolDefinition activeProtocol;
 
     private final ProtocolRuntimeContext protocolRuntimeContext;
 
-    private final NettyProperties nettyProperties;
-
     private final TransportChannelConfigurator transportChannelConfigurator;
 
-    public NettyServerChannelInitializer(ProtocolDefinitionRegistry protocolDefinitionRegistry,
-            ProtocolRuntimeContext protocolRuntimeContext, NettyProperties nettyProperties,
-            TransportChannelConfigurator transportChannelConfigurator) {
-        this.protocolDefinitionRegistry = protocolDefinitionRegistry;
+    public NettyServerChannelInitializer(ActiveProtocolDefinition activeProtocol,
+            ProtocolRuntimeContext protocolRuntimeContext, TransportChannelConfigurator transportChannelConfigurator) {
+        this.activeProtocol = activeProtocol;
         this.protocolRuntimeContext = protocolRuntimeContext;
-        this.nettyProperties = nettyProperties;
         this.transportChannelConfigurator = transportChannelConfigurator;
     }
 
@@ -46,28 +39,11 @@ public class NettyServerChannelInitializer extends ChannelInitializer<SocketChan
     }
 
     private void configureProtocol(SocketChannel ch) {
-        String protocolName = resolveProtocolName();
-        if (ProtocolNames.isReservedProtocol(protocolName)) {
-            // 预留协议名只允许作为占位，不允许直接运行。
-            throw new IllegalStateException(
-                    "Protocol is reserved only and has no runnable definition: " + protocolName);
-        }
-
-        ProtocolDefinition definition = protocolDefinitionRegistry.getDefinition(protocolName);
-        if (definition == null) {
-            throw new IllegalStateException("No protocol definition found: " + protocolName);
-        }
-
+        String protocolName = activeProtocol.protocolName();
+        ProtocolDefinition definition = activeProtocol.definition();
         definition.configure(ch, protocolRuntimeContext);
         // 走到这里说明该连接已经具备完整的协议编解码与分发链路。
         log.info("Static protocol configured protocol={}, channel={}", protocolName, ch.id().asShortText());
-    }
-
-    private String resolveProtocolName() {
-        if (StringUtils.hasText(nettyProperties.getProtocol().getName())) {
-            return nettyProperties.getProtocol().getName();
-        }
-        return ProtocolNames.STRING;
     }
 
 }

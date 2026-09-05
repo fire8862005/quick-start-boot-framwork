@@ -3,11 +3,11 @@ package org.dw.netty.sample.interceptor;
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.api.inbound.InboundMessageInterceptor;
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.sample.service.SampleInboundAuditService;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -27,9 +27,9 @@ public class SampleInboundAuditInterceptor implements InboundMessageInterceptor<
     }
 
     @Override
-    public Message intercept(ChannelHandlerContext ctx, Message message) {
+    public Message intercept(MessageContext context, Message message) {
         // 审计只做“旁路记录”，不改写消息内容，方便与真实业务处理职责分离。
-        sampleInboundAuditService.record(ctx, message);
+        sampleInboundAuditService.record(context, message);
         return message;
     }
 

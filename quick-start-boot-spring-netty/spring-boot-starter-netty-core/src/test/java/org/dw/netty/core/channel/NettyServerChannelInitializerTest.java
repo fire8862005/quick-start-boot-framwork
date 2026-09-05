@@ -1,23 +1,16 @@
 package org.dw.netty.core.channel;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.dw.netty.api.constant.ChannelAttributes;
-import org.dw.netty.api.constant.ProtocolNames;
-import org.dw.netty.common.handle.out.OutboundExceptionHandler;
-import org.dw.netty.common.handle.out.OutboundLoggingHandler;
-import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.api.protocol.ProtocolRuntimeContext;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.handle.in.GlobalExceptionHandler;
-import org.dw.netty.core.handle.in.MessageDispatchPreparationHandler;
-import org.dw.netty.core.handle.in.MessageDispatcherHandler;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
 import org.dw.netty.core.protocol.defaults.AbstractStringProtocolDefinition;
 import org.dw.netty.core.transport.TransportChannelConfigurator;
 import org.junit.jupiter.api.Test;
@@ -26,53 +19,11 @@ import io.netty.channel.ChannelId;
 import io.netty.channel.ChannelPipeline;
 import io.netty.channel.socket.SocketChannel;
 import io.netty.util.Attribute;
-import io.netty.util.concurrent.EventExecutorGroup;
 
 class NettyServerChannelInitializerTest {
 
     @Test
-    void shouldFailFastWhenConfiguredProtocolIsReservedOnly() {
-        NettyProperties properties = new NettyProperties();
-        properties.getProtocol().setName(ProtocolNames.CUSTOM);
-
-        ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
-        ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
-        TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
-        SocketChannel channel = mockChannel();
-
-        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(registry, runtimeContext,
-                properties, transportChannelConfigurator);
-
-        assertThatThrownBy(() -> initializer.initChannel(channel)).isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("reserved only");
-
-        verify(transportChannelConfigurator).configure(channel);
-    }
-
-    @Test
-    void shouldFailFastWhenStaticProtocolDefinitionIsMissing() {
-        NettyProperties properties = new NettyProperties();
-        properties.getProtocol().setName(ProtocolNames.JSON);
-
-        ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
-        ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
-        TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
-        SocketChannel channel = mockChannel();
-
-        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(registry, runtimeContext,
-                properties, transportChannelConfigurator);
-
-        assertThatThrownBy(() -> initializer.initChannel(channel)).isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("No protocol definition found");
-
-        verify(transportChannelConfigurator).configure(channel);
-    }
-
-    @Test
-    void shouldConfigureStaticProtocolWhenDefinitionExists() throws Exception {
-        NettyProperties properties = new NettyProperties();
-        properties.getProtocol().setName(ProtocolNames.STRING);
-
+    void shouldConfigureTransportBeforeActiveProtocol() throws Exception {
         AtomicBoolean configured = new AtomicBoolean(false);
         AbstractStringProtocolDefinition definition = new AbstractStringProtocolDefinition() {
             @Override
@@ -86,21 +37,16 @@ class NettyServerChannelInitializerTest {
                 configured.set(true);
             }
         };
-        ProtocolDefinitionRegistry registry = new ProtocolDefinitionRegistry();
-        registry.registerDefinition(definition);
-
+        ActiveProtocolDefinition active = new ActiveProtocolDefinition("string", List.of(definition));
         ProtocolRuntimeContext runtimeContext = mock(ProtocolRuntimeContext.class);
-        TransportChannelConfigurator transportChannelConfigurator = mock(TransportChannelConfigurator.class);
+        TransportChannelConfigurator transport = mock(TransportChannelConfigurator.class);
         SocketChannel channel = mockChannel();
         when(channel.pipeline()).thenReturn(mock(ChannelPipeline.class));
 
-        NettyServerChannelInitializer initializer = new NettyServerChannelInitializer(registry, runtimeContext,
-                properties, transportChannelConfigurator);
+        new NettyServerChannelInitializer(active, runtimeContext, transport).initChannel(channel);
 
-        initializer.initChannel(channel);
-
-        verify(transportChannelConfigurator).configure(channel);
-        assertThat(configured.get()).isTrue();
+        verify(transport).configure(channel);
+        assertThat(configured).isTrue();
     }
 
     private SocketChannel mockChannel() {

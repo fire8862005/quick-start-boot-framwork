@@ -1,9 +1,8 @@
 package org.dw.netty.api.processor;
 
-import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.message.Message;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.utils.ClassUtil;
 
@@ -21,28 +20,20 @@ public abstract class AbstractCommandProcessor<T extends Message> implements Com
     }
 
     @Override
-    public void processCommand(ChannelHandlerContext ctx, T message) {
-        try {
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(message.getId());
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(message.getMessageType().getSimpleName());
-            log.debug("开始处理消息: {} - {}", message.getMessageType().getSimpleName(), message.getId());
-            beforeHandle(ctx, message);
-            doHandle(ctx, message);
-            afterHandle(ctx, message);
-            log.debug("消息处理完成: {} - {}", message.getMessageType().getSimpleName(), message.getId());
-        }
-        finally {
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(null);
-        }
+    public void processCommand(MessageContext context, T message) {
+        log.debug("开始处理消息: {} - {}", message.getMessageType().getSimpleName(), message.getId());
+        beforeHandle(context, message);
+        doHandle(context, message);
+        afterHandle(context, message);
+        log.debug("消息处理完成: {} - {}", message.getMessageType().getSimpleName(), message.getId());
     }
 
-    protected void beforeHandle(ChannelHandlerContext ctx, T message) {
+    protected void beforeHandle(MessageContext context, T message) {
     }
 
-    protected abstract void doHandle(ChannelHandlerContext ctx, T message);
+    protected abstract void doHandle(MessageContext context, T message);
 
-    protected void afterHandle(ChannelHandlerContext ctx, T message) {
+    protected void afterHandle(MessageContext context, T message) {
     }
 
 }

@@ -1,13 +1,21 @@
 package org.dw.netty.sample.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.dw.netty.api.message.NettyMessageService;
 import org.dw.netty.sample.message.ResponseMessage;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.message.SendRoute;
+import org.dw.netty.api.message.SendTargetType;
 import org.dw.netty.sample.service.SampleSessionService.UserSession;
 import org.dw.netty.sample.support.SampleConnectionAliasNamespaces;
 import org.junit.jupiter.api.Test;
@@ -68,12 +76,31 @@ class SampleSessionServiceTest {
         UserSession session = sampleSessionService.registerMockSession("dw", "web", "1.0.0", "device-1");
         ResponseMessage response = ResponseMessage.success(java.util.Map.of("status", "ok"));
         clearInvocations(nettyMessageService);
+        when(nettyMessageService.sendByAlias(SampleConnectionAliasNamespaces.USERNAME, session.getUsername(), response))
+            .thenReturn(CompletableFuture
+                .completedFuture(SendResult.succeeded(session.getUsername(), SendTargetType.ALIAS, SendRoute.LOCAL)));
 
-        boolean sent = sampleSessionService.sendMessageToUser(session.getUsername(), response);
+        SendResult result = sampleSessionService.sendMessageToUser(session.getUsername(), response)
+            .toCompletableFuture()
+            .join();
 
-        assertThat(sent).isTrue();
-        verify(nettyMessageService).sendMessageByAlias(SampleConnectionAliasNamespaces.USERNAME, session.getUsername(),
+        assertThat(result.successful()).isTrue();
+        verify(nettyMessageService).sendByAlias(SampleConnectionAliasNamespaces.USERNAME, session.getUsername(),
                 response);
+    }
+
+    @Test
+    void shouldReturnImmediatelyWhileUsernameAliasDeliveryIsPending() {
+        UserSession session = sampleSessionService.registerMockSession("dw", "web", "1.0.0", "device-1");
+        ResponseMessage response = ResponseMessage.success(java.util.Map.of("status", "ok"));
+        CompletableFuture<SendResult> pendingDelivery = new CompletableFuture<>();
+        when(nettyMessageService.sendByAlias(SampleConnectionAliasNamespaces.USERNAME, session.getUsername(), response))
+            .thenReturn(pendingDelivery);
+
+        CompletionStage<SendResult> returnedDelivery = assertTimeoutPreemptively(Duration.ofSeconds(1),
+                () -> sampleSessionService.sendMessageToUser(session.getUsername(), response));
+
+        assertThat(returnedDelivery).isSameAs(pendingDelivery);
     }
 
     @Test
@@ -82,7 +109,7 @@ class SampleSessionServiceTest {
 
         sampleSessionService.broadcast(response);
 
-        verify(nettyMessageService).broadcastMessage(response);
+        verify(nettyMessageService).broadcast(response);
     }
 
     @Test
@@ -122,7 +149,7 @@ class SampleSessionServiceTest {
 
         sampleSessionService.sendMessageToClient("client-1", response);
 
-        verify(nettyMessageService).sendMessageByAlias(SampleConnectionAliasNamespaces.CLIENT_ID, "client-1", response);
+        verify(nettyMessageService).sendByAlias(SampleConnectionAliasNamespaces.CLIENT_ID, "client-1", response);
     }
 
 }

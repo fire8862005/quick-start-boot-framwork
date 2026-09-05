@@ -1,4 +1,4 @@
-# quick-start-boot-spring-netty 重构待办清单（2026-03-13 版）
+# quick-start-boot-spring-netty 重构待办清单（2026-09-05 版）
 
 > 本版清单以以下硬性原则为唯一执行基线；若旧设计、旧待办、旧文档与本基线冲突，以本文件为准。
 >
@@ -70,6 +70,9 @@
 - [x] 已补齐运行时异常与失败指标：新增异常分类/处理动作枚举，并对 `GlobalExceptionHandler`、协议消息映射失败、连接路由失败补充统一指标计数与自动化测试。
 - [x] 已补齐异常矩阵第一批关键场景：`json` 非法消息体、未知 `messageType`、消息处理器抛异常、连接路由失败均已通过自动化测试固化。
 - [x] 已补齐异常矩阵第二批关键场景：`binary` 非法首包、`protobuf` 缺失有效载荷、出站下游写失败均已通过自动化测试固化。
+- [x] 已将业务消息处理 seam 收口为 `MessageContext`，业务处理器和消息拦截器不再暴露 Netty `Channel` / `ChannelHandlerContext`。
+- [x] 已将消息投递收口为 `CompletionStage` + 强类型结果，覆盖本地写入、跨节点路由、批量顺序、广播计数与拒绝语义。
+- [x] 已删除公开 mapper registry、协议/处理器 Registrar 和空的 client 聚合模块，启动期只保留唯一 `ActiveProtocolDefinition`。
 
 ## 四、目标架构（重构完成态）
 
@@ -105,7 +108,7 @@
 - `ProtocolRuntimeContext`：协议装配时可用的统一运行时上下文
 - `ProtocolErrorContext`：协议级异常响应统一上下文
 - `ProtocolMessageMapper`：协议对象到统一业务消息的可选映射 SPI
-- `ProtocolMetadata`：协议名、交换模式、是否进入统一业务消息模型
+- `ProtocolMetadata`：协议名与消息分发模式
 
 > 命名可在实现阶段进一步微调，但必须保证职责单一、出口统一，不再出现多套功能等价的兼容门面。
 
@@ -178,6 +181,7 @@
 - [x] 定义“标准接入模式”：最小接入 + 连接管理 + 运维能力。
 - [x] 定义“扩展接入模式”：在标准模式基础上扩展自定义协议、统一消息映射、跨节点路由等。
 - [x] 为每一种接入模式补最小示例和自动化测试。
+- [x] 通过 API 依赖门禁禁止业务消息 interface 重新暴露 Netty Channel 类型。
 
 ### 5.5 P4：异常处理体系完善
 

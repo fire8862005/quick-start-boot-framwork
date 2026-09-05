@@ -1,8 +1,9 @@
 package org.dw.netty.core.handle.in;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.common.support.MdcUtils;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -18,11 +19,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<Object> {
 
-    private final String protocolName;
-
     private final String mapperKey;
 
-    private final ProtocolMessageMapperRegistry protocolMessageMapperRegistry;
+    private final ProtocolMessageMapperResolver protocolMessageMapperResolver;
 
     @Override
     protected void channelRead0(ChannelHandlerContext ctx, Object inbound) {
@@ -30,15 +29,16 @@ public class ProtocolMessageMappingHandler extends SimpleChannelInboundHandler<O
             throw new IllegalArgumentException("Inbound payload cannot be null");
         }
         // 当前 handler 只负责“按协议 + mapperKey 找映射器”，不掺杂任何业务逻辑。
-        Message message = protocolMessageMapperRegistry.performExactlyOnce(protocolName, mapperKey, inbound);
+        String protocolName = ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get();
+        Message message = protocolMessageMapperResolver.mapExactlyOnce(protocolName, mapperKey, inbound);
         ctx.fireChannelRead(message);
     }
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
         MdcUtils.withContext(ctx, () -> {
-            log.error("【连接异常】协议消息映射处理器异常: protocol={}, mapperKey={}, message={}", protocolName, mapperKey,
-                    cause.getMessage(), cause);
+            log.error("【连接异常】协议消息映射处理器异常: protocol={}, mapperKey={}, message={}",
+                    ctx.channel().attr(ChannelAttributes.PROTOCOL_TYPE).get(), mapperKey, cause.getMessage(), cause);
         });
         ctx.fireExceptionCaught(cause);
     }

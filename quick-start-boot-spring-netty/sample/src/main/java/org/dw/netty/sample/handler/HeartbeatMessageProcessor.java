@@ -1,13 +1,12 @@
 package org.dw.netty.sample.handler;
 
-import org.dw.netty.api.context.NettyConnectionContext;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.sample.message.HeartbeatMessage;
 import org.dw.netty.sample.service.SampleHeartbeatApplicationService;
 import org.dw.netty.sample.service.SampleReplyDispatchService;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,11 +25,15 @@ public class HeartbeatMessageProcessor extends AbstractCommandProcessor<Heartbea
     private final SampleReplyDispatchService sampleReplyDispatchService;
 
     @Override
-    protected void doHandle(ChannelHandlerContext ctx, HeartbeatMessage message) {
-        String connectionId = NettyConnectionContext.currentConnectionId(ctx);
+    protected void doHandle(MessageContext context, HeartbeatMessage message) {
         // 心跳处理依赖真实连接 ID，因此优先从 Netty 上下文读取当前连接标识。
-        sampleReplyDispatchService.dispatch(ctx,
-                sampleHeartbeatApplicationService.handleHeartbeat(message, connectionId));
+        sampleReplyDispatchService
+            .dispatch(context, sampleHeartbeatApplicationService.handleHeartbeat(message, context.connectionId()))
+            .whenComplete((result, throwable) -> {
+                if (throwable != null) {
+                    log.error("示例心跳响应异步投递失败: connectionId={}", context.connectionId(), throwable);
+                }
+            });
     }
 
 }

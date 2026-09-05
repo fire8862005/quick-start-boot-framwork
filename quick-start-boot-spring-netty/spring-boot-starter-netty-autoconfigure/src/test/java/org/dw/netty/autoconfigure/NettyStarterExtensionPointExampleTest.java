@@ -7,10 +7,12 @@ import static org.mockito.Mockito.when;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.api.inbound.InboundMessageInterceptor;
 import org.dw.netty.api.message.AbstractMessage;
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.SendResult;
 import org.dw.netty.core.handle.DuplexMetricsHandler;
 import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.dw.netty.core.message.MessageProcessorRegistry;
@@ -18,7 +20,7 @@ import org.dw.netty.core.message.InboundMessageInterceptorRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.api.outbound.OutboundMessageInterceptor;
 import org.dw.netty.api.protocol.ProtocolMessageMapper;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 import org.dw.netty.core.server.NettyServer;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -30,7 +32,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import io.netty.channel.ChannelHandlerContext;
 import io.netty.util.concurrent.EventExecutorGroup;
 
 class NettyStarterExtensionPointExampleTest {
@@ -57,9 +58,9 @@ class NettyStarterExtensionPointExampleTest {
             .withPropertyValues("netty.protocol.name=protobuf", "netty.metrics.enabled=false",
                     "netty.health-check-enabled=false")
             .run(context -> {
-                assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
-                Message mappedMessage = context.getBean(ProtocolMessageMapperRegistry.class)
-                    .performExactlyOnce("protobuf", "example-heartbeat", MessageProto.Heartbeat.getDefaultInstance());
+                assertThat(context).hasSingleBean(ProtocolMessageMapperResolver.class);
+                Message mappedMessage = context.getBean(ProtocolMessageMapperResolver.class)
+                    .mapExactlyOnce("protobuf", "example-heartbeat", MessageProto.Heartbeat.getDefaultInstance());
                 assertThat(mappedMessage).isInstanceOf(TestMappedMessage.class);
                 verify(context.getBean(NettyServer.class)).start();
             });
@@ -227,7 +228,7 @@ class NettyStarterExtensionPointExampleTest {
     static class CustomMessageProcessor extends AbstractCommandProcessor<TestInboundMessage> {
 
         @Override
-        protected void doHandle(ChannelHandlerContext ctx, TestInboundMessage message) {
+        protected void doHandle(MessageContext context, TestInboundMessage message) {
         }
 
     }
@@ -240,12 +241,12 @@ class NettyStarterExtensionPointExampleTest {
         }
 
         @Override
-        public boolean preProcess(ChannelHandlerContext ctx, TestOutboundMessage message) {
+        public boolean beforeSend(MessageContext context, TestOutboundMessage message) {
             return true;
         }
 
         @Override
-        public void postProcess(ChannelHandlerContext ctx, TestOutboundMessage message, boolean success) {
+        public void afterSend(MessageContext context, TestOutboundMessage message, SendResult result) {
         }
 
     }
@@ -258,7 +259,7 @@ class NettyStarterExtensionPointExampleTest {
         }
 
         @Override
-        public TestInboundMessage intercept(ChannelHandlerContext ctx, TestInboundMessage message) {
+        public TestInboundMessage intercept(MessageContext context, TestInboundMessage message) {
             return message;
         }
 

@@ -1,9 +1,9 @@
 package org.dw.netty.api.inbound;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.context.MessageContext;
 import org.springframework.core.Ordered;
 
-import io.netty.channel.ChannelHandlerContext;
 import quick.start.boot.core.utils.ClassUtil;
 
 /**
@@ -18,14 +18,14 @@ public interface InboundMessageInterceptor<T extends Message> extends Ordered {
         return (Class<T>) (Class<?>) ClassUtil.getActualType(this, InboundMessageInterceptor.class, "T");
     }
 
-    default boolean supports(ChannelHandlerContext ctx, T message) {
+    default boolean supports(MessageContext context, T message) {
         return true;
     }
 
     /**
      * 执行统一入站预处理；返回值不能为 {@code null}。
      */
-    T intercept(ChannelHandlerContext ctx, T message) throws Exception;
+    T intercept(MessageContext context, T message) throws Exception;
 
     default InboundInterceptorFailurePolicy failurePolicy() {
         return InboundInterceptorFailurePolicy.BLOCK;

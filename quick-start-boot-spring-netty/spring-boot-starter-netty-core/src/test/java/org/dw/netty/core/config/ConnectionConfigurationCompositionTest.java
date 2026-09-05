@@ -1,8 +1,15 @@
 package org.dw.netty.core.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.message.SendRoute;
+import org.dw.netty.api.message.SendTargetType;
 import org.dw.netty.common.support.NettyProperties;
 import org.dw.netty.common.support.NettyProperties.ConnectionProperties.ConnectionMode;
 import org.dw.netty.common.support.NettyProperties.ConnectionProperties.StorageType;
@@ -18,10 +25,6 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.core.StringRedisTemplate;
-
-import java.util.List;
-
-import static org.mockito.Mockito.mock;
 
 /**
  * 连接配置组合测试。
@@ -109,13 +112,18 @@ class ConnectionConfigurationCompositionTest {
         CrossNodeMessageRouter crossNodeMessageRouter() {
             return new CrossNodeMessageRouter() {
                 @Override
-                public boolean sendToRemote(String connectionId, String targetNodeId, Message message) {
-                    return true;
+                public java.util.concurrent.CompletionStage<SendResult> sendToRemote(String connectionId,
+                        String targetNodeId, Message message) {
+                    return CompletableFuture
+                        .completedFuture(SendResult.succeeded(targetNodeId, SendTargetType.NODE, SendRoute.REMOTE));
                 }
 
                 @Override
-                public int broadcastToRemote(List<String> targetNodeIds, Message message) {
-                    return targetNodeIds == null ? 0 : targetNodeIds.size();
+                public java.util.concurrent.CompletionStage<List<SendResult>> broadcastToRemote(
+                        List<String> targetNodeIds, Message message) {
+                    return CompletableFuture.completedFuture(targetNodeIds.stream()
+                        .map(targetNodeId -> SendResult.succeeded(targetNodeId, SendTargetType.NODE, SendRoute.REMOTE))
+                        .toList());
                 }
             };
         }

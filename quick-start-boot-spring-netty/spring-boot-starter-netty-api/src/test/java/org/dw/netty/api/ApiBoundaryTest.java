@@ -25,6 +25,32 @@ class ApiBoundaryTest {
         assertThat(violatingFiles).isEmpty();
     }
 
+    @Test
+    void businessMessageInterfacesShouldNotExposeNettyChannels() throws IOException {
+        List<Path> businessPackages = List.of(Path.of("src/main/java/org/dw/netty/api/context"),
+                Path.of("src/main/java/org/dw/netty/api/inbound"), Path.of("src/main/java/org/dw/netty/api/message"),
+                Path.of("src/main/java/org/dw/netty/api/outbound"),
+                Path.of("src/main/java/org/dw/netty/api/processor"));
+        List<Path> violatingFiles;
+        try (var paths = businessPackages.stream().filter(Files::exists).flatMap(this::walk)) {
+            violatingFiles = paths.filter(path -> path.toString().endsWith(".java"))
+                .filter(path -> containsForbiddenImport(path, "io.netty.channel.ChannelHandlerContext")
+                        || containsForbiddenImport(path, "io.netty.channel.Channel"))
+                .toList();
+        }
+
+        assertThat(violatingFiles).isEmpty();
+    }
+
+    private java.util.stream.Stream<Path> walk(Path root) {
+        try {
+            return Files.walk(root);
+        }
+        catch (IOException ex) {
+            throw new IllegalStateException("扫描 API 源文件失败: " + root, ex);
+        }
+    }
+
     private boolean containsForbiddenImport(Path path, String forbiddenPackage) {
         try {
             return Files.readString(path).contains(forbiddenPackage);

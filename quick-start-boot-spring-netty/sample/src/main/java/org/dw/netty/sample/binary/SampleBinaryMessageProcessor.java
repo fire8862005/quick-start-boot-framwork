@@ -5,7 +5,7 @@ import org.dw.netty.sample.message.ExampleMessage;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -23,7 +23,7 @@ public class SampleBinaryMessageProcessor extends AbstractCommandProcessor<Examp
     private final SampleBinaryProtocolRecorder sampleBinaryProtocolRecorder;
 
     @Override
-    protected void doHandle(ChannelHandlerContext ctx, ExampleMessage message) {
+    protected void doHandle(MessageContext context, ExampleMessage message) {
         sampleBinaryProtocolRecorder.record(message);
         log.info("收到 binary 协议业务消息: content={}, priority={}", message.getContent(), message.getPriority());
     }

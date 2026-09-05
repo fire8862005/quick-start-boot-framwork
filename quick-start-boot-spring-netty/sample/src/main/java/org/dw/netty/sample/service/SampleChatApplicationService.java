@@ -1,6 +1,8 @@
 package org.dw.netty.sample.service;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 import org.dw.netty.sample.message.ChatMessage;
 import org.dw.netty.sample.message.ResponseMessage;
@@ -26,9 +28,10 @@ public class SampleChatApplicationService {
     /**
      * 处理示例聊天消息并返回响应投递方案。
      */
-    public SampleReplyPlan handleInboundMessage(ChatMessage message) {
+    public CompletionStage<SampleReplyPlan> handleInboundMessage(ChatMessage message) {
         if (message == null) {
-            return SampleReplyPlan.currentConnection(ResponseMessage.error("400", "聊天消息不能为空"));
+            return CompletableFuture
+                .completedFuture(SampleReplyPlan.currentConnection(ResponseMessage.error("400", "聊天消息不能为空")));
         }
 
         log.info("处理示例聊天消息: {}", message);
@@ -38,42 +41,65 @@ public class SampleChatApplicationService {
                 throw new IllegalArgumentException("用户不在线");
             }
 
-            if (isPrivateChat(message)) {
-                handlePrivateChat(message);
-            }
-            else {
-                handlePublicChat(message);
-            }
-            return createReplyPlan(message, ResponseMessage.success(
-                    Map.of("messageId", message.getId(), "timestamp", System.currentTimeMillis()), message.getId()));
+            CompletionStage<Void> delivery = isPrivateChat(message) ? handlePrivateChat(message)
+                    : handlePublicChat(message);
+            return delivery.handle(
+                    (ignored, throwable) -> throwable == null
+                            ? createReplyPlan(message,
+                                    ResponseMessage.success(Map.of("messageId", message.getId(), "timestamp",
+                                            System.currentTimeMillis()), message.getId()))
+                            : createFailureReplyPlan(message, throwable));
         }
         catch (IllegalArgumentException e) {
             log.warn("处理示例聊天消息参数错误: {}", e.getMessage());
-            return createReplyPlan(message, ResponseMessage.error("400", "参数错误: " + e.getMessage(), message.getId()));
+            return CompletableFuture.completedFuture(
+                    createReplyPlan(message, ResponseMessage.error("400", "参数错误: " + e.getMessage(), message.getId())));
         }
         catch (Exception e) {
             log.error("处理示例聊天消息失败", e);
-            return createReplyPlan(message, ResponseMessage.error("400", "处理消息失败: " + e.getMessage(), message.getId()));
+            return CompletableFuture.completedFuture(createReplyPlan(message,
+                    ResponseMessage.error("400", "处理消息失败: " + e.getMessage(), message.getId())));
         }
     }
 
     /**
      * 处理私聊业务。
      */
-    private void handlePrivateChat(ChatMessage message) {
+    private CompletionStage<Void> handlePrivateChat(ChatMessage message) {
         validateHasText(message.getTargetUser(), "私聊消息必须指定目标用户");
-        if (!chatService.sendPrivateMessage(message)) {
-            throw new IllegalArgumentException("目标用户不在线");
-        }
-        log.info("示例私聊消息已发送: {} -> {}", message.getUsername(), message.getTargetUser());
+        return chatService.sendPrivateMessage(message).thenAccept(result -> {
+            if (!result.successful()) {
+                throw new IllegalArgumentException("目标用户不在线");
+            }
+            log.info("示例私聊消息已发送: {} -> {}", message.getUsername(), message.getTargetUser());
+        });
     }
 
     /**
      * 处理广播业务。
      */
-    private void handlePublicChat(ChatMessage message) {
-        chatService.broadcastMessage(message);
-        log.info("示例群聊消息已广播: {}", message.getUsername());
+    private CompletionStage<Void> handlePublicChat(ChatMessage message) {
+        return chatService.broadcastMessage(message).thenAccept(result -> {
+            if (result.succeededCount() != result.attemptedCount()) {
+                throw new IllegalStateException("部分广播消息投递失败");
+            }
+            log.info("示例群聊消息已广播: {}", message.getUsername());
+        });
+    }
+
+    private SampleReplyPlan createFailureReplyPlan(ChatMessage message, Throwable throwable) {
+        Throwable cause = unwrapCompletionException(throwable);
+        if (cause instanceof IllegalArgumentException) {
+            log.warn("处理示例聊天消息参数错误: {}", cause.getMessage());
+            return createReplyPlan(message,
+                    ResponseMessage.error("400", "参数错误: " + cause.getMessage(), message.getId()));
+        }
+        log.error("处理示例聊天消息失败", cause);
+        return createReplyPlan(message, ResponseMessage.error("400", "处理消息失败: " + cause.getMessage(), message.getId()));
+    }
+
+    private Throwable unwrapCompletionException(Throwable throwable) {
+        return throwable.getCause() == null ? throwable : throwable.getCause();
     }
 
     private SampleReplyPlan createReplyPlan(ChatMessage message, ResponseMessage responseMessage) {

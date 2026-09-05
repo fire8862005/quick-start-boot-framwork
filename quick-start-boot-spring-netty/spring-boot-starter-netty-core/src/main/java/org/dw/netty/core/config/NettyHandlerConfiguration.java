@@ -1,5 +1,7 @@
 package org.dw.netty.core.config;
 
+import java.util.List;
+
 import org.dw.netty.common.condition.ConditionalOnNettyProtocol;
 import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.common.handle.ThrottleHandler;
@@ -22,9 +24,9 @@ import org.dw.netty.core.handle.in.SimpleConnectionIdHandler;
 import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.MessageDispatchService;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
-import org.dw.netty.core.protocol.support.ProtocolMessageMapperRegistrar;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
+import org.dw.netty.api.protocol.ProtocolMessageMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -69,10 +71,10 @@ public class NettyHandlerConfiguration {
     }
 
     @Bean
-    public GlobalExceptionHandler globalExceptionHandler(ProtocolDefinitionRegistry protocolDefinitionRegistry,
+    public GlobalExceptionHandler globalExceptionHandler(ActiveProtocolDefinition activeProtocol,
             @org.springframework.beans.factory.annotation.Autowired(
                     required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
-        return new GlobalExceptionHandler(protocolDefinitionRegistry, nettyRuntimeMetricsRecorder);
+        return new GlobalExceptionHandler(activeProtocol, nettyRuntimeMetricsRecorder);
     }
 
     @Bean
@@ -142,38 +144,33 @@ public class NettyHandlerConfiguration {
     }
 
     @Bean
-    public ProtocolMessageMapperRegistry protocolMessageMapperRegistry(
-            @org.springframework.beans.factory.annotation.Autowired(
+    public ProtocolMessageMapperResolver protocolMessageMapperResolver(List<ProtocolMessageMapper<?, ?>> mappers,
+            NettyProperties nettyProperties, @org.springframework.beans.factory.annotation.Autowired(
                     required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
         // 协议原生对象 -> 统一 Message 的映射关系统一走这里，避免散落在各协议定义中。
         if (nettyRuntimeMetricsRecorder == null) {
-            return new ProtocolMessageMapperRegistry();
+            return new ProtocolMessageMapperResolver(mappers, nettyProperties.getProtocol().getName(), null);
         }
-        return new ProtocolMessageMapperRegistry(nettyRuntimeMetricsRecorder::recordMapperFailure);
-    }
-
-    @Bean
-    public ProtocolMessageMapperRegistrar protocolMessageMapperRegistrar(
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry, NettyProperties nettyProperties) {
-        return new ProtocolMessageMapperRegistrar(protocolMessageMapperRegistry, nettyProperties);
+        return new ProtocolMessageMapperResolver(mappers, nettyProperties.getProtocol().getName(),
+                nettyRuntimeMetricsRecorder::recordMapperFailure);
     }
 
     @Bean
     @ConditionalOnNettyProtocol(ProtocolNames.PROTOBUF)
     public ProtobufToMessageConverter protobufToMessageConverter(
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
+            ProtocolMessageMapperResolver protocolMessageMapperResolver,
             @org.springframework.beans.factory.annotation.Autowired(
                     required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
-        return new ProtobufToMessageConverter(protocolMessageMapperRegistry, nettyRuntimeMetricsRecorder);
+        return new ProtobufToMessageConverter(protocolMessageMapperResolver, nettyRuntimeMetricsRecorder);
     }
 
     @Bean
     @ConditionalOnNettyProtocol(ProtocolNames.BINARY)
     public RawBinaryToMessageConverter rawBinaryToMessageConverter(
-            ProtocolMessageMapperRegistry protocolMessageMapperRegistry,
+            ProtocolMessageMapperResolver protocolMessageMapperResolver,
             @org.springframework.beans.factory.annotation.Autowired(
                     required = false) NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
-        return new RawBinaryToMessageConverter(protocolMessageMapperRegistry, nettyRuntimeMetricsRecorder);
+        return new RawBinaryToMessageConverter(protocolMessageMapperResolver, nettyRuntimeMetricsRecorder);
     }
 
 }

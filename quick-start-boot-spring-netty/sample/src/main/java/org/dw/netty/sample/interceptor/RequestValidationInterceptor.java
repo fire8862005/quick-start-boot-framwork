@@ -1,10 +1,11 @@
 package org.dw.netty.sample.interceptor;
 
 import org.dw.netty.api.outbound.OutboundMessageInterceptor;
+import org.dw.netty.api.context.MessageContext;
+import org.dw.netty.api.message.SendResult;
 import org.dw.netty.sample.message.LoginMessage;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -22,8 +23,8 @@ public class RequestValidationInterceptor implements OutboundMessageInterceptor<
     }
 
     @Override
-    public boolean preProcess(ChannelHandlerContext ctx, LoginMessage message) {
-        // 这里演示的是“出站前统一校验”，所以逻辑集中在 preProcess，而不是散落到控制器或服务层。
+    public boolean beforeSend(MessageContext context, LoginMessage message) {
+        // 这里演示的是“出站前统一校验”，所以逻辑集中在 beforeSend，而不是散落到控制器或服务层。
         log.debug("验证登录消息: {}", message.getId());
 
         if (message.getUsername() == null || message.getUsername().isEmpty()) {
@@ -44,8 +45,8 @@ public class RequestValidationInterceptor implements OutboundMessageInterceptor<
     }
 
     @Override
-    public void postProcess(ChannelHandlerContext ctx, LoginMessage message, boolean success) {
-        if (success) {
+    public void afterSend(MessageContext context, LoginMessage message, SendResult result) {
+        if (result.successful()) {
             log.debug("登录消息发送成功: {}", message.getId());
             return;
         }

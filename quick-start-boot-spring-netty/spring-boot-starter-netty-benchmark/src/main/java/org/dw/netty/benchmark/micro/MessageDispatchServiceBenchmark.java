@@ -14,6 +14,7 @@ import org.openjdk.jmh.annotations.Setup;
 import org.openjdk.jmh.annotations.State;
 
 import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import io.netty.channel.embedded.EmbeddedChannel;
 
 /**
@@ -37,7 +38,7 @@ public class MessageDispatchServiceBenchmark {
         MessageProcessorRegistry registry = new MessageProcessorRegistry();
         registry.register(new AbstractCommandProcessor<BenchmarkDispatchMessage>() {
             @Override
-            protected void doHandle(ChannelHandlerContext ctx, BenchmarkDispatchMessage message) {
+            protected void doHandle(MessageContext context, BenchmarkDispatchMessage message) {
             }
         });
         messageDispatchService = new MessageDispatchService(registry);

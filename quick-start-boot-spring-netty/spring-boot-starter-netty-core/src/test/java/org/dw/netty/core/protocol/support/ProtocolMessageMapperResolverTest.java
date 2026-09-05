@@ -5,22 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.protocol.ProtocolMessageMapper;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.core.handle.in.NettyRuntimeMetricsRecorder;
 import org.junit.jupiter.api.Test;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
-class ProtocolMessageMapperRegistryTest {
+class ProtocolMessageMapperResolverTest {
 
     @Test
     void shouldSelectSingleMatchedMapperByOrder() {
-        ProtocolMessageMapperRegistry registry = new ProtocolMessageMapperRegistry();
+        ProtocolMessageMapperResolver registry = new ProtocolMessageMapperResolver();
         registry.register(new DisabledHeartbeatMapper());
         registry.register(new HeartbeatMapper());
 
-        TestMessage message = registry.performExactlyOnce(ProtocolNames.PROTOBUF,
+        TestMessage message = registry.mapExactlyOnce(ProtocolNames.PROTOBUF,
                 MessageProto.Heartbeat.getDescriptor().getName(),
                 MessageProto.Heartbeat.newBuilder().setClientId("c1").build());
 
@@ -30,11 +29,11 @@ class ProtocolMessageMapperRegistryTest {
     @Test
     void shouldFailWhenNoMapperMatches() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        ProtocolMessageMapperRegistry registry = new ProtocolMessageMapperRegistry(
+        ProtocolMessageMapperResolver registry = new ProtocolMessageMapperResolver(
                 new NettyRuntimeMetricsRecorder(meterRegistry)::recordMapperFailure);
         registry.register(new DisabledHeartbeatMapper());
 
-        assertThatThrownBy(() -> registry.performExactlyOnce(ProtocolNames.PROTOBUF,
+        assertThatThrownBy(() -> registry.mapExactlyOnce(ProtocolNames.PROTOBUF,
                 MessageProto.Heartbeat.getDescriptor().getName(), MessageProto.Heartbeat.newBuilder().build()))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("No protocol message mapper matched");
@@ -50,14 +49,14 @@ class ProtocolMessageMapperRegistryTest {
     @Test
     void shouldFailWhenMultipleMappersMatch() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
-        ProtocolMessageMapperRegistry registry = new ProtocolMessageMapperRegistry(
+        ProtocolMessageMapperResolver registry = new ProtocolMessageMapperResolver(
                 new NettyRuntimeMetricsRecorder(meterRegistry)::recordMapperFailure);
         registry.register(new HeartbeatMapper());
         registry.register(new AnotherHeartbeatMapper());
 
-        assertThatThrownBy(() -> registry.performExactlyOnce(ProtocolNames.PROTOBUF,
-                MessageProto.Heartbeat.getDescriptor().getName(),
-                MessageProto.Heartbeat.newBuilder().setClientId("c1").build()))
+        assertThatThrownBy(
+                () -> registry.mapExactlyOnce(ProtocolNames.PROTOBUF, MessageProto.Heartbeat.getDescriptor().getName(),
+                        MessageProto.Heartbeat.newBuilder().setClientId("c1").build()))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("Multiple protocol message mappers matched");
 

@@ -10,7 +10,14 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
+import org.dw.netty.api.message.BatchSendResult;
+import org.dw.netty.api.message.BroadcastResult;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.message.SendRoute;
+import org.dw.netty.api.message.SendStatus;
+import org.dw.netty.api.message.SendTargetType;
 import org.dw.netty.sample.message.ChatMessage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,11 +62,13 @@ class SampleCommandServiceTest {
     @Test
     void shouldRejectDirectMessageWhenTargetUserOffline() {
         when(sampleSessionService.isUserOnline("dw")).thenReturn(true);
-        when(chatService.sendPrivateMessage(any(ChatMessage.class))).thenReturn(false);
+        when(chatService.sendPrivateMessage(any(ChatMessage.class))).thenReturn(failedDelivery("dw1"));
 
-        assertThatThrownBy(() -> sampleCommandService.sendDirectMessage("dw", "dw1", "hello"))
-                .isInstanceOf(SampleRequestException.class)
-                .satisfies(ex -> assertThat(((SampleRequestException) ex).getResponseBody())
+        assertThatThrownBy(() -> sampleCommandService.sendDirectMessage("dw", "dw1", "hello")
+            .toCompletableFuture()
+            .join())
+                .hasCauseInstanceOf(SampleRequestException.class)
+                .satisfies(ex -> assertThat(((SampleRequestException) ex.getCause()).getResponseBody())
                         .containsEntry("error", "目标用户不在线")
                         .containsEntry("sender", "dw")
                         .containsEntry("targetUser", "dw1"));
@@ -70,9 +79,11 @@ class SampleCommandServiceTest {
     @Test
     void shouldReturnSuccessWhenDirectMessageDelivered() {
         when(sampleSessionService.isUserOnline("dw")).thenReturn(true);
-        when(chatService.sendPrivateMessage(any(ChatMessage.class))).thenReturn(true);
+        when(chatService.sendPrivateMessage(any(ChatMessage.class))).thenReturn(successfulDelivery("dw1"));
 
-        Map<String, Object> response = sampleCommandService.sendDirectMessage("dw", "dw1", "hello");
+        Map<String, Object> response = sampleCommandService.sendDirectMessage("dw", "dw1", "hello")
+            .toCompletableFuture()
+            .join();
 
         verify(chatService).sendPrivateMessage(any(ChatMessage.class));
         assertThat(response)
@@ -97,14 +108,34 @@ class SampleCommandServiceTest {
     @Test
     void shouldReturnSuccessWhenBroadcastDelivered() {
         when(sampleSessionService.isUserOnline("dw")).thenReturn(true);
+        when(chatService.broadcastMessage(any(ChatMessage.class)))
+            .thenReturn(CompletableFuture.completedFuture(new BatchSendResult(List.of())));
 
-        Map<String, Object> response = sampleCommandService.broadcastMessage("dw", "hello");
+        Map<String, Object> response = sampleCommandService.broadcastMessage("dw", "hello")
+            .toCompletableFuture()
+            .join();
 
         verify(chatService).broadcastMessage(any(ChatMessage.class));
         assertThat(response)
                 .containsEntry("success", true)
                 .containsEntry("message", "广播消息发送成功")
                 .containsKeys("messageId", "timestamp");
+    }
+
+    @Test
+    void shouldRejectBroadcastWhenAnyDeliveryFails() {
+        when(sampleSessionService.isUserOnline("dw")).thenReturn(true);
+        when(chatService.broadcastMessage(any(ChatMessage.class)))
+            .thenReturn(CompletableFuture.completedFuture(new BatchSendResult(
+                    List.of(SendResult.failed("dw1", SendTargetType.ALIAS, SendRoute.LOCAL, SendStatus.FAILED,
+                            "write failed")))));
+
+        assertThatThrownBy(() -> sampleCommandService.broadcastMessage("dw", "hello").toCompletableFuture().join())
+            .hasCauseInstanceOf(SampleRequestException.class)
+            .satisfies(ex -> assertThat(((SampleRequestException) ex.getCause()).getResponseBody())
+                .containsEntry("error", "部分广播消息投递失败")
+                .containsEntry("attemptedCount", 1)
+                .containsEntry("succeededCount", 0L));
     }
 
     @Test
@@ -121,9 +152,9 @@ class SampleCommandServiceTest {
 
     @Test
     void shouldDelegateForceLogoutToSessionService() {
-        when(sampleSessionService.sendMessageToUser(eq("dw"), any())).thenReturn(true);
+        when(sampleSessionService.sendMessageToUser(eq("dw"), any())).thenReturn(successfulDelivery("dw"));
 
-        Map<String, Object> response = sampleCommandService.forceLogout("dw");
+        Map<String, Object> response = sampleCommandService.forceLogout("dw").toCompletableFuture().join();
 
         verify(sampleSessionService).sendMessageToUser(eq("dw"), any());
         verify(sampleSessionService).logout("dw");
@@ -132,12 +163,28 @@ class SampleCommandServiceTest {
     }
 
     @Test
-    void shouldRejectForceLogoutWhenUserOffline() {
-        when(sampleSessionService.sendMessageToUser(eq("dw"), any())).thenReturn(false);
+    void shouldLogoutOnlyAfterNotificationDeliverySucceeds() {
+        CompletableFuture<SendResult> pendingDelivery = new CompletableFuture<>();
+        when(sampleSessionService.sendMessageToUser(eq("dw"), any())).thenReturn(pendingDelivery);
 
-        assertThatThrownBy(() -> sampleCommandService.forceLogout("dw"))
-                .isInstanceOf(SampleRequestException.class)
-                .satisfies(ex -> assertThat(((SampleRequestException) ex).getResponseBody())
+        CompletableFuture<Map<String, Object>> response = sampleCommandService.forceLogout("dw").toCompletableFuture();
+
+        assertThat(response).isNotDone();
+        verify(sampleSessionService, never()).logout("dw");
+
+        pendingDelivery.complete(SendResult.succeeded("dw", SendTargetType.ALIAS, SendRoute.LOCAL));
+
+        assertThat(response.join()).containsEntry("success", true);
+        verify(sampleSessionService).logout("dw");
+    }
+
+    @Test
+    void shouldRejectForceLogoutWhenUserOffline() {
+        when(sampleSessionService.sendMessageToUser(eq("dw"), any())).thenReturn(failedDelivery("dw"));
+
+        assertThatThrownBy(() -> sampleCommandService.forceLogout("dw").toCompletableFuture().join())
+                .hasCauseInstanceOf(SampleRequestException.class)
+                .satisfies(ex -> assertThat(((SampleRequestException) ex.getCause()).getResponseBody())
                         .containsEntry("error", "示例用户不在线")
                         .containsEntry("username", "dw"));
 
@@ -147,13 +194,24 @@ class SampleCommandServiceTest {
     @Test
     void shouldBroadcastMockLoginAndRegisterSession() {
         when(sampleAccountService.getSamplePassword("dw")).thenReturn("123");
+        when(sampleSessionService.broadcast(any()))
+            .thenReturn(CompletableFuture.completedFuture(new BroadcastResult(0, 0, 0, 0, List.of())));
 
-        Map<String, Object> response = sampleCommandService.mockLogin("dw");
+        Map<String, Object> response = sampleCommandService.mockLogin("dw").toCompletableFuture().join();
 
         verify(sampleSessionService).broadcast(any());
         verify(sampleSessionService).registerMockSession("dw", "web", "1.0.0", "test-device");
         assertThat(response).containsEntry("success", true);
         assertThat(response).containsEntry("username", "dw");
+    }
+
+    private CompletableFuture<SendResult> successfulDelivery(String target) {
+        return CompletableFuture.completedFuture(SendResult.succeeded(target, SendTargetType.ALIAS, SendRoute.LOCAL));
+    }
+
+    private CompletableFuture<SendResult> failedDelivery(String target) {
+        return CompletableFuture.completedFuture(
+                SendResult.failed(target, SendTargetType.ALIAS, SendRoute.NONE, SendStatus.TARGET_NOT_FOUND, "用户不在线"));
     }
 
 }

@@ -16,8 +16,8 @@ import org.dw.netty.common.handle.in.StringTraceIdExtractor;
 import org.dw.netty.core.handle.in.ProtobufToMessageConverter;
 import org.dw.netty.core.handle.in.ProtobufTraceIdExtractor;
 import org.dw.netty.core.handle.in.RawBinaryToMessageConverter;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 import org.dw.netty.core.server.NettyServer;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -47,9 +47,8 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(StringToMessageDecoder.class);
             assertThat(context).hasSingleBean(MessageToStringEncoder.class);
             assertThat(context).hasSingleBean(StringTraceIdExtractor.class);
-            assertThat(context).hasSingleBean(ProtocolDefinitionRegistry.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("string");
+            assertThat(context).hasSingleBean(ActiveProtocolDefinition.class);
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("string");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -61,8 +60,7 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(JsonToMessageDecoder.class);
             assertThat(context).hasSingleBean(MessageToJsonEncoder.class);
             assertThat(context).hasSingleBean(JsonTraceIdExtractor.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("json");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("json");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -72,10 +70,9 @@ class NettyStableProtocolStarterExampleTest {
         contextRunner.withPropertyValues("netty.protocol.name=protobuf").run(context -> {
             assertThat(context).hasBean("protobufProtocolDefinition");
             assertThat(context).hasSingleBean(ProtobufTraceIdExtractor.class);
-            assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+            assertThat(context).hasSingleBean(ProtocolMessageMapperResolver.class);
             assertThat(context).hasSingleBean(ProtobufToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("protobuf");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("protobuf");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -84,10 +81,9 @@ class NettyStableProtocolStarterExampleTest {
     void shouldStartMinimalBinaryProtocolExample() {
         contextRunner.withPropertyValues("netty.protocol.name=binary").run(context -> {
             assertThat(context).hasBean("binaryProtocolDefinition");
-            assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+            assertThat(context).hasSingleBean(ProtocolMessageMapperResolver.class);
             assertThat(context).hasSingleBean(RawBinaryToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("binary");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("binary");
             verify(context.getBean(NettyServer.class)).start();
         });
     }
@@ -99,8 +95,7 @@ class NettyStableProtocolStarterExampleTest {
             assertThat(context).hasSingleBean(HttpTraceIdExtractor.class);
             assertThat(context).hasSingleBean(HttpServerHandler.class);
             assertThat(context).hasSingleBean(HealthCheckHandler.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("http");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("http");
             verify(context.getBean(NettyServer.class)).start();
         });
     }

@@ -10,6 +10,7 @@ import java.util.List;
 
 import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.api.constant.ProtocolNames;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.api.message.AbstractMessage;
 import org.dw.netty.api.message.Message;
@@ -38,7 +39,8 @@ class InboundMessageInterceptionServiceTest {
 
         InboundMessageInterceptionService service = new InboundMessageInterceptionService(registry);
 
-        Message intercepted = service.intercept(mockContext(), new OriginalMessage("payload"));
+        Message intercepted = service.intercept(mockContext(), mock(MessageContext.class),
+                new OriginalMessage("payload"));
 
         assertThat(intercepted).isInstanceOf(ReplacedMessage.class);
         assertThat(((ReplacedMessage) intercepted).getValue()).isEqualTo("payload-replaced-enriched");
@@ -64,7 +66,8 @@ class InboundMessageInterceptionServiceTest {
         InboundMessageInterceptionService service = new InboundMessageInterceptionService(registry,
                 new NettyRuntimeMetricsRecorder(meterRegistry));
 
-        Message intercepted = service.intercept(mockContext(), new OriginalMessage("payload"));
+        Message intercepted = service.intercept(mockContext(), mock(MessageContext.class),
+                new OriginalMessage("payload"));
 
         assertThat(((OriginalMessage) intercepted).getValue()).isEqualTo("payload-ok");
         assertThat(invocations).containsExactly("continueFirst", "secondPass");
@@ -90,7 +93,8 @@ class InboundMessageInterceptionServiceTest {
 
         InboundMessageInterceptionService service = new InboundMessageInterceptionService(registry);
 
-        assertThatThrownBy(() -> service.intercept(mockContext(), new OriginalMessage("payload")))
+        assertThatThrownBy(
+                () -> service.intercept(mockContext(), mock(MessageContext.class), new OriginalMessage("payload")))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("block failure");
         assertThat(invocations).containsExactly("blockingFirst");
@@ -186,12 +190,12 @@ class InboundMessageInterceptionServiceTest {
         }
 
         @Override
-        public boolean supports(ChannelHandlerContext ctx, Message message) {
+        public boolean supports(MessageContext context, Message message) {
             return true;
         }
 
         @Override
-        public Message intercept(ChannelHandlerContext ctx, Message message) throws Exception {
+        public Message intercept(MessageContext context, Message message) throws Exception {
             invocations.add(name);
             return interceptFunction.apply(message);
         }

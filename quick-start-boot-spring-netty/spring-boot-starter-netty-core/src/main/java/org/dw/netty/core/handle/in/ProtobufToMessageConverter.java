@@ -9,7 +9,7 @@ import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.MdcUtils;
 import org.dw.netty.api.protocol.protobuf.MessageProto;
 import org.dw.netty.api.protocol.protobuf.generated.MessageEnvelopePayloadExtractor;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
 
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.SimpleChannelInboundHandler;
@@ -27,11 +27,11 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ProtobufToMessageConverter extends SimpleChannelInboundHandler<MessageProto.MessageEnvelope> {
 
-    private final ProtocolMessageMapperRegistry mappers;
+    private final ProtocolMessageMapperResolver mappers;
 
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
-    public ProtobufToMessageConverter(ProtocolMessageMapperRegistry mappers) {
+    public ProtobufToMessageConverter(ProtocolMessageMapperResolver mappers) {
         this(mappers, null);
     }
 
@@ -47,7 +47,7 @@ public class ProtobufToMessageConverter extends SimpleChannelInboundHandler<Mess
             log.warn(msg);
             throw new IllegalArgumentException(msg);
         }
-        Message msg = mappers.performExactlyOnce(ProtocolNames.PROTOBUF, payload.getClass().getSimpleName(), payload);
+        Message msg = mappers.mapExactlyOnce(ProtocolNames.PROTOBUF, payload.getClass().getSimpleName(), payload);
         if (nettyRuntimeMetricsRecorder != null) {
             nettyRuntimeMetricsRecorder.recordInboundDecodeDuration(ProtocolNames.PROTOBUF, resolveMessageType(msg),
                     System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);

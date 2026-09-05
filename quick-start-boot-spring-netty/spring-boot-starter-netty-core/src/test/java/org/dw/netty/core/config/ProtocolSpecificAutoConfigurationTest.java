@@ -31,10 +31,11 @@ import org.dw.netty.core.management.ConnectionAliasRegistry;
 import org.dw.netty.core.management.ConnectionMessagingService;
 import org.dw.netty.core.management.ConnectionRegistrationService;
 import org.dw.netty.core.message.MessageDispatchService;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistrar;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
 import org.dw.netty.core.protocol.ProtocolRuntimeContext;
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
+import org.dw.netty.api.protocol.ProtocolDefinition;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -77,11 +78,10 @@ class ProtocolSpecificAutoConfigurationTest {
             assertThat(context).doesNotHaveBean(HttpServerHandler.class);
             assertThat(context).doesNotHaveBean(HttpTraceIdExtractor.class);
             assertThat(context).doesNotHaveBean(ProtobufTraceIdExtractor.class);
-            assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
-            assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size()).isZero();
+            assertThat(context).hasSingleBean(ProtocolMessageMapperResolver.class);
+            assertThat(context.getBean(ProtocolMessageMapperResolver.class).size()).isZero();
             assertThat(context).doesNotHaveBean(ProtobufToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("string");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("string");
         });
     }
 
@@ -118,19 +118,18 @@ class ProtocolSpecificAutoConfigurationTest {
             assertThat(context).doesNotHaveBean(MessageToStringEncoder.class);
             assertThat(context).doesNotHaveBean(StringTraceIdExtractor.class);
             assertThat(context).doesNotHaveBean(HttpServerHandler.class);
-            assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
-            assertThat(context.getBean(ProtocolMessageMapperRegistry.class).size()).isZero();
+            assertThat(context).hasSingleBean(ProtocolMessageMapperResolver.class);
+            assertThat(context.getBean(ProtocolMessageMapperResolver.class).size()).isZero();
             assertThat(context).doesNotHaveBean(ProtobufToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("json");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("json");
 
             ProtocolDefinition definition = context.getBean("jsonProtocolDefinition", ProtocolDefinition.class);
             ProtocolRuntimeContext runtimeContext = new ProtocolRuntimeContext(null,
                     new MessageDispatchPreparationHandler(),
                     new MessageDispatcherHandler(Mockito.mock(MessageDispatchService.class)),
-                    new GlobalExceptionHandler(new ProtocolDefinitionRegistry()),
+                    new GlobalExceptionHandler(context.getBean(ActiveProtocolDefinition.class)),
                     new OutboundLoggingHandler(new NettyProperties()), new OutboundExceptionHandler(),
-                    Mockito.mock(OutboundWriteMetricsHandler.class), null, new ProtocolMessageMapperRegistry());
+                    Mockito.mock(OutboundWriteMetricsHandler.class), null, new ProtocolMessageMapperResolver());
             NioSocketChannel channel = new NioSocketChannel();
             try {
                 definition.configure(channel, runtimeContext);
@@ -169,10 +168,9 @@ class ProtocolSpecificAutoConfigurationTest {
             assertThat(context).doesNotHaveBean("httpProtocolDefinition");
             assertThat(context).doesNotHaveBean("binaryProtocolDefinition");
             assertThat(context).hasSingleBean(ProtobufTraceIdExtractor.class);
-            assertThat(context).hasSingleBean(ProtocolMessageMapperRegistry.class);
+            assertThat(context).hasSingleBean(ProtocolMessageMapperResolver.class);
             assertThat(context).hasSingleBean(ProtobufToMessageConverter.class);
-            assertThat(context.getBean(ProtocolDefinitionRegistry.class).getAvailableProtocols())
-                .containsExactly("protobuf");
+            assertThat(context.getBean(ActiveProtocolDefinition.class).protocolName()).isEqualTo("protobuf");
         });
     }
 
@@ -236,9 +234,9 @@ class ProtocolSpecificAutoConfigurationTest {
     private ProtocolRuntimeContext runtimeContext() {
         return new ProtocolRuntimeContext(null, new MessageDispatchPreparationHandler(),
                 new MessageDispatcherHandler(Mockito.mock(MessageDispatchService.class)),
-                new GlobalExceptionHandler(new ProtocolDefinitionRegistry()),
+                new GlobalExceptionHandler(Mockito.mock(ActiveProtocolDefinition.class)),
                 new OutboundLoggingHandler(new NettyProperties()), new OutboundExceptionHandler(),
-                Mockito.mock(OutboundWriteMetricsHandler.class), null, new ProtocolMessageMapperRegistry());
+                Mockito.mock(OutboundWriteMetricsHandler.class), null, new ProtocolMessageMapperResolver());
     }
 
     private int intField(Object target, String name) {
@@ -313,14 +311,9 @@ class ProtocolSpecificAutoConfigurationTest {
         }
 
         @Bean
-        ProtocolDefinitionRegistry protocolDefinitionRegistry() {
-            return new ProtocolDefinitionRegistry();
-        }
-
-        @Bean
-        ProtocolDefinitionRegistrar protocolDefinitionRegistrar(ProtocolDefinitionRegistry protocolDefinitionRegistry,
-                NettyProperties nettyProperties) {
-            return new ProtocolDefinitionRegistrar(protocolDefinitionRegistry, nettyProperties);
+        ActiveProtocolDefinition activeProtocolDefinition(NettyProperties properties,
+                List<ProtocolDefinition> definitions) {
+            return new ActiveProtocolDefinition(properties.getProtocol().getName(), definitions);
         }
 
     }

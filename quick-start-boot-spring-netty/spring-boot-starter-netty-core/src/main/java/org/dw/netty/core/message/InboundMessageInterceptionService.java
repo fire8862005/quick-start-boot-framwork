@@ -1,6 +1,7 @@
 package org.dw.netty.core.message;
 
 import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.dw.netty.api.message.Message;
 import org.dw.netty.common.support.MdcUtils;
@@ -34,7 +35,7 @@ public class InboundMessageInterceptionService {
     /**
      * 执行统一入站预处理链，并返回最终消息。
      */
-    public Message intercept(ChannelHandlerContext ctx, Message message) throws Exception {
+    public Message intercept(ChannelHandlerContext ctx, MessageContext context, Message message) throws Exception {
         if (message == null) {
             throw new IllegalArgumentException("message must not be null");
         }
@@ -47,12 +48,12 @@ public class InboundMessageInterceptionService {
             }
 
             try {
-                if (!interceptor.supports(ctx, current)) {
+                if (!interceptor.supports(context, current)) {
                     continue;
                 }
                 // 只有 supports 返回 true 的拦截器才真正执行，避免泛型匹配后还做无意义工作。
                 recordInboundInterceptor(ctx, interceptor, currentType);
-                Message next = interceptor.intercept(ctx, current);
+                Message next = interceptor.intercept(context, current);
                 if (next == null) {
                     throw new IllegalStateException("Inbound interceptor must not return null: " + interceptor.name());
                 }

@@ -41,7 +41,8 @@ public class MessageDispatchService {
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(resolveMessageType(message).getSimpleName());
 
             // 所有入站拦截器先执行，业务处理器永远只看到“拦截后的最终消息”。
-            Message interceptedMessage = inboundMessageInterceptionService.intercept(ctx, message);
+            NettyMessageContext messageContext = new NettyMessageContext(ctx);
+            Message interceptedMessage = inboundMessageInterceptionService.intercept(ctx, messageContext, message);
             Class<? extends Message> messageType = resolveMessageType(interceptedMessage);
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(interceptedMessage.getId());
             ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(messageType.getSimpleName());
@@ -55,7 +56,7 @@ public class MessageDispatchService {
             }
 
             long startNanos = System.nanoTime();
-            processor.handle(ctx, interceptedMessage);
+            processor.handle(messageContext, interceptedMessage);
             recordDispatchHandleDuration(ctx, messageType.getSimpleName(), startNanos);
             return true;
         }

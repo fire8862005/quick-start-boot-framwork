@@ -7,7 +7,7 @@ import org.dw.netty.api.constant.ChannelAttributes;
 import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.protocol.ProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
-import org.dw.netty.core.protocol.ProtocolDefinitionRegistry;
+import org.dw.netty.core.protocol.ActiveProtocolDefinition;
 import org.springframework.util.StringUtils;
 
 import io.netty.channel.ChannelHandler;
@@ -31,17 +31,17 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
 
     private final AtomicLong connectionCloseCount = new AtomicLong(0);
 
-    private final ProtocolDefinitionRegistry protocolDefinitionRegistry;
+    private final ActiveProtocolDefinition activeProtocol;
 
     private final NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder;
 
-    public GlobalExceptionHandler(ProtocolDefinitionRegistry protocolDefinitionRegistry) {
-        this(protocolDefinitionRegistry, null);
+    public GlobalExceptionHandler(ActiveProtocolDefinition activeProtocol) {
+        this(activeProtocol, null);
     }
 
-    public GlobalExceptionHandler(ProtocolDefinitionRegistry protocolDefinitionRegistry,
+    public GlobalExceptionHandler(ActiveProtocolDefinition activeProtocol,
             NettyRuntimeMetricsRecorder nettyRuntimeMetricsRecorder) {
-        this.protocolDefinitionRegistry = protocolDefinitionRegistry;
+        this.activeProtocol = activeProtocol;
         this.nettyRuntimeMetricsRecorder = nettyRuntimeMetricsRecorder;
     }
 
@@ -142,11 +142,7 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
 
             // 错误响应由当前协议定义自己构造，避免 HTTP、JSON、Protobuf 各写一套异常回包逻辑。
             String protocolName = resolveProtocolName(ctx);
-            ProtocolDefinition protocolDefinition = protocolDefinitionRegistry.getDefinition(protocolName);
-            if (protocolDefinition == null) {
-                log.warn("未找到协议定义，无法构造错误响应: protocol={}, exceptionId={}", protocolName, exceptionId);
-                return;
-            }
+            ProtocolDefinition protocolDefinition = activeProtocol.definition();
 
             ProtocolErrorContext errorContext = new ProtocolErrorContext(protocolName, errorCode, errorMessage,
                     exceptionId, requestId, requestType, cause);

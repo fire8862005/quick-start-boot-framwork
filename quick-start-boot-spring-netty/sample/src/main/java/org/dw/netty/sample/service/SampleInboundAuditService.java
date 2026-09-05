@@ -6,11 +6,10 @@ import java.util.Deque;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedDeque;
 
-import org.dw.netty.api.context.NettyConnectionContext;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.message.Message;
 import org.springframework.stereotype.Service;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -29,13 +28,13 @@ public class SampleInboundAuditService {
     /**
      * 记录一条统一入站审计信息。
      */
-    public void record(ChannelHandlerContext ctx, Message message) {
+    public void record(MessageContext context, Message message) {
         if (message == null) {
             return;
         }
 
-        AuditEntry entry = new AuditEntry(message.getId(), resolveMessageType(message),
-                NettyConnectionContext.currentConnectionId(ctx), Instant.now().toEpochMilli());
+        AuditEntry entry = new AuditEntry(message.getId(), resolveMessageType(message), context.connectionId(),
+                Instant.now().toEpochMilli());
 
         auditEntries.addFirst(entry);
         trimIfNecessary();

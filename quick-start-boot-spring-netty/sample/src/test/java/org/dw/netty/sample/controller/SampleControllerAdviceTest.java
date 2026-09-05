@@ -1,11 +1,14 @@
 package org.dw.netty.sample.controller;
 
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import org.dw.netty.sample.service.SampleCommandService;
 import org.dw.netty.sample.service.SampleQueryService;
@@ -17,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 @ExtendWith(MockitoExtension.class)
@@ -68,14 +72,18 @@ class SampleControllerAdviceTest {
     @Test
     void shouldReturnBadRequestWhenDirectMessageTargetOffline() throws Exception {
         when(sampleCommandService.sendDirectMessage("dw", "dw1", "hello"))
-                .thenThrow(new SampleRequestException(Map.of(
+                .thenReturn(CompletableFuture.failedFuture(new SampleRequestException(Map.of(
                         "error", "目标用户不在线",
                         "targetUser", "dw1",
-                        "timestamp", 1L)));
+                        "timestamp", 1L))));
 
-        mockMvc.perform(post("/api/send/dw1")
+        MvcResult asyncResult = mockMvc.perform(post("/api/send/dw1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"dw\",\"content\":\"hello\"}"))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        mockMvc.perform(asyncDispatch(asyncResult))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("目标用户不在线"))
                 .andExpect(jsonPath("$.targetUser").value("dw1"));

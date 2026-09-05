@@ -6,7 +6,7 @@ import org.dw.netty.sample.service.SampleChatApplicationService;
 import org.dw.netty.sample.service.SampleReplyDispatchService;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,9 +25,15 @@ public class ChatMessageProcessor extends AbstractCommandProcessor<ChatMessage> 
     private final SampleReplyDispatchService sampleReplyDispatchService;
 
     @Override
-    protected void doHandle(ChannelHandlerContext ctx, ChatMessage message) {
+    protected void doHandle(MessageContext context, ChatMessage message) {
         // 处理器本身不拼业务响应，只负责把命令交给应用服务再按计划分发结果。
-        sampleReplyDispatchService.dispatch(ctx, sampleChatApplicationService.handleInboundMessage(message));
+        sampleChatApplicationService.handleInboundMessage(message)
+            .thenCompose(replyPlan -> sampleReplyDispatchService.dispatch(context, replyPlan))
+            .whenComplete((result, throwable) -> {
+                if (throwable != null) {
+                    log.error("示例聊天响应异步投递失败: connectionId={}", context.connectionId(), throwable);
+                }
+            });
     }
 
 }

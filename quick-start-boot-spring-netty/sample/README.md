@@ -19,6 +19,12 @@
 - **统一入站预处理示例**：基于 `InboundMessageInterceptor` 的统一审计示例
 - **Protobuf payload 提取器示例**：基于 `@GenerateProtobufPayloadExtractor` 的业务侧编译期生成示例
 
+业务处理器统一接收 `MessageContext`，可通过 `context.connectionId()`、`context.protocolName()` 获取稳定上下文，
+通过 `context.reply(message)` 回复当前连接。按连接、别名或广播发送统一使用 `NettyMessageService`，其异步结果会区分成功、目标不存在、出站拦截拒绝和真实写入失败。
+
+自定义协议仍可直接操作 Netty pipeline；需要把协议对象映射为业务 `Message` 时，在协议定义中调用
+`context.addMessageMapping(pipeline, handlerName, mapperKey)`，并声明对应 `ProtocolMessageMapper` Bean。
+
 ## 1. 运行矩阵
 
 | 场景 | 启动方式 | Netty 端口 | 说明 |
@@ -100,6 +106,9 @@ curl -X POST http://localhost:8090/api/broadcast \
 - `login / send / broadcast` 用来触发示例业务动作
 - `connections / user/{username}` 用来查看连接和会话是否符合预期
 - `health / test` 用来确认 Sample 和 starter 是否已经正常启动
+
+`POST /login/{username}` 只登记模拟业务会话，不会创建 Socket 连接或绑定连接别名。因此它不能让
+`POST /send/{targetUser}` 获得可投递目标；验证私聊成功时，应使用 Netty 客户端完成真实登录。
 
 ## 3. 自定义协议示例
 

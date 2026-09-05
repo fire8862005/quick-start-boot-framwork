@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 import org.dw.netty.sample.service.SampleCommandService;
 import org.dw.netty.sample.service.SampleQueryService;
@@ -30,10 +31,13 @@ class SampleControllerTest {
     @Test
     void shouldUsePathVariableAsTargetUserAndRequestUsernameAsSender() {
         Map<String, Object> serviceResponse = Map.of("success", true, "sender", "dw", "targetUser", "dw1");
-        when(sampleCommandService.sendDirectMessage("dw", "dw1", "콱봤")).thenReturn(serviceResponse);
+        when(sampleCommandService.sendDirectMessage("dw", "dw1", "콱봤"))
+            .thenReturn(CompletableFuture.completedFuture(serviceResponse));
 
-        ResponseEntity<Map<String, Object>> response = sampleController.sendMessage("dw1",
-                Map.of("username", "dw", "content", "콱봤"));
+        ResponseEntity<Map<String, Object>> response = sampleController
+            .sendMessage("dw1", Map.of("username", "dw", "content", "콱봤"))
+            .toCompletableFuture()
+            .join();
 
         verify(sampleCommandService).sendDirectMessage("dw", "dw1", "콱봤");
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();
@@ -44,9 +48,9 @@ class SampleControllerTest {
     @Test
     void shouldDelegateMockLoginToCommandService() {
         Map<String, Object> serviceResponse = Map.of("username", "dw1", "password", "456");
-        when(sampleCommandService.mockLogin("dw1")).thenReturn(serviceResponse);
+        when(sampleCommandService.mockLogin("dw1")).thenReturn(CompletableFuture.completedFuture(serviceResponse));
 
-        ResponseEntity<Map<String, Object>> response = sampleController.login("dw1");
+        ResponseEntity<Map<String, Object>> response = sampleController.login("dw1").toCompletableFuture().join();
 
         verify(sampleCommandService).mockLogin("dw1");
         assertThat(response.getStatusCode().is2xxSuccessful()).isTrue();

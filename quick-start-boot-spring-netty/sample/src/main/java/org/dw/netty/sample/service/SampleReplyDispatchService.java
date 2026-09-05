@@ -1,8 +1,12 @@
 package org.dw.netty.sample.service;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+
 import org.springframework.stereotype.Service;
 
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
+import org.dw.netty.api.message.SendResult;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,25 +25,23 @@ public class SampleReplyDispatchService {
     /**
      * 按投递方案分发响应。
      */
-    public void dispatch(ChannelHandlerContext ctx, SampleReplyPlan replyPlan) {
+    public CompletionStage<SendResult> dispatch(MessageContext context, SampleReplyPlan replyPlan) {
         if (replyPlan == null || replyPlan.getResponseMessage() == null) {
             log.debug("示例响应分发跳过：未生成可投递响应");
-            return;
+            return CompletableFuture.completedFuture(null);
         }
 
         if (replyPlan.getRouteType() == SampleReplyPlan.RouteType.USERNAME_ALIAS && hasText(replyPlan.getTarget())) {
             // 通过用户名别名投递，适合“面向用户”的业务场景。
-            sampleSessionService.sendMessageToUser(replyPlan.getTarget(), replyPlan.getResponseMessage());
-            return;
+            return sampleSessionService.sendMessageToUser(replyPlan.getTarget(), replyPlan.getResponseMessage());
         }
         if (replyPlan.getRouteType() == SampleReplyPlan.RouteType.CLIENT_ID_ALIAS && hasText(replyPlan.getTarget())) {
             // 通过客户端别名投递，适合“一个用户多端”的更细粒度场景。
-            sampleSessionService.sendMessageToClient(replyPlan.getTarget(), replyPlan.getResponseMessage());
-            return;
+            return sampleSessionService.sendMessageToClient(replyPlan.getTarget(), replyPlan.getResponseMessage());
         }
 
         // 没有显式目标时，默认回当前连接，适合 request-response 场景。
-        ctx.writeAndFlush(replyPlan.getResponseMessage());
+        return context.reply(replyPlan.getResponseMessage());
     }
 
     private boolean hasText(String value) {

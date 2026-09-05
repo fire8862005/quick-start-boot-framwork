@@ -1,6 +1,7 @@
 package org.dw.netty.sample.controller;
 
 import java.util.Map;
+import java.util.concurrent.CompletionStage;
 
 import org.dw.netty.sample.service.SampleCommandService;
 import org.dw.netty.sample.service.SampleQueryService;
@@ -48,21 +49,22 @@ public class SampleController {
      * 发送消息给指定用户。
      */
     @PostMapping("/send/{targetUser}")
-    public ResponseEntity<Map<String, Object>> sendMessage(@PathVariable String targetUser,
+    public CompletionStage<ResponseEntity<Map<String, Object>>> sendMessage(@PathVariable String targetUser,
             @RequestBody Map<String, Object> request) {
         // Sample 容忍 username / sender 两种字段名，方便手工 curl 或脚本快速调试。
         String sender = firstNonBlank((String) request.get("username"), (String) request.get("sender"));
-        return ResponseEntity
-            .ok(sampleCommandService.sendDirectMessage(sender, targetUser, (String) request.get("content")));
+        return sampleCommandService.sendDirectMessage(sender, targetUser, (String) request.get("content"))
+            .thenApply(ResponseEntity::ok);
     }
 
     /**
      * 广播消息。
      */
     @PostMapping("/broadcast")
-    public ResponseEntity<Map<String, Object>> broadcastMessage(@RequestBody Map<String, Object> request) {
-        return ResponseEntity.ok(sampleCommandService.broadcastMessage((String) request.get("username"),
-                (String) request.get("content")));
+    public CompletionStage<ResponseEntity<Map<String, Object>>> broadcastMessage(
+            @RequestBody Map<String, Object> request) {
+        return sampleCommandService.broadcastMessage((String) request.get("username"), (String) request.get("content"))
+            .thenApply(ResponseEntity::ok);
     }
 
     /**
@@ -81,8 +83,8 @@ public class SampleController {
      * 强制用户下线。
      */
     @PostMapping("/user/{username}/logout")
-    public ResponseEntity<Map<String, Object>> forceLogout(@PathVariable String username) {
-        return ResponseEntity.ok(sampleCommandService.forceLogout(username));
+    public CompletionStage<ResponseEntity<Map<String, Object>>> forceLogout(@PathVariable String username) {
+        return sampleCommandService.forceLogout(username).thenApply(ResponseEntity::ok);
     }
 
     /**
@@ -97,10 +99,10 @@ public class SampleController {
      * 模拟登录消息发送（测试接口）。
      */
     @PostMapping("/login/{username}")
-    public ResponseEntity<Map<String, Object>> login(@PathVariable String username) {
+    public CompletionStage<ResponseEntity<Map<String, Object>>> login(@PathVariable String username) {
         // 这里不是直接调用 Sample 登录服务，而是走“模拟发送登录消息”的方式，
         // 目的是让 HTTP 侧也能触发与 Netty 客户端相同的业务链路。
-        return ResponseEntity.ok(sampleCommandService.mockLogin(username));
+        return sampleCommandService.mockLogin(username).thenApply(ResponseEntity::ok);
     }
 
     private String firstNonBlank(String first, String second) {

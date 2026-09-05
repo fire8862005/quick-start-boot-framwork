@@ -7,7 +7,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 
 /**
  * benchmark 消息处理器配置。
@@ -22,7 +22,7 @@ public class BenchmarkProcessorConfiguration {
     AbstractCommandProcessor<JsonBenchmarkCommandMessage> jsonBenchmarkCommandProcessor() {
         return new AbstractCommandProcessor<>() {
             @Override
-            protected void doHandle(ChannelHandlerContext ctx, JsonBenchmarkCommandMessage message) {
+            protected void doHandle(MessageContext context, JsonBenchmarkCommandMessage message) {
             }
         };
     }
@@ -32,7 +32,7 @@ public class BenchmarkProcessorConfiguration {
     AbstractRequestProcessor<JsonBenchmarkRequestMessage, BenchmarkAckMessage> jsonBenchmarkRequestProcessor() {
         return new AbstractRequestProcessor<>() {
             @Override
-            protected BenchmarkAckMessage doProcessRequest(ChannelHandlerContext ctx,
+            protected BenchmarkAckMessage doProcessRequest(MessageContext context,
                     JsonBenchmarkRequestMessage request) {
                 BenchmarkAckMessage response = new BenchmarkAckMessage();
                 response.setRequestId(request.getId());
@@ -47,7 +47,7 @@ public class BenchmarkProcessorConfiguration {
     AbstractCommandProcessor<StringMessage> stringBenchmarkCommandProcessor() {
         return new AbstractCommandProcessor<>() {
             @Override
-            protected void doHandle(ChannelHandlerContext ctx, StringMessage message) {
+            protected void doHandle(MessageContext context, StringMessage message) {
             }
 
             @Override
@@ -62,7 +62,7 @@ public class BenchmarkProcessorConfiguration {
     AbstractRequestProcessor<StringMessage, BenchmarkAckMessage> stringBenchmarkRequestProcessor() {
         return new AbstractRequestProcessor<>() {
             @Override
-            protected BenchmarkAckMessage doProcessRequest(ChannelHandlerContext ctx, StringMessage request) {
+            protected BenchmarkAckMessage doProcessRequest(MessageContext context, StringMessage request) {
                 BenchmarkAckMessage response = new BenchmarkAckMessage();
                 response.setRequestId(request.getId());
                 response.setPayloadSize(request.getContent() == null ? 0 : request.getContent().length());

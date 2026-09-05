@@ -1,12 +1,10 @@
 package org.dw.netty.api.message;
 
 import java.util.List;
-import java.util.Map;
-
-import io.netty.channel.Channel;
+import java.util.concurrent.CompletionStage;
 
 /**
- * Netty消息服务接口，提供消息发送、连接管理与别名绑定功能。
+ * Netty 消息投递 interface，提供按连接、别名和广播方式发送消息的统一结果语义。
  *
  * @author praying
  * @date 2024/3/18 23:00
@@ -20,15 +18,6 @@ public interface NettyMessageService {
      * @param channel 通道对象
      * @return 是否注册成功
      */
-    boolean registerConnection(String connectionId, Channel channel);
-
-    /**
-     * 注销连接。
-     * @param connectionId 真实连接ID
-     * @return 是否注销成功
-     */
-    boolean unregisterConnection(String connectionId);
-
     /**
      * 绑定业务别名到真实连接ID。
      * @param aliasNamespace 别名命名空间
@@ -51,7 +40,7 @@ public interface NettyMessageService {
      * @param connectionId 真实连接ID
      * @param message 消息对象
      */
-    void sendMessage(String connectionId, Message message);
+    CompletionStage<SendResult> send(String connectionId, Message message);
 
     /**
      * 按业务别名发送消息。
@@ -59,20 +48,20 @@ public interface NettyMessageService {
      * @param alias 别名值
      * @param message 消息对象
      */
-    void sendMessageByAlias(String aliasNamespace, String alias, Message message);
+    CompletionStage<SendResult> sendByAlias(String aliasNamespace, String alias, Message message);
 
     /**
      * 广播消息给所有客户端。
      * @param message 消息对象
      */
-    void broadcastMessage(Message message);
+    CompletionStage<BroadcastResult> broadcast(Message message);
 
     /**
      * 向多个指定真实连接发送消息。
      * @param connectionIds 真实连接ID列表
      * @param message 消息对象
      */
-    void sendMessageToMultipleByIds(List<String> connectionIds, Message message);
+    CompletionStage<BatchSendResult> sendToMultiple(List<String> connectionIds, Message message);
 
     /**
      * 获取当前活动连接数。
@@ -90,6 +79,6 @@ public interface NettyMessageService {
      * 获取连接统计信息。
      * @return 统计信息
      */
-    Map<String, Object> getConnectionStatistics();
+    ConnectionStatistics getConnectionStatistics();
 
 }

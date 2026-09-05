@@ -5,7 +5,7 @@ import org.dw.netty.sample.message.HeartbeatMessage;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -26,7 +26,7 @@ public class SampleProtobufHeartbeatInterceptor implements InboundMessageInterce
     }
 
     @Override
-    public HeartbeatMessage intercept(ChannelHandlerContext ctx, HeartbeatMessage message) {
+    public HeartbeatMessage intercept(MessageContext context, HeartbeatMessage message) {
         sampleProtobufProtocolRecorder.record(message);
         return message;
     }

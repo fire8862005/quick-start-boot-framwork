@@ -1,8 +1,7 @@
 package org.dw.netty.api.processor;
 
 import org.dw.netty.api.message.Message;
-
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 
 /**
  * 请求/响应型消息处理器公开接口。
@@ -15,13 +14,13 @@ public interface RequestProcessor<T_REQ extends Message, R_RES extends Message> 
     /**
      * 处理请求并返回响应；返回 {@code null} 时不自动写回。
      */
-    R_RES processRequest(ChannelHandlerContext ctx, T_REQ request);
+    R_RES processRequest(MessageContext context, T_REQ request);
 
     @Override
-    default void handle(ChannelHandlerContext ctx, T_REQ message) {
-        R_RES response = processRequest(ctx, message);
+    default void handle(MessageContext context, T_REQ message) {
+        R_RES response = processRequest(context, message);
         if (response != null) {
-            ctx.channel().writeAndFlush(response);
+            context.reply(response);
         }
     }
 

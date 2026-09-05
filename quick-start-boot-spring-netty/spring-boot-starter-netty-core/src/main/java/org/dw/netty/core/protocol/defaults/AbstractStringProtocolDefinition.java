@@ -4,7 +4,7 @@ import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.protocol.AbstractProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolErrorResponseSupport;
-import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolDispatchMode;
 
 /**
  * 默认 `string` 协议覆盖基类。
@@ -14,7 +14,7 @@ import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
 public abstract class AbstractStringProtocolDefinition extends AbstractProtocolDefinition {
 
     protected AbstractStringProtocolDefinition() {
-        super(ProtocolNames.STRING, ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true);
+        super(ProtocolNames.STRING, ProtocolDispatchMode.BUSINESS_MESSAGE);
     }
 
     @Override

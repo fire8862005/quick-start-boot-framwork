@@ -4,8 +4,7 @@ import java.nio.charset.StandardCharsets;
 
 import org.dw.netty.api.protocol.AbstractProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
-import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
-import org.dw.netty.api.protocol.ProtocolMessageMappingHandler;
+import org.dw.netty.api.protocol.ProtocolDispatchMode;
 import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -43,7 +42,7 @@ public class SampleCustomProtocolConfiguration {
      */
     @Bean(name = "sampleCustomProtocolDefinition")
     public org.dw.netty.api.protocol.ProtocolDefinition sampleCustomProtocolDefinition() {
-        return new AbstractProtocolDefinition(CUSTOM_PROTOCOL, ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true) {
+        return new AbstractProtocolDefinition(CUSTOM_PROTOCOL, ProtocolDispatchMode.BUSINESS_MESSAGE) {
             @Override
             protected void addProtocolSpecificInboundHandlers(ChannelPipeline pipeline,
                     ProtocolRuntimeContext context) {
@@ -52,8 +51,7 @@ public class SampleCustomProtocolConfiguration {
                 addHandler(pipeline, "customFrameDecoder",
                         new DelimiterBasedFrameDecoder(8192, Delimiters.lineDelimiter()));
                 addHandler(pipeline, "customStringDecoder", new StringDecoder(StandardCharsets.UTF_8));
-                addHandler(pipeline, "customMessageMappingHandler",
-                        new ProtocolMessageMappingHandler(CUSTOM_PROTOCOL, CUSTOM_LINE_MAPPER_KEY, context));
+                context.addMessageMapping(pipeline, "customMessageMappingHandler", CUSTOM_LINE_MAPPER_KEY);
             }
 
             @Override

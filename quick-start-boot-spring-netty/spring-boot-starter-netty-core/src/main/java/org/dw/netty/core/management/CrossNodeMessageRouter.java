@@ -1,8 +1,10 @@
 package org.dw.netty.core.management;
 
 import java.util.List;
+import java.util.concurrent.CompletionStage;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.SendResult;
 
 /**
  * 跨节点消息路由器。
@@ -18,7 +20,7 @@ public interface CrossNodeMessageRouter {
      * @param message 消息体
      * @return 是否投递成功
      */
-    boolean sendToRemote(String connectionId, String targetNodeId, Message message);
+    CompletionStage<SendResult> sendToRemote(String connectionId, String targetNodeId, Message message);
 
     /**
      * 向多个远端节点广播消息。
@@ -26,6 +28,6 @@ public interface CrossNodeMessageRouter {
      * @param message 消息体
      * @return 预计投递的节点数或实际投递成功数
      */
-    int broadcastToRemote(List<String> targetNodeIds, Message message);
+    CompletionStage<List<SendResult>> broadcastToRemote(List<String> targetNodeIds, Message message);
 
 }

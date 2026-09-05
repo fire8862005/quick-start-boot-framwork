@@ -5,7 +5,7 @@ import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -23,7 +23,7 @@ public class SampleStringMessageProcessor extends AbstractCommandProcessor<Strin
     private final SampleStringProtocolRecorder sampleStringProtocolRecorder;
 
     @Override
-    protected void doHandle(ChannelHandlerContext ctx, StringMessage message) {
+    protected void doHandle(MessageContext context, StringMessage message) {
         sampleStringProtocolRecorder.record(message);
         log.info("收到 string 协议业务消息: content={}", message.getContent());
     }

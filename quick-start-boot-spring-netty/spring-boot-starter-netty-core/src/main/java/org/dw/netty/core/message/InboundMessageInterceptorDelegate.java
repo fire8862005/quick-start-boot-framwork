@@ -1,10 +1,9 @@
 package org.dw.netty.core.message;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.inbound.InboundInterceptorFailurePolicy;
 import org.springframework.core.Ordered;
-
-import io.netty.channel.ChannelHandlerContext;
 
 /**
  * 入站统一预处理内部代理接口。
@@ -26,12 +25,12 @@ public interface InboundMessageInterceptorDelegate extends Ordered {
     /**
      * 判断当前消息是否需要执行该钩子。
      */
-    boolean supports(ChannelHandlerContext ctx, Message message) throws Exception;
+    boolean supports(MessageContext context, Message message) throws Exception;
 
     /**
      * 执行统一入站预处理。
      */
-    Message intercept(ChannelHandlerContext ctx, Message message) throws Exception;
+    Message intercept(MessageContext context, Message message) throws Exception;
 
     /**
      * 当前钩子失败后的处理策略。

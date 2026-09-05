@@ -4,7 +4,7 @@ import org.dw.netty.api.constant.ProtocolNames;
 import org.dw.netty.api.protocol.AbstractProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
 import org.dw.netty.core.protocol.ProtocolErrorResponseSupport;
-import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolDispatchMode;
 
 /**
  * 默认 `http` 协议覆盖基类。
@@ -14,7 +14,7 @@ import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
 public abstract class AbstractHttpProtocolDefinition extends AbstractProtocolDefinition {
 
     protected AbstractHttpProtocolDefinition() {
-        super(ProtocolNames.HTTP, ProtocolMessageExchangePattern.NATIVE, false);
+        super(ProtocolNames.HTTP, ProtocolDispatchMode.NATIVE);
     }
 
     @Override

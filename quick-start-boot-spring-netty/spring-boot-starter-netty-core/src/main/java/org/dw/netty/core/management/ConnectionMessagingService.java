@@ -1,9 +1,13 @@
 package org.dw.netty.core.management;
 
 import java.util.List;
-import java.util.Map;
+import java.util.concurrent.CompletionStage;
 
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.BatchSendResult;
+import org.dw.netty.api.message.BroadcastResult;
+import org.dw.netty.api.message.ConnectionStatistics;
+import org.dw.netty.api.message.SendResult;
 
 /**
  * 连接消息服务。
@@ -18,23 +22,23 @@ public interface ConnectionMessagingService {
      * 向指定连接发送消息。
      * @param connectionId 连接ID
      * @param message 消息体
-     * @return 是否发送成功
+     * @return 真实写入或跨节点投递完成后的结果
      */
-    boolean sendMessage(String connectionId, Message message);
+    CompletionStage<SendResult> send(String connectionId, Message message);
 
     /**
      * 批量向多个连接发送消息。
      * @param connectionIds 目标连接ID列表
      * @param message 消息体
      */
-    void sendToMultipleByIds(List<String> connectionIds, Message message);
+    CompletionStage<BatchSendResult> sendToMultiple(List<String> connectionIds, Message message);
 
     /**
      * 广播消息。
      * @param message 消息体
-     * @return 发送成功的本地连接数与远端节点投递数之和
+     * @return 本地连接与远端节点的尝试数、成功数和失败明细
      */
-    int broadcast(Message message);
+    CompletionStage<BroadcastResult> broadcast(Message message);
 
     /**
      * 获取全量连接ID。
@@ -52,6 +56,6 @@ public interface ConnectionMessagingService {
      * 获取连接统计信息。
      * @return 统计信息
      */
-    Map<String, Object> getConnectionStatistics();
+    ConnectionStatistics getConnectionStatistics();
 
 }

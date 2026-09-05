@@ -1,9 +1,8 @@
 package org.dw.netty.api.processor;
 
-import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.message.Message;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.extern.slf4j.Slf4j;
 import quick.start.boot.core.utils.ClassUtil;
 
@@ -22,29 +21,21 @@ public abstract class AbstractRequestProcessor<T_REQ extends Message, R_RES exte
     }
 
     @Override
-    public R_RES processRequest(ChannelHandlerContext ctx, T_REQ request) {
-        try {
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(request.getId());
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(request.getMessageType().getSimpleName());
-            log.debug("开始处理请求 {} - {}", request.getMessageType().getSimpleName(), request.getId());
-            beforeProcess(ctx, request);
-            R_RES response = doProcessRequest(ctx, request);
-            afterProcess(ctx, request, response);
-            log.debug("请求处理完成: {} - {}", request.getMessageType().getSimpleName(), request.getId());
-            return response;
-        }
-        finally {
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).set(null);
-            ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set(null);
-        }
+    public R_RES processRequest(MessageContext context, T_REQ request) {
+        log.debug("开始处理请求 {} - {}", request.getMessageType().getSimpleName(), request.getId());
+        beforeProcess(context, request);
+        R_RES response = doProcessRequest(context, request);
+        afterProcess(context, request, response);
+        log.debug("请求处理完成: {} - {}", request.getMessageType().getSimpleName(), request.getId());
+        return response;
     }
 
-    protected void beforeProcess(ChannelHandlerContext ctx, T_REQ request) {
+    protected void beforeProcess(MessageContext context, T_REQ request) {
     }
 
-    protected abstract R_RES doProcessRequest(ChannelHandlerContext ctx, T_REQ request);
+    protected abstract R_RES doProcessRequest(MessageContext context, T_REQ request);
 
-    protected void afterProcess(ChannelHandlerContext ctx, T_REQ request, R_RES response) {
+    protected void afterProcess(MessageContext context, T_REQ request, R_RES response) {
     }
 
 }

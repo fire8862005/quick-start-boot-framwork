@@ -7,8 +7,15 @@ import java.util.List;
 import java.util.Map;
 
 import org.dw.netty.api.constant.ChannelAttributes;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.message.Message;
+import org.dw.netty.api.message.SendResult;
+import org.dw.netty.api.message.SendRoute;
+import org.dw.netty.api.message.SendStatus;
+import org.dw.netty.api.message.SendTargetType;
 import org.dw.netty.api.outbound.OutboundMessageInterceptor;
+import org.dw.netty.core.message.NettyMessageContext;
+import org.dw.netty.core.message.SendResultPromise;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import io.netty.channel.ChannelHandler;
@@ -84,27 +91,39 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
                 return;
             }
             // 执行拦截处理
-            Message processedMessage = interceptMessage(ctx, message, connectionId);
+            MessageContext messageContext = new NettyMessageContext(ctx);
+            Message processedMessage = interceptMessage(messageContext, message, connectionId);
 
             // 如果返回null，表示消息被拦截，不继续传递
             if (processedMessage == null) {
-                // 完成Promise，表示消息已处理（但不发送）
-                promise.setSuccess();
+                SendResult rejectedResult = SendResult.failed(connectionId, SendTargetType.CONNECTION, SendRoute.LOCAL,
+                        SendStatus.REJECTED, "rejected by outbound interceptor");
+                // 拒绝也是一次完整的发送结果，后置钩子必须能够观察到，而不是误报为写入成功。
+                if (promise instanceof SendResultPromise resultPromise) {
+                    resultPromise.reject(rejectedResult.failureMessage());
+                }
+                else {
+                    promise.setSuccess();
+                }
+                invokeAfterSend(messageContext, message, rejectedResult, connectionId);
                 log.debug("消息被拦截: [连接={}, 类型={}]", connectionId, message.getMessageType().getSimpleName());
                 return;
             }
             // 添加监听器以处理消息发送后的回调
             promise.addListener(future -> {
-                boolean success = future.isSuccess();
-                // 调用所有适用拦截器的postProcess方法
-                invokePostProcess(ctx, message, success, connectionId);
+                SendResult result = future.isSuccess()
+                        ? SendResult.succeeded(connectionId, SendTargetType.CONNECTION, SendRoute.LOCAL)
+                        : SendResult.failed(connectionId, SendTargetType.CONNECTION, SendRoute.LOCAL, SendStatus.FAILED,
+                                future.cause() == null ? "unknown write failure" : future.cause().getMessage());
+                invokeAfterSend(messageContext, message, result, connectionId);
             });
             // 继续处理
             ctx.write(processedMessage, promise);
         }
         catch (Exception e) {
-            // 记录异常并传递给下一个处理器
+            // 异常必须同时结束 promise，避免上层等待发送结果时永久悬挂。
             log.error("消息拦截器异常: [连接={}], 异常: {}", connectionId, e.getMessage(), e);
+            promise.tryFailure(e);
             ctx.fireExceptionCaught(e);
         }
     }
@@ -113,19 +132,19 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
      * 消息拦截处理
      * <p>
      * 在这里实现消息拦截和修改的逻辑
-     * @param ctx 通道处理上下文
+     * @param context 业务消息上下文
      * @param message 原始消息
      * @param connectionId 连接ID
      * @return 处理后的消息，如果返回null则表示消息被拦截不继续传递
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    protected Message interceptMessage(ChannelHandlerContext ctx, Message message, String connectionId) {
+    protected Message interceptMessage(MessageContext context, Message message, String connectionId) {
         Class<?> messageClass = message.getMessageType();
         List<OutboundMessageInterceptor<?>> sortedInterceptors = getSortedInterceptors(messageClass);
-        // 执行所有拦截器的preProcess方法
+        // 执行所有拦截器的 beforeSend 方法。
         for (OutboundMessageInterceptor interceptor : sortedInterceptors) {
             try {
-                boolean shouldContinue = interceptor.preProcess(ctx, message);
+                boolean shouldContinue = interceptor.beforeSend(context, message);
                 if (!shouldContinue) {
                     log.debug("消息被拦截器{}拦截: [连接={}, 类型={}]", interceptor.getClass().getSimpleName(), connectionId,
                             message.getMessageType().getSimpleName());
@@ -144,19 +163,19 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
     }
 
     /**
-     * 调用所有适用拦截器的postProcess方法
-     * @param ctx 通道处理上下文
+     * 调用所有适用拦截器的 afterSend 方法。
+     * @param context 业务消息上下文
      * @param message 消息对象
-     * @param success 是否成功
+     * @param result 投递结果
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
-    private void invokePostProcess(ChannelHandlerContext ctx, Message message, boolean success, String connectionId) {
+    private void invokeAfterSend(MessageContext context, Message message, SendResult result, String connectionId) {
         Class<?> messageClass = message.getMessageType();
         List<OutboundMessageInterceptor<?>> sortedInterceptors = getSortedInterceptors(messageClass);
-        // 执行所有拦截器的postProcess方法
+        // 执行所有拦截器的 afterSend 方法。
         for (OutboundMessageInterceptor interceptor : sortedInterceptors) {
             try {
-                interceptor.postProcess(ctx, message, success);
+                interceptor.afterSend(context, message, result);
             }
             catch (Exception e) {
                 log.error("拦截器{}后置处理异常: [连接={}], 异常: {}", interceptor.getClass().getSimpleName(), connectionId,

@@ -35,13 +35,16 @@
   - `ProtocolMetadata`
 - **统一消息映射**
   - `ProtocolMessageMapper`
-  - `ProtocolMessageMapperRegistry`
+  - `ProtocolRuntimeContext.addMessageMapping(...)`
 - **统一消息处理**
+  - `MessageContext`
   - `InboundMessageInterceptor`
   - `AbstractCommandProcessor`
   - `AbstractRequestProcessor`
   - `MessageProcessor`
 - **连接基础设施**
+  - `NettyMessageService`
+  - `SendResult` / `BatchSendResult` / `BroadcastResult`
   - `ConnectionDirectory`
   - `ConnectionAliasRegistry`
   - `ConnectionRegistrationService`
@@ -61,7 +64,6 @@
 - `spring-boot-starter-netty-common`：通用配置、编解码、条件装配
 - `spring-boot-starter-netty-core`：协议运行时、连接管理、消息分发
 - `spring-boot-starter-netty-actuator`：健康检查与指标扩展
-- `spring-boot-starter-netty-client`：客户端相关支持
 - `sample`：独立示例业务工程
 
 ### 4.1 Jackson 统一封装边界
@@ -126,7 +128,7 @@ public class PingMessage extends AbstractMessage {
 ### 5.4 定义处理器
 
 ```java
-import io.netty.channel.ChannelHandlerContext;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.processor.AbstractCommandProcessor;
 import org.springframework.stereotype.Component;
 
@@ -134,11 +136,14 @@ import org.springframework.stereotype.Component;
 public class PingProcessor extends AbstractCommandProcessor<PingMessage> {
 
     @Override
-    protected void doHandle(ChannelHandlerContext ctx, PingMessage message) {
+    protected void doHandle(MessageContext context, PingMessage message) {
         System.out.println("收到 ping: " + message.getContent());
     }
 }
 ```
+
+处理器、入站拦截器和出站拦截器只面对 `MessageContext`，不直接依赖 Netty `Channel`。
+需要回复当前连接时调用 `context.reply(message)`，返回的 `CompletionStage<SendResult>` 会在真实写入完成、失败或被拦截后结束。
 
 ### 5.5 启动应用
 
@@ -197,13 +202,13 @@ netty:
 import io.netty.channel.ChannelPipeline;
 import org.dw.netty.api.protocol.AbstractProtocolDefinition;
 import org.dw.netty.api.protocol.ProtocolErrorContext;
-import org.dw.netty.api.protocol.ProtocolMessageExchangePattern;
+import org.dw.netty.api.protocol.ProtocolDispatchMode;
 import org.dw.netty.api.protocol.ProtocolRuntimeContext;
 
 public class CustomProtocolDefinition extends AbstractProtocolDefinition {
 
     public CustomProtocolDefinition() {
-        super("custom", ProtocolMessageExchangePattern.BUSINESS_MESSAGE, true);
+        super("custom", ProtocolDispatchMode.BUSINESS_MESSAGE);
     }
 
     @Override
@@ -217,15 +222,31 @@ public class CustomProtocolDefinition extends AbstractProtocolDefinition {
     }
 
     @Override
-    protected Object buildErrorResponse(ProtocolErrorContext context) {
+    public Object buildErrorResponse(ProtocolErrorContext context) {
         return "{\"code\":\"" + context.errorCode() + "\"}";
     }
 }
 ```
 
-如果协议对象不能直接进入统一消息分发模型，再补充 `ProtocolMessageMapper` 即可。
+如果协议对象不能直接进入统一消息分发模型，再补充 `ProtocolMessageMapper`，并在协议 pipeline 中通过
+`context.addMessageMapping(pipeline, "customMessageMapping", "mapper-key")` 接入。mapper 的收集与唯一匹配由框架内部完成，业务侧不需要操作 registry。
 
-### 6.4 全局统一接收预处理
+### 6.4 发送消息与结果处理
+
+```java
+nettyMessageService.send(connectionId, message).thenAccept(result -> {
+    if (!result.successful()) {
+        log.warn("消息发送失败: status={}, reason={}", result.status(), result.failureMessage());
+    }
+});
+```
+
+- `send` / `sendByAlias` 返回 `CompletionStage<SendResult>`。
+- `sendToMultiple` 返回顺序与输入目标一致的 `BatchSendResult`。
+- `broadcast` 返回本地连接与远端节点各自的尝试数、成功数和失败明细。
+- `TARGET_NOT_FOUND`、`REJECTED`、`FAILED` 是不同失败语义，调用方不应只判断“是否调用成功”。
+
+### 6.5 全局统一接收预处理
 
 如果需要在统一 `Message` 形成后、按消息类型分发前执行统一逻辑，可实现：
 

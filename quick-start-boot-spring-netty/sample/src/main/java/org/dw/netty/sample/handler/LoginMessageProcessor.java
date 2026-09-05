@@ -1,13 +1,12 @@
 package org.dw.netty.sample.handler;
 
-import org.dw.netty.api.context.NettyConnectionContext;
+import org.dw.netty.api.context.MessageContext;
 import org.dw.netty.api.processor.AbstractRequestProcessor;
 import org.dw.netty.sample.message.LoginMessage;
 import org.dw.netty.sample.message.ResponseMessage;
 import org.dw.netty.sample.service.SampleLoginApplicationService;
 import org.springframework.stereotype.Component;
 
-import io.netty.channel.ChannelHandlerContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -24,9 +23,8 @@ public class LoginMessageProcessor extends AbstractRequestProcessor<LoginMessage
     private final SampleLoginApplicationService sampleLoginApplicationService;
 
     @Override
-    protected ResponseMessage doProcessRequest(ChannelHandlerContext ctx, LoginMessage message) {
-        String connectionId = NettyConnectionContext.currentConnectionId(ctx);
-        return sampleLoginApplicationService.handleLogin(message, connectionId);
+    protected ResponseMessage doProcessRequest(MessageContext context, LoginMessage message) {
+        return sampleLoginApplicationService.handleLogin(message, context.connectionId());
     }
 
 }

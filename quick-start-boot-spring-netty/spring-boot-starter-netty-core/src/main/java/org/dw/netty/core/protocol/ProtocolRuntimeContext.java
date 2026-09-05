@@ -1,6 +1,7 @@
 package org.dw.netty.core.protocol;
 
-import org.dw.netty.api.protocol.ProtocolMessageMapperRegistry;
+import org.dw.netty.core.protocol.support.ProtocolMessageMapperResolver;
+import org.dw.netty.core.handle.in.ProtocolMessageMappingHandler;
 import org.dw.netty.common.support.PipelineUtil;
 import org.dw.netty.common.handle.out.OutboundExceptionHandler;
 import org.dw.netty.common.handle.out.OutboundLoggingHandler;
@@ -24,7 +25,7 @@ public record ProtocolRuntimeContext(EventExecutorGroup businessGroup,
         OutboundLoggingHandler outboundLoggingHandler, OutboundExceptionHandler outboundExceptionHandler,
         OutboundWriteMetricsHandler outboundWriteMetricsHandler,
         OutboundMessageInterceptorHandler outboundMessageInterceptorHandler,
-        ProtocolMessageMapperRegistry protocolMessageMapperRegistry)
+        ProtocolMessageMapperResolver protocolMessageMapperResolver)
         implements
             org.dw.netty.api.protocol.ProtocolRuntimeContext {
 
@@ -54,5 +55,11 @@ public record ProtocolRuntimeContext(EventExecutorGroup businessGroup,
         if (outboundMessageInterceptorHandler != null) {
             PipelineUtil.addHandler(pipeline, "outboundMessageInterceptorHandler", outboundMessageInterceptorHandler);
         }
+    }
+
+    @Override
+    public void addMessageMapping(ChannelPipeline pipeline, String handlerName, String mapperKey) {
+        PipelineUtil.addHandler(pipeline, handlerName,
+                new ProtocolMessageMappingHandler(mapperKey, protocolMessageMapperResolver));
     }
 }

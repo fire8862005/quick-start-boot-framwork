@@ -30,8 +30,8 @@ public interface ProtocolRuntimeContext {
     void addOutboundInfrastructure(ChannelPipeline pipeline);
 
     /**
-     * 返回公开协议消息映射注册表。
+     * 添加协议原生对象到统一业务消息的映射处理器。
      */
-    ProtocolMessageMapperRegistry protocolMessageMapperRegistry();
+    void addMessageMapping(ChannelPipeline pipeline, String handlerName, String mapperKey);
 
 }
