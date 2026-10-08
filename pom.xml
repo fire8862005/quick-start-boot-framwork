@@ -20,6 +20,8 @@
     <modules>
         <module>quick-start-boot-core</module>
         <module>quick-start-boot-upload-s3</module>
+        <module>quick-start-boot-ratelimit</module>
+        <module>quick-start-boot-idempotent</module>
         <module>quick-start-boot-codegen-annotations</module>
         <module>quick-start-boot-codegen-processor</module>
         <module>quick-start-boot-masking</module>
@@ -55,6 +57,8 @@
 
         <quick-start-boot-core.version>1.0.0</quick-start-boot-core.version>
         <quick-start-boot-upload-s3.version>${revision}</quick-start-boot-upload-s3.version>
+        <quick-start-boot-ratelimit.version>${revision}</quick-start-boot-ratelimit.version>
+        <quick-start-boot-idempotent.version>${revision}</quick-start-boot-idempotent.version>
         <aws-sdk.version>2.31.78</aws-sdk.version>
         <quick-start-boot-codegen-annotations.version>${revision}</quick-start-boot-codegen-annotations.version>
         <quick-start-boot-codegen-processor.version>${revision}</quick-start-boot-codegen-processor.version>
@@ -115,6 +119,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-ratelimit</artifactId>
+                <version>${quick-start-boot-ratelimit.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-idempotent</artifactId>
+                <version>${quick-start-boot-idempotent.version}</version>
+            </dependency>
             <dependency>
                 <groupId>software.amazon.awssdk</groupId>
                 <artifactId>bom</artifactId>

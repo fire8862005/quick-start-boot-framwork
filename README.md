@@ -6,6 +6,8 @@
 
 - `quick-start-boot-core`
 - `quick-start-boot-upload-s3`
+- `quick-start-boot-ratelimit`
+- `quick-start-boot-idempotent`
 - `quick-start-boot-codegen-annotations`
 - `quick-start-boot-codegen-processor`
 - `quick-start-boot-masking`
@@ -15,6 +17,119 @@
 - `quick-start-boot-spring-netty`
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
+
+## 幂等与限流组件
+
+### 最小可运行示例
+
+两个模块独立接入、独立启用，依赖版本由本仓库父 POM 管理：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-ratelimit</artifactId>
+</dependency>
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-idempotent</artifactId>
+</dependency>
+```
+
+准备 Redis，配置连接及组件开关：
+
+```yaml
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+quick:
+  start:
+    boot:
+      ratelimit:
+        enabled: true
+      idempotent:
+        enabled: true
+```
+
+在 Spring 管理的同步业务方法上使用两个独立注解：
+
+```java
+import org.dw.ratelimit.RateLimit;
+import org.dw.idempotent.Idempotent;
+import org.springframework.stereotype.Service;
+
+@Service
+public class OrderService {
+
+    @RateLimit(resource = "order:create", key = "#p0", limit = "20", window = "1s")
+    @Idempotent(resource = "order:create", key = "#p1", retention = "24h")
+    public String create(String userId, String requestId) {
+        // 在这里调用有数据库唯一约束保护的业务事务。
+        return requestId;
+    }
+}
+```
+
+### 示例解释
+
+- `RateLimitOperations.acquire(RateLimitRequest)` 是限流编程接口；`IdempotentOperations.execute(IdempotentRequest, IdempotentAction)` 是幂等编程接口。两者互不依赖，可分别提供自定义 Bean 替换默认实现。
+- `resource` 标识业务，`key` 是 SpEL，支持 `#p0`、`#a0` 和保留参数名的 `#userId`。限流不填写 `key` 表示该业务的全局额度；用户、IP、API key 维度由业务传入可信参数。幂等必须显式填写业务请求标识，不自动摘要整个请求。
+- 限流使用 Redis 原子固定窗口，从首个请求起计时；超额抛出 `RateLimitExceededException`，结果包含剩余额度和窗口剩余时间。窗口边界可能短时间出现两倍阈值的突发。
+- 幂等先原子获取执行租约，重复调用抛出 `DuplicateExecutionException`；成功后保留防重记录，失败后仅释放自己的租约。重复成功请求会被拒绝，不重放第一次的返回值。
+- 注解遵循 Spring AOP 代理规则，Bean 内部自调用不生效。默认先限流再幂等，因此重复请求也消耗限流额度。异常由应用通过 `@RestControllerAdvice` 映射，例如限流映射 HTTP 429、重复请求映射 HTTP 409。
+
+### 常用属性
+
+标识在请求头或上下文中时，可通过 Spring Bean 读取，无须加入业务方法参数：
+
+```java
+@Component("requestIdentity")
+public class RequestIdentity {
+    public String requestId() {
+        var attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        return attributes.getRequest().getHeader("X-Request-Id");
+    }
+}
+
+// 业务方法上的注解：
+@Idempotent(resource = "order:create", key = "@requestIdentity.requestId()")
+@RateLimit(resource = "order:create", key = "@userContext.currentUserId()")
+```
+
+示例类型分别来自 `org.springframework.stereotype.Component`、`org.springframework.web.context.request.ServletRequestAttributes` 和 `org.springframework.web.context.request.RequestContextHolder`。`userContext` 由应用提供，封装登录上下文或 ThreadLocal 的读取。Bean 方法每次调用时求值；返回 null 或空白标识会在业务执行前报错。请求编号应按用户/租户隔离，例如将可信用户标识与请求编号组合为键。ThreadLocal 由应用设置并在请求结束时清理；线程切换时需要显式传播上下文。组件不自动扫描请求头或 ThreadLocal，也不缓存当前用户标识。
+
+| 属性前缀 | 属性 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `quick.start.boot.ratelimit` | `enabled` | `false` | 开启限流 |
+| 同上 | `annotation-enabled` | `true` | 启用限流注解切面 |
+| 同上 | `key-prefix` | `quick:ratelimit:` | Redis 键隔离前缀 |
+| 同上 | `limit` / `window` | `100` / `1s` | 注解默认请求数与窗口 |
+| 同上 | `order` | `-200` | 切面顺序 |
+| `quick.start.boot.idempotent` | `enabled` | `false` | 开启幂等 |
+| 同上 | `annotation-enabled` | `true` | 启用幂等注解切面 |
+| 同上 | `key-prefix` | `quick:idempotent:` | Redis 键隔离前缀 |
+| 同上 | `processing-timeout` | `30s` | 执行租约；应大于业务最大耗时 |
+| 同上 | `retention` | `24h` | 业务成功后防重记录保留时间 |
+| 同上 | `order` | `-100` | 默认包裹 Spring 默认事务切面 |
+
+注解的 `resource`、规则数值与时间支持 `${...}` 占位符。编程接口的规则由调用方显式提供。Redis 故障默认传播异常、阻止执行，不静默放行。不同应用/租户应设置独立前缀，使用相同资源键的调用方必须保持规则一致。
+
+### 进阶场景与边界
+
+实现使用内部封装的 Redis 操作及单键 Lua，支持 Redis Cluster；业务键使用 SHA-256 摘要避免直接暴露标识。Redis 连接、认证、TLS 和超时由 Spring Boot / Redisson 配置管理，不新建独立连接池。
+
+幂等仅支持同步完成的动作，禁止 `Future`、`CompletionStage` 和响应式返回值；不要与 `@Async` 组合。执行租约不自动续期，租约过期可能允许另一个请求执行；旧请求无法删除或覆盖新请求的记录，完成时会抛出 `IdempotentLeaseLostException`。进程崩溃、Redis 数据丢失、业务成功而 Redis 完成记录失败，以及业务副作用后抛异常，都可能导致再次执行，因此业务数据库仍应使用唯一约束或业务状态检查。这不是跨 Redis / 数据库的 exactly-once 保证。
+
+将注解放在调用事务服务的外层同步入口，使事务提交完成后再确认幂等成功；不要从已有外层事务调用幂等入口，否则记录可能先于外层事务提交。程序化调用同样需要让回调内的事务完成后再返回。
+
+默认构建运行单元测试；真实 Redis 测试可使用本地独立测试实例（以下端口为示例），执行：
+
+```bash
+mvn -pl quick-start-boot-ratelimit,quick-start-boot-idempotent -am verify "-Dquick.redis.test.port=16379"
+```
+
+集成测试仅写入随机 `test:` 前缀的短期记录，不执行 `FLUSHDB`。Redis Cluster 和故障切换需要在实际部署环境补充验收。
 
 ## 仓库统一依赖规范
 
