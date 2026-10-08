@@ -1,0 +1,194 @@
+package quick.start.boot.core.upload;
+
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.concurrent.locks.ReentrantLock;
+
+/** 本地任务仓：统一锁、任务编解码及暂存文件发现；不负责内容校验或远端存储。 */
+final class LocalUploadRepository {
+
+    private static final ReentrantLock[] LOCKS = new ReentrantLock[256];
+
+    private static final String FILE_NAME = "fileName";
+
+    private static final String FILE_SIZE = "fileSize";
+
+    private static final String FILE_HASH = "fileHash";
+
+    private static final String CHUNK_SIZE = "chunkSize";
+
+    private static final String TOTAL_CHUNKS = "totalChunks";
+
+    static {
+        for (int i = 0; i < LOCKS.length; i++) {
+            LOCKS[i] = new ReentrantLock();
+        }
+    }
+
+    private final Path root;
+
+    LocalUploadRepository(Path root) throws IOException {
+        this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
+        UploadPaths.safe(this.root, this.root);
+        Files.createDirectories(this.root);
+    }
+
+    List<String> taskIds(String scope) throws IOException {
+        Path dir = scopeDirectory(scope);
+        if (!Files.exists(dir)) {
+            return List.of();
+        }
+        try (var paths = Files.list(dir)) {
+            return paths.map(p -> p.getFileName().toString()).filter(id -> id.matches(UploadPaths.ID_PATTERN)).toList();
+        }
+    }
+
+    <T> T locked(String scope, String id, Operation<T> operation) throws IOException {
+        if (id == null || !id.matches(UploadPaths.ID_PATTERN)) {
+            throw new IllegalArgumentException("Invalid upload ID");
+        }
+        Path scopeDir = scopeDirectory(scope);
+        Path dir = UploadPaths.safe(root, scopeDir.resolve(id));
+        ReentrantLock local = LOCKS[Math.floorMod(dir.hashCode(), LOCKS.length)];
+        local.lock();
+        try {
+            Files.createDirectories(dir);
+            Session session = new Session(dir, scopeDir.getFileName() + "/" + id);
+            try (FileChannel channel = FileChannel.open(session.path(UploadPaths.LOCK), StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE); FileLock lock = channel.lock()) {
+                return operation.run(session);
+            }
+        }
+        finally {
+            local.unlock();
+        }
+    }
+
+    private Path scopeDirectory(String scope) throws IOException {
+        if (scope == null || scope.isBlank()) {
+            throw new IllegalArgumentException("A trusted non-empty scope is required");
+        }
+        return UploadPaths.safe(root, root.resolve(UploadIntegrity.key(scope)));
+    }
+
+    final class Session {
+
+        private final Path directory;
+
+        private final String storageKey;
+
+        private Session(Path directory, String storageKey) {
+            this.directory = directory;
+            this.storageKey = storageKey;
+        }
+
+        String storageKey() {
+            return storageKey;
+        }
+
+        Path path(String name) throws IOException {
+            return UploadPaths.safe(root, directory.resolve(name));
+        }
+
+        Path chunk(int number) throws IOException {
+            return path(number + UploadPaths.PART_SUFFIX);
+        }
+
+        Optional<UploadTask> find() throws IOException {
+            Path metadata = path(UploadPaths.METADATA);
+            if (!Files.exists(metadata)) {
+                return Optional.empty();
+            }
+            Properties properties = new Properties();
+            try (Reader reader = Files.newBufferedReader(metadata, StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            }
+            try {
+                return Optional.of(new UploadTask(properties.getProperty(FILE_NAME),
+                        Long.parseLong(properties.getProperty(FILE_SIZE)), properties.getProperty(FILE_HASH),
+                        Long.parseLong(properties.getProperty(CHUNK_SIZE)),
+                        Integer.parseInt(properties.getProperty(TOTAL_CHUNKS))));
+            }
+            catch (RuntimeException ex) {
+                throw new IOException("Invalid upload metadata", ex);
+            }
+        }
+
+        UploadTask require() throws IOException {
+            return find().orElseThrow(() -> new IllegalArgumentException("Upload not found in this scope"));
+        }
+
+        void save(UploadTask task) throws IOException {
+            Properties properties = new Properties();
+            properties.setProperty(FILE_NAME, task.fileName());
+            properties.setProperty(FILE_SIZE, Long.toString(task.fileSize()));
+            properties.setProperty(FILE_HASH, task.fileHash());
+            properties.setProperty(CHUNK_SIZE, Long.toString(task.chunkSize()));
+            properties.setProperty(TOTAL_CHUNKS, Integer.toString(task.totalChunks()));
+            Path temporary = path(UploadPaths.METADATA_TEMP);
+            try {
+                try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                    properties.store(writer, null);
+                }
+                UploadPaths.publish(temporary, path(UploadPaths.METADATA));
+            }
+            finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+
+        List<Integer> uploadedChunks(UploadTask task) throws IOException {
+            List<Integer> uploaded = new ArrayList<>();
+            for (int i = 0; i < task.totalChunks(); i++) {
+                Path part = chunk(i);
+                if (Files.isRegularFile(part, LinkOption.NOFOLLOW_LINKS) && Files.size(part) == task.chunkBytes(i)) {
+                    uploaded.add(i);
+                }
+            }
+            return uploaded;
+        }
+
+        long lastWrite() throws IOException {
+            return Files.getLastModifiedTime(path(UploadPaths.METADATA)).toMillis();
+        }
+
+        void clearStaging() throws IOException {
+            try (var paths = Files.list(directory)) {
+                for (Path part : paths.filter(p -> p.getFileName().toString().matches("[0-9]+\\.part")).toList()) {
+                    Files.deleteIfExists(UploadPaths.safe(root, part));
+                }
+            }
+            for (String name : List.of(UploadPaths.MERGING, UploadPaths.CHUNK_TEMP, UploadPaths.METADATA_TEMP)) {
+                Files.deleteIfExists(path(name));
+            }
+        }
+
+        void expire() throws IOException {
+            clearStaging();
+            // 锁文件不删除，否则其他进程可能继续持有旧 inode 的锁。
+            Files.delete(path(UploadPaths.METADATA));
+        }
+
+    }
+
+    @FunctionalInterface
+    interface Operation<T> {
+
+        T run(Session session) throws IOException;
+
+    }
+
+}

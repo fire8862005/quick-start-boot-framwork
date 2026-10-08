@@ -1,0 +1,145 @@
+package quick.start.boot.core.upload;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/** 上传生命周期编排；持久化、锁、内容校验及最终存储由各自组件负责。 */
+final class DefaultUploadOperations implements UploadOperations {
+
+    private final LocalUploadRepository repository;
+
+    private final UploadIntegrity integrity;
+
+    private final UploadOptions options;
+
+    private final UploadStorage storage;
+
+    /** root 专用于当前存储后端的任务暂存，切换后端时使用新的 root。 */
+    DefaultUploadOperations(Path root, UploadOptions options, UploadStorage storage) throws IOException {
+        this.options = Objects.requireNonNull(options, "options");
+        this.storage = Objects.requireNonNull(storage, "storage");
+        this.repository = new LocalUploadRepository(root);
+        this.integrity = new UploadIntegrity(options.bufferSize());
+    }
+
+    @Override
+    public UploadStatus init(String scope, UploadRequest request) throws IOException {
+        UploadTask requested = validate(request);
+        String id = UploadIntegrity.key(requested.fileHash() + ":" + requested.fileSize());
+        return repository.locked(scope, id, session -> {
+            Optional<UploadTask> existing = session.find();
+            UploadTask task = existing.orElse(requested);
+            if (existing.isEmpty()) {
+                session.save(task);
+            }
+            boolean completed = completed(session, task).isPresent();
+            if (!completed && task.chunkSize() != requested.chunkSize()) {
+                throw new IllegalArgumentException("Active upload uses a different chunk size");
+            }
+            return status(id, session, task, completed);
+        });
+    }
+
+    @Override
+    public UploadStatus status(String scope, String uploadId) throws IOException {
+        return repository.locked(scope, uploadId, session -> {
+            UploadTask task = session.require();
+            return status(uploadId, session, task, completed(session, task).isPresent());
+        });
+    }
+
+    /** 调用方负责关闭输入流；校验成功的同编号重传可替换旧分片。 */
+    @Override
+    public void uploadChunk(String scope, String uploadId, int chunkNo, InputStream input, String expectedHash)
+            throws IOException {
+        Objects.requireNonNull(input, "input");
+        String hash = expectedHash == null ? null : UploadIntegrity.validHash(expectedHash);
+        repository.locked(scope, uploadId, session -> {
+            UploadTask task = session.require();
+            task.chunkBytes(chunkNo);
+            if (completed(session, task).isPresent()) {
+                throw new IllegalStateException("Upload already completed");
+            }
+            integrity.writeChunk(session, task, chunkNo, input, hash);
+            session.save(task);
+            return null;
+        });
+    }
+
+    /** 完整校验后发布到存储后端；只有后端确认成功才删除本地分片。 */
+    @Override
+    public UploadedFile complete(String scope, String uploadId) throws IOException {
+        return repository.locked(scope, uploadId, session -> {
+            UploadTask task = session.require();
+            Optional<UploadedFile> existing = completed(session, task);
+            if (existing.isPresent()) {
+                session.clearStaging();
+                return existing.get();
+            }
+            Path merged = integrity.merge(session, task);
+            try {
+                UploadedFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash());
+                session.clearStaging();
+                return result;
+            }
+            finally {
+                Files.deleteIfExists(merged);
+            }
+        });
+    }
+
+    @Override
+    public int cleanExpired(String scope) throws IOException {
+        Duration idleTime = options.idleTimeout();
+        long cutoff = System.currentTimeMillis() - idleTime.toMillis();
+        int count = 0;
+        for (String id : repository.taskIds(scope)) {
+            boolean removed = repository.locked(scope, id, session -> {
+                Optional<UploadTask> task = session.find();
+                if (task.isEmpty() || session.lastWrite() >= cutoff || completed(session, task.get()).isPresent()) {
+                    return false;
+                }
+                session.expire();
+                return true;
+            });
+            if (removed) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private UploadTask validate(UploadRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.fileName() == null || request.fileName().isBlank()
+                || request.fileName().length() > options.maxFileNameLength() || request.fileSize() < 0
+                || request.fileSize() > options.maxFileSize() || request.chunkSize() <= 0
+                || request.chunkSize() > options.maxChunkSize()) {
+            throw new IllegalArgumentException("Invalid upload metadata or size limits");
+        }
+        long count = request.fileSize() == 0 ? 0 : 1 + (request.fileSize() - 1) / request.chunkSize();
+        if (count > options.maxChunks()) {
+            throw new IllegalArgumentException("Too many chunks (maximum " + options.maxChunks() + ")");
+        }
+        return new UploadTask(request.fileName(), request.fileSize(), UploadIntegrity.validHash(request.fileHash()),
+                request.chunkSize(), (int) count);
+    }
+
+    private Optional<UploadedFile> completed(LocalUploadRepository.Session session, UploadTask task)
+            throws IOException {
+        return storage.find(session.storageKey(), task.fileSize(), task.fileHash());
+    }
+
+    private UploadStatus status(String id, LocalUploadRepository.Session session, UploadTask task, boolean completed)
+            throws IOException {
+        return new UploadStatus(id, task.fileName(), task.fileSize(), task.chunkSize(), task.totalChunks(), completed,
+                completed ? List.of() : session.uploadedChunks(task));
+    }
+
+}

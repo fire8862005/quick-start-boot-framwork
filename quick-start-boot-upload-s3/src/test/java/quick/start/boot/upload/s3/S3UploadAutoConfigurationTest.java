@@ -1,0 +1,117 @@
+package quick.start.boot.upload.s3;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import quick.start.boot.core.upload.UploadAutoConfiguration;
+import quick.start.boot.core.upload.UploadOperations;
+import quick.start.boot.core.upload.UploadStorage;
+import software.amazon.awssdk.services.s3.S3Client;
+
+class S3UploadAutoConfigurationTest {
+
+    @TempDir
+    Path root;
+
+    private ApplicationContextRunner runner() {
+        return new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(UploadAutoConfiguration.class, S3UploadAutoConfiguration.class))
+            .withPropertyValues("quick.start.boot.upload.workspace=" + root.resolve("workspace"));
+    }
+
+    @Test
+    void s3DependencyAloneDoesNotCreateClientAndFileRemainsDefault() {
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true").run(context -> {
+            assertThat(context).hasSingleBean(UploadOperations.class)
+                .hasSingleBean(UploadStorage.class)
+                .doesNotHaveBean(S3Client.class)
+                .doesNotHaveBean(S3UploadProperties.class);
+        });
+    }
+
+    @Test
+    void disabledS3SelectionDoesNotBindOrCreateInfrastructure() {
+        runner().withPropertyValues("quick.start.boot.upload.storage=s3").run(context -> {
+            assertThat(context).doesNotHaveBean(UploadOperations.class).doesNotHaveBean(S3Client.class);
+            assertThat(root.resolve("workspace")).doesNotExist();
+        });
+    }
+
+    @Test
+    void suppliedClientIsUsedAndPropertiesAreBound() {
+        S3Client client = mock(S3Client.class);
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
+                    "quick.start.boot.upload.s3.bucket=bucket", "quick.start.boot.upload.s3.key-prefix=attachments",
+                    "quick.start.boot.upload.s3.part-size=16MB")
+            .withBean(S3Client.class, () -> client)
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadOperations.class)
+                    .hasSingleBean(UploadStorage.class)
+                    .hasSingleBean(S3Client.class);
+                assertThat(context.getBean(S3Client.class)).isSameAs(client);
+                assertThat(context.getBean(UploadStorage.class)).isInstanceOf(S3UploadStorage.class);
+                assertThat(context.getBean(S3UploadProperties.class).partSize().toBytes()).isEqualTo(16L * 1024 * 1024);
+                assertThat(root.resolve("workspace/files")).doesNotExist();
+            });
+    }
+
+    @Test
+    void missingRegionOrInvalidBucketFailsWhenCreatingClient() {
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
+                    "quick.start.boot.upload.s3.bucket=bucket")
+            .run(context -> assertThat(context).hasFailed());
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
+                    "quick.start.boot.upload.s3.region=us-east-1")
+            .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void createsManagedClientFromPropertiesWithoutMakingNetworkRequests() {
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
+                    "quick.start.boot.upload.s3.bucket=bucket", "quick.start.boot.upload.s3.region=us-east-1",
+                    "quick.start.boot.upload.s3.endpoint=http://127.0.0.1:1",
+                    "quick.start.boot.upload.s3.path-style=true", "quick.start.boot.upload.s3.api-call-timeout=30s",
+                    "quick.start.boot.upload.s3.api-call-attempt-timeout=10s")
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadOperations.class).hasSingleBean(S3Client.class);
+                assertThat(context.getBean(S3UploadProperties.class).pathStyle()).isTrue();
+                assertThat(context.getBean(S3UploadProperties.class).apiCallTimeout())
+                    .isEqualTo(java.time.Duration.ofSeconds(30));
+            });
+    }
+
+    @Test
+    void customStoragePreventsDefaultClientCreation() {
+        UploadStorage custom = mock(UploadStorage.class);
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3")
+            .withBean(UploadStorage.class, () -> custom)
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadOperations.class).doesNotHaveBean(S3Client.class);
+                assertThat(context.getBean(UploadStorage.class)).isSameAs(custom);
+            });
+    }
+
+    @Test
+    void customOperationsPreventsBackendAndClientCreation() {
+        UploadOperations custom = mock(UploadOperations.class);
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3")
+            .withBean(UploadOperations.class, () -> custom)
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadOperations.class)
+                    .doesNotHaveBean(UploadStorage.class)
+                    .doesNotHaveBean(S3Client.class);
+                assertThat(context.getBean(UploadOperations.class)).isSameAs(custom);
+                assertThat(root.resolve("workspace")).doesNotExist();
+            });
+    }
+
+}

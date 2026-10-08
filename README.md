@@ -5,6 +5,7 @@
 这是一个基于 Maven 的多模块快速启动框架仓库，当前主要模块包括：
 
 - `quick-start-boot-core`
+- `quick-start-boot-upload-s3`
 - `quick-start-boot-codegen-annotations`
 - `quick-start-boot-codegen-processor`
 - `quick-start-boot-masking`
@@ -148,6 +149,188 @@ final class CodegenMarker {
 例如当前仓库里的 `quick-start-boot-masking-jackson` 就属于这一类：它提供数据掩码注解和 Jackson 扩展，不承担统一 JSON 运行时入口职责。
 
 不要在业务模块里直接 new `ObjectMapper`，也不要绕开统一入口自己拼一套 JSON 自动装配。
+
+## 大文件分片上传
+
+### 最小可运行示例
+
+已有 `quick-start-boot-core` 依赖的 Spring Boot 应用，开启上传配置即可注入统一接口
+`quick.start.boot.core.upload.UploadOperations`。未开启时不创建上传 Bean、目录或 S3 客户端。
+
+```yaml
+quick:
+  start:
+    boot:
+      upload:
+        enabled: true
+        storage: file
+        workspace: ./runtime/uploads
+```
+
+业务类通过构造器注入接口。本地和 S3 使用相同的方法及结果类型：
+
+```java
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import org.springframework.stereotype.Service;
+import quick.start.boot.core.upload.UploadHashes;
+import quick.start.boot.core.upload.UploadOperations;
+import quick.start.boot.core.upload.UploadRequest;
+import quick.start.boot.core.upload.UploadedFile;
+
+@Service
+public class AttachmentService {
+    private final UploadOperations uploads;
+
+    public AttachmentService(UploadOperations uploads) {
+        this.uploads = uploads;
+    }
+
+    public UploadedFile uploadExample(String scope) throws IOException {
+        byte[] content = "分片上传示例".getBytes(StandardCharsets.UTF_8);
+        String hash = UploadHashes.sha256(new ByteArrayInputStream(content));
+        var task = uploads.init(scope, new UploadRequest("示例.txt", content.length, hash, 8));
+        if (!task.completed()) {
+            for (int i = 0; i < task.totalChunks(); i++) {
+                if (task.uploadedChunks().contains(i)) {
+                    continue;
+                }
+                byte[] chunk = Arrays.copyOfRange(content, i * 8, Math.min(content.length, (i + 1) * 8));
+                try (var input = new ByteArrayInputStream(chunk)) {
+                    uploads.uploadChunk(scope, task.uploadId(), i, input, null);
+                }
+            }
+        }
+        return uploads.complete(scope, task.uploadId());
+    }
+}
+```
+
+### 示例逐段解释
+
+- `init(scope, request)`：按权限范围、整个文件 SHA-256 和大小复用任务，返回服务端计算的
+  `totalChunks` 与成功落盘的 `uploadedChunks`；已有完成文件时返回 `completed=true`，可直接秒传。
+- `status(scope, uploadId)`：查询进度；进程重启后从持久化任务仓恢复，客户端只补传缺失分片。
+- `uploadChunk(scope, uploadId, chunkNo, input, expectedHash)`：从 0 编号，可选分片 SHA-256 校验。
+  最后一片允许不足 `chunkSize`，其他分片大小必须精确匹配；校验成功才原子发布，同编号重传可替换旧分片。
+- `complete(scope, uploadId)`：确认分片齐全，流式合并并强制校验大小及整个文件 SHA-256，随后发布到所选存储。
+  所有后端都返回 `UploadedFile(location, fileSize, sha256)`；只有后端成功才清理分片，重复调用返回相同结果。
+- `cleanExpired(scope)`：使用配置的闲置期限清理未完成任务，完成文件不删除；调用方自行安排定时执行。
+- `UploadHashes.sha256(input)`：独立的流式校验工具；所有接收 `InputStream` 的方法均由调用方关闭输入流。
+
+示例仅用小文件演示流程。实际大文件由客户端切片，服务端直接接收分片流，避免
+`MultipartFile.getBytes()` 和整文件 `Files.readAllBytes()`。空文件使用 0 个分片，直接调用 `complete`。
+`scope` 必须来自登录态/租户上下文，推荐租户和用户组合，禁止信任客户端任意指定的范围。
+`location` 是供服务端使用的 URI，不代表公开下载授权；下载及业务文件绑定仍须校验权限。
+
+### 常用属性说明
+
+以下参数均通过 `quick.start.boot.upload.*` 绑定，支持 Spring Boot 的容量和时长写法：
+
+| 属性 | 默认值 | 用途 |
+| --- | --- | --- |
+| `enabled` | `false` | 显式开启，避免 core 被依赖后自动创建存储资源 |
+| `storage` | `file` | 选择 `file` 或 `s3`；选中但未安装的后端会导致启动失败，不自动回退 |
+| `workspace` | `./runtime/uploads` | 服务独占目录；任务暂存放在 `tasks`，本地完成文件放在 `files` |
+| `max-file-size` | `20GB` | 文件大小上限，使用 `long` |
+| `max-chunk-size` | `8MB` | 客户端单片上限，每个请求仍须声明 `chunkSize` |
+| `max-chunks` | `100000` | 单任务分片数量上限 |
+| `buffer-size` | `64KB` | 暂存及合并流缓冲区 |
+| `max-file-name-length` | `255` | 展示文件名长度上限，文件名不参与存储路径拼接 |
+| `idle-timeout` | `24h` | 自最后一次成功写入起计算的过期时间，不自动启动清理调度器 |
+
+未完成任务不能修改分片布局；切换存储后端或 bucket 时使用新的 `workspace`。
+固定的锁条带、元数据字段和文件布局属于内部实现，不作为业务配置开放。
+
+### 进阶场景
+
+#### HTTP 接口接入
+
+业务 Controller 同样只注入 `UploadOperations`：
+
+| 业务接口 | 统一方法 |
+| --- | --- |
+| `POST /api/uploads/init` | `init(scope, request)`，JSON 字段为 `fileName/fileSize/fileHash/chunkSize` |
+| `GET /api/uploads/{uploadId}` | `status(scope, uploadId)` |
+| `PUT /api/uploads/{uploadId}/chunks/{chunkNo}` | `uploadChunk(scope, uploadId, chunkNo, input, hash)` |
+| `POST /api/uploads/{uploadId}/complete` | `complete(scope, uploadId)`，所有后端使用同一返回类型 |
+
+分片接口使用 `try (InputStream input = file.getInputStream())` 获取并关闭输入流。
+业务异常处理器可将非法参数映射为 400、未完成任务映射为 409；I/O 失败保留为服务端错误。
+8 MiB 分片的 multipart 配置可设为 `max-file-size: 12MB`、`max-request-size: 16MB`。
+客户端建议限制 3～6 个并发请求。
+
+#### S3 存储
+
+应用按需添加 S3 模块，SDK 不进入 core 的依赖：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-upload-s3</artifactId>
+</dependency>
+```
+
+只更改配置，业务类继续注入同一个接口：
+
+```yaml
+quick:
+  start:
+    boot:
+      upload:
+        enabled: true
+        storage: s3
+        workspace: ./runtime/uploads-s3
+        s3:
+          bucket: business-files
+          region: ap-southeast-1
+          key-prefix: attachments
+          part-size: 16MB
+          api-call-timeout: 5m
+          api-call-attempt-timeout: 2m
+```
+
+自动配置使用 AWS SDK 默认凭据链，支持环境变量、配置文件或工作负载身份，并在 Spring 容器关闭时关闭客户端。
+可提供自定义 `S3Client` Bean 控制凭据、连接池、重试等行为；已有 Bean 时默认客户端退让，生命周期由其配置管理。
+
+`quick.start.boot.upload.s3.*` 支持以下属性：
+
+| 属性 | 默认/约束 | 用途 |
+| --- | --- | --- |
+| `bucket` | 必填，须已存在 | 不自动建桶或修改权限 |
+| `region` | 默认客户端创建时必填 | 提供自定义 `S3Client` 时由该 Bean 决定 |
+| `endpoint` | AWS SDK 默认 endpoint | MinIO 等 S3 兼容服务的访问地址 |
+| `path-style` | `false` | 兼容服务可设为 `true` |
+| `key-prefix` | `uploads` | 对象名前缀，最终 key 最多 1024 UTF-8 字节 |
+| `part-size` | `8MB`，5 MiB～5 GiB | 服务端向 S3 发送的段大小，独立于客户端 `chunkSize` |
+| `encryption` | 遵循桶策略 | 可指定 `AES256` 或 `AWS_KMS` |
+| `kms-key-id` | 无 | 指定时须同时配置 `AWS_KMS` |
+| `api-call-timeout` | `5m` | 默认客户端的完整调用超时 |
+| `api-call-attempt-timeout` | `2m` | 单次尝试超时，不能超过完整调用超时 |
+
+S3 特有配置只在选中 S3 且需要默认实现时校验；仅添加依赖不会创建 S3 客户端。
+内部采用“服务端收分片 → 完整校验 → S3 multipart 发布”，最多 10000 段，当前对象上限 5 TiB。
+每段发送实际 SHA-256 checksum，完整文件 SHA-256 写入对象元数据；multipart ETag/组合 checksum 不作为整文件 hash。
+秒传查询校验对象大小及 `sha256` 元数据，权限/网络错误直接失败；远端已完成但响应丢失时通过 HEAD 恢复结果。
+失败时尝试中止远端 multipart，本地分片保留供重试；中止失败信息保留在异常的 suppressed 中。
+进程中断可能遗留远端分段，请配置 bucket 的 `AbortIncompleteMultipartUpload` lifecycle 规则。
+兼容后端必须支持 multipart 和 SHA-256 分段校验，当前不提供客户端预签名直传。
+
+#### 接口扩展与运行边界
+
+`UploadOperations` 是业务契约；`UploadStorage` 是最终存储 SPI。生命周期编排、任务仓、锁、校验合并、
+本地和 S3 存储实现均封装在内部。应用可以注册自定义 `UploadStorage` Bean，默认存储及其 S3 客户端退让；
+注册自定义 `UploadOperations` Bean 时，默认上传基础设施整体退让。
+自动配置通过 `AutoConfiguration.imports` 发现，不依赖扫描内部实现，也不需要手动创建上传服务。
+
+同一任务的写入、合并和清理通过 JVM 锁及文件锁串行执行，不同任务可以并行。
+任务状态持久化，进程中断后的临时合并文件在重试时覆盖；锁文件和空任务目录保留，避免替换锁对象。
+多实例仍需共享支持文件锁及原子移动的 `workspace`，共用 S3 不会自动同步任务仓。
+合并阶段本地空间需要覆盖分片与完整文件两份数据；不提供磁盘配额或数据库任务仓。
+目录及完成对象由服务独占维护，拒绝符号链接；外部改写同长度对象不会在 HEAD 时重新计算文件 hash。
+原子移动保障进程中断时的可见性，不承诺断电时的数据持久性。
 
 ## 数据掩码模块
 

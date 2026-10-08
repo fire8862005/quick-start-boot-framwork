@@ -1,0 +1,124 @@
+package quick.start.boot.core.upload;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.lang.reflect.Proxy;
+import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+class UploadAutoConfigurationTest {
+
+    @TempDir
+    Path root;
+
+    private ApplicationContextRunner runner() {
+        return new ApplicationContextRunner().withConfiguration(AutoConfigurations.of(UploadAutoConfiguration.class))
+            .withPropertyValues("quick.start.boot.upload.workspace=" + root.resolve("workspace"));
+    }
+
+    @Test
+    void disabledByDefaultAndDoesNotCreateFiles() {
+        runner().run(context -> {
+            assertThat(context).doesNotHaveBean(UploadOperations.class).doesNotHaveBean(UploadStorage.class);
+            assertThat(root.resolve("workspace")).doesNotExist();
+        });
+    }
+
+    @Test
+    void bindsDefaultsAndUsesOneContractForFileStorage() {
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true").run(context -> {
+            assertThat(context).hasSingleBean(UploadOperations.class).hasSingleBean(UploadStorage.class);
+            UploadOperations operations = context.getBean(UploadOperations.class);
+            assertThat(context.getBean(UploadOptions.class)).isEqualTo(UploadOptions.defaults());
+            var task = operations.init("owner",
+                    new UploadRequest("empty", 0, UploadHashes.sha256(java.io.InputStream.nullInputStream()), 8));
+            UploadedFile result = operations.complete("owner", task.uploadId());
+            assertThat(result.location().getScheme()).isEqualTo("file");
+            assertThat(Path.of(result.location())).startsWith(root.resolve("workspace/files"));
+            assertThat(Files.size(Path.of(result.location()))).isZero();
+            assertThat(operations.complete("owner", task.uploadId())).isEqualTo(result);
+        });
+    }
+
+    @Test
+    void bindsDataSizesAndDurationAndEnforcesLimits() {
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.max-file-size=4B",
+                    "quick.start.boot.upload.max-chunk-size=2B", "quick.start.boot.upload.max-chunks=2",
+                    "quick.start.boot.upload.buffer-size=1B", "quick.start.boot.upload.max-file-name-length=6",
+                    "quick.start.boot.upload.idle-timeout=10s")
+            .run(context -> {
+                assertThat(context.getBean(UploadOptions.class))
+                    .isEqualTo(new UploadOptions(4, 2, 2, 1, 6, Duration.ofSeconds(10)));
+                assertThatThrownBy(() -> context.getBean(UploadOperations.class)
+                    .init("owner", new UploadRequest("file", 5, "a".repeat(64), 2)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            });
+    }
+
+    @Test
+    void invalidLimitsFailBeforeCreatingDirectories() {
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.buffer-size=0B")
+            .run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(root.resolve("workspace")).doesNotExist();
+            });
+    }
+
+    @Test
+    void customStorageOverridesDefaultAndKeepsTheSameCompletionMethod() {
+        UploadStorage storage = new UploadStorage() {
+            @Override
+            public Optional<UploadedFile> find(String key, long size, String hash) {
+                return Optional.empty();
+            }
+
+            @Override
+            public UploadedFile store(String key, Path verified, long size, String hash) {
+                return new UploadedFile(URI.create("custom://files/" + key), size, hash);
+            }
+        };
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true")
+            .withBean(UploadStorage.class, () -> storage)
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadStorage.class);
+                assertThat(context.getBean(UploadStorage.class)).isSameAs(storage);
+                UploadOperations operations = context.getBean(UploadOperations.class);
+                var task = operations.init("owner",
+                        new UploadRequest("empty", 0, UploadHashes.sha256(java.io.InputStream.nullInputStream()), 8));
+                assertThat(operations.complete("owner", task.uploadId()).location().getScheme()).isEqualTo("custom");
+                assertThat(root.resolve("workspace/files")).doesNotExist();
+            });
+    }
+
+    @Test
+    void customOperationsBacksOffAllDefaultInfrastructure() {
+        UploadOperations custom = (UploadOperations) Proxy.newProxyInstance(UploadOperations.class.getClassLoader(),
+                new Class<?>[] { UploadOperations.class }, (proxy, method, args) -> null);
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true")
+            .withBean(UploadOperations.class, () -> custom)
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadOperations.class).doesNotHaveBean(UploadStorage.class);
+                assertThat(context.getBean(UploadOperations.class)).isSameAs(custom);
+                assertThat(root.resolve("workspace")).doesNotExist();
+            });
+    }
+
+    @Test
+    void selectingMissingBackendFailsInsteadOfUsingFileStorage() {
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3")
+            .run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(root.resolve("workspace")).doesNotExist();
+            });
+    }
+
+}

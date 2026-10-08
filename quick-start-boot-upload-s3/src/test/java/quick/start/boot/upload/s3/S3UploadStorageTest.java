@@ -1,0 +1,174 @@
+package quick.start.boot.upload.s3;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Map;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
+
+import quick.start.boot.core.upload.UploadHashes;
+import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+import software.amazon.awssdk.services.s3.model.UploadPartRequest;
+import software.amazon.awssdk.services.s3.model.UploadPartResponse;
+
+class S3UploadStorageTest {
+
+    @TempDir
+    Path root;
+
+    private final S3Client client = mock(S3Client.class);
+
+    private static final String KEY = "a".repeat(64) + "/" + "b".repeat(64);
+
+    @Test
+    void uploadsOrderedRangesWithChecksumsAndReplayableStreams() throws Exception {
+        int partSize = (int) S3UploadOptions.MIN_PART_SIZE;
+        byte[] bytes = new byte[partSize + 17];
+        Arrays.fill(bytes, 0, partSize, (byte) 7);
+        Arrays.fill(bytes, partSize, bytes.length, (byte) 9);
+        Path file = Files.write(root.resolve("verified"), bytes);
+        String hash = hash(bytes);
+        var options = new S3UploadOptions("bucket", "/folder 空间/", partSize, ServerSideEncryption.AWS_KMS, "kms-id");
+        var storage = new S3UploadStorage(client, options);
+        when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+            .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
+        var uploaded = new ArrayList<Integer>();
+        when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class))).thenAnswer(invocation -> {
+            UploadPartRequest request = invocation.getArgument(0);
+            RequestBody body = invocation.getArgument(1);
+            int start = (request.partNumber() - 1) * partSize;
+            byte[] expected = Arrays.copyOfRange(bytes, start, Math.min(start + partSize, bytes.length));
+            // 同一 RequestBody 的重试不得复用已消费的流，也不能越过当前分段范围。
+            for (int retry = 0; retry < 2; retry++) {
+                try (var input = body.contentStreamProvider().newStream()) {
+                    assertThat(input.readAllBytes()).isEqualTo(expected);
+                }
+            }
+            assertThat(request.contentLength()).isEqualTo(expected.length);
+            assertThat(request.checksumSHA256())
+                .isEqualTo(Base64.getEncoder().encodeToString(HexFormat.of().parseHex(hash(expected))));
+            uploaded.add(request.partNumber());
+            return UploadPartResponse.builder().eTag("etag-" + request.partNumber()).build();
+        });
+        when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
+            .thenReturn(CompleteMultipartUploadResponse.builder().build());
+        var result = storage.store(KEY, file, bytes.length, hash);
+        assertThat(result.location().getScheme()).isEqualTo("s3");
+        assertThat(result.location().getPath()).isEqualTo("/folder 空间/" + KEY);
+        assertThat(result.fileSize()).isEqualTo(bytes.length);
+        assertThat(uploaded).containsExactly(1, 2);
+        var creation = ArgumentCaptor.forClass(CreateMultipartUploadRequest.class);
+        verify(client).createMultipartUpload(creation.capture());
+        assertThat(creation.getValue().metadata()).containsEntry("sha256", hash);
+        assertThat(creation.getValue().serverSideEncryption()).isEqualTo(ServerSideEncryption.AWS_KMS);
+        assertThat(creation.getValue().ssekmsKeyId()).isEqualTo("kms-id");
+        var completion = ArgumentCaptor.forClass(CompleteMultipartUploadRequest.class);
+        verify(client).completeMultipartUpload(completion.capture());
+        assertThat(completion.getValue().multipartUpload().parts()).extracting(p -> p.partNumber())
+            .containsExactly(1, 2);
+        verify(client, never()).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
+    }
+
+    @Test
+    void failedPartAbortsRemoteUploadAndRetainsAbortFailure() throws Exception {
+        Path file = Files.write(root.resolve("verified"), new byte[] { 1 });
+        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+            .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
+        var failure = SdkClientException.create("connection lost");
+        when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class))).thenThrow(failure);
+        when(client.abortMultipartUpload(any(AbortMultipartUploadRequest.class)))
+            .thenThrow(SdkClientException.create("abort failed"));
+        assertThatThrownBy(() -> storage.store(KEY, file, 1, hash(new byte[] { 1 }))).isInstanceOf(IOException.class)
+            .hasCause(failure);
+        assertThat(failure.getSuppressed()).hasSize(1);
+        verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
+        var abort = ArgumentCaptor.forClass(AbortMultipartUploadRequest.class);
+        verify(client).abortMultipartUpload(abort.capture());
+        assertThat(abort.getValue().uploadId()).isEqualTo("remote-id");
+        assertThat(file).exists();
+    }
+
+    @Test
+    void failedCompletionAlsoAbortsAndCannotReportSuccess() throws Exception {
+        Path file = Files.write(root.resolve("verified"), new byte[] { 1 });
+        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+            .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
+        when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class)))
+            .thenReturn(UploadPartResponse.builder().eTag("etag").build());
+        when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
+            .thenThrow(SdkClientException.create("complete failed"));
+        assertThatThrownBy(() -> storage.store(KEY, file, 1, hash(new byte[] { 1 }))).isInstanceOf(IOException.class);
+        verify(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
+    }
+
+    @Test
+    void onlyNotFoundIsAMissAndForbiddenOrCorruptObjectsFail() throws Exception {
+        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        String hash = hash(new byte[] { 1 });
+        when(client.headObject(any(HeadObjectRequest.class))).thenThrow(S3Exception.builder().statusCode(404).build());
+        assertThat(storage.find(KEY, 1, hash)).isEmpty();
+        when(client.headObject(any(HeadObjectRequest.class))).thenThrow(S3Exception.builder().statusCode(403).build());
+        assertThatThrownBy(() -> storage.find(KEY, 1, hash)).isInstanceOf(IOException.class);
+        when(client.headObject(any(HeadObjectRequest.class))).thenThrow(S3Exception.builder()
+            .statusCode(404)
+            .awsErrorDetails(AwsErrorDetails.builder().errorCode("NoSuchBucket").build())
+            .build());
+        assertThatThrownBy(() -> storage.find(KEY, 1, hash)).isInstanceOf(IOException.class);
+        when(client.headObject(any(HeadObjectRequest.class)))
+            .thenReturn(HeadObjectResponse.builder().contentLength(1L).metadata(Map.of("sha256", hash)).build());
+        assertThat(storage.find(KEY, 1, hash)).isPresent();
+        assertThatThrownBy(() -> storage.find(KEY, 2, hash)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> storage.find(KEY, 1, "c".repeat(64))).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void storesEmptyFileWithoutMultipartAndValidatesConfiguration() throws Exception {
+        Path file = Files.write(root.resolve("empty"), new byte[0]);
+        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        storage.store(KEY, file, 0, hash(new byte[0]));
+        verify(client).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+        verify(client, never()).createMultipartUpload(any(CreateMultipartUploadRequest.class));
+        assertThatThrownBy(() -> new S3UploadOptions("bucket", "uploads", 1024, null, null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new S3UploadOptions("bucket", "uploads", S3UploadOptions.MIN_PART_SIZE, null, "kms"))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> storage.find("../../bad", 0, hash(new byte[0])))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private static String hash(byte[] bytes) throws IOException {
+        return UploadHashes.sha256(new ByteArrayInputStream(bytes));
+    }
+
+}

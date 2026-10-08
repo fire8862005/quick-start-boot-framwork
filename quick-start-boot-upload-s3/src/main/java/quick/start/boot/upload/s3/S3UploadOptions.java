@@ -1,0 +1,28 @@
+package quick.start.boot.upload.s3;
+
+import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
+
+/** S3 对象命名、分段大小及加密配置；连接、凭据、重试和超时由注入的 S3Client 配置。 */
+record S3UploadOptions(String bucket, String keyPrefix, long partSize, ServerSideEncryption encryption,
+        String kmsKeyId) {
+
+    public static final long MIN_PART_SIZE = 5L * 1024 * 1024;
+
+    public static final long MAX_PART_SIZE = 5L * 1024 * 1024 * 1024;
+
+    public S3UploadOptions {
+        if (bucket == null || bucket.isBlank() || keyPrefix == null || partSize < MIN_PART_SIZE
+                || partSize > MAX_PART_SIZE || keyPrefix.chars().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Invalid bucket, prefix or S3 part size");
+        }
+        keyPrefix = keyPrefix.replaceAll("^/+|/+$", "");
+        if (kmsKeyId != null && (kmsKeyId.isBlank() || encryption != ServerSideEncryption.AWS_KMS)) {
+            throw new IllegalArgumentException("kmsKeyId requires AWS_KMS encryption");
+        }
+    }
+
+    public static S3UploadOptions defaults(String bucket) {
+        return new S3UploadOptions(bucket, "uploads", 8L * 1024 * 1024, null, null);
+    }
+
+}
