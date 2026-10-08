@@ -1,5 +1,9 @@
 # Docker Image Naming and Middleware Cluster Implementation Plan
 
+> 历史实施计划（2026-07-16），保留实施步骤与验证要求。复选框不代表当前待办或完成状态，
+> 文中的执行指令与环境描述仅供追溯；当前操作入口见 [Docker README](../../../docker/README.md)，
+> 生产验收须以目标环境实际验证结果为准。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 统一 `docker/` 下全部 Compose 的镜像名称、具体版本和容器命名配置，并为 Kafka、Pulsar、RabbitMQ、RocketMQ、Zookeeper 增加 Compose 多宿主机与 Helm 集群部署基线。
