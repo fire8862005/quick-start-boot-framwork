@@ -31,7 +31,7 @@ class IdempotentTest {
             .withBean(IdempotentOperations.class, PassThrough::new)
             .run(context -> {
                 assertThat(context).hasSingleBean(IdempotentOperations.class);
-                assertThat(context).doesNotHaveBean(IdempotentAspect.class);
+                assertThat(context).doesNotHaveBean(IdempotentAdvisor.class);
             });
     }
 

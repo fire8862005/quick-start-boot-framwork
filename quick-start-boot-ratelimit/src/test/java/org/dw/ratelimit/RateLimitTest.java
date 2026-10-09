@@ -27,7 +27,7 @@ class RateLimitTest {
             .withBean(RateLimitOperations.class, () -> request -> new RateLimitResult(true, 0, request.window()))
             .run(context -> {
                 assertThat(context).hasSingleBean(RateLimitOperations.class);
-                assertThat(context).doesNotHaveBean(RateLimitAspect.class);
+                assertThat(context).doesNotHaveBean(RateLimitAdvisor.class);
             });
     }
 

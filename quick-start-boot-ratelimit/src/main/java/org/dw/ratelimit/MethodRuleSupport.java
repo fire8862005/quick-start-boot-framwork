@@ -4,10 +4,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.reflect.MethodSignature;
+import org.aopalliance.intercept.MethodInvocation;
+import java.lang.reflect.Method;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.BeanFactoryUtils;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.aop.scope.ScopedProxyUtils;
+import org.springframework.expression.spel.SpelNode;
+import org.springframework.expression.spel.ast.BeanReference;
 import org.springframework.context.expression.BeanFactoryResolver;
 import org.springframework.context.expression.MethodBasedEvaluationContext;
 import org.springframework.core.DefaultParameterNameDiscoverer;
@@ -23,10 +29,58 @@ final class MethodRuleSupport {
     private MethodRuleSupport() {
     }
 
-    static String key(ProceedingJoinPoint point, String expression, BeanFactory beanFactory) {
-        var method = AopUtils.getMostSpecificMethod(((MethodSignature) point.getSignature()).getMethod(),
-                point.getTarget().getClass());
-        var context = new MethodBasedEvaluationContext(point.getTarget(), method, point.getArgs(), PARAMETERS);
+    static RateLimit annotation(Method method, Class<?> targetClass) {
+        return AnnotatedElementUtils.findMergedAnnotation(AopUtils.getMostSpecificMethod(method, targetClass),
+                RateLimit.class);
+    }
+
+    static String resolve(MethodInvocation point, String expression, Class<? extends RateLimitKeyResolver> resolverType,
+            BeanFactory beanFactory) {
+        Assert.isTrue(expression.isBlank() || resolverType == RateLimitKeyResolver.class,
+                "key and keyResolver must not be configured together");
+        if (resolverType != RateLimitKeyResolver.class) {
+            var method = AopUtils.getMostSpecificMethod(point.getMethod(), point.getThis().getClass());
+            String key = beanFactory.getBean(resolverType)
+                .resolve(new KeyResolutionContext(point.getThis(), method, point.getArguments()));
+            Assert.hasText(key, "Key resolver must not return null or blank");
+            return key;
+        }
+        return expression.isBlank() ? "" : key(point, expression, beanFactory);
+    }
+
+    static void validate(String expression, Class<? extends RateLimitKeyResolver> resolverType,
+            ListableBeanFactory beanFactory) {
+        Assert.isTrue(expression.isBlank() || resolverType == RateLimitKeyResolver.class,
+                "key and keyResolver must not be configured together");
+        if (resolverType != RateLimitKeyResolver.class) {
+            String[] names = java.util.Arrays
+                .stream(BeanFactoryUtils.beanNamesForTypeIncludingAncestors(beanFactory, resolverType, true, false))
+                .filter(name -> !ScopedProxyUtils.isScopedTarget(name))
+                .toArray(String[]::new);
+            Assert.isTrue(names.length == 1, "Expected exactly one key resolver bean of type " + resolverType.getName()
+                    + ", found " + names.length);
+        }
+        else {
+
+            if (!expression.isBlank()) {
+                validateReferences(PARSER.parseRaw(expression).getAST(), beanFactory);
+            }
+        }
+    }
+
+    private static void validateReferences(SpelNode node, BeanFactory beanFactory) {
+        if (node instanceof BeanReference reference) {
+            Assert.isTrue(beanFactory.containsBean(reference.getName()),
+                    "Key expression references missing bean: " + reference.getName());
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            validateReferences(node.getChild(i), beanFactory);
+        }
+    }
+
+    static String key(MethodInvocation point, String expression, BeanFactory beanFactory) {
+        var method = AopUtils.getMostSpecificMethod(point.getMethod(), point.getThis().getClass());
+        var context = new MethodBasedEvaluationContext(point.getThis(), method, point.getArguments(), PARAMETERS);
         context.setBeanResolver(new BeanFactoryResolver(beanFactory));
         Object value = PARSER.parseExpression(expression).getValue(context);
         Assert.notNull(value, "Key expression must not return null");

@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.core.env.Environment;
 import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 
 @AutoConfiguration(afterName = { "org.springframework.boot.autoconfigure.data.redis.RedisAutoConfiguration",
         "org.redisson.spring.starter.RedissonAutoConfigurationV2" })
@@ -15,18 +16,27 @@ import org.springframework.beans.factory.BeanFactory;
 public class RateLimitAutoConfiguration {
 
     @Bean
+    @ConditionalOnMissingBean(RateLimitAnnotationValidator.class)
+    @ConditionalOnProperty(prefix = "quick.start.boot.ratelimit", name = "annotation-enabled", havingValue = "true",
+            matchIfMissing = true)
+    RateLimitAnnotationValidator rateLimitAnnotationValidator(ConfigurableListableBeanFactory beanFactory,
+            Environment environment) {
+        return new RateLimitAnnotationValidator(beanFactory, environment);
+    }
+
+    @Bean
     @ConditionalOnMissingBean(RateLimitOperations.class)
     RateLimitOperations rateLimitOperations(StringRedisTemplate redis, RateLimitProperties properties) {
         return new RedisRateLimitOperations(redis, properties.keyPrefix());
     }
 
     @Bean
-    @ConditionalOnMissingBean(RateLimitAspect.class)
+    @ConditionalOnMissingBean(RateLimitAdvisor.class)
     @ConditionalOnProperty(prefix = "quick.start.boot.ratelimit", name = "annotation-enabled", havingValue = "true",
             matchIfMissing = true)
-    RateLimitAspect rateLimitAspect(RateLimitOperations operations, Environment environment,
+    RateLimitAdvisor rateLimitAdvisor(RateLimitOperations operations, Environment environment,
             RateLimitProperties properties, BeanFactory beanFactory) {
-        return new RateLimitAspect(operations, environment, properties.order(), beanFactory);
+        return new RateLimitAdvisor(operations, environment, properties.order(), beanFactory);
     }
 
 }

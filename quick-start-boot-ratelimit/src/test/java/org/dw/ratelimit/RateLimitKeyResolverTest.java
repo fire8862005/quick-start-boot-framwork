@@ -1,0 +1,268 @@
+package org.dw.ratelimit;
+
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import static org.assertj.core.api.Assertions.*;
+
+class RateLimitKeyResolverTest {
+
+    private final AtomicReference<String> observed = new AtomicReference<>();
+
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, RateLimitAutoConfiguration.class))
+        .withPropertyValues("quick.start.boot.ratelimit.enabled=true")
+        .withBean(RateLimitOperations.class, () -> request -> {
+            observed.set(request.key());
+            return new RateLimitResult(true, 1, java.time.Duration.ofSeconds(1));
+        });
+
+    @Test
+    void typedResolverReadsCurrentContextAndArgumentsWithoutStartupInvocation() {
+        var resolver = new CurrentKeyResolver();
+        runner.withBean(CurrentKeyResolver.class, () -> resolver).withBean(TypedService.class).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(observed).hasValue(null);
+            assertThat(resolver.calls).hasValue(0);
+            try {
+                resolver.user.set("user-1");
+                assertThat(context.getBean(TypedService.class).call("order-1")).isEqualTo("ok");
+                assertThat(observed).hasValue("user-1:order-1");
+                resolver.user.set("user-2");
+                context.getBean(TypedService.class).call("order-2");
+                assertThat(observed).hasValue("user-2:order-2");
+                resolver.user.remove();
+                assertThatThrownBy(() -> context.getBean(TypedService.class).call("order-3"))
+                    .isInstanceOf(IllegalArgumentException.class);
+                assertThat(observed).hasValue("user-2:order-2");
+            }
+            finally {
+                resolver.user.remove();
+            }
+        });
+    }
+
+    @Test
+    void missingOrAmbiguousResolverFailsAtStartupEvenWithPrimaryCandidate() {
+        runner.withBean(TypedService.class).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasMessageContaining("found 0");
+        });
+        runner.withBean(TypedService.class)
+            .withBean("first", CurrentKeyResolver.class, CurrentKeyResolver::new,
+                    definition -> definition.setPrimary(true))
+            .withBean("second", CurrentKeyResolver.class, CurrentKeyResolver::new)
+            .run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(context.getStartupFailure()).hasMessageContaining("found 2");
+            });
+    }
+
+    @Test
+    void conflictingSelectorsFailAtStartup() {
+        runner.withBean(ConflictService.class).withBean(CurrentKeyResolver.class).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasMessageContaining("must not be configured together");
+        });
+    }
+
+    @Test
+    void missingSpelBeanAndInvalidSyntaxFailAtStartup() {
+        runner.withBean(MissingBeanService.class).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasMessageContaining("missing bean: absent");
+        });
+        runner.withBean(InvalidExpressionService.class).run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void existingSpelBeanIsNotInvokedAtStartupAndKeepsWorking() {
+        runner.withBean("identity", Identity.class).withBean(SpelService.class).run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(observed).hasValue(null);
+            assertThat(context.getBean(Identity.class).calls).hasValue(0);
+            context.getBean(SpelService.class).call("request-1");
+            assertThat(observed).hasValue("user:request-1");
+            assertThat(context.getBean(Identity.class).calls).hasValue(1);
+        });
+    }
+
+    @Test
+    void lazyBusinessBeanIsValidatedWithoutInstantiation() {
+        runner.withBean("lazy", MissingBeanService.class, () -> {
+            throw new AssertionError("Must not instantiate lazy bean");
+        }, definition -> definition.setLazyInit(true)).run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).hasMessageContaining("missing bean: absent");
+        });
+    }
+
+    @Test
+    void disabledAnnotationsDoNotRequireResolverBeans() {
+        runner.withPropertyValues("quick.start.boot.ratelimit.annotation-enabled=false")
+            .withBean(TypedService.class)
+            .run(context -> assertThat(context).hasNotFailed());
+    }
+
+    public static class CurrentKeyResolver implements RateLimitKeyResolver {
+
+        final ThreadLocal<String> user = new ThreadLocal<>();
+
+        final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+
+        @Override
+        public String resolve(KeyResolutionContext context) {
+            calls.incrementAndGet();
+            if (user.get() == null) {
+                return null;
+            }
+            assertThat(context.target()).isInstanceOf(TypedService.class);
+            assertThat(context.method().getName()).isEqualTo("call");
+            Object[] copy = context.arguments();
+            copy[0] = "changed";
+            return user.get() + ":" + context.arguments()[0];
+        }
+
+    }
+
+    static class TypedService {
+
+        @RateLimit(resource = "orders", keyResolver = CurrentKeyResolver.class)
+        public String call(String orderId) {
+            return "ok";
+        }
+
+    }
+
+    static class ConflictService {
+
+        @RateLimit(resource = "orders", key = "#p0", keyResolver = CurrentKeyResolver.class)
+        public void call(String orderId) {
+        }
+
+    }
+
+    static class MissingBeanService {
+
+        @RateLimit(resource = "orders", key = "@absent.userId()")
+        public void call() {
+        }
+
+    }
+
+    static class InvalidExpressionService {
+
+        @RateLimit(resource = "orders", key = "#p0[")
+        public void call() {
+        }
+
+    }
+
+    public static class Identity {
+
+        final java.util.concurrent.atomic.AtomicInteger calls = new java.util.concurrent.atomic.AtomicInteger();
+
+        public String userId() {
+            calls.incrementAndGet();
+            return "user";
+        }
+
+    }
+
+    static class SpelService {
+
+        @RateLimit(resource = "orders", key = "@identity.userId() + ':' + #p0")
+        public void call(String requestId) {
+        }
+
+    }
+
+    @Test
+    void resolverCanBeAnInterfaceExposedByAJdkProxy() {
+        var proxyFactory = new org.springframework.aop.framework.ProxyFactory(new InterfaceResolverImpl());
+        proxyFactory.setInterfaces(UserResolver.class);
+        runner.withBean(UserResolver.class, () -> (UserResolver) proxyFactory.getProxy())
+            .withBean(InterfaceResolverService.class)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                context.getBean(InterfaceResolverService.class).call();
+                assertThat(observed).hasValue("proxy-user");
+            });
+    }
+
+    public interface UserResolver extends RateLimitKeyResolver {
+
+    }
+
+    public static class InterfaceResolverImpl implements UserResolver {
+
+        @Override
+        public String resolve(KeyResolutionContext context) {
+            return "proxy-user";
+        }
+
+    }
+
+    static class InterfaceResolverService {
+
+        @RateLimit(resource = "orders", keyResolver = UserResolver.class)
+        public void call() {
+        }
+
+    }
+
+    @Test
+    void scopedProxyIsOneCandidateAndTargetIsNotCreatedAtStartup() {
+        ScopedResolver.instances.set(0);
+        runner
+            .withInitializer(context -> context.getBeanFactory()
+                .registerScope("request", new org.springframework.context.support.SimpleThreadScope()))
+            .withUserConfiguration(ScopedConfiguration.class)
+            .withBean(ScopedService.class)
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(ScopedResolver.instances).hasValue(0);
+                context.getBean(ScopedService.class).call();
+                assertThat(observed).hasValue("scoped-user");
+                assertThat(ScopedResolver.instances).hasValue(1);
+            });
+    }
+
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    static class ScopedConfiguration {
+
+        @org.springframework.context.annotation.Bean
+        @org.springframework.context.annotation.Scope(value = "request",
+                proxyMode = org.springframework.context.annotation.ScopedProxyMode.TARGET_CLASS)
+        ScopedResolver scopedResolver() {
+            return new ScopedResolver();
+        }
+
+    }
+
+    public static class ScopedResolver implements RateLimitKeyResolver {
+
+        static final java.util.concurrent.atomic.AtomicInteger instances = new java.util.concurrent.atomic.AtomicInteger();
+
+        public ScopedResolver() {
+            instances.incrementAndGet();
+        }
+
+        @Override
+        public String resolve(KeyResolutionContext context) {
+            return "scoped-user";
+        }
+
+    }
+
+    static class ScopedService {
+
+        @RateLimit(resource = "orders", keyResolver = ScopedResolver.class)
+        public void call() {
+        }
+
+    }
+
+}

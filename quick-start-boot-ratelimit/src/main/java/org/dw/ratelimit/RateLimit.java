@@ -12,6 +12,9 @@ public @interface RateLimit {
 
     String key() default "";
 
+    /** 与 key 互斥；接口类型作为未指定解析器的标记。 */
+    Class<? extends RateLimitKeyResolver> keyResolver() default RateLimitKeyResolver.class;
+
     String limit() default "${quick.start.boot.ratelimit.limit:100}";
 
     String window() default "${quick.start.boot.ratelimit.window:1s}";

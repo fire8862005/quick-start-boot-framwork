@@ -74,12 +74,60 @@ public class OrderService {
 ### 示例解释
 
 - `RateLimitOperations.acquire(RateLimitRequest)` 是限流编程接口；`IdempotentOperations.execute(IdempotentRequest, IdempotentAction)` 是幂等编程接口。两者互不依赖，可分别提供自定义 Bean 替换默认实现。
-- `resource` 标识业务，`key` 是 SpEL，支持 `#p0`、`#a0` 和保留参数名的 `#userId`。限流不填写 `key` 表示该业务的全局额度；用户、IP、API key 维度由业务传入可信参数。幂等必须显式填写业务请求标识，不自动摘要整个请求。
+- `resource` 标识业务，`key` 是 SpEL，支持 `#p0`、`#a0` 和保留参数名的 `#userId`；也可用 `keyResolver` 指定类型化解析器。限流两者均不填写表示该业务的全局额度；幂等必须选择一种入口提供业务请求标识，不自动摘要整个请求。
 - 限流使用 Redis 原子固定窗口，从首个请求起计时；超额抛出 `RateLimitExceededException`，结果包含剩余额度和窗口剩余时间。窗口边界可能短时间出现两倍阈值的突发。
 - 幂等先原子获取执行租约，重复调用抛出 `DuplicateExecutionException`；成功后保留防重记录，失败后仅释放自己的租约。重复成功请求会被拒绝，不重放第一次的返回值。
 - 注解遵循 Spring AOP 代理规则，Bean 内部自调用不生效。默认先限流再幂等，因此重复请求也消耗限流额度。异常由应用通过 `@RestControllerAdvice` 映射，例如限流映射 HTTP 429、重复请求映射 HTTP 409。
+- 注解可声明在业务接口或实现方法上，实现方法的规则优先；JDK 与 CGLIB 代理使用相同的注解查找逻辑。启动检查拒绝 `private`、`static` 方法；CGLIB 下拒绝 `final` 方法，JDK 下要求方法属于代理暴露的接口，接口调用可以拦截实现类的 `final` 方法。关闭 Spring AOP 时，已有带注解的业务 Bean 不会静默放行，而是启动报错。
 
-### 常用属性
+### 上下文取键与类型化解析器
+
+上下文取键推荐使用类型化解析器。两个模块分别定义 `RateLimitKeyResolver` 与 `IdempotentKeyResolver`，不共享业务接口。以下限流解析器由应用注册为 Spring Bean：
+
+```java
+import org.dw.ratelimit.KeyResolutionContext;
+import org.dw.ratelimit.RateLimitKeyResolver;
+import org.springframework.stereotype.Component;
+
+@Component
+public class LoginUserKeyResolver implements RateLimitKeyResolver {
+    private final LoginContext loginContext;
+
+    public LoginUserKeyResolver(LoginContext loginContext) {
+        this.loginContext = loginContext;
+    }
+
+    @Override
+    public String resolve(KeyResolutionContext context) {
+        return loginContext.requireUserId();
+    }
+}
+
+// 业务方法上：
+@RateLimit(resource = "order:create", keyResolver = LoginUserKeyResolver.class)
+```
+
+`LoginContext` 是应用自己的上下文服务，可封装登录态或 ThreadLocal。解析器可通过 `context.target()`、`context.method()` 和 `context.arguments()` 读取调用信息；参数数组使用防御性复制。幂等使用独立接口，示例：
+
+```java
+import org.dw.idempotent.IdempotentKeyResolver;
+import org.dw.idempotent.KeyResolutionContext;
+
+@Component
+public class RequestIdKeyResolver implements IdempotentKeyResolver {
+    @Override
+    public String resolve(KeyResolutionContext context) {
+        var attributes = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+        return attributes.getRequest().getHeader("X-Request-Id");
+    }
+}
+
+@Idempotent(resource = "order:create", keyResolver = RequestIdKeyResolver.class)
+```
+
+`key` 与 `keyResolver` 不得同时填写。解析器类型受 Java 编译器约束；启动时要求该类型恰好对应一个 Bean（多个候选即使有 `@Primary` 也拒绝）。组件使用 Spring 管理的实例，支持构造注入和作用域代理，不自行反射创建解析器。使用 JDK 代理时应引用代理暴露的解析器接口类型。
+
+启用注解时启动检查方法规则、SpEL 语法、表达式中引用的 Bean 是否存在，以及解析器缺失/重复/入口冲突。不会调用解析器或求值表达式，因此业务上下文、返回值及复杂表达式的方法可调用性仍在运行时检查。懒加载 Bean 会按可获得的类型元数据检查；无法预测产品类型的 FactoryBean 不会为检查而提前实例化，其产品规则仍在调用时检查。禁用 `annotation-enabled` 时不进行注解启动检查。
 
 标识在请求头或上下文中时，可通过 Spring Bean 读取，无须加入业务方法参数：
 
@@ -98,6 +146,8 @@ public class RequestIdentity {
 ```
 
 示例类型分别来自 `org.springframework.stereotype.Component`、`org.springframework.web.context.request.ServletRequestAttributes` 和 `org.springframework.web.context.request.RequestContextHolder`。`userContext` 由应用提供，封装登录上下文或 ThreadLocal 的读取。Bean 方法每次调用时求值；返回 null 或空白标识会在业务执行前报错。请求编号应按用户/租户隔离，例如将可信用户标识与请求编号组合为键。ThreadLocal 由应用设置并在请求结束时清理；线程切换时需要显式传播上下文。组件不自动扫描请求头或 ThreadLocal，也不缓存当前用户标识。
+
+### 常用属性
 
 | 属性前缀 | 属性 | 默认值 | 说明 |
 | --- | --- | --- | --- |
