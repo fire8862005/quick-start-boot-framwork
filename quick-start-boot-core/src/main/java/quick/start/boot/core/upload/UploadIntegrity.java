@@ -46,7 +46,7 @@ final class UploadIntegrity {
         try {
             MessageDigest sha = digest();
             try (OutputStream output = Files.newOutputStream(merging)) {
-                for (int i = 0; i < task.totalChunks(); i++) {
+                for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
                     try (InputStream input = Files.newInputStream(session.chunk(i))) {
                         copy(input, output, sha, task.chunkBytes(i));
                     }

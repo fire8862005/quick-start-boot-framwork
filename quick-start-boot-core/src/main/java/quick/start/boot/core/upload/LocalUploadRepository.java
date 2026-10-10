@@ -152,7 +152,7 @@ final class LocalUploadRepository {
 
         List<Integer> uploadedChunks(UploadTask task) throws IOException {
             List<Integer> uploaded = new ArrayList<>();
-            for (int i = 0; i < task.totalChunks(); i++) {
+            for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
                 Path part = chunk(i);
                 if (Files.isRegularFile(part, LinkOption.NOFOLLOW_LINKS) && Files.size(part) == task.chunkBytes(i)) {
                     uploaded.add(i);

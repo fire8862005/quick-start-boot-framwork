@@ -33,15 +33,21 @@ class DefaultUploadOperationsTest {
     @Test
     void resumesAfterRestartAndPublishesInOrderThenInstantUploads() throws Exception {
         var service = localOperations();
-        var request = request(CONTENT, 4);
+        var request = request(CONTENT, 5);
         var task = service.init(SCOPE, request);
-        upload(service, task.uploadId(), 2, CONTENT, 4);
-        upload(service, task.uploadId(), 0, CONTENT, 4);
+        upload(service, task.uploadId(), 3, CONTENT, 5);
+        upload(service, task.uploadId(), 1, CONTENT, 5);
+
+        try (var files = Files.walk(root)) {
+            assertThat(files.filter(p -> p.getFileName().toString().endsWith(".part"))
+                .map(p -> p.getFileName().toString())
+                .toList()).containsExactlyInAnyOrder("1.part", "3.part");
+        }
 
         var restarted = localOperations();
-        assertThat(restarted.init(SCOPE, request).uploadedChunks()).containsExactly(0, 2);
-        upload(restarted, task.uploadId(), 1, CONTENT, 4);
-        upload(restarted, task.uploadId(), 1, CONTENT, 4);
+        assertThat(restarted.init(SCOPE, request).uploadedChunks()).containsExactly(1, 3);
+        upload(restarted, task.uploadId(), 2, CONTENT, 5);
+        upload(restarted, task.uploadId(), 2, CONTENT, 5);
         var completed = restarted.complete(SCOPE, task.uploadId());
         Path result = Path.of(completed.location());
         assertThat(Files.readAllBytes(result)).isEqualTo(CONTENT);
@@ -55,12 +61,22 @@ class DefaultUploadOperationsTest {
     }
 
     @Test
+    void singleChunkUsesNumberOne() throws Exception {
+        var service = localOperations();
+        var task = service.init(SCOPE, request(CONTENT, CONTENT.length + 1));
+        assertThat(task.totalChunks()).isEqualTo(1);
+        upload(service, task.uploadId(), UploadOperations.FIRST_CHUNK_NUMBER, CONTENT, CONTENT.length + 1);
+        assertThat(service.status(SCOPE, task.uploadId()).uploadedChunks()).containsExactly(1);
+        assertThat(Files.readAllBytes(Path.of(service.complete(SCOPE, task.uploadId()).location()))).isEqualTo(CONTENT);
+    }
+
+    @Test
     void scopesDoNotShareFilesOrResumeTasks() throws Exception {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, 4));
         assertThatThrownBy(() -> service.status("another-tenant", task.uploadId()))
             .isInstanceOf(IllegalArgumentException.class);
-        for (int i = 0; i < task.totalChunks(); i++) {
+        for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
             upload(service, task.uploadId(), i, CONTENT, 4);
         }
         service.complete(SCOPE, task.uploadId());
@@ -75,11 +91,16 @@ class DefaultUploadOperationsTest {
         assertThatThrownBy(() -> service.complete(SCOPE, task.uploadId())).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), -1, stream(new byte[4]), null))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 0, stream(new byte[5]), null))
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 0, stream(new byte[4]), null))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 0, stream(new byte[3]), null))
+        assertThatThrownBy(
+                () -> service.uploadChunk(SCOPE, task.uploadId(), task.totalChunks() + 1, stream(new byte[4]), null))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 0, stream(new byte[4]), "0".repeat(64)))
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 1, stream(new byte[5]), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 1, stream(new byte[3]), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 1, stream(new byte[4]), "0".repeat(64)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(service.status(SCOPE, task.uploadId()).uploadedChunks()).isEmpty();
     }
@@ -88,18 +109,18 @@ class DefaultUploadOperationsTest {
     void interruptedStreamDoesNotOverwritePreviouslyAcceptedChunk() throws Exception {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, 4));
-        upload(service, task.uploadId(), 0, CONTENT, 4);
+        upload(service, task.uploadId(), 1, CONTENT, 4);
         InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
                 throw new IOException("Disconnected");
             }
         };
-        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 0, broken, null))
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 1, broken, null))
             .isInstanceOf(IOException.class);
-        assertThat(service.status(SCOPE, task.uploadId()).uploadedChunks()).containsExactly(0);
-        upload(service, task.uploadId(), 1, CONTENT, 4);
+        assertThat(service.status(SCOPE, task.uploadId()).uploadedChunks()).containsExactly(1);
         upload(service, task.uploadId(), 2, CONTENT, 4);
+        upload(service, task.uploadId(), 3, CONTENT, 4);
         assertThat(Files.readAllBytes(Path.of(service.complete(SCOPE, task.uploadId()).location()))).isEqualTo(CONTENT);
     }
 
@@ -107,13 +128,13 @@ class DefaultUploadOperationsTest {
     void wholeFileHashFailureCanBeRepairedAndRetried() throws Exception {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, 4));
-        service.uploadChunk(SCOPE, task.uploadId(), 0, stream(new byte[4]), null);
-        upload(service, task.uploadId(), 1, CONTENT, 4);
+        service.uploadChunk(SCOPE, task.uploadId(), 1, stream(new byte[4]), null);
         upload(service, task.uploadId(), 2, CONTENT, 4);
+        upload(service, task.uploadId(), 3, CONTENT, 4);
         assertThatThrownBy(() -> service.complete(SCOPE, task.uploadId())).isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("SHA-256");
         assertThat(service.status(SCOPE, task.uploadId()).completed()).isFalse();
-        upload(service, task.uploadId(), 0, CONTENT, 4);
+        upload(service, task.uploadId(), 1, CONTENT, 4);
         assertThat(Files.readAllBytes(Path.of(service.complete(SCOPE, task.uploadId()).location()))).isEqualTo(CONTENT);
     }
 
@@ -129,13 +150,13 @@ class DefaultUploadOperationsTest {
             String id = ids.get(0).get();
             assertThat(ids.get(1).get()).isEqualTo(id);
             var uploads = List.<Callable<Void>>of(() -> {
-                upload(first, id, 0, CONTENT, 4);
-                return null;
-            }, () -> {
-                upload(second, id, 1, CONTENT, 4);
+                upload(first, id, 1, CONTENT, 4);
                 return null;
             }, () -> {
                 upload(second, id, 2, CONTENT, 4);
+                return null;
+            }, () -> {
+                upload(second, id, 3, CONTENT, 4);
                 return null;
             });
             for (var future : executor.invokeAll(uploads)) {
@@ -156,7 +177,7 @@ class DefaultUploadOperationsTest {
     void expiresOnlyIdleIncompleteUploadsAndAllowsFreshInit() throws Exception {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, 4));
-        upload(service, task.uploadId(), 0, CONTENT, 4);
+        upload(service, task.uploadId(), 1, CONTENT, 4);
         try (var files = Files.walk(root)) {
             for (Path path : files.filter(p -> p.getFileName().toString().equals("task.properties")).toList()) {
                 Files.setLastModifiedTime(path,
@@ -168,8 +189,8 @@ class DefaultUploadOperationsTest {
         assertThatThrownBy(() -> service.status(SCOPE, task.uploadId())).isInstanceOf(IllegalArgumentException.class);
         var fresh = service.init(SCOPE, request(CONTENT, 6));
         assertThat(fresh.uploadedChunks()).isEmpty();
-        upload(service, fresh.uploadId(), 0, CONTENT, 6);
         upload(service, fresh.uploadId(), 1, CONTENT, 6);
+        upload(service, fresh.uploadId(), 2, CONTENT, 6);
         service.complete(SCOPE, fresh.uploadId());
         assertThat(service.cleanExpired(SCOPE)).isZero();
     }
@@ -194,6 +215,10 @@ class DefaultUploadOperationsTest {
         var service = localOperations();
         var task = service.init(SCOPE,
                 new UploadRequest("../../产品介绍.mov", 0, UploadHashes.sha256(stream(new byte[0])), 4));
+        assertThat(task.totalChunks()).isZero();
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), UploadOperations.FIRST_CHUNK_NUMBER,
+                stream(new byte[0]), null))
+            .isInstanceOf(IllegalArgumentException.class);
         Path result = Path.of(service.complete(SCOPE, task.uploadId()).location());
         assertThat(result).startsWith(root);
         assertThat(result.getFileName().toString()).isEqualTo("content.bin");
@@ -205,7 +230,7 @@ class DefaultUploadOperationsTest {
     void retriesOverStaleMergingFileAndRejectsDamagedCompletedFile() throws Exception {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, 4));
-        for (int i = 0; i < task.totalChunks(); i++) {
+        for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
             upload(service, task.uploadId(), i, CONTENT, 4);
         }
         Path directory;
@@ -244,8 +269,8 @@ class DefaultUploadOperationsTest {
         assertThatThrownBy(() -> new UploadOptions(12, 6, 2, 0, 20, Duration.ofSeconds(1)))
             .isInstanceOf(IllegalArgumentException.class);
         var task = service.init(SCOPE, request(CONTENT, 6));
-        upload(service, task.uploadId(), 0, CONTENT, 6);
         upload(service, task.uploadId(), 1, CONTENT, 6);
+        upload(service, task.uploadId(), 2, CONTENT, 6);
         assertThat(Files.readAllBytes(Path.of(service.complete(SCOPE, task.uploadId()).location()))).isEqualTo(CONTENT);
         assertThat(service.cleanExpired(SCOPE)).isZero();
     }
@@ -275,7 +300,7 @@ class DefaultUploadOperationsTest {
         var storage = new RemoteStorage();
         var service = new DefaultUploadOperations(root, UploadOptions.defaults(), storage);
         var task = service.init(SCOPE, request(CONTENT, 4));
-        for (int i = 0; i < task.totalChunks(); i++) {
+        for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
             upload(service, task.uploadId(), i, CONTENT, 4);
         }
         assertThatThrownBy(() -> service.complete(SCOPE, task.uploadId())).isInstanceOf(IOException.class);
@@ -297,8 +322,8 @@ class DefaultUploadOperationsTest {
 
     private static void upload(UploadOperations service, String id, int chunk, byte[] content, int chunkSize)
             throws IOException {
-        byte[] part = java.util.Arrays.copyOfRange(content, chunk * chunkSize,
-                Math.min(content.length, (chunk + 1) * chunkSize));
+        byte[] part = java.util.Arrays.copyOfRange(content, (chunk - UploadOperations.FIRST_CHUNK_NUMBER) * chunkSize,
+                Math.min(content.length, chunk * chunkSize));
         service.uploadChunk(SCOPE, id, chunk, stream(part), UploadHashes.sha256(stream(part)));
     }
 

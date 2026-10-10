@@ -156,8 +156,8 @@ class S3StorageCompatibilityTest {
             var uploads = context.getBean(UploadOperations.class);
             var request = new UploadRequest(FILE_NAME, content.length, hash, CLIENT_CHUNK_BYTES);
             var task = uploads.init(SCOPE, request);
-            for (int number = 0; number < task.totalChunks(); number++) {
-                int from = Math.toIntExact(number * CLIENT_CHUNK_BYTES);
+            for (int number = UploadOperations.FIRST_CHUNK_NUMBER; number <= task.totalChunks(); number++) {
+                int from = Math.toIntExact((number - UploadOperations.FIRST_CHUNK_NUMBER) * CLIENT_CHUNK_BYTES);
                 byte[] chunk = Arrays.copyOfRange(content, from,
                         Math.min(content.length, Math.toIntExact(from + CLIENT_CHUNK_BYTES)));
                 uploads.uploadChunk(SCOPE, task.uploadId(), number, new ByteArrayInputStream(chunk), hash(chunk));

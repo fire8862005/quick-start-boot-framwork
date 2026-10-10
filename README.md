@@ -358,11 +358,13 @@ public class AttachmentService {
         String hash = UploadHashes.sha256(new ByteArrayInputStream(content));
         var task = uploads.init(scope, new UploadRequest("示例.txt", content.length, hash, 8));
         if (!task.completed()) {
-            for (int i = 0; i < task.totalChunks(); i++) {
+            for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
                 if (task.uploadedChunks().contains(i)) {
                     continue;
                 }
-                byte[] chunk = Arrays.copyOfRange(content, i * 8, Math.min(content.length, (i + 1) * 8));
+                int offset = Math.toIntExact((i - UploadOperations.FIRST_CHUNK_NUMBER) * task.chunkSize());
+                byte[] chunk = Arrays.copyOfRange(content, offset,
+                        Math.min(content.length, Math.toIntExact(offset + task.chunkSize())));
                 try (var input = new ByteArrayInputStream(chunk)) {
                     uploads.uploadChunk(scope, task.uploadId(), i, input, null);
                 }
@@ -378,7 +380,7 @@ public class AttachmentService {
 - `init(scope, request)`：按权限范围、整个文件 SHA-256 和大小复用任务，返回服务端计算的
   `totalChunks` 与成功落盘的 `uploadedChunks`；已有完成文件时返回 `completed=true`，可直接秒传。
 - `status(scope, uploadId)`：查询进度；进程重启后从持久化任务仓恢复，客户端只补传缺失分片。
-- `uploadChunk(scope, uploadId, chunkNo, input, expectedHash)`：从 0 编号，可选分片 SHA-256 校验。
+- `uploadChunk(scope, uploadId, chunkNo, input, expectedHash)`：从 1 编号，与对象存储直传一致，可选分片 SHA-256 校验。
   最后一片允许不足 `chunkSize`，其他分片大小必须精确匹配；校验成功才原子发布，同编号重传可替换旧分片。
 - `complete(scope, uploadId)`：确认分片齐全，流式合并并强制校验大小及整个文件 SHA-256，随后发布到所选存储。
   所有后端都返回 `UploadedFile(location, fileSize, sha256)`；只有后端成功才清理分片，重复调用返回相同结果。
@@ -407,6 +409,8 @@ public class AttachmentService {
 | `idle-timeout` | `24h` | 自最后一次成功写入起计算的过期时间，不自动启动清理调度器 |
 
 未完成任务不能修改分片布局；切换存储后端或 bucket 时使用新的 `workspace`。
+分片由客户端按 `init` 返回的分片大小切分；单分片文件使用编号 `1`，空文件没有分片。
+当前编号统一为 `1…totalChunks`，不兼容此前从 `0` 开始的未完成任务，升级时需清理旧暂存任务并重新初始化。
 固定的锁条带、元数据字段和文件布局属于内部实现，不作为业务配置开放。
 
 ### 进阶场景

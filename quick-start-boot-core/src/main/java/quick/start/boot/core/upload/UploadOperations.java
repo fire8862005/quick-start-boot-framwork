@@ -4,9 +4,11 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * 业务统一上传入口。本地和远端存储具有相同的生命周期、校验及结果语义。 scope 必须来自可信鉴权上下文；调用方负责关闭输入流，上传分片从 0 编号。
+ * 业务统一上传入口。本地和远端存储具有相同的生命周期、校验及结果语义。 scope 必须来自可信鉴权上下文；调用方负责关闭输入流，上传分片从 1 编号。
  */
 public interface UploadOperations {
+
+    int FIRST_CHUNK_NUMBER = 1;
 
     UploadStatus init(String scope, UploadRequest request) throws IOException;
 

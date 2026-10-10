@@ -115,9 +115,10 @@ class S3UploadHttpTest {
                     var request = new UploadRequest("示例.txt", content.length, hash, 8);
                     var task = service.init("tenant:1/user:2", request);
                     assertThat(task.completed()).isFalse();
-                    for (int i = 0; i < task.totalChunks(); i++) {
-                        try (var input = new ByteArrayInputStream(content, i * 8,
-                                Math.min(8, content.length - i * 8))) {
+                    for (int i = UploadOperations.FIRST_CHUNK_NUMBER; i <= task.totalChunks(); i++) {
+                        int offset = Math.toIntExact((i - UploadOperations.FIRST_CHUNK_NUMBER) * task.chunkSize());
+                        try (var input = new ByteArrayInputStream(content, offset,
+                                Math.min(Math.toIntExact(task.chunkSize()), content.length - offset))) {
                             service.uploadChunk("tenant:1/user:2", task.uploadId(), i, input, null);
                         }
                     }
