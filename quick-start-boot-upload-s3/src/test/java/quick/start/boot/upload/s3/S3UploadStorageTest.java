@@ -19,6 +19,8 @@ import java.util.HexFormat;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
@@ -35,6 +37,7 @@ import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.PutObjectResponse;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
@@ -48,6 +51,26 @@ class S3UploadStorageTest {
     private final S3Client client = mock(S3Client.class);
 
     private static final String KEY = "a".repeat(64) + "/" + "b".repeat(64);
+
+    @ParameterizedTest
+    @EnumSource(S3ChecksumAlgorithm.class)
+    void missingChecksumResponseAbortsInsteadOfDowngrading(S3ChecksumAlgorithm algorithm) throws Exception {
+        byte[] content = "123456789".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        Path file = Files.write(root.resolve("verified"), content);
+        var storage = new S3UploadStorage(client,
+                new S3UploadOptions("bucket", "uploads", S3UploadProtocol.MIN_PART_SIZE, null, null, algorithm));
+        when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+            .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
+        when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class)))
+            .thenReturn(UploadPartResponse.builder().eTag("etag").build());
+        assertThatThrownBy(() -> storage.store(KEY, file, content.length, hash(content)))
+            .isInstanceOf(IOException.class)
+            .cause()
+            .hasMessageContaining(algorithm.name());
+        verify(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
+        verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
+        assertThat(file).exists();
+    }
 
     @Test
     void uploadsOrderedRangesWithChecksumsAndReplayableStreams() throws Exception {
@@ -77,7 +100,10 @@ class S3UploadStorageTest {
             assertThat(request.checksumSHA256())
                 .isEqualTo(Base64.getEncoder().encodeToString(HexFormat.of().parseHex(hash(expected))));
             uploaded.add(request.partNumber());
-            return UploadPartResponse.builder().eTag("etag-" + request.partNumber()).build();
+            return UploadPartResponse.builder()
+                .eTag("etag-" + request.partNumber())
+                .checksumSHA256(request.checksumSHA256())
+                .build();
         });
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
             .thenReturn(CompleteMultipartUploadResponse.builder().build());
@@ -125,7 +151,10 @@ class S3UploadStorageTest {
         when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
             .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
         when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class)))
-            .thenReturn(UploadPartResponse.builder().eTag("etag").build());
+            .thenReturn(UploadPartResponse.builder()
+                .eTag("etag")
+                .checksumSHA256(S3ChecksumAlgorithm.SHA256.calculate(new ByteArrayInputStream(new byte[] { 1 })))
+                .build());
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
             .thenThrow(SdkClientException.create("complete failed"));
         assertThatThrownBy(() -> storage.store(KEY, file, 1, hash(new byte[] { 1 }))).isInstanceOf(IOException.class);
@@ -156,6 +185,10 @@ class S3UploadStorageTest {
     void storesEmptyFileWithoutMultipartAndValidatesConfiguration() throws Exception {
         Path file = Files.write(root.resolve("empty"), new byte[0]);
         var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        when(client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
+            .thenReturn(PutObjectResponse.builder()
+                .checksumSHA256(S3ChecksumAlgorithm.SHA256.calculate(new ByteArrayInputStream(new byte[0])))
+                .build());
         storage.store(KEY, file, 0, hash(new byte[0]));
         verify(client).putObject(any(PutObjectRequest.class), any(RequestBody.class));
         verify(client, never()).createMultipartUpload(any(CreateMultipartUploadRequest.class));

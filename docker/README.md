@@ -43,6 +43,15 @@
 - `pulsar/`
 - `mongodb/`
 
+对象存储（独立单机编排，API / 控制台端口互不冲突）：
+- [MinIO](minio/README.md)：`19000` / `19001`
+- [RustFS](rustfs/README.md)：`29000` / `29001`
+- [SILO](silo/README.md)：`39000` / `39001`
+
+每套均包含固定版本、同目录 `.env`、持久化和健康检查。首次启动先创建公共网络：
+`docker network create common-net`，再进入相应目录执行 `docker compose up -d --wait`。
+单机单盘编排用于开发验证；上传协议兼容性见仓库根 README，RustFS 当前版本直传完成存在限制。
+
 ## 1.1 单机与集群能力矩阵
 
 | 中间件 | 单机 Compose | 多宿主机 Compose | Helm 集群 | 默认集群拓扑 |

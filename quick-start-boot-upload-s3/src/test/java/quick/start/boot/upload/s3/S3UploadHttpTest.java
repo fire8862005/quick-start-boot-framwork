@@ -16,6 +16,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import quick.start.boot.core.upload.UploadHashes;
@@ -37,10 +39,13 @@ class S3UploadHttpTest {
     @TempDir
     Path root;
 
-    @Test
-    void actualSdkPublishesMultipartAndRecoversCompletionByHead() throws Exception {
+    @ParameterizedTest
+    @EnumSource(S3ChecksumAlgorithm.class)
+    void actualSdkPublishesMultipartAndRecoversCompletionByHead(S3ChecksumAlgorithm algorithm) throws Exception {
         byte[] content = "真实 SDK 上传校验".getBytes(StandardCharsets.UTF_8);
         String hash = UploadHashes.sha256(new ByteArrayInputStream(content));
+        String checksum = algorithm.calculate(new ByteArrayInputStream(content));
+        String checksumHeader = "x-amz-checksum-" + algorithm.name().toLowerCase(java.util.Locale.ROOT);
         AtomicReference<byte[]> uploaded = new AtomicReference<>();
         AtomicReference<String> metadata = new AtomicReference<>();
         AtomicReference<String> completionXml = new AtomicReference<>();
@@ -65,10 +70,10 @@ class S3UploadHttpTest {
                             + "<Key>object</Key><UploadId>remote-id</UploadId></InitiateMultipartUploadResult>");
                 }
                 else if (method.equals("PUT")) {
+                    assertThat(exchange.getRequestHeaders().getFirst(checksumHeader)).isEqualTo(checksum);
                     uploaded.set(exchange.getRequestBody().readAllBytes());
                     exchange.getResponseHeaders().set("ETag", "\"part-etag\"");
-                    exchange.getResponseHeaders()
-                        .set("x-amz-checksum-sha256", exchange.getRequestHeaders().getFirst("x-amz-checksum-sha256"));
+                    exchange.getResponseHeaders().set(checksumHeader, checksum);
                     exchange.sendResponseHeaders(200, -1);
                 }
                 else if (method.equals("POST") && query != null && query.contains("uploadId")) {
@@ -101,7 +106,8 @@ class S3UploadHttpTest {
                 .withConfiguration(
                         AutoConfigurations.of(UploadAutoConfiguration.class, S3UploadAutoConfiguration.class))
                 .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
-                        "quick.start.boot.upload.workspace=" + root, "quick.start.boot.upload.s3.bucket=bucket")
+                        "quick.start.boot.upload.workspace=" + root, "quick.start.boot.upload.s3.bucket=bucket",
+                        "quick.start.boot.upload.s3.checksum-algorithm=" + algorithm)
                 .withBean(S3Client.class, () -> client)
                 .run(context -> {
                     assertThat(context).hasSingleBean(UploadOperations.class);
@@ -118,7 +124,8 @@ class S3UploadHttpTest {
                     var result = service.complete("tenant:1/user:2", task.uploadId());
                     assertThat(uploaded.get()).isEqualTo(content);
                     assertThat(metadata.get()).isEqualTo(hash);
-                    assertThat(completionXml.get()).contains("<PartNumber>1</PartNumber>", "ChecksumSHA256");
+                    assertThat(completionXml.get()).contains("<PartNumber>1</PartNumber>",
+                            "<Checksum" + algorithm.name() + ">" + checksum);
                     assertThat(result.location().getScheme()).isEqualTo("s3");
                     assertThat(service.init("tenant:1/user:2", request).completed()).isTrue();
                     assertThat(service.complete("tenant:1/user:2", task.uploadId())).isEqualTo(result);

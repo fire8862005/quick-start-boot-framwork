@@ -5,8 +5,6 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -15,10 +13,10 @@ import org.springframework.http.HttpStatus;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
-import software.amazon.awssdk.services.s3.model.ChecksumAlgorithm;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.ChecksumType;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
@@ -79,7 +77,8 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 .createMultipartUpload(CreateMultipartUploadRequest.builder()
                     .bucket(options.bucket())
                     .key(key)
-                    .checksumAlgorithm(ChecksumAlgorithm.SHA256)
+                    .checksumAlgorithm(options.checksumAlgorithm().sdkAlgorithm())
+                    .checksumType(ChecksumType.COMPOSITE)
                     .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, id))
                     .contentType(S3UploadProtocol.CONTENT_TYPE)
                     .serverSideEncryption(options.encryption())
@@ -90,7 +89,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 throw new IOException("S3 returned no direct multipart upload ID");
             }
             var task = new DirectUploadRepository.Task(remoteId, options.bucket(), key, request.fileSize(), partSize,
-                    clock.millis(), false);
+                    clock.millis(), false, options.checksumAlgorithm());
             try {
                 session.save(task);
             }
@@ -123,24 +122,21 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
     }
 
     @Override
-    public PartUrl presignPart(String scope, String uploadId, int partNumber, String sha256) throws IOException {
-        if (sha256 == null || !sha256.matches(S3UploadProtocol.SHA256_HEX_PATTERN)) {
-            throw new IllegalArgumentException("Expected a 64-character part SHA-256 hash");
-        }
-        String checksum = Base64.getEncoder().encodeToString(HexFormat.of().parseHex(sha256));
+    public PartUrl presignPart(String scope, String uploadId, int partNumber, String checksumHex) throws IOException {
         return repository.locked(scope, uploadId, session -> {
             var task = require(session);
             active(task);
+            String checksum = task.checksumAlgorithm().fromHex(checksumHex);
             long size = task.partBytes(partNumber);
             var signed = call(() -> presigner.presignUploadPart(UploadPartPresignRequest.builder()
                 .signatureDuration(direct.signatureDuration())
-                .uploadPartRequest(UploadPartRequest.builder()
-                    .bucket(task.bucket())
-                    .key(task.key())
-                    .uploadId(task.remoteId())
-                    .partNumber(partNumber)
-                    .contentLength(size)
-                    .checksumSHA256(checksum)
+                .uploadPartRequest(task.checksumAlgorithm()
+                    .apply(UploadPartRequest.builder()
+                        .bucket(task.bucket())
+                        .key(task.key())
+                        .uploadId(task.remoteId())
+                        .partNumber(partNumber)
+                        .contentLength(size), checksum)
                     .build())
                 .build()));
             try {
@@ -175,13 +171,12 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 Part part = uploaded.get(i);
                 if (part.partNumber() != i + S3UploadProtocol.FIRST_PART_NUMBER
                         || part.size() != task.partBytes(i + S3UploadProtocol.FIRST_PART_NUMBER) || part.eTag() == null
-                        || part.eTag().isBlank() || !validChecksum(part.checksumSha256())) {
-                    throw new IOException("S3 direct part size, order, ETag or SHA-256 checksum mismatch");
+                        || part.eTag().isBlank() || !task.checksumAlgorithm().valid(part.checksum())) {
+                    throw new IOException("S3 direct part size, order, ETag or " + task.checksumAlgorithm()
+                            + " checksum mismatch; backend must return the configured checksum in ListParts");
                 }
-                completion.add(CompletedPart.builder()
-                    .partNumber(part.partNumber())
-                    .eTag(part.eTag())
-                    .checksumSHA256(part.checksumSha256())
+                completion.add(task.checksumAlgorithm()
+                    .apply(CompletedPart.builder().partNumber(part.partNumber()).eTag(part.eTag()), part.checksum())
                     .build());
             }
             call(() -> client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
@@ -301,7 +296,8 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 if (part.partNumber() == null || part.size() == null) {
                     throw new IOException("Invalid S3 direct part metadata");
                 }
-                parts.add(new Part(part.partNumber(), part.size(), part.eTag(), part.checksumSHA256()));
+                parts.add(new Part(part.partNumber(), part.size(), part.eTag(), task.checksumAlgorithm().read(part),
+                        task.checksumAlgorithm()));
             }
             if (parts.size() > task.totalParts()) {
                 throw new IOException("Too many direct parts");
@@ -337,17 +333,8 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
         }
     }
 
-    private static boolean validChecksum(String value) {
-        try {
-            return value != null && Base64.getDecoder().decode(value).length == S3UploadProtocol.SHA256_BYTES;
-        }
-        catch (IllegalArgumentException ex) {
-            return false;
-        }
-    }
-
     private static Status view(String id, DirectUploadRepository.Task task, List<Part> parts, Result result) {
-        return new Status(id, task.size(), task.partSize(), task.totalParts(), parts, result);
+        return new Status(id, task.size(), task.partSize(), task.totalParts(), parts, result, task.checksumAlgorithm());
     }
 
     private static <T> T call(java.util.function.Supplier<T> operation) throws IOException {

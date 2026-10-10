@@ -18,6 +18,8 @@ import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.util.unit.DataSize;
@@ -282,6 +284,59 @@ class S3DirectUploadOperationsTest {
 
     private static Part part(int number, long size) {
         return Part.builder().partNumber(number).size(size).eTag("etag-" + number).checksumSHA256(CHECKSUM).build();
+    }
+
+    @ParameterizedTest
+    @EnumSource(S3ChecksumAlgorithm.class)
+    void missingOrWrongAlgorithmChecksumCannotComplete(S3ChecksumAlgorithm algorithm) throws Exception {
+        var ops = operations(algorithm);
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder()
+            .parts(Part.builder()
+                .partNumber(S3UploadProtocol.FIRST_PART_NUMBER)
+                .size(task.fileSize())
+                .eTag("etag")
+                .build())
+            .build());
+        assertThatThrownBy(() -> ops.complete("tenant", task.uploadId())).isInstanceOf(IOException.class)
+            .hasMessageContaining(algorithm.name());
+        var wrong = algorithm == S3ChecksumAlgorithm.SHA256 ? Part.builder().checksumCRC32("AAAAAA==")
+                : Part.builder().checksumSHA256(CHECKSUM);
+        when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder()
+            .parts(wrong.partNumber(S3UploadProtocol.FIRST_PART_NUMBER).size(task.fileSize()).eTag("etag").build())
+            .build());
+        assertThatThrownBy(() -> ops.complete("tenant", task.uploadId())).isInstanceOf(IOException.class);
+        verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
+    }
+
+    @Test
+    void taskKeepsItsAlgorithmAfterConfigurationChangesAndLegacyTaskDefaultsToSha256() throws Exception {
+        when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder().build());
+        var crcTask = operations(S3ChecksumAlgorithm.CRC32C).init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        assertThat(operations().status("tenant", crcTask.uploadId()).checksumAlgorithm()).isEqualTo(S3ChecksumAlgorithm.CRC32C);
+        try (var signer = S3Presigner.builder().region(Region.US_EAST_1)
+            .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "secret"))).build()) {
+            var resumed = operations(Clock.fixed(NOW, ZoneOffset.UTC), signer);
+            assertThat(resumed.presignPart("tenant", crcTask.uploadId(), S3UploadProtocol.FIRST_PART_NUMBER, "e3069283").headers())
+                .containsEntry("x-amz-checksum-crc32c", List.of("4waSgw=="));
+            assertThatThrownBy(() -> resumed.presignPart("tenant", crcTask.uploadId(), S3UploadProtocol.FIRST_PART_NUMBER, CHECKSUM_HEX))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+        var legacy = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        var metadata = loadMetadata(legacy.uploadId());
+        metadata.remove("checksumAlgorithm");
+        try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(legacy.uploadId()), java.nio.charset.StandardCharsets.UTF_8)) {
+            metadata.store(writer, null);
+        }
+        assertThat(operations(S3ChecksumAlgorithm.CRC32C).status("tenant", legacy.uploadId()).checksumAlgorithm()).isEqualTo(S3ChecksumAlgorithm.SHA256);
+    }
+
+    private DefaultS3DirectUploadOperations operations(S3ChecksumAlgorithm algorithm) throws IOException {
+        var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+        return new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class), new DirectUploadRepository(root),
+                new S3UploadOptions("bucket", "uploads", S3UploadProtocol.MIN_PART_SIZE, null, null, algorithm),
+                uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test

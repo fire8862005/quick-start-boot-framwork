@@ -13,8 +13,8 @@ public interface S3DirectUploadOperations {
 
     Status status(String scope, String uploadId) throws IOException;
 
-    /** sha256 为当前分段的 64 位十六进制 SHA-256，绑定到本次上传授权；客户端须携带签名请求头。 */
-    PartUrl presignPart(String scope, String uploadId, int partNumber, String sha256) throws IOException;
+    /** checksumHex 为任务所选算法的分段十六进制校验值，绑定到上传授权；客户端须携带签名请求头。 */
+    PartUrl presignPart(String scope, String uploadId, int partNumber, String checksumHex) throws IOException;
 
     /** 服务端通过 ListParts 确认实际分段，不接受客户端声明的 ETag 或完成清单。 */
     Result complete(String scope, String uploadId) throws IOException;
@@ -26,11 +26,24 @@ public interface S3DirectUploadOperations {
     record Request(String fileName, long fileSize) {
     }
 
-    record Part(int partNumber, long size, String eTag, String checksumSha256) {
+    record Part(int partNumber, long size, String eTag, String checksum, S3ChecksumAlgorithm checksumAlgorithm) {
+        public Part(int partNumber, long size, String eTag, String checksumSha256) {
+            this(partNumber, size, eTag, checksumSha256, S3ChecksumAlgorithm.SHA256);
+        }
+
+        /** 兼容原 SHA-256 调用方；其他算法请读取 checksum。 */
+        public String checksumSha256() {
+            return checksumAlgorithm == S3ChecksumAlgorithm.SHA256 ? checksum : null;
+        }
     }
 
     record Status(String uploadId, long fileSize, long partSize, int totalParts, List<Part> uploadedParts,
-            Result completedFile) {
+            Result completedFile, S3ChecksumAlgorithm checksumAlgorithm) {
+        public Status(String uploadId, long fileSize, long partSize, int totalParts, List<Part> uploadedParts,
+                Result completedFile) {
+            this(uploadId, fileSize, partSize, totalParts, uploadedParts, completedFile, S3ChecksumAlgorithm.SHA256);
+        }
+
         public Status {
             uploadedParts = List.copyOf(uploadedParts);
         }
@@ -45,7 +58,7 @@ public interface S3DirectUploadOperations {
         }
     }
 
-    /** 直传不返回完整文件 SHA-256；分段 SHA-256 由对象存储验证，location 不代表下载授权。 */
+    /** 直传不返回完整文件 SHA-256；所选分段 checksum 由对象存储验证，location 不代表下载授权。 */
     record Result(URI location, long fileSize) {
     }
 

@@ -21,7 +21,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import quick.start.boot.core.upload.UploadAutoConfiguration;
-import quick.start.boot.core.upload.UploadHashes;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** 真实 SDK 和预签名 PUT 验证协议流程；本地夹具不代替真实对象存储兼容测试。 */
 class S3DirectUploadHttpTest {
@@ -29,11 +30,15 @@ class S3DirectUploadHttpTest {
     @TempDir
     Path root;
 
-    @Test
-    void configuredCredentialsSignDirectPutAndServerCompletesFromListParts() throws Exception {
+    @ParameterizedTest
+    @EnumSource(S3ChecksumAlgorithm.class)
+    void configuredCredentialsSignDirectPutAndServerCompletesFromListParts(S3ChecksumAlgorithm algorithm)
+            throws Exception {
         byte[] content = "客户端直传分段".getBytes(StandardCharsets.UTF_8);
-        String hash = UploadHashes.sha256(new ByteArrayInputStream(content));
-        String checksum = Base64.getEncoder().encodeToString(HexFormat.of().parseHex(hash));
+        String checksum = algorithm.calculate(new ByteArrayInputStream(content));
+        String hash = HexFormat.of().formatHex(Base64.getDecoder().decode(checksum));
+        String checksumHeader = "x-amz-checksum-" + algorithm.name().toLowerCase(java.util.Locale.ROOT);
+        String checksumElement = "Checksum" + algorithm.name();
         var metadata = new AtomicReference<String>();
         var uploaded = new AtomicReference<byte[]>();
         var putQuery = new AtomicReference<String>();
@@ -53,23 +58,25 @@ class S3DirectUploadHttpTest {
                     exchange.sendResponseHeaders(completed.get() ? 200 : 404, -1);
                 }
                 else if (method.equals("POST") && query != null && query.contains("uploads")) {
+                    assertThat(exchange.getRequestHeaders().getFirst("x-amz-checksum-algorithm"))
+                        .isEqualTo(algorithm.sdkAlgorithm().toString());
                     metadata.set(exchange.getRequestHeaders().getFirst("x-amz-meta-direct-upload-id"));
                     respond(exchange, "<InitiateMultipartUploadResult><Bucket>bucket</Bucket>"
                             + "<Key>object</Key><UploadId>remote-id</UploadId></InitiateMultipartUploadResult>");
                 }
                 else if (method.equals("PUT")) {
                     putQuery.set(query);
-                    putChecksum.set(exchange.getRequestHeaders().getFirst("x-amz-checksum-sha256"));
+                    putChecksum.set(exchange.getRequestHeaders().getFirst(checksumHeader));
                     uploaded.set(exchange.getRequestBody().readAllBytes());
                     exchange.getResponseHeaders().set("ETag", "\"part-etag\"");
-                    exchange.getResponseHeaders().set("x-amz-checksum-sha256", checksum);
+                    exchange.getResponseHeaders().set(checksumHeader, checksum);
                     exchange.sendResponseHeaders(200, -1);
                 }
                 else if (method.equals("GET") && query != null && query.contains("uploadId")) {
                     respond(exchange, "<ListPartsResult><Bucket>bucket</Bucket><Key>object</Key>"
                             + "<UploadId>remote-id</UploadId><IsTruncated>false</IsTruncated><Part>"
-                            + "<PartNumber>1</PartNumber><ETag>\"part-etag\"</ETag><Size>" + content.length
-                            + "</Size><ChecksumSHA256>" + checksum + "</ChecksumSHA256></Part></ListPartsResult>");
+                            + "<PartNumber>1</PartNumber><ETag>\"part-etag\"</ETag><Size>" + content.length + "</Size><"
+                            + checksumElement + ">" + checksum + "</" + checksumElement + "></Part></ListPartsResult>");
                 }
                 else if (method.equals("POST") && query != null && query.contains("uploadId")) {
                     completionXml.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
@@ -97,11 +104,13 @@ class S3DirectUploadHttpTest {
                         "quick.start.boot.upload.s3.path-style=true",
                         "quick.start.boot.upload.s3.access-key=direct-test",
                         "quick.start.boot.upload.s3.secret-key=direct-secret",
+                        "quick.start.boot.upload.s3.checksum-algorithm=" + algorithm,
                         "quick.start.boot.upload.s3.direct.enabled=true");
             runner.run(context -> {
                 assertThat(context).hasNotFailed();
                 var ops = context.getBean(S3DirectUploadOperations.class);
                 var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", content.length));
+                assertThat(task.checksumAlgorithm()).isEqualTo(algorithm);
                 var signed = ops.presignPart("tenant", task.uploadId(), 1, hash);
                 var builder = HttpRequest.newBuilder(signed.url()).PUT(HttpRequest.BodyPublishers.ofByteArray(content));
                 signed.headers().forEach((name, values) -> {
@@ -114,10 +123,11 @@ class S3DirectUploadHttpTest {
                 assertThat(uploaded.get()).isEqualTo(content);
                 assertThat(putQuery.get()).contains("X-Amz-Credential=direct-test", "X-Amz-Signature=");
                 assertThat(putChecksum.get()).isEqualTo(checksum);
-                assertThat(ops.status("tenant", task.uploadId()).uploadedParts()).hasSize(1);
+                assertThat(ops.status("tenant", task.uploadId()).uploadedParts()).hasSize(1)
+                    .allSatisfy(part -> assertThat(part.checksum()).isEqualTo(checksum));
                 var result = ops.complete("tenant", task.uploadId());
                 assertThat(result.location().toString()).startsWith("s3://bucket/uploads/direct/");
-                assertThat(completionXml.get()).contains("<ChecksumSHA256>" + checksum);
+                assertThat(completionXml.get()).contains("<" + checksumElement + ">" + checksum);
                 assertThat(ops.complete("tenant", task.uploadId())).isEqualTo(result);
                 try (var files = java.nio.file.Files.walk(root.resolve("direct-tasks"))) {
                     assertThat(files.filter(java.nio.file.Files::isRegularFile).map(p -> p.getFileName().toString()))

@@ -494,6 +494,7 @@ quick:
 | `session-token` | 无 | 临时凭据令牌，须同时配置 AK/SK |
 | `key-prefix` | `uploads` | 对象名前缀，最终 key 最多 1024 UTF-8 字节 |
 | `part-size` | `8MB`，5 MiB～5 GiB | 服务端向 S3 发送的段大小，独立于客户端 `chunkSize` |
+| `checksum-algorithm` | `SHA256` | 显式选择 `SHA256`、`SHA1`、`CRC32` 或 `CRC32C`；两种上传模式共用 |
 | `encryption` | 遵循桶策略 | 可指定 `AES256` 或 `AWS_KMS` |
 | `kms-key-id` | 无 | 指定时须同时配置 `AWS_KMS` |
 | `api-call-timeout` | `5m` | 默认客户端的完整调用超时 |
@@ -501,12 +502,62 @@ quick:
 
 S3 特有配置只在选中 S3 且需要默认实现时校验；仅添加依赖不会创建 S3 客户端。
 内部采用“服务端收分片 → 完整校验 → S3 multipart 发布”，最多 10000 段，当前对象上限 5 TiB。
-每段发送实际 SHA-256 checksum，完整文件 SHA-256 写入对象元数据；multipart ETag/组合 checksum 不作为整文件 hash。
+每段发送所选算法的 checksum，并核对上传响应中的校验值；完整文件 SHA-256 仍写入对象元数据，秒传规则不变。
+multipart ETag/组合 checksum 不作为整文件 hash。
 秒传查询校验对象大小及 `sha256` 元数据，权限/网络错误直接失败；远端已完成但响应丢失时通过 HEAD 恢复结果。
 失败时尝试中止远端 multipart，本地分片保留供重试；中止失败信息保留在异常的 suppressed 中。
 进程中断可能遗留远端分段，请配置 bucket 的 `AbortIncompleteMultipartUpload` lifecycle 规则。
-兼容后端必须支持 multipart 和 SHA-256 分段校验。MinIO、RustFS 等 S3 兼容服务优先复用本模块，通过 endpoint、
+兼容后端必须支持 multipart 和所选算法的分段校验。MinIO、RustFS 等 S3 兼容服务优先复用本模块，通过 endpoint、
 region、path-style 和凭据配置接入，无需为每种服务引入专用 SDK；具体版本兼容性仍需真实服务验证。
+
+例如，确认后端支持完整的 CRC32C 分段校验流程后，可配置：
+
+```yaml
+quick.start.boot.upload.s3.checksum-algorithm: CRC32C
+```
+
+默认继续使用 SHA-256。CRC 算法用于检测传输损坏，不提供密码学抗碰撞保证；SHA-1 也不适合作为抗碰撞安全依据。
+本模块不自动探测、不自动降级，也没有关闭 checksum 的选项。不支持所选算法时上传失败；
+直传还要求 `ListParts` 返回相应校验字段，否则拒绝完成。只有原生 MD5/CRC64 能力的服务不能仅改算法配置接入。
+`CRC64NVME` 涉及不同的整对象校验流程，本次不支持。
+
+2026-10-10 使用现有 AWS SDK v2 `2.31.78` 对真实容器服务实测，未接入厂商 SDK。下表为 SHA256 配置的结果：
+
+| 服务版本 | 服务端统一接收 | 对象存储直传 | 实测结果 |
+| --- | --- | --- | --- |
+| MinIO `RELEASE.2025-09-07T16-13-09Z` | 通过 | 通过 | 5 个兼容测试全部通过 |
+| SILO `RELEASE.2026-09-16T00-00-00Z` | 通过 | 通过 | SHA256、SHA1、CRC32、CRC32C 各 5 项测试，20/20 通过 |
+| RustFS `1.0.1`（commit `6de965ae3c965a78ff819fbcd7acd4aa44177d92`） | 通过 | 完成阶段受阻 | 5 个测试中 4 个通过；`ListParts` 原始 XML 缺少分段 `ChecksumSHA256`，当前完整性校验拒绝合并 |
+
+算法配置扩展后，MinIO 对 SHA256、SHA1、CRC32、CRC32C 分别运行同一套真实服务测试，合计 20/20 通过。
+
+SILO 使用 [PGSTY 官方标准镜像](https://silo.pgsty.com/download/)，从新增 Compose 启动后实测，继续复用 AWS SDK。
+四种算法均覆盖服务端分段发布与空对象、直传乱序/缺段/重启续传/重复完成、错误内容和签名篡改拒绝、中止幂等；
+直传测试客户端直接 PUT 到对象存储，应用 workspace 只保存控制文件。
+三套独立单机编排包含固定镜像、持久化、账号配置与健康检查，入口为
+[MinIO](docker/minio/README.md)、[RustFS](docker/rustfs/README.md)、[SILO](docker/silo/README.md)。
+
+RustFS 能拒绝错误分段内容和被篡改的签名 checksum，`UploadPart` 也返回 SHA-256 checksum；
+但 `ListParts` 未返回该字段，换用厂商 SDK 无法补出服务响应缺失的信息。
+当前不降低直传校验要求；RustFS 直传需等待服务修复，并重新验证。
+MinIO 已验证多段发布、空文件、hash 秒传、直传乱序上传与重启续传、重复完成、内容及签名篡改拒绝、中止幂等。
+直传测试由测试客户端直接 PUT 到对象存储，并确认应用 workspace 仅保存控制文件。
+以上结论限于所列版本和本地 HTTP 环境，尚未验证云厂商、浏览器 CORS、TLS、SSE/KMS 或高并发。
+
+兼容测试默认跳过。复现时启动独立的本地测试服务，例如：
+
+```shell
+docker run --detach --name upload-compat-minio -p 127.0.0.1:19000:9000 -e MINIO_ROOT_USER=upload-compat-access -e MINIO_ROOT_PASSWORD=upload-compat-secret minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e server /data
+docker run --detach --name upload-compat-rustfs -p 127.0.0.1:29000:9000 -e RUSTFS_ACCESS_KEY=upload-compat-access -e RUSTFS_SECRET_KEY=upload-compat-secret rustfs/rustfs@sha256:1803faef57627e2d9c2e7d89d655d712ddded5389040054987163043fecb6a3c
+mvn -q -pl quick-start-boot-upload-s3 -am verify -Dtest=S3StorageCompatibilityTest -Ds3.compat.endpoint=http://127.0.0.1:19000 -Dfile.encoding=UTF-8
+# 将 endpoint 改为 http://127.0.0.1:29000 可复现 RustFS 的失败断言。
+docker stop upload-compat-minio upload-compat-rustfs
+docker rm --volumes upload-compat-minio upload-compat-rustfs
+```
+
+固定凭据仅用于上述隔离测试容器。测试会创建随机命名的独立 bucket，结束时清理该 bucket 的对象、未完成分段和 bucket 本身；
+不要将此测试指向生产服务。
+可额外传入 `-Ds3.compat.checksum-algorithm=CRC32C`（或其他受支持算法），按指定算法运行两种模式的全部兼容测试。
 
 #### 对象存储大文件直传
 
@@ -542,9 +593,9 @@ public class DirectAttachmentService {
         return uploads.init(scope, new S3DirectUploadOperations.Request(fileName, size));
     }
 
-    public S3DirectUploadOperations.PartUrl authorizePart(String scope, String id, int number, String sha256)
+    public S3DirectUploadOperations.PartUrl authorizePart(String scope, String id, int number, String checksumHex)
             throws IOException {
-        return uploads.presignPart(scope, id, number, sha256);
+        return uploads.presignPart(scope, id, number, checksumHex);
     }
 
     public S3DirectUploadOperations.Status resume(String scope, String id) throws IOException {
@@ -560,12 +611,13 @@ public class DirectAttachmentService {
 客户端流程：
 
 1. 调用初始化接口，保存 `uploadId`；按返回的 `partSize` 切片，分段从 **1** 编号。
-2. 计算当前分段的 SHA-256（64 位十六进制），请求 `presignPart`，获得 `url`、签名 `headers`、`size` 和 `expiresAt`。
+2. 根据 `init` / `status` 返回的 `checksumAlgorithm` 计算当前分段校验值，使用十六进制请求 `presignPart`：
+   SHA256 为 64 位、SHA1 为 40 位、CRC32/CRC32C 为 8 位（大端顺序，保留前导零）。获得 `url`、签名 `headers`、`size` 和 `expiresAt`。
    checksum 绑定到本次上传授权，对象存储验证实际分段内容；服务端不持久化分段 checksum 清单。
 3. 使用 **PUT** 将该分段原始字节发送到 URL，不能使用 multipart/form-data。必须保持签名请求头及分段长度一致；
    浏览器的 Host、Content-Length 由浏览器生成，其余签名头按返回值设置。URL 是短期授权，不应记录或转发给其他用户。
 4. 失败后重签当前分段；断点恢复调用 `status`，`uploadedParts` 来自对象存储实际的 `ListParts`，仅补传缺失分段。
-5. 调用 `complete`，服务端自行读取全部分页，校验连续编号、数量、长度、ETag 和 SHA-256 checksum 格式，
+5. 调用 `complete`，服务端自行读取全部分页，校验连续编号、数量、长度、ETag 和任务算法对应的 checksum 格式，
    将对象存储实际返回的 ETag 和 checksum 提交到完成请求。网络失败使用同一 `uploadId` 重试；
    远端已完成时通过 HEAD、对象大小和任务标识恢复结果。对象目录须由服务独占维护。
 
@@ -582,16 +634,18 @@ public class DirectAttachmentService {
 应用自行调度 `cleanExpired(scope)` 清理过期任务；远端中止失败时保留任务以便重试。完成任务元数据和锁文件保留。
 创建远端任务后、保存本地记录前的进程中断仍可能遗留分段，必须配置 bucket 的未完成 multipart lifecycle 清理规则。
 
-两种模式都提供完整性校验：服务端接收会计算完整文件 SHA-256；直传由对象存储验证签名绑定的分段 SHA-256，
+两种模式都提供完整性校验：服务端接收会计算完整文件 SHA-256；直传由对象存储验证签名绑定的所选分段 checksum，
 服务端确认实际分段的顺序、数量、大小及完成对象大小，并以远端分段清单提交合并，保障传输与组装完整性。
 直传**不读取整个对象重新计算完整文件 SHA-256，也不提供完整文件 hash 秒传**。
 直传返回 `Result(location, fileSize)`，不伪造 `UploadedFile.sha256`；对象使用独立的 `direct/` 前缀。
 预期分段 checksum 来自调用方，不代表文件来源可信。
 需要标准整文件 SHA-256 比对、内容审查或转换时，应使用服务端接收模式或在直传后另做可信处理。
 任务仓兼容已有任务记录；旧的额外 checksum 清单和完成准备字段会被忽略，后续保存时移除，无需重新登记分段。
+直传任务持久化创建时的算法，重启或修改配置不会改变旧任务；旧记录没有算法字段时按 SHA256 恢复。
+`Part.checksum` 为 Base64 校验值，`checksumAlgorithm` 标识算法；原 `checksumSha256()` 仅在 SHA256 任务中返回值。
 
 浏览器必须能访问签名使用的对象存储 endpoint；反向代理不能改变已签名的 Host、路径或查询参数。
-bucket CORS 至少应允许业务前端来源、PUT 和签名使用的请求头（包括 `x-amz-checksum-sha256`）。
+bucket CORS 至少应允许业务前端来源、PUT 和签名使用的请求头（默认包括 `x-amz-checksum-sha256`，其他算法使用对应请求头）。
 签名服务身份需要 multipart 创建、分段上传、ListParts、完成、中止及 HEAD 所需权限，SSE-KMS 还需相应 KMS 权限。
 默认 `S3Presigner` 复用注入客户端的 region、凭据提供器和 endpoint，path-style 使用组件配置；自定义客户端有特殊地址策略时，
 可同时提供自定义 `S3Presigner` Bean。提供自定义 `S3DirectUploadOperations` 时默认直传设施退让。

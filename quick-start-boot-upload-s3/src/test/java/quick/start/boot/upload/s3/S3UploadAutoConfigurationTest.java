@@ -59,8 +59,18 @@ class S3UploadAutoConfigurationTest {
                 assertThat(context.getBean(S3Client.class)).isSameAs(client);
                 assertThat(context.getBean(UploadStorage.class)).isInstanceOf(S3UploadStorage.class);
                 assertThat(context.getBean(S3UploadProperties.class).partSize().toBytes()).isEqualTo(16L * 1024 * 1024);
+                assertThat(context.getBean(S3UploadProperties.class).checksumAlgorithm())
+                    .isEqualTo(S3ChecksumAlgorithm.SHA256);
                 assertThat(root.resolve("workspace/files")).doesNotExist();
             });
+    }
+
+    @Test
+    void unknownChecksumAlgorithmFailsBindingWithoutFallback() {
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
+                "quick.start.boot.upload.s3.bucket=bucket", "quick.start.boot.upload.s3.checksum-algorithm=CRC64NVME")
+            .withBean(S3Client.class, () -> mock(S3Client.class))
+            .run(context -> assertThat(context).hasFailed());
     }
 
     @Test

@@ -7,24 +7,21 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
-import quick.start.boot.core.upload.UploadHashes;
 import quick.start.boot.core.upload.UploadStorage;
 import quick.start.boot.core.upload.UploadedFile;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.AbortMultipartUploadRequest;
-import software.amazon.awssdk.services.s3.model.ChecksumAlgorithm;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompletedMultipartUpload;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
+import software.amazon.awssdk.services.s3.model.ChecksumType;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
@@ -82,15 +79,20 @@ final class S3UploadStorage implements UploadStorage {
         String uploadId = null;
         try {
             if (size == 0) {
-                client.putObject(PutObjectRequest.builder()
-                    .bucket(options.bucket())
-                    .key(objectKey)
-                    .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
-                    .contentType(S3UploadProtocol.CONTENT_TYPE)
-                    .serverSideEncryption(options.encryption())
-                    .ssekmsKeyId(options.kmsKeyId())
-                    .checksumSHA256(base64(hash))
+                String checksum;
+                try (var input = Files.newInputStream(file)) {
+                    checksum = options.checksumAlgorithm().calculate(input);
+                }
+                var response = client.putObject(options.checksumAlgorithm()
+                    .apply(PutObjectRequest.builder()
+                        .bucket(options.bucket())
+                        .key(objectKey)
+                        .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
+                        .contentType(S3UploadProtocol.CONTENT_TYPE)
+                        .serverSideEncryption(options.encryption())
+                        .ssekmsKeyId(options.kmsKeyId()), checksum)
                     .build(), RequestBody.empty());
+                verifyChecksum(checksum, options.checksumAlgorithm().read(response));
                 return storedFile;
             }
             uploadId = client
@@ -99,7 +101,8 @@ final class S3UploadStorage implements UploadStorage {
                     .key(objectKey)
                     .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
                     .contentType(S3UploadProtocol.CONTENT_TYPE)
-                    .checksumAlgorithm(ChecksumAlgorithm.SHA256)
+                    .checksumAlgorithm(options.checksumAlgorithm().sdkAlgorithm())
+                    .checksumType(ChecksumType.COMPOSITE)
                     .serverSideEncryption(options.encryption())
                     .ssekmsKeyId(options.kmsKeyId())
                     .build())
@@ -113,23 +116,22 @@ final class S3UploadStorage implements UploadStorage {
                 long length = Math.min(options.partSize(), size - offset);
                 String checksum;
                 try (var input = FileRange.open(file, offset, length)) {
-                    checksum = base64(UploadHashes.sha256(input));
+                    checksum = options.checksumAlgorithm().calculate(input);
                 }
                 var response = client.uploadPart(
-                        UploadPartRequest.builder()
-                            .bucket(options.bucket())
-                            .key(objectKey)
-                            .uploadId(uploadId)
-                            .partNumber(number)
-                            .contentLength(length)
-                            .checksumSHA256(checksum)
+                        options.checksumAlgorithm()
+                            .apply(UploadPartRequest.builder()
+                                .bucket(options.bucket())
+                                .key(objectKey)
+                                .uploadId(uploadId)
+                                .partNumber(number)
+                                .contentLength(length), checksum)
                             .build(),
                         RequestBody.fromContentProvider(() -> FileRange.open(file, offset, length), length,
                                 S3UploadProtocol.CONTENT_TYPE));
-                parts.add(CompletedPart.builder()
-                    .partNumber(number)
-                    .eTag(response.eTag())
-                    .checksumSHA256(checksum)
+                verifyChecksum(checksum, options.checksumAlgorithm().read(response));
+                parts.add(options.checksumAlgorithm()
+                    .apply(CompletedPart.builder().partNumber(number).eTag(response.eTag()), checksum)
                     .build());
             }
             client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
@@ -168,6 +170,13 @@ final class S3UploadStorage implements UploadStorage {
         return result;
     }
 
+    private void verifyChecksum(String expected, String actual) throws IOException {
+        if (!expected.equals(actual)) {
+            throw new IOException(
+                    "S3 backend returned missing or mismatched " + options.checksumAlgorithm() + " checksum");
+        }
+    }
+
     private UploadedFile result(String key, long size, String hash) throws IOException {
         try {
             return new UploadedFile(new URI(S3UploadProtocol.LOCATION_SCHEME, options.bucket(), "/" + key, null), size,
@@ -176,10 +185,6 @@ final class S3UploadStorage implements UploadStorage {
         catch (URISyntaxException ex) {
             throw new IOException("Invalid S3 location", ex);
         }
-    }
-
-    private static String base64(String hex) {
-        return Base64.getEncoder().encodeToString(HexFormat.of().parseHex(hex));
     }
 
 }

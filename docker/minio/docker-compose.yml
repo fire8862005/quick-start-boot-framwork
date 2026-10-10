@@ -1,0 +1,27 @@
+services:
+  minio:
+    image: "${MINIO_IMAGE_REPOSITORY}:${MINIO_IMAGE_TAG}"
+    container_name: ${MINIO_CONTAINER_NAME}
+    restart: unless-stopped
+    command: ["server", "/data", "--address", ":9000", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?请配置 MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?请配置 MINIO_ROOT_PASSWORD}
+      TZ: ${TZ}
+    ports:
+      - "${MINIO_BIND_ADDRESS}:${MINIO_API_PORT}:9000"
+      - "${MINIO_BIND_ADDRESS}:${MINIO_CONSOLE_PORT}:9001"
+    volumes:
+      - "${MINIO_DATA_DIR}:/data"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks: [common-net]
+
+networks:
+  common-net:
+    name: ${COMMON_EXTERNAL_NETWORK}
+    external: true

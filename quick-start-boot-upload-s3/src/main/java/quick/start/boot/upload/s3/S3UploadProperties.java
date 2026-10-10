@@ -18,13 +18,16 @@ public record S3UploadProperties(String bucket, @DefaultValue(DEFAULT_KEY_PREFIX
         String region, URI endpoint, @DefaultValue(DEFAULT_PATH_STYLE) boolean pathStyle,
         @DefaultValue(DEFAULT_API_CALL_TIMEOUT) Duration apiCallTimeout,
         @DefaultValue(DEFAULT_API_CALL_ATTEMPT_TIMEOUT) Duration apiCallAttemptTimeout, String accessKey,
-        String secretKey, String sessionToken) {
+        String secretKey, String sessionToken,
+        @DefaultValue(DEFAULT_CHECKSUM_ALGORITHM) S3ChecksumAlgorithm checksumAlgorithm) {
 
     public static final String PREFIX = "quick.start.boot.upload.s3";
 
     static final String DEFAULT_KEY_PREFIX = "uploads";
 
     static final String DEFAULT_PART_SIZE = "8MB";
+
+    static final String DEFAULT_CHECKSUM_ALGORITHM = "SHA256";
 
     private static final String DEFAULT_PATH_STYLE = "false";
 
@@ -54,7 +57,7 @@ public record S3UploadProperties(String bucket, @DefaultValue(DEFAULT_KEY_PREFIX
     }
 
     S3UploadOptions options() {
-        return new S3UploadOptions(bucket, keyPrefix, partSize.toBytes(), encryption, kmsKeyId);
+        return new S3UploadOptions(bucket, keyPrefix, partSize.toBytes(), encryption, kmsKeyId, checksumAlgorithm);
     }
 
 }

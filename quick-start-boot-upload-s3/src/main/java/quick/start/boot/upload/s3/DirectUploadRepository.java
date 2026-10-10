@@ -42,6 +42,8 @@ final class DirectUploadRepository {
 
     private static final String COMPLETED = "completed";
 
+    private static final String CHECKSUM_ALGORITHM = "checksumAlgorithm";
+
     private static final ReentrantLock[] LOCKS = new ReentrantLock[LOCK_STRIPE_COUNT];
 
     static {
@@ -153,7 +155,9 @@ final class DirectUploadRepository {
             try {
                 Task task = new Task(p.getProperty(REMOTE_ID), p.getProperty(BUCKET), p.getProperty(OBJECT_KEY),
                         Long.parseLong(p.getProperty(FILE_SIZE)), Long.parseLong(p.getProperty(PART_SIZE)),
-                        Long.parseLong(p.getProperty(LAST_TOUCHED)), Boolean.parseBoolean(p.getProperty(COMPLETED)));
+                        Long.parseLong(p.getProperty(LAST_TOUCHED)), Boolean.parseBoolean(p.getProperty(COMPLETED)),
+                        S3ChecksumAlgorithm
+                            .valueOf(p.getProperty(CHECKSUM_ALGORITHM, S3UploadProperties.DEFAULT_CHECKSUM_ALGORITHM)));
                 if (task.remoteId() == null || task.bucket() == null || task.key() == null || task.size() <= 0
                         || task.partSize() < S3UploadOptions.MIN_PART_SIZE
                         || task.partSize() > S3UploadOptions.MAX_PART_SIZE
@@ -187,6 +191,7 @@ final class DirectUploadRepository {
             p.setProperty(PART_SIZE, Long.toString(task.partSize()));
             p.setProperty(LAST_TOUCHED, Long.toString(task.touched()));
             p.setProperty(COMPLETED, Boolean.toString(task.completed()));
+            p.setProperty(CHECKSUM_ALGORITHM, task.checksumAlgorithm().name());
             Path temp = safe(dir.resolve(METADATA_TEMP_FILE));
             try {
                 try (var writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
@@ -207,7 +212,8 @@ final class DirectUploadRepository {
 
     }
 
-    record Task(String remoteId, String bucket, String key, long size, long partSize, long touched, boolean completed) {
+    record Task(String remoteId, String bucket, String key, long size, long partSize, long touched, boolean completed,
+            S3ChecksumAlgorithm checksumAlgorithm) {
 
         int totalParts() {
             return Math.toIntExact(1 + (size - 1) / partSize);
@@ -221,7 +227,7 @@ final class DirectUploadRepository {
         }
 
         Task touch(long now, boolean done) {
-            return new Task(remoteId, bucket, key, size, partSize, now, done);
+            return new Task(remoteId, bucket, key, size, partSize, now, done, checksumAlgorithm);
         }
     }
 
