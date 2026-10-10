@@ -1,4 +1,4 @@
-package quick.start.boot.core.upload;
+package quick.start.boot.upload;
 
 import java.io.IOException;
 import java.nio.file.Path;

@@ -12,8 +12,8 @@ import java.util.Objects;
 import java.util.Optional;
 
 import org.springframework.http.HttpStatus;
-import quick.start.boot.core.upload.UploadStorage;
-import quick.start.boot.core.upload.UploadedFile;
+import quick.start.boot.upload.UploadStorage;
+import quick.start.boot.upload.UploadedFile;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;

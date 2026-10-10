@@ -11,8 +11,8 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
-import quick.start.boot.core.upload.UploadHashes;
-import quick.start.boot.core.upload.UploadContentTypes;
+import quick.start.boot.upload.UploadHashes;
+import quick.start.boot.upload.UploadContentTypes;
 
 /** 只持久化直传控制信息；锁文件保留，避免不同进程锁住不同 inode。 */
 final class DirectUploadRepository {

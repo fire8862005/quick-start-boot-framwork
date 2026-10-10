@@ -23,7 +23,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.util.unit.DataSize;
-import quick.start.boot.core.upload.UploadProperties;
+import quick.start.boot.upload.UploadProperties;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -82,7 +82,7 @@ class S3DirectUploadOperationsTest {
         assertThat(operations().status("tenant", task.uploadId()).contentType()).isEqualTo("application/pdf");
         assertThat(loadMetadata(task.uploadId()).getProperty("contentType")).isEqualTo("application/pdf");
         assertThat(new S3DirectUploadOperations.Request("file", 10).contentType())
-            .isEqualTo(quick.start.boot.core.upload.UploadContentTypes.DEFAULT);
+            .isEqualTo(quick.start.boot.upload.UploadContentTypes.DEFAULT);
         assertThatThrownBy(() -> new S3DirectUploadOperations.Request("file", 10, "image/*"))
             .isInstanceOf(IllegalArgumentException.class);
     }

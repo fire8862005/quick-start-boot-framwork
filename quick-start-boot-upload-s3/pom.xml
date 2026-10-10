@@ -14,7 +14,7 @@
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-core</artifactId>
+            <artifactId>quick-start-boot-upload</artifactId>
         </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>

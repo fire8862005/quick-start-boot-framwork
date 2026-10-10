@@ -5,6 +5,7 @@
 这是一个基于 Maven 的多模块快速启动框架仓库，当前主要模块包括：
 
 - `quick-start-boot-core`
+- `quick-start-boot-upload`
 - `quick-start-boot-upload-s3`
 - `quick-start-boot-ratelimit`
 - `quick-start-boot-idempotent`
@@ -319,8 +320,19 @@ final class CodegenMarker {
 
 ### 最小可运行示例
 
-已有 `quick-start-boot-core` 依赖的 Spring Boot 应用，开启上传配置即可注入统一接口
-`quick.start.boot.core.upload.UploadOperations`。未开启时不创建上传 Bean、目录或 S3 客户端。
+Spring Boot 应用引入独立上传模块，再开启配置即可注入统一接口
+`quick.start.boot.upload.UploadOperations`。未开启时不创建上传 Bean、目录或 S3 客户端。
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-upload</artifactId>
+    <version>1.0.1</version>
+</dependency>
+```
+
+使用本仓库父 POM 管理版本时可省略 `version`。上传模块不依赖 `quick-start-boot-core`，
+可供其他业务模块或外部 Spring Boot 应用单独使用；自动装配由 `AutoConfiguration.imports` 注册，无需组件扫描或手动 `@Import`。
 
 ```yaml
 quick:
@@ -340,10 +352,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import org.springframework.stereotype.Service;
-import quick.start.boot.core.upload.UploadHashes;
-import quick.start.boot.core.upload.UploadOperations;
-import quick.start.boot.core.upload.UploadRequest;
-import quick.start.boot.core.upload.UploadedFile;
+import quick.start.boot.upload.UploadHashes;
+import quick.start.boot.upload.UploadOperations;
+import quick.start.boot.upload.UploadRequest;
+import quick.start.boot.upload.UploadedFile;
 
 @Service
 public class AttachmentService {
@@ -376,6 +388,11 @@ public class AttachmentService {
 ```
 
 ### 示例逐段解释
+
+模块职责：`quick-start-boot-upload` 提供公开上传接口、任务管理、内容校验、续传、本地存储及 Spring Boot 自动装配；
+`quick-start-boot-upload-s3` 依赖前者，提供 S3 存储与对象直传。内部实现保留包内可见，不作为外部扩展入口。
+业务依赖并注入 `UploadOperations`，自定义存储实现 `UploadStorage` 并注册 Bean；无需依赖内部任务仓或文件布局。
+原 `quick.start.boot.core.upload` 包已迁到 `quick.start.boot.upload`，使用方需更新依赖及 import，配置前缀保持不变。
 
 - `init(scope, request)`：按权限范围、整个文件 SHA-256 和大小复用任务，返回服务端计算的
   `totalChunks` 与成功落盘的 `uploadedChunks`；已有完成文件时返回 `completed=true`，可直接秒传。

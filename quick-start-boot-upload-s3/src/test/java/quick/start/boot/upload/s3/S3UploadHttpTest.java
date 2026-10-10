@@ -20,10 +20,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.io.TempDir;
 
-import quick.start.boot.core.upload.UploadHashes;
-import quick.start.boot.core.upload.UploadRequest;
-import quick.start.boot.core.upload.UploadOperations;
-import quick.start.boot.core.upload.UploadAutoConfiguration;
+import quick.start.boot.upload.UploadHashes;
+import quick.start.boot.upload.UploadRequest;
+import quick.start.boot.upload.UploadOperations;
+import quick.start.boot.upload.UploadAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;

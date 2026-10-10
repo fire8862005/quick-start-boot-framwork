@@ -1,4 +1,4 @@
-package quick.start.boot.core.upload;
+package quick.start.boot.upload;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

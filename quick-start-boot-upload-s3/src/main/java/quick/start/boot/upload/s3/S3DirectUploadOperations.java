@@ -5,7 +5,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import quick.start.boot.core.upload.UploadContentTypes;
+import quick.start.boot.upload.UploadContentTypes;
 
 /** 对象存储直传入口；scope 必须来自可信鉴权上下文，分段从 1 编号。 */
 public interface S3DirectUploadOperations {

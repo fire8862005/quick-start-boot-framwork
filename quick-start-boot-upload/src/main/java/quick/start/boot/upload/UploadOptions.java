@@ -1,4 +1,4 @@
-package quick.start.boot.core.upload;
+package quick.start.boot.upload;
 
 import java.time.Duration;
 import java.util.Objects;

@@ -1,4 +1,4 @@
-package quick.start.boot.core.upload;
+package quick.start.boot.upload;
 
 record UploadTask(String fileName, long fileSize, String fileHash, long chunkSize, int totalChunks,
         String contentType) {

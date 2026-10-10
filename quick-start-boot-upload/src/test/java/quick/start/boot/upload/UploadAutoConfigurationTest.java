@@ -1,4 +1,4 @@
-package quick.start.boot.core.upload;
+package quick.start.boot.upload;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -15,6 +15,24 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 class UploadAutoConfigurationTest {
+
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    @org.springframework.boot.autoconfigure.EnableAutoConfiguration
+    static class ExternalApplication {
+
+    }
+
+    @Test
+    void externalApplicationDiscoversUploadWithoutManualImport() {
+        new ApplicationContextRunner().withUserConfiguration(ExternalApplication.class)
+            .withPropertyValues("quick.start.boot.upload.enabled=true",
+                    "quick.start.boot.upload.workspace=" + root.resolve("external"))
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context).hasSingleBean(UploadOperations.class);
+                assertThat(context).hasSingleBean(UploadStorage.class);
+            });
+    }
 
     @TempDir
     Path root;
