@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.springframework.http.HttpStatus;
 import quick.start.boot.core.upload.UploadHashes;
 import quick.start.boot.core.upload.UploadStorage;
 import quick.start.boot.core.upload.UploadedFile;
@@ -33,14 +34,6 @@ import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 /** 已校验文件通过 S3 multipart 发布；生命周期及 S3Client 关闭由应用管理。 */
 final class S3UploadStorage implements UploadStorage {
 
-    private static final String HASH_METADATA = "sha256";
-
-    private static final String CONTENT_TYPE = "application/octet-stream";
-
-    private static final int MAX_PARTS = 10_000;
-
-    private static final long MAX_OBJECT_SIZE = 5L * 1024 * 1024 * 1024 * 1024;
-
     private final S3Client client;
 
     private final S3UploadOptions options;
@@ -56,15 +49,15 @@ final class S3UploadStorage implements UploadStorage {
         try {
             var head = client.headObject(HeadObjectRequest.builder().bucket(options.bucket()).key(objectKey).build());
             if (head.contentLength() == null || head.contentLength() != size
-                    || !hash.equals(head.metadata().get(HASH_METADATA))) {
+                    || !hash.equals(head.metadata().get(S3UploadProtocol.HASH_METADATA))) {
                 throw new IOException("S3 object size or SHA-256 metadata mismatch");
             }
             return Optional.of(result(objectKey, size, hash));
         }
         catch (S3Exception ex) {
             // 只有明确的不存在可以触发新上传；权限、限流和网络错误不能按秒传未命中处理。
-            if (ex.statusCode() == 404
-                    && (ex.awsErrorDetails() == null || !"NoSuchBucket".equals(ex.awsErrorDetails().errorCode()))) {
+            if (ex.statusCode() == HttpStatus.NOT_FOUND.value() && (ex.awsErrorDetails() == null
+                    || !S3UploadProtocol.NO_SUCH_BUCKET.equals(ex.awsErrorDetails().errorCode()))) {
                 return Optional.empty();
             }
             throw new IOException("S3 lookup failed", ex);
@@ -77,12 +70,12 @@ final class S3UploadStorage implements UploadStorage {
     @Override
     public UploadedFile store(String key, Path file, long size, String hash) throws IOException {
         String objectKey = objectKey(key);
-        if (Files.size(file) != size || size < 0 || size > MAX_OBJECT_SIZE || hash == null
-                || !hash.matches("[0-9a-f]{64}")) {
+        if (Files.size(file) != size || size < 0 || size > S3UploadProtocol.MAX_OBJECT_SIZE || hash == null
+                || !hash.matches(S3UploadProtocol.LOWERCASE_SHA256_HEX_PATTERN)) {
             throw new IllegalArgumentException("Invalid verified file metadata");
         }
         long count = size == 0 ? 0 : 1 + (size - 1) / options.partSize();
-        if (count > MAX_PARTS) {
+        if (count > S3UploadProtocol.MAX_PARTS) {
             throw new IllegalArgumentException("S3 upload exceeds 10000 parts; increase partSize");
         }
         UploadedFile storedFile = result(objectKey, size, hash);
@@ -92,8 +85,8 @@ final class S3UploadStorage implements UploadStorage {
                 client.putObject(PutObjectRequest.builder()
                     .bucket(options.bucket())
                     .key(objectKey)
-                    .metadata(Map.of(HASH_METADATA, hash))
-                    .contentType(CONTENT_TYPE)
+                    .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
+                    .contentType(S3UploadProtocol.CONTENT_TYPE)
                     .serverSideEncryption(options.encryption())
                     .ssekmsKeyId(options.kmsKeyId())
                     .checksumSHA256(base64(hash))
@@ -104,8 +97,8 @@ final class S3UploadStorage implements UploadStorage {
                 .createMultipartUpload(CreateMultipartUploadRequest.builder()
                     .bucket(options.bucket())
                     .key(objectKey)
-                    .metadata(Map.of(HASH_METADATA, hash))
-                    .contentType(CONTENT_TYPE)
+                    .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
+                    .contentType(S3UploadProtocol.CONTENT_TYPE)
                     .checksumAlgorithm(ChecksumAlgorithm.SHA256)
                     .serverSideEncryption(options.encryption())
                     .ssekmsKeyId(options.kmsKeyId())
@@ -115,7 +108,7 @@ final class S3UploadStorage implements UploadStorage {
                 throw new IOException("S3 returned no multipart upload ID");
             }
             var parts = new ArrayList<CompletedPart>();
-            for (int number = 1; number <= count; number++) {
+            for (int number = S3UploadProtocol.FIRST_PART_NUMBER; number <= count; number++) {
                 long offset = (number - 1L) * options.partSize();
                 long length = Math.min(options.partSize(), size - offset);
                 String checksum;
@@ -132,7 +125,7 @@ final class S3UploadStorage implements UploadStorage {
                             .checksumSHA256(checksum)
                             .build(),
                         RequestBody.fromContentProvider(() -> FileRange.open(file, offset, length), length,
-                                CONTENT_TYPE));
+                                S3UploadProtocol.CONTENT_TYPE));
                 parts.add(CompletedPart.builder()
                     .partNumber(number)
                     .eTag(response.eTag())
@@ -165,11 +158,11 @@ final class S3UploadStorage implements UploadStorage {
     }
 
     private String objectKey(String key) {
-        if (key == null || !key.matches("[0-9a-f]{64}/[0-9a-f]{64}")) {
+        if (key == null || !key.matches(S3UploadProtocol.SERVER_STORAGE_KEY_PATTERN)) {
             throw new IllegalArgumentException("Invalid storage key");
         }
         String result = (options.keyPrefix().isEmpty() ? "" : options.keyPrefix() + "/") + key;
-        if (result.getBytes(StandardCharsets.UTF_8).length > 1024) {
+        if (result.getBytes(StandardCharsets.UTF_8).length > S3UploadProtocol.MAX_OBJECT_KEY_BYTES) {
             throw new IllegalArgumentException("S3 object key exceeds 1024 bytes");
         }
         return result;
@@ -177,7 +170,8 @@ final class S3UploadStorage implements UploadStorage {
 
     private UploadedFile result(String key, long size, String hash) throws IOException {
         try {
-            return new UploadedFile(new URI("s3", options.bucket(), "/" + key, null), size, hash);
+            return new UploadedFile(new URI(S3UploadProtocol.LOCATION_SCHEME, options.bucket(), "/" + key, null), size,
+                    hash);
         }
         catch (URISyntaxException ex) {
             throw new IOException("Invalid S3 location", ex);

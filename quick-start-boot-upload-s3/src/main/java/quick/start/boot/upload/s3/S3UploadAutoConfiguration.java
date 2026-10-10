@@ -14,6 +14,10 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import quick.start.boot.core.upload.UploadProperties;
+import java.nio.file.Path;
+import java.time.Clock;
 
 /** 独立后端自动装配，业务始终注入 UploadOperations。 */
 @AutoConfiguration(before = UploadAutoConfiguration.class)
@@ -48,6 +52,10 @@ public class S3UploadAutoConfiguration {
                     .apiCallTimeout(properties.apiCallTimeout())
                     .apiCallAttemptTimeout(properties.apiCallAttemptTimeout())
                     .build());
+            var credentials = properties.credentialsProvider();
+            if (credentials != null) {
+                builder.credentialsProvider(credentials);
+            }
             if (properties.endpoint() != null) {
                 builder.endpointOverride(properties.endpoint());
             }
@@ -57,6 +65,38 @@ public class S3UploadAutoConfiguration {
         @Bean
         UploadStorage s3UploadStorage(S3Client client, S3UploadProperties properties) {
             return new S3UploadStorage(client, properties.options());
+        }
+
+        @Configuration(proxyBeanMethods = false)
+        @ConditionalOnProperty(prefix = S3DirectUploadProperties.PREFIX, name = "enabled", havingValue = "true")
+        @ConditionalOnMissingBean(S3DirectUploadOperations.class)
+        @EnableConfigurationProperties({ S3DirectUploadProperties.class, UploadProperties.class })
+        static class DirectConfiguration {
+
+            @Bean(destroyMethod = "close")
+            @ConditionalOnMissingBean
+            S3Presigner uploadS3Presigner(S3Client client, S3UploadProperties properties) {
+                var configuration = client.serviceClientConfiguration();
+                var builder = S3Presigner.builder()
+                    .region(configuration.region())
+                    .credentialsProvider(configuration.credentialsProvider())
+                    .serviceConfiguration(
+                            S3Configuration.builder().pathStyleAccessEnabled(properties.pathStyle()).build());
+                configuration.endpointOverride().ifPresent(builder::endpointOverride);
+                return builder.build();
+            }
+
+            @Bean
+            S3DirectUploadOperations s3DirectUploadOperations(S3Client client, S3Presigner presigner,
+                    S3UploadProperties properties, UploadProperties uploads, S3DirectUploadProperties direct)
+                    throws java.io.IOException {
+                direct.validate(uploads.idleTimeout());
+                return new DefaultS3DirectUploadOperations(client, presigner,
+                        new DirectUploadRepository(
+                                Path.of(uploads.workspace()).resolve(DirectUploadRepository.WORKSPACE_DIRECTORY)),
+                        properties.options(), uploads, direct, Clock.systemUTC());
+            }
+
         }
 
     }

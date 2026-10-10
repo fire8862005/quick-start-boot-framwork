@@ -6,9 +6,9 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 record S3UploadOptions(String bucket, String keyPrefix, long partSize, ServerSideEncryption encryption,
         String kmsKeyId) {
 
-    public static final long MIN_PART_SIZE = 5L * 1024 * 1024;
+    public static final long MIN_PART_SIZE = S3UploadProtocol.MIN_PART_SIZE;
 
-    public static final long MAX_PART_SIZE = 5L * 1024 * 1024 * 1024;
+    public static final long MAX_PART_SIZE = S3UploadProtocol.MAX_PART_SIZE;
 
     public S3UploadOptions {
         if (bucket == null || bucket.isBlank() || keyPrefix == null || partSize < MIN_PART_SIZE
@@ -22,7 +22,9 @@ record S3UploadOptions(String bucket, String keyPrefix, long partSize, ServerSid
     }
 
     public static S3UploadOptions defaults(String bucket) {
-        return new S3UploadOptions(bucket, "uploads", 8L * 1024 * 1024, null, null);
+        return new S3UploadOptions(bucket, S3UploadProperties.DEFAULT_KEY_PREFIX,
+                org.springframework.util.unit.DataSize.parse(S3UploadProperties.DEFAULT_PART_SIZE).toBytes(), null,
+                null);
     }
 
 }

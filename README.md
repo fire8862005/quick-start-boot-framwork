@@ -457,7 +457,29 @@ quick:
           api-call-attempt-timeout: 2m
 ```
 
-自动配置使用 AWS SDK 默认凭据链，支持环境变量、配置文件或工作负载身份，并在 Spring 容器关闭时关闭客户端。
+默认客户端使用 AWS SDK for Java v2；未显式配置凭据时使用 SDK 默认凭据链，支持环境变量、配置文件或工作负载身份，
+并在 Spring 容器关闭时关闭客户端。云上优先使用角色身份；自建对象存储可通过 Spring 外部配置注入凭据：
+
+```yaml
+quick:
+  start:
+    boot:
+      upload:
+        enabled: true
+        storage: s3
+        s3:
+          bucket: ${S3_BUCKET}
+          endpoint: ${S3_ENDPOINT}
+          region: ${S3_REGION:us-east-1}
+          path-style: true
+          access-key: ${S3_ACCESS_KEY}
+          secret-key: ${S3_SECRET_KEY}
+          # 临时凭据可增加 session-token: ${S3_SESSION_TOKEN}
+```
+
+`access-key` 和 `secret-key` 必须成对配置；`session-token` 不能单独使用。不配置这三个属性即回退默认凭据链，
+例如使用 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY`、可选 `AWS_SESSION_TOKEN` 或 `~/.aws/credentials`。
+不要将真实凭据提交到仓库；配置对象的 `toString()` 会隐藏凭据。
 可提供自定义 `S3Client` Bean 控制凭据、连接池、重试等行为；已有 Bean 时默认客户端退让，生命周期由其配置管理。
 
 `quick.start.boot.upload.s3.*` 支持以下属性：
@@ -468,6 +490,8 @@ quick:
 | `region` | 默认客户端创建时必填 | 提供自定义 `S3Client` 时由该 Bean 决定 |
 | `endpoint` | AWS SDK 默认 endpoint | MinIO 等 S3 兼容服务的访问地址 |
 | `path-style` | `false` | 兼容服务可设为 `true` |
+| `access-key` / `secret-key` | 无，必须成对配置 | 显式凭据优先于 SDK 默认凭据链；支持 Spring 环境变量占位符 |
+| `session-token` | 无 | 临时凭据令牌，须同时配置 AK/SK |
 | `key-prefix` | `uploads` | 对象名前缀，最终 key 最多 1024 UTF-8 字节 |
 | `part-size` | `8MB`，5 MiB～5 GiB | 服务端向 S3 发送的段大小，独立于客户端 `chunkSize` |
 | `encryption` | 遵循桶策略 | 可指定 `AES256` 或 `AWS_KMS` |
@@ -481,7 +505,96 @@ S3 特有配置只在选中 S3 且需要默认实现时校验；仅添加依赖�
 秒传查询校验对象大小及 `sha256` 元数据，权限/网络错误直接失败；远端已完成但响应丢失时通过 HEAD 恢复结果。
 失败时尝试中止远端 multipart，本地分片保留供重试；中止失败信息保留在异常的 suppressed 中。
 进程中断可能遗留远端分段，请配置 bucket 的 `AbortIncompleteMultipartUpload` lifecycle 规则。
-兼容后端必须支持 multipart 和 SHA-256 分段校验，当前不提供客户端预签名直传。
+兼容后端必须支持 multipart 和 SHA-256 分段校验。MinIO、RustFS 等 S3 兼容服务优先复用本模块，通过 endpoint、
+region、path-style 和凭据配置接入，无需为每种服务引入专用 SDK；具体版本兼容性仍需真实服务验证。
+
+#### 对象存储大文件直传
+
+服务端统一接收模式继续使用 `UploadOperations`；直传是独立且可同时启用的控制接口，文件分段不经过应用服务端。
+在上述 S3 配置下增加：
+
+```yaml
+quick:
+  start:
+    boot:
+      upload:
+        s3:
+          direct:
+            enabled: true
+            signature-duration: 15m
+```
+
+业务服务注入 `quick.start.boot.upload.s3.S3DirectUploadOperations`，从可信鉴权上下文获取 scope。
+以下业务方法覆盖初始化、授权、恢复和完成；HTTP Controller 由应用实现：
+
+```java
+import java.io.IOException;
+import quick.start.boot.upload.s3.S3DirectUploadOperations;
+
+public class DirectAttachmentService {
+    private final S3DirectUploadOperations uploads;
+
+    public DirectAttachmentService(S3DirectUploadOperations uploads) {
+        this.uploads = uploads;
+    }
+
+    public S3DirectUploadOperations.Status init(String scope, String fileName, long size) throws IOException {
+        return uploads.init(scope, new S3DirectUploadOperations.Request(fileName, size));
+    }
+
+    public S3DirectUploadOperations.PartUrl authorizePart(String scope, String id, int number, String sha256)
+            throws IOException {
+        return uploads.presignPart(scope, id, number, sha256);
+    }
+
+    public S3DirectUploadOperations.Status resume(String scope, String id) throws IOException {
+        return uploads.status(scope, id);
+    }
+
+    public S3DirectUploadOperations.Result complete(String scope, String id) throws IOException {
+        return uploads.complete(scope, id);
+    }
+}
+```
+
+客户端流程：
+
+1. 调用初始化接口，保存 `uploadId`；按返回的 `partSize` 切片，分段从 **1** 编号。
+2. 计算当前分段的 SHA-256（64 位十六进制），请求 `presignPart`，获得 `url`、签名 `headers`、`size` 和 `expiresAt`。
+   checksum 绑定到本次上传授权，对象存储验证实际分段内容；服务端不持久化分段 checksum 清单。
+3. 使用 **PUT** 将该分段原始字节发送到 URL，不能使用 multipart/form-data。必须保持签名请求头及分段长度一致；
+   浏览器的 Host、Content-Length 由浏览器生成，其余签名头按返回值设置。URL 是短期授权，不应记录或转发给其他用户。
+4. 失败后重签当前分段；断点恢复调用 `status`，`uploadedParts` 来自对象存储实际的 `ListParts`，仅补传缺失分段。
+5. 调用 `complete`，服务端自行读取全部分页，校验连续编号、数量、长度、ETag 和 SHA-256 checksum 格式，
+   将对象存储实际返回的 ETag 和 checksum 提交到完成请求。网络失败使用同一 `uploadId` 重试；
+   远端已完成时通过 HEAD、对象大小和任务标识恢复结果。对象目录须由服务独占维护。
+
+| 配置/边界 | 说明 |
+| --- | --- |
+| `s3.direct.enabled` | 默认 `false`，仅在上传开启且选中默认 S3 后端时生效 |
+| `s3.direct.signature-duration` | 默认 `15m`，必须为正、最多 7 天且不超过 `idle-timeout`；临时凭据可能更早失效 |
+| `s3.part-size` | 直传分段大小的起点，超大文件自动增大至不超过 10000 段，与服务端 `max-chunk-size` 独立 |
+| `max-file-size` / `max-file-name-length` | 两种模式共用限制；直传最多 5 TiB，空文件使用服务端接收模式 |
+| `idle-timeout` | 直传任务按最后一次签发分段 URL 的时间计时；到期后不能继续签发或完成，可查询状态并清理 |
+| `workspace/direct-tasks` | 保存任务元数据和锁，不保存文件分段；进程重启可恢复，多实例须共用支持文件锁和原子移动的目录 |
+
+`abort(scope, uploadId)` 中止未完成的远端 multipart 并移除任务元数据；重复中止幂等，不删除已完成对象。
+应用自行调度 `cleanExpired(scope)` 清理过期任务；远端中止失败时保留任务以便重试。完成任务元数据和锁文件保留。
+创建远端任务后、保存本地记录前的进程中断仍可能遗留分段，必须配置 bucket 的未完成 multipart lifecycle 清理规则。
+
+两种模式都提供完整性校验：服务端接收会计算完整文件 SHA-256；直传由对象存储验证签名绑定的分段 SHA-256，
+服务端确认实际分段的顺序、数量、大小及完成对象大小，并以远端分段清单提交合并，保障传输与组装完整性。
+直传**不读取整个对象重新计算完整文件 SHA-256，也不提供完整文件 hash 秒传**。
+直传返回 `Result(location, fileSize)`，不伪造 `UploadedFile.sha256`；对象使用独立的 `direct/` 前缀。
+预期分段 checksum 来自调用方，不代表文件来源可信。
+需要标准整文件 SHA-256 比对、内容审查或转换时，应使用服务端接收模式或在直传后另做可信处理。
+任务仓兼容已有任务记录；旧的额外 checksum 清单和完成准备字段会被忽略，后续保存时移除，无需重新登记分段。
+
+浏览器必须能访问签名使用的对象存储 endpoint；反向代理不能改变已签名的 Host、路径或查询参数。
+bucket CORS 至少应允许业务前端来源、PUT 和签名使用的请求头（包括 `x-amz-checksum-sha256`）。
+签名服务身份需要 multipart 创建、分段上传、ListParts、完成、中止及 HEAD 所需权限，SSE-KMS 还需相应 KMS 权限。
+默认 `S3Presigner` 复用注入客户端的 region、凭据提供器和 endpoint，path-style 使用组件配置；自定义客户端有特殊地址策略时，
+可同时提供自定义 `S3Presigner` Bean。提供自定义 `S3DirectUploadOperations` 时默认直传设施退让。
 
 #### 接口扩展与运行边界
 

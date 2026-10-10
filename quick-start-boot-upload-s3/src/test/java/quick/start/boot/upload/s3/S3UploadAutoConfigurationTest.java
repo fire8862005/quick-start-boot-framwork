@@ -12,6 +12,8 @@ import quick.start.boot.core.upload.UploadAutoConfiguration;
 import quick.start.boot.core.upload.UploadOperations;
 import quick.start.boot.core.upload.UploadStorage;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
 
 class S3UploadAutoConfigurationTest {
 
@@ -112,6 +114,78 @@ class S3UploadAutoConfigurationTest {
                 assertThat(context.getBean(UploadOperations.class)).isSameAs(custom);
                 assertThat(root.resolve("workspace")).doesNotExist();
             });
+    }
+
+    @Test
+    void bindsExplicitSessionCredentialsAndRedactsPropertyLogging() {
+        configured()
+            .withPropertyValues("quick.start.boot.upload.s3.access-key=test-access",
+                    "quick.start.boot.upload.s3.secret-key=test-secret",
+                    "quick.start.boot.upload.s3.session-token=test-token")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                var properties = context.getBean(S3UploadProperties.class);
+                var credentials = properties.credentialsProvider().resolveCredentials();
+                assertThat(credentials).isInstanceOf(AwsSessionCredentials.class);
+                assertThat(credentials.accessKeyId()).isEqualTo("test-access");
+                assertThat(((AwsSessionCredentials) credentials).sessionToken()).isEqualTo("test-token");
+                assertThat(properties.toString()).doesNotContain("test-access", "test-secret", "test-token");
+            });
+    }
+
+    @Test
+    void missingExplicitCredentialsKeepsDefaultChainAndPartialCredentialsFail() {
+        configured().run(context -> {
+            assertThat(context).hasNotFailed()
+                .doesNotHaveBean(S3DirectUploadOperations.class)
+                .doesNotHaveBean(S3Presigner.class);
+            assertThat(context.getBean(S3UploadProperties.class).credentialsProvider()).isNull();
+            assertThat(context.getBean(S3Client.class).serviceClientConfiguration().credentialsProvider()).isNotNull();
+        });
+        configured().withPropertyValues("quick.start.boot.upload.s3.access-key=test-access")
+            .run(context -> assertThat(context).hasFailed());
+        configured().withPropertyValues("quick.start.boot.upload.s3.secret-key=test-secret")
+            .run(context -> assertThat(context).hasFailed());
+        configured().withPropertyValues("quick.start.boot.upload.s3.session-token=test-token")
+            .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void directIsOptInAndCoexistsWithServerUpload() {
+        configured()
+            .withPropertyValues("quick.start.boot.upload.s3.direct.enabled=true",
+                    "quick.start.boot.upload.s3.access-key=test-access",
+                    "quick.start.boot.upload.s3.secret-key=test-secret")
+            .run(context -> {
+                assertThat(context).hasNotFailed()
+                    .hasSingleBean(UploadOperations.class)
+                    .hasSingleBean(S3DirectUploadOperations.class)
+                    .hasSingleBean(S3Presigner.class);
+                assertThat(root.resolve("workspace/direct-tasks")).isDirectory();
+            });
+        configured()
+            .withPropertyValues("quick.start.boot.upload.s3.direct.enabled=true",
+                    "quick.start.boot.upload.s3.direct.signature-duration=8d")
+            .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
+    void disabledUploadAndFileSelectionDoNotCreateDirectInfrastructure() {
+        runner().withPropertyValues("quick.start.boot.upload.s3.direct.enabled=true")
+            .run(context -> assertThat(context).doesNotHaveBean(S3Presigner.class)
+                .doesNotHaveBean(S3DirectUploadOperations.class));
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=file",
+                    "quick.start.boot.upload.s3.direct.enabled=true")
+            .run(context -> assertThat(context).hasSingleBean(UploadOperations.class)
+                .doesNotHaveBean(S3Presigner.class)
+                .doesNotHaveBean(S3DirectUploadOperations.class));
+    }
+
+    private ApplicationContextRunner configured() {
+        return runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
+                "quick.start.boot.upload.s3.bucket=bucket", "quick.start.boot.upload.s3.region=us-east-1",
+                "quick.start.boot.upload.s3.endpoint=http://127.0.0.1:1", "quick.start.boot.upload.s3.path-style=true");
     }
 
 }
