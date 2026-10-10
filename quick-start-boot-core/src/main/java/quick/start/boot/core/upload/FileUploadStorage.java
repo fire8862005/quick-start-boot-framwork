@@ -31,7 +31,8 @@ final class FileUploadStorage implements UploadStorage {
     }
 
     @Override
-    public UploadedFile store(String key, Path verifiedFile, long size, String hash) throws IOException {
+    public UploadedFile store(String key, Path verifiedFile, long size, String hash, String contentType)
+            throws IOException {
         Path target = target(key);
         Files.createDirectories(target.getParent());
         UploadPaths.publish(verifiedFile, target);

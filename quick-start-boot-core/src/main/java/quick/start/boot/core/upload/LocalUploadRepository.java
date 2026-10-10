@@ -32,6 +32,8 @@ final class LocalUploadRepository {
 
     private static final String TOTAL_CHUNKS = "totalChunks";
 
+    private static final String CONTENT_TYPE = "contentType";
+
     static {
         for (int i = 0; i < LOCKS.length; i++) {
             LOCKS[i] = new ReentrantLock();
@@ -120,7 +122,8 @@ final class LocalUploadRepository {
                 return Optional.of(new UploadTask(properties.getProperty(FILE_NAME),
                         Long.parseLong(properties.getProperty(FILE_SIZE)), properties.getProperty(FILE_HASH),
                         Long.parseLong(properties.getProperty(CHUNK_SIZE)),
-                        Integer.parseInt(properties.getProperty(TOTAL_CHUNKS))));
+                        Integer.parseInt(properties.getProperty(TOTAL_CHUNKS)),
+                        UploadContentTypes.normalize(properties.getProperty(CONTENT_TYPE))));
             }
             catch (RuntimeException ex) {
                 throw new IOException("Invalid upload metadata", ex);
@@ -138,6 +141,7 @@ final class LocalUploadRepository {
             properties.setProperty(FILE_HASH, task.fileHash());
             properties.setProperty(CHUNK_SIZE, Long.toString(task.chunkSize()));
             properties.setProperty(TOTAL_CHUNKS, Integer.toString(task.totalChunks()));
+            properties.setProperty(CONTENT_TYPE, task.contentType());
             Path temporary = path(UploadPaths.METADATA_TEMP);
             try {
                 try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {

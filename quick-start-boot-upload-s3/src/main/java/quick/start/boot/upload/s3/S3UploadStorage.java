@@ -65,7 +65,7 @@ final class S3UploadStorage implements UploadStorage {
     }
 
     @Override
-    public UploadedFile store(String key, Path file, long size, String hash) throws IOException {
+    public UploadedFile store(String key, Path file, long size, String hash, String contentType) throws IOException {
         String objectKey = objectKey(key);
         if (Files.size(file) != size || size < 0 || size > S3UploadProtocol.MAX_OBJECT_SIZE || hash == null
                 || !hash.matches(S3UploadProtocol.LOWERCASE_SHA256_HEX_PATTERN)) {
@@ -88,7 +88,7 @@ final class S3UploadStorage implements UploadStorage {
                         .bucket(options.bucket())
                         .key(objectKey)
                         .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
-                        .contentType(S3UploadProtocol.CONTENT_TYPE)
+                        .contentType(contentType)
                         .serverSideEncryption(options.encryption())
                         .ssekmsKeyId(options.kmsKeyId()), checksum)
                     .build(), RequestBody.empty());
@@ -100,7 +100,7 @@ final class S3UploadStorage implements UploadStorage {
                     .bucket(options.bucket())
                     .key(objectKey)
                     .metadata(Map.of(S3UploadProtocol.HASH_METADATA, hash))
-                    .contentType(S3UploadProtocol.CONTENT_TYPE)
+                    .contentType(contentType)
                     .checksumAlgorithm(options.checksumAlgorithm().sdkAlgorithm())
                     .checksumType(ChecksumType.COMPOSITE)
                     .serverSideEncryption(options.encryption())

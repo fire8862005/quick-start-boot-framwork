@@ -1,6 +1,7 @@
 package quick.start.boot.core.upload;
 
-record UploadTask(String fileName, long fileSize, String fileHash, long chunkSize, int totalChunks) {
+record UploadTask(String fileName, long fileSize, String fileHash, long chunkSize, int totalChunks,
+        String contentType) {
 
     long chunkBytes(int number) {
         if (number < UploadOperations.FIRST_CHUNK_NUMBER || number > totalChunks) {

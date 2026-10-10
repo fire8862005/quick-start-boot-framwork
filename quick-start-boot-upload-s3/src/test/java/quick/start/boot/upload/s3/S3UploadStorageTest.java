@@ -107,7 +107,7 @@ class S3UploadStorageTest {
         });
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
             .thenReturn(CompleteMultipartUploadResponse.builder().build());
-        var result = storage.store(KEY, file, bytes.length, hash);
+        var result = storage.store(KEY, file, bytes.length, hash, "application/pdf");
         assertThat(result.location().getScheme()).isEqualTo("s3");
         assertThat(result.location().getPath()).isEqualTo("/folder 空间/" + KEY);
         assertThat(result.fileSize()).isEqualTo(bytes.length);
@@ -115,6 +115,7 @@ class S3UploadStorageTest {
         var creation = ArgumentCaptor.forClass(CreateMultipartUploadRequest.class);
         verify(client).createMultipartUpload(creation.capture());
         assertThat(creation.getValue().metadata()).containsEntry("sha256", hash);
+        assertThat(creation.getValue().contentType()).isEqualTo("application/pdf");
         assertThat(creation.getValue().serverSideEncryption()).isEqualTo(ServerSideEncryption.AWS_KMS);
         assertThat(creation.getValue().ssekmsKeyId()).isEqualTo("kms-id");
         var completion = ArgumentCaptor.forClass(CompleteMultipartUploadRequest.class);
@@ -189,8 +190,10 @@ class S3UploadStorageTest {
             .thenReturn(PutObjectResponse.builder()
                 .checksumSHA256(S3ChecksumAlgorithm.SHA256.calculate(new ByteArrayInputStream(new byte[0])))
                 .build());
-        storage.store(KEY, file, 0, hash(new byte[0]));
-        verify(client).putObject(any(PutObjectRequest.class), any(RequestBody.class));
+        storage.store(KEY, file, 0, hash(new byte[0]), "image/png");
+        var put = ArgumentCaptor.forClass(PutObjectRequest.class);
+        verify(client).putObject(put.capture(), any(RequestBody.class));
+        assertThat(put.getValue().contentType()).isEqualTo("image/png");
         verify(client, never()).createMultipartUpload(any(CreateMultipartUploadRequest.class));
         assertThatThrownBy(() -> new S3UploadOptions("bucket", "uploads", 1024, null, null))
             .isInstanceOf(IllegalArgumentException.class);

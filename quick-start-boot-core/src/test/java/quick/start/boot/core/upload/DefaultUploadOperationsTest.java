@@ -61,6 +61,52 @@ class DefaultUploadOperationsTest {
     }
 
     @Test
+    void persistsContentTypeAndKeepsDifferentTypesInSeparateTasks() throws Exception {
+        class RecordingStorage implements UploadStorage {
+
+            String storedType;
+
+            @Override
+            public Optional<UploadedFile> find(String key, long size, String hash) {
+                return Optional.empty();
+            }
+
+            @Override
+            public UploadedFile store(String key, Path file, long size, String hash, String contentType) {
+                storedType = contentType;
+                return new UploadedFile(file.toUri(), size, hash);
+            }
+
+        }
+        var storage = new RecordingStorage();
+        var service = new DefaultUploadOperations(root, UploadOptions.defaults(), storage);
+        String hash = UploadHashes.sha256(stream(CONTENT));
+        var request = new UploadRequest("document.pdf", CONTENT.length, hash, CONTENT.length, "application/pdf");
+        var task = service.init(SCOPE, request);
+        upload(service, task.uploadId(), UploadOperations.FIRST_CHUNK_NUMBER, CONTENT, CONTENT.length);
+        var restarted = new DefaultUploadOperations(root, UploadOptions.defaults(), storage);
+        assertThat(restarted.init(SCOPE, request).uploadId()).isEqualTo(task.uploadId());
+        assertThat(restarted.status(SCOPE, task.uploadId()).contentType()).isEqualTo("application/pdf");
+        assertThat(restarted.init(SCOPE, new UploadRequest("document.bin", CONTENT.length, hash, CONTENT.length))
+            .uploadId()).isNotEqualTo(task.uploadId());
+        restarted.complete(SCOPE, task.uploadId());
+        assertThat(storage.storedType).isEqualTo("application/pdf");
+    }
+
+    @Test
+    void validatesConcreteContentTypesAndDefaultsWhenOmitted() {
+        assertThat(new UploadRequest("file", 0, "a".repeat(64), 4).contentType()).isEqualTo(UploadContentTypes.DEFAULT);
+        assertThat(new UploadRequest("file", 0, "a".repeat(64), 4, null).contentType())
+            .isEqualTo(UploadContentTypes.DEFAULT);
+        assertThat(UploadContentTypes.normalize("IMAGE/PNG")).isEqualTo("image/png");
+        for (String invalid : List.of("", "not-a-type", "image/*", "*/*", "application/pdf\r\nX-Test: bad",
+                "a".repeat(257))) {
+            assertThatThrownBy(() -> new UploadRequest("file", 0, "a".repeat(64), 4, invalid))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void singleChunkUsesNumberOne() throws Exception {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, CONTENT.length + 1));
@@ -289,7 +335,8 @@ class DefaultUploadOperationsTest {
             }
 
             @Override
-            public UploadedFile store(String key, Path file, long size, String hash) throws IOException {
+            public UploadedFile store(String key, Path file, long size, String hash, String contentType)
+                    throws IOException {
                 assertThat(Files.readAllBytes(file)).isEqualTo(CONTENT);
                 writes++;
                 committed = new UploadedFile(URI.create("s3://bucket/" + key), size, hash);

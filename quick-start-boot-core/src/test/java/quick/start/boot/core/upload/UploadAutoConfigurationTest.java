@@ -82,7 +82,7 @@ class UploadAutoConfigurationTest {
             }
 
             @Override
-            public UploadedFile store(String key, Path verified, long size, String hash) {
+            public UploadedFile store(String key, Path verified, long size, String hash, String contentType) {
                 return new UploadedFile(URI.create("custom://files/" + key), size, hash);
             }
         };

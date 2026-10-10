@@ -413,6 +413,29 @@ public class AttachmentService {
 当前编号统一为 `1…totalChunks`，不兼容此前从 `0` 开始的未完成任务，升级时需清理旧暂存任务并重新初始化。
 固定的锁条带、元数据字段和文件布局属于内部实现，不作为业务配置开放。
 
+### 图片、Excel、PDF 的文件类型
+
+两种上传模式均可在初始化时指定文件级 `contentType`，省略或传 `null` 时默认
+`application/octet-stream`。例如：
+
+```java
+var pdf = new UploadRequest("合同.pdf", fileSize, sha256, chunkSize, "application/pdf");
+var image = new UploadRequest("头像.png", fileSize, sha256, chunkSize, "image/png");
+var excel = new UploadRequest("报表.xlsx", fileSize, sha256, chunkSize,
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+// 直传仍由客户端将文件字节直接 PUT 到对象存储。
+var directPdf = new S3DirectUploadOperations.Request("合同.pdf", fileSize, "application/pdf");
+```
+
+类型在任务初始化时持久化，`init` / `status` 返回 `contentType`，重启续传沿用原值；S3 发布时设置最终对象的 `Content-Type`，空对象同样支持。
+直传在 `CreateMultipartUpload` 设置类型，分段 PUT 不需要额外签名 `Content-Type`。
+同一权限范围内，服务端秒传按文件 SHA-256、大小和类型复用对象，不同类型分别创建任务。
+本地存储保留任务类型，下载接口需由业务设置响应头。自定义 `UploadStorage` 实现须实现带 `contentType` 的 `store` 方法。
+
+组件接受具体媒体类型（含合法参数），统一规范化，拒绝空白、通配类型、控制字符及超过 256 字符的值。
+类型由业务提供，组件不依据扩展名猜测，也不验证实际文件格式；需预览的业务应校验文件类型并配置自己的下载授权。
+
 ### 进阶场景
 
 #### HTTP 接口接入

@@ -12,6 +12,11 @@ public interface UploadStorage {
 
     Optional<UploadedFile> find(String key, long fileSize, String sha256) throws IOException;
 
-    UploadedFile store(String key, Path verifiedFile, long fileSize, String sha256) throws IOException;
+    default UploadedFile store(String key, Path verifiedFile, long fileSize, String sha256) throws IOException {
+        return store(key, verifiedFile, fileSize, sha256, UploadContentTypes.DEFAULT);
+    }
+
+    UploadedFile store(String key, Path verifiedFile, long fileSize, String sha256, String contentType)
+            throws IOException;
 
 }

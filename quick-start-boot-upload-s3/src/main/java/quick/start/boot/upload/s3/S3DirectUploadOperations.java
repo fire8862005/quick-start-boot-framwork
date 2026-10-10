@@ -5,6 +5,7 @@ import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import quick.start.boot.core.upload.UploadContentTypes;
 
 /** 对象存储直传入口；scope 必须来自可信鉴权上下文，分段从 1 编号。 */
 public interface S3DirectUploadOperations {
@@ -23,7 +24,14 @@ public interface S3DirectUploadOperations {
 
     int cleanExpired(String scope) throws IOException;
 
-    record Request(String fileName, long fileSize) {
+    record Request(String fileName, long fileSize, String contentType) {
+        public Request(String fileName, long fileSize) {
+            this(fileName, fileSize, UploadContentTypes.DEFAULT);
+        }
+
+        public Request {
+            contentType = UploadContentTypes.normalize(contentType);
+        }
     }
 
     record Part(int partNumber, long size, String eTag, String checksum, S3ChecksumAlgorithm checksumAlgorithm) {
@@ -38,10 +46,11 @@ public interface S3DirectUploadOperations {
     }
 
     record Status(String uploadId, long fileSize, long partSize, int totalParts, List<Part> uploadedParts,
-            Result completedFile, S3ChecksumAlgorithm checksumAlgorithm) {
+            Result completedFile, S3ChecksumAlgorithm checksumAlgorithm, String contentType) {
         public Status(String uploadId, long fileSize, long partSize, int totalParts, List<Part> uploadedParts,
                 Result completedFile) {
-            this(uploadId, fileSize, partSize, totalParts, uploadedParts, completedFile, S3ChecksumAlgorithm.SHA256);
+            this(uploadId, fileSize, partSize, totalParts, uploadedParts, completedFile, S3ChecksumAlgorithm.SHA256,
+                    UploadContentTypes.DEFAULT);
         }
 
         public Status {

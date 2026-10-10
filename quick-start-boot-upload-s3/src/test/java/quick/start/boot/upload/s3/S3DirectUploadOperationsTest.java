@@ -70,6 +70,24 @@ class S3DirectUploadOperationsTest {
     private static final String OTHER_CHECKSUM_HEX = "ab".repeat(S3UploadProtocol.SHA256_BYTES);
 
     @Test
+    void storesFileContentTypeAtMultipartCreationAndPreservesItAfterRestart() throws Exception {
+        var task = operations().init("tenant",
+                new S3DirectUploadOperations.Request("document.pdf", 10, "application/pdf"));
+        var creation = ArgumentCaptor.forClass(CreateMultipartUploadRequest.class);
+        verify(client).createMultipartUpload(creation.capture());
+        assertThat(creation.getValue().contentType()).isEqualTo("application/pdf");
+        assertThat(loadMetadata(task.uploadId()).getProperty("contentType")).isEqualTo("application/pdf");
+        authorize("tenant", task.uploadId(), S3UploadProtocol.FIRST_PART_NUMBER, CHECKSUM_HEX);
+        when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder().build());
+        assertThat(operations().status("tenant", task.uploadId()).contentType()).isEqualTo("application/pdf");
+        assertThat(loadMetadata(task.uploadId()).getProperty("contentType")).isEqualTo("application/pdf");
+        assertThat(new S3DirectUploadOperations.Request("file", 10).contentType())
+            .isEqualTo(quick.start.boot.core.upload.UploadContentTypes.DEFAULT);
+        assertThatThrownBy(() -> new S3DirectUploadOperations.Request("file", 10, "image/*"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void missingTaskOperationsDoNotCreateDirectoriesOrLocks() throws Exception {
         var ops = operations();
         String missingId = java.util.UUID.randomUUID().toString().replace("-", "");

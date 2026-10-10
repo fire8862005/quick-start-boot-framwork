@@ -80,7 +80,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                     .checksumAlgorithm(options.checksumAlgorithm().sdkAlgorithm())
                     .checksumType(ChecksumType.COMPOSITE)
                     .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, id))
-                    .contentType(S3UploadProtocol.CONTENT_TYPE)
+                    .contentType(request.contentType())
                     .serverSideEncryption(options.encryption())
                     .ssekmsKeyId(options.kmsKeyId())
                     .build())
@@ -89,7 +89,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 throw new IOException("S3 returned no direct multipart upload ID");
             }
             var task = new DirectUploadRepository.Task(remoteId, options.bucket(), key, request.fileSize(), partSize,
-                    clock.millis(), false, options.checksumAlgorithm());
+                    clock.millis(), false, options.checksumAlgorithm(), request.contentType());
             try {
                 session.save(task);
             }
@@ -334,7 +334,8 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
     }
 
     private static Status view(String id, DirectUploadRepository.Task task, List<Part> parts, Result result) {
-        return new Status(id, task.size(), task.partSize(), task.totalParts(), parts, result, task.checksumAlgorithm());
+        return new Status(id, task.size(), task.partSize(), task.totalParts(), parts, result, task.checksumAlgorithm(),
+                task.contentType());
     }
 
     private static <T> T call(java.util.function.Supplier<T> operation) throws IOException {

@@ -31,7 +31,8 @@ final class DefaultUploadOperations implements UploadOperations {
     @Override
     public UploadStatus init(String scope, UploadRequest request) throws IOException {
         UploadTask requested = validate(request);
-        String id = UploadIntegrity.key(requested.fileHash() + ":" + requested.fileSize());
+        String id = UploadIntegrity
+            .key(requested.fileHash() + ":" + requested.fileSize() + ":" + requested.contentType());
         return repository.locked(scope, id, session -> {
             Optional<UploadTask> existing = session.find();
             UploadTask task = existing.orElse(requested);
@@ -84,7 +85,8 @@ final class DefaultUploadOperations implements UploadOperations {
             }
             Path merged = integrity.merge(session, task);
             try {
-                UploadedFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash());
+                UploadedFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash(),
+                        task.contentType());
                 session.clearStaging();
                 return result;
             }
@@ -128,7 +130,7 @@ final class DefaultUploadOperations implements UploadOperations {
             throw new IllegalArgumentException("Too many chunks (maximum " + options.maxChunks() + ")");
         }
         return new UploadTask(request.fileName(), request.fileSize(), UploadIntegrity.validHash(request.fileHash()),
-                request.chunkSize(), (int) count);
+                request.chunkSize(), (int) count, request.contentType());
     }
 
     private Optional<UploadedFile> completed(LocalUploadRepository.Session session, UploadTask task)
@@ -139,7 +141,7 @@ final class DefaultUploadOperations implements UploadOperations {
     private UploadStatus status(String id, LocalUploadRepository.Session session, UploadTask task, boolean completed)
             throws IOException {
         return new UploadStatus(id, task.fileName(), task.fileSize(), task.chunkSize(), task.totalChunks(), completed,
-                completed ? List.of() : session.uploadedChunks(task));
+                completed ? List.of() : session.uploadedChunks(task), task.contentType());
     }
 
 }
