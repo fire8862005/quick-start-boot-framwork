@@ -355,7 +355,7 @@ import org.springframework.stereotype.Service;
 import quick.start.boot.upload.UploadHashes;
 import quick.start.boot.upload.UploadOperations;
 import quick.start.boot.upload.UploadRequest;
-import quick.start.boot.upload.UploadedFile;
+import quick.start.boot.upload.StoredFile;
 
 @Service
 public class AttachmentService {
@@ -365,7 +365,7 @@ public class AttachmentService {
         this.uploads = uploads;
     }
 
-    public UploadedFile uploadExample(String scope) throws IOException {
+    public StoredFile uploadExample(String scope) throws IOException {
         byte[] content = "分片上传示例".getBytes(StandardCharsets.UTF_8);
         String hash = UploadHashes.sha256(new ByteArrayInputStream(content));
         var task = uploads.init(scope, new UploadRequest("示例.txt", content.length, hash, 8));
@@ -391,7 +391,7 @@ public class AttachmentService {
 
 模块职责：`quick-start-boot-upload` 提供公开上传接口、任务管理、内容校验、续传、本地存储及 Spring Boot 自动装配；
 `quick-start-boot-upload-s3` 依赖前者，提供 S3 存储与对象直传。内部实现保留包内可见，不作为外部扩展入口。
-业务依赖并注入 `UploadOperations`，自定义存储实现 `UploadStorage` 并注册 Bean；无需依赖内部任务仓或文件布局。
+业务依赖并注入 `UploadOperations`，自定义存储实现 `FileStorage` 并注册 Bean；无需依赖内部任务仓或文件布局。
 原 `quick.start.boot.core.upload` 包已迁到 `quick.start.boot.upload`，使用方需更新依赖及 import，配置前缀保持不变。
 
 - `init(scope, request)`：按权限范围、整个文件 SHA-256 和大小复用任务，返回服务端计算的
@@ -400,7 +400,7 @@ public class AttachmentService {
 - `uploadChunk(scope, uploadId, chunkNo, input, expectedHash)`：从 1 编号，与对象存储直传一致，可选分片 SHA-256 校验。
   最后一片允许不足 `chunkSize`，其他分片大小必须精确匹配；校验成功才原子发布，同编号重传可替换旧分片。
 - `complete(scope, uploadId)`：确认分片齐全，流式合并并强制校验大小及整个文件 SHA-256，随后发布到所选存储。
-  所有后端都返回 `UploadedFile(location, fileSize, sha256)`；只有后端成功才清理分片，重复调用返回相同结果。
+  所有后端都返回 `StoredFile(location, fileName, sha256, metadata)`；只有后端成功才清理分片，重复调用返回相同结果。
 - `cleanExpired(scope)`：使用配置的闲置期限清理未完成任务，完成文件不删除；调用方自行安排定时执行。
 - `UploadHashes.sha256(input)`：独立的流式校验工具；所有接收 `InputStream` 的方法均由调用方关闭输入流。
 
@@ -448,7 +448,7 @@ var directPdf = new S3DirectUploadOperations.Request("合同.pdf", fileSize, "ap
 类型在任务初始化时持久化，`init` / `status` 返回 `contentType`，重启续传沿用原值；S3 发布时设置最终对象的 `Content-Type`，空对象同样支持。
 直传在 `CreateMultipartUpload` 设置类型，分段 PUT 不需要额外签名 `Content-Type`。
 同一权限范围内，服务端秒传按文件 SHA-256、大小和类型复用对象，不同类型分别创建任务。
-本地存储保留任务类型，下载接口需由业务设置响应头。自定义 `UploadStorage` 实现须实现带 `contentType` 的 `store` 方法。
+完成结果携带文件名及 `FileMetadata(fileSize, contentType, eTag, lastModified, versionId)`，下载组件复用同一快照，无需回查上传任务。自定义 `FileStorage` 的 `find` / `store` 接收文件名并须返回完整表示快照；`metadata` 必须验证快照仍可用。
 
 组件接受具体媒体类型（含合法参数），统一规范化，拒绝空白、通配类型、控制字符及超过 256 字符的值。
 类型由业务提供，组件不依据扩展名猜测，也不验证实际文件格式；需预览的业务应校验文件类型并配置自己的下载授权。
@@ -624,6 +624,7 @@ quick:
 
 ```java
 import java.io.IOException;
+import quick.start.boot.upload.StoredFile;
 import quick.start.boot.upload.s3.S3DirectUploadOperations;
 
 public class DirectAttachmentService {
@@ -646,7 +647,7 @@ public class DirectAttachmentService {
         return uploads.status(scope, id);
     }
 
-    public S3DirectUploadOperations.Result complete(String scope, String id) throws IOException {
+    public StoredFile complete(String scope, String id) throws IOException {
         return uploads.complete(scope, id);
     }
 }
@@ -681,7 +682,7 @@ public class DirectAttachmentService {
 两种模式都提供完整性校验：服务端接收会计算完整文件 SHA-256；直传由对象存储验证签名绑定的所选分段 checksum，
 服务端确认实际分段的顺序、数量、大小及完成对象大小，并以远端分段清单提交合并，保障传输与组装完整性。
 直传**不读取整个对象重新计算完整文件 SHA-256，也不提供完整文件 hash 秒传**。
-直传返回 `Result(location, fileSize)`，不伪造 `UploadedFile.sha256`；对象使用独立的 `direct/` 前缀。
+直传同样返回 `StoredFile(location, fileName, sha256, metadata)`，其中 `sha256=null`；对象使用独立的 `direct/` 前缀。
 预期分段 checksum 来自调用方，不代表文件来源可信。
 需要标准整文件 SHA-256 比对、内容审查或转换时，应使用服务端接收模式或在直传后另做可信处理。
 任务仓兼容已有任务记录；旧的额外 checksum 清单和完成准备字段会被忽略，后续保存时移除，无需重新登记分段。
@@ -696,17 +697,172 @@ bucket CORS 至少应允许业务前端来源、PUT 和签名使用的请求头�
 
 #### 接口扩展与运行边界
 
-`UploadOperations` 是业务契约；`UploadStorage` 是最终存储 SPI。生命周期编排、任务仓、锁、校验合并、
-本地和 S3 存储实现均封装在内部。应用可以注册自定义 `UploadStorage` Bean，默认存储及其 S3 客户端退让；
+普通服务端上传和下载只需注入 `UploadOperations` 和 `DownloadOperations`；S3 直传与预签名分别使用
+`S3DirectUploadOperations` 和 `S3DownloadOperations`，作为传输方式的高级能力。
+`FileStorage` 是统一的文件读写 SPI，
+封装完成文件的发布、查找、元数据查询和固定版本区间读取。生命周期编排、任务仓、锁、校验合并、
+本地和 S3 存储实现均封装在内部。应用注册自定义 `FileStorage` Bean 后，默认存储退让；
+仅开启上传时，其默认 S3 客户端也退让；S3 预签名和直传使用客户端及签名器。
 注册自定义 `UploadOperations` Bean 时，默认上传基础设施整体退让。
 自动配置通过 `AutoConfiguration.imports` 发现，不依赖扫描内部实现，也不需要手动创建上传服务。
 
 同一任务的写入、合并和清理通过 JVM 锁及文件锁串行执行，不同任务可以并行。
-任务状态持久化，进程中断后的临时合并文件在重试时覆盖；锁文件和空任务目录保留，避免替换锁对象。
+任务状态和完成表示持久化，重复完成及重启恢复绑定同一快照；文件名沿用同一去重任务首次初始化的名称，
+需要展示其他名称时由业务重命名，不改变内容去重。进程中断后的临时合并文件在重试时覆盖；锁文件和空任务目录保留，避免替换锁对象。
 多实例仍需共享支持文件锁及原子移动的 `workspace`，共用 S3 不会自动同步任务仓。
 合并阶段本地空间需要覆盖分片与完整文件两份数据；不提供磁盘配额或数据库任务仓。
 目录及完成对象由服务独占维护，拒绝符号链接；外部改写同长度对象不会在 HEAD 时重新计算文件 hash。
 原子移动保障进程中断时的可见性，不承诺断电时的数据持久性。
+
+## 文件下载与断点续传
+
+### 最小可运行示例
+
+下载复用 `quick-start-boot-upload` 依赖，单独开启下载即可注入 `DownloadOperations`；
+本地与 S3 共用该入口，按配置装配 `FileStorage`，不要求开启上传。本地只读访问不创建任务或存储目录。
+业务应用使用自己的 `spring-boot-starter-web` 提供 HTTP 接口。
+
+```yaml
+quick:
+  start:
+    boot:
+      upload:
+        storage: file
+        workspace: ./runtime/uploads
+      download:
+        enabled: true
+```
+
+以下服务可以直接放入 Spring MVC 应用。Controller 先按业务 `fileId` 校验登录用户权限，
+从业务文件表读取上传完成时保存的完整 `StoredFile`，再调用该服务；不要从请求体构造文件引用。
+
+```java
+import java.io.IOException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
+import org.springframework.stereotype.Service;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import quick.start.boot.upload.DownloadOperations;
+import quick.start.boot.upload.DownloadRequest;
+import quick.start.boot.upload.StoredFile;
+
+@Service
+public class AttachmentDownloadService {
+    private final DownloadOperations downloads;
+
+    public AttachmentDownloadService(DownloadOperations downloads) {
+        this.downloads = downloads;
+    }
+
+    public ResponseEntity<StreamingResponseBody> download(StoredFile authorizedFile,
+            HttpMethod method, HttpHeaders requestHeaders) throws IOException {
+        var result = downloads.prepare(new DownloadRequest(authorizedFile), method, requestHeaders);
+        return ResponseEntity.status(result.statusCode())
+                .headers(result.headers()).body(result::writeTo);
+    }
+}
+```
+
+Controller 将 `GET` / `HEAD /api/files/{fileId}` 映射到该方法，传入原始请求方法及请求头，直接返回其结果。
+下载准备阶段的文件不存在可映射为 404，越权由业务鉴权层返回 403；其他 I/O 错误保留为服务端错误。
+流式写出由 Spring MVC 管理，业务应配置适合下载时长的异步超时和执行器。
+
+### 示例逐段解释
+
+- `StoredFile` 是本地、服务端 S3 上传和 S3 直传共用的完成文件记录，保存
+  `location/fileName/sha256/metadata`，其中 `metadata` 保存大小、类型、ETag、修改时间和版本号；
+  上传完成确定快照，下载校验并复用。直传没有完整文件 SHA-256，`sha256` 为 `null`。
+  S3 开启版本管理时保存上传完成的 `versionId`，之后查询和下载始终读取该版本；本地及无版本对象为 `null`。
+- `DownloadRequest(file)` 默认沿用上传文件名；业务重命名使用 `DownloadRequest(file, fileName)`。
+  只接受业务鉴权后的记录，文件名用于 `Content-Disposition: attachment`；
+  支持中文文件名，拒绝控制字符和路径分隔符。展示文件名属于业务记录，不影响存储位置和内容去重。
+- `prepare` 返回状态码、只读响应头和按需写出的响应体；不依赖上传任务、不保存服务端下载进度，
+  不打开 HEAD、304、412 或 416 的文件流。`writeTo` 以 64 KiB 缓冲区读取指定区间，不关闭业务输出流。
+  本地和 S3 都通过同一流程传输，客户端断开时关闭文件流或中止未消费的 S3 响应。
+- `metadata(authorizedFile)` 返回存储查询的 `FileMetadata(fileSize, contentType, eTag, lastModified, versionId)`，
+  供业务查询文件信息，结果须与 `authorizedFile.metadata()` 相同。存储表示被替换时失败，不能重新采集快照后静默接受。
+  `FileStorage.open` 须按该快照读取，版本变化或返回区间不符时失败。
+- 本地仅允许当前 `workspace/files` 内的完成文件布局，拒绝符号链接和任意路径。
+  完成目录须由服务独占维护；ETag 根据文件 hash、大小、修改时间和文件标识生成，避免每次下载重新扫描大文件。
+
+首次请求返回 `200`，包含 `Content-Length`、`Content-Type`、`Content-Disposition`、
+`Accept-Ranges: bytes`、`ETag`、`Last-Modified` 和 `Cache-Control: private, no-store`。
+客户端保存已下载字节数和 ETag，恢复时发送：
+
+```http
+GET /api/files/{fileId}
+Range: bytes=10485760-
+If-Range: "<首次响应的 ETag>"
+```
+
+ETag 匹配时返回 `206` 和 `Content-Range`，客户端追加响应字节；不匹配时返回 `200`，
+客户端必须丢弃旧片段并重新下载。下载速度、进度、暂停、重试及本地片段持久化由客户端实现。
+
+| 请求情况 | DownloadOperations 响应 |
+| --- | --- |
+| 无 Range | `200`，完整文件 |
+| `bytes=start-end`、`bytes=start-`、`bytes=-length` | `206`，指定区间；结束位置超过文件长度时截断 |
+| 区间越界、无效 bytes 区间、空文件带区间 | `416`，`Content-Range: bytes */<size>`，空响应体 |
+| If-Range 不匹配或弱 ETag | `200`，完整文件 |
+| If-Range 日期 | 精确匹配 Last-Modified 且文件至少 60 秒未修改时续传，否则返回 `200`；推荐使用 ETag |
+| If-Match 不满足，或无 If-Match 时 If-Unmodified-Since 不满足 | `412`，空响应体 |
+| If-None-Match 命中，或无 If-None-Match 时 If-Modified-Since 未修改 | `304`，空响应体 |
+| HEAD | 条件请求检查后返回状态及元数据，忽略 Range，空响应体 |
+| 合法多区间或未知 Range 单位 | `200`，完整文件，不生成 multipart/byteranges |
+
+条件请求先于 Range 求值。If-Match 使用强 ETag 比较，If-None-Match 允许弱 ETag；
+无效日期忽略。文件流延迟到写出时打开，准备之后发生存储变化或读取失败时中止响应；
+客户端必须按响应声明的长度检查完整性，不能把中断响应当成下载完成。
+
+### 常用属性说明
+
+| 属性 | 默认值 | 用途 |
+| --- | --- | --- |
+| `quick.start.boot.download.enabled` | `false` | 独立开启下载，默认不暴露 Controller |
+| `quick.start.boot.download.signature-duration` | `15m` | S3 GET 授权时长，1 秒至 7 天；临时凭据可能更早失效 |
+| `quick.start.boot.upload.storage` | `file` | 下载后端与上传共用 `file` / `s3` 选择 |
+| `quick.start.boot.upload.workspace` | `./runtime/uploads` | 本地下载读取 `files`，不读取 `tasks` |
+| `quick.start.boot.upload.s3.*` | 同上传配置 | 共用 bucket、key-prefix、endpoint、region 和凭据 |
+
+### 进阶场景：S3 预签名下载
+
+添加 `quick-start-boot-upload-s3`，沿用上文的 S3 配置，再开启 `quick.start.boot.download.enabled`。
+S3 默认也支持上述 `DownloadOperations` 流式下载。大文件希望由对象存储直接传输时，
+业务注入 `S3DownloadOperations` 签发授权，客户端直接连接 S3。
+上传关闭时也可单独签发下载授权；与上传同时开启时复用同一个 `S3Client` 和 `S3Presigner`。
+
+```java
+import quick.start.boot.upload.DownloadRequest;
+import quick.start.boot.upload.s3.S3DownloadOperations;
+
+// authorizedFile 来自业务鉴权后的完整文件记录。
+var authorization = downloads.presign(new DownloadRequest(authorizedFile));
+// 将 authorization 返回给客户端，包含 url、headers、expiresAt、eTag、versionId。
+```
+
+客户端使用 **GET** 访问 `url`，携带返回的全部 `headers`；Host 由 HTTP 客户端生成。
+Range 不参与签名，同一个授权可下载完整内容或指定区间。预签名绑定下载文件名、类型及 `If-Match`；
+完成记录携带 `versionId` 时固定该版本，同名对象更新后仍可读取原内容并重新签发授权。
+无版本对象通过 `If-Match` 防止同一次授权混用内容；对象被替换后旧授权返回 `412`，客户端应停止追加，
+  使用原完成记录重新授权也会失败。业务更新文件时必须保存新上传返回的完整记录。
+ETag 是版本校验标识，不能把 S3 multipart ETag 当作完整文件 SHA-256。
+
+URL 过期时重新调用业务授权接口；继续追加前须比较新授权的 `eTag` / `versionId` 与已保存值，
+不同则重新下载。签名要求携带 `If-Match`，因此不能直接用普通浏览器链接或重定向省略请求头。
+大文件客户端应将响应流写入文件，不将整个文件读成 `byte[]` 或 Blob。
+
+bucket CORS 应允许前端来源、GET、HEAD 和 `Range` / `If-Match` 请求头，并暴露
+`ETag`、`Content-Length`、`Content-Range`、`Accept-Ranges`、`Content-Disposition`。
+签名服务需要对象 HEAD/GET 权限；固定版本下载需 `s3:GetObjectVersion`，SSE-KMS 需解密权限。
+预签名 URL 是临时授权，不记录到公开日志；只授权当前配置 bucket 和 key-prefix 内的完成对象。
+可注册自定义 `DownloadOperations` 或 `S3DownloadOperations` Bean 替换对应默认实现。
+
+2026-10-13 下载实测：本地真实 HTTP 请求覆盖完整下载、Range 续传、HEAD 和 416；
+MinIO `RELEASE.2025-09-07T16-13-09Z` 覆盖服务端上传对象和直传对象的统一流式下载及预签名下载、
+空对象、中文文件名、Range、条件请求、签名篡改拒绝、无版本对象替换后的 412，
+以及开启版本管理后更新同名对象仍可读取并重新授权完成版本。RustFS `1.0.1` 的服务端上传对象和空对象预签名下载通过；
+直传仍受上文已有的 ListParts checksum 缺失限制。未实测云端 AWS、浏览器 CORS、TLS、SSE/KMS 和高并发。
 
 ## 数据掩码模块
 

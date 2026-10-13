@@ -18,10 +18,10 @@ final class DefaultUploadOperations implements UploadOperations {
 
     private final UploadOptions options;
 
-    private final UploadStorage storage;
+    private final FileStorage storage;
 
     /** root 专用于当前存储后端的任务暂存，切换后端时使用新的 root。 */
-    DefaultUploadOperations(Path root, UploadOptions options, UploadStorage storage) throws IOException {
+    DefaultUploadOperations(Path root, UploadOptions options, FileStorage storage) throws IOException {
         this.options = Objects.requireNonNull(options, "options");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.repository = new LocalUploadRepository(root);
@@ -75,18 +75,19 @@ final class DefaultUploadOperations implements UploadOperations {
 
     /** 完整校验后发布到存储后端；只有后端确认成功才删除本地分片。 */
     @Override
-    public UploadedFile complete(String scope, String uploadId) throws IOException {
+    public StoredFile complete(String scope, String uploadId) throws IOException {
         return repository.locked(scope, uploadId, session -> {
             UploadTask task = session.require();
-            Optional<UploadedFile> existing = completed(session, task);
+            Optional<StoredFile> existing = completed(session, task);
             if (existing.isPresent()) {
                 session.clearStaging();
                 return existing.get();
             }
             Path merged = integrity.merge(session, task);
             try {
-                UploadedFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash(),
-                        task.contentType());
+                StoredFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash(),
+                        task.contentType(), task.fileName());
+                session.saveCompletedFile(result);
                 session.clearStaging();
                 return result;
             }
@@ -119,6 +120,7 @@ final class DefaultUploadOperations implements UploadOperations {
 
     private UploadTask validate(UploadRequest request) {
         Objects.requireNonNull(request, "request");
+        StoredFile.validateFileName(request.fileName());
         if (request.fileName() == null || request.fileName().isBlank()
                 || request.fileName().length() > options.maxFileNameLength() || request.fileSize() < 0
                 || request.fileSize() > options.maxFileSize() || request.chunkSize() <= 0
@@ -133,9 +135,20 @@ final class DefaultUploadOperations implements UploadOperations {
                 request.chunkSize(), (int) count, request.contentType());
     }
 
-    private Optional<UploadedFile> completed(LocalUploadRepository.Session session, UploadTask task)
-            throws IOException {
-        return storage.find(session.storageKey(), task.fileSize(), task.fileHash());
+    private Optional<StoredFile> completed(LocalUploadRepository.Session session, UploadTask task) throws IOException {
+        Optional<StoredFile> saved = session.completedFile();
+        if (saved.isPresent()) {
+            if (!saved.get().metadata().equals(storage.metadata(saved.get()))) {
+                throw new IOException("Completed upload representation changed");
+            }
+            return saved;
+        }
+        Optional<StoredFile> recovered = storage.find(session.storageKey(), task.fileSize(), task.fileHash(),
+                task.contentType(), task.fileName());
+        if (recovered.isPresent()) {
+            session.saveCompletedFile(recovered.get());
+        }
+        return recovered;
     }
 
     private UploadStatus status(String id, LocalUploadRepository.Session session, UploadTask task, boolean completed)

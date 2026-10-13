@@ -34,6 +34,14 @@ final class LocalUploadRepository {
 
     private static final String CONTENT_TYPE = "contentType";
 
+    private static final String LOCATION = "location";
+
+    private static final String ETAG = "eTag";
+
+    private static final String LAST_MODIFIED = "lastModified";
+
+    private static final String VERSION_ID = "versionId";
+
     static {
         for (int i = 0; i < LOCKS.length; i++) {
             LOCKS[i] = new ReentrantLock();
@@ -148,6 +156,55 @@ final class LocalUploadRepository {
                     properties.store(writer, null);
                 }
                 UploadPaths.publish(temporary, path(UploadPaths.METADATA));
+            }
+            finally {
+                Files.deleteIfExists(temporary);
+            }
+        }
+
+        Optional<StoredFile> completedFile() throws IOException {
+            Path file = path(UploadPaths.COMPLETED_METADATA);
+            if (!Files.exists(file)) {
+                return Optional.empty();
+            }
+            Properties p = new Properties();
+            try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+                p.load(reader);
+            }
+            try {
+                return Optional.of(new StoredFile(java.net.URI.create(p.getProperty(LOCATION)),
+                        p.getProperty(FILE_NAME), p.getProperty(FILE_HASH),
+                        new FileMetadata(Long.parseLong(p.getProperty(FILE_SIZE)), p.getProperty(CONTENT_TYPE),
+                                p.getProperty(ETAG),
+                                p.getProperty(LAST_MODIFIED) == null ? null
+                                        : java.time.Instant.parse(p.getProperty(LAST_MODIFIED)),
+                                p.getProperty(VERSION_ID))));
+            }
+            catch (RuntimeException ex) {
+                throw new IOException("Invalid completed upload record", ex);
+            }
+        }
+
+        void saveCompletedFile(StoredFile file) throws IOException {
+            Properties p = new Properties();
+            p.setProperty(LOCATION, file.location().toString());
+            p.setProperty(FILE_NAME, file.fileName());
+            p.setProperty(FILE_HASH, file.sha256());
+            p.setProperty(FILE_SIZE, Long.toString(file.fileSize()));
+            p.setProperty(CONTENT_TYPE, file.contentType());
+            p.setProperty(ETAG, file.metadata().eTag());
+            if (file.metadata().lastModified() != null) {
+                p.setProperty(LAST_MODIFIED, file.metadata().lastModified().toString());
+            }
+            if (file.versionId() != null) {
+                p.setProperty(VERSION_ID, file.versionId());
+            }
+            Path temporary = path(UploadPaths.COMPLETED_METADATA_TEMP);
+            try {
+                try (Writer writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
+                    p.store(writer, null);
+                }
+                UploadPaths.publish(temporary, path(UploadPaths.COMPLETED_METADATA));
             }
             finally {
                 Files.deleteIfExists(temporary);

@@ -54,6 +54,8 @@ class S3DirectUploadHttpTest {
                     if (completed.get()) {
                         exchange.getResponseHeaders().set("Content-Length", Integer.toString(content.length));
                         exchange.getResponseHeaders().set("x-amz-meta-direct-upload-id", metadata.get());
+                        exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+                        exchange.getResponseHeaders().set("ETag", "\"final-etag\"");
                     }
                     exchange.sendResponseHeaders(completed.get() ? 200 : 404, -1);
                 }

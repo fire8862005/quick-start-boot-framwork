@@ -30,7 +30,7 @@ class UploadAutoConfigurationTest {
             .run(context -> {
                 assertThat(context).hasNotFailed();
                 assertThat(context).hasSingleBean(UploadOperations.class);
-                assertThat(context).hasSingleBean(UploadStorage.class);
+                assertThat(context).hasSingleBean(FileStorage.class);
             });
     }
 
@@ -45,7 +45,7 @@ class UploadAutoConfigurationTest {
     @Test
     void disabledByDefaultAndDoesNotCreateFiles() {
         runner().run(context -> {
-            assertThat(context).doesNotHaveBean(UploadOperations.class).doesNotHaveBean(UploadStorage.class);
+            assertThat(context).doesNotHaveBean(UploadOperations.class).doesNotHaveBean(FileStorage.class);
             assertThat(root.resolve("workspace")).doesNotExist();
         });
     }
@@ -53,12 +53,12 @@ class UploadAutoConfigurationTest {
     @Test
     void bindsDefaultsAndUsesOneContractForFileStorage() {
         runner().withPropertyValues("quick.start.boot.upload.enabled=true").run(context -> {
-            assertThat(context).hasSingleBean(UploadOperations.class).hasSingleBean(UploadStorage.class);
+            assertThat(context).hasSingleBean(UploadOperations.class).hasSingleBean(FileStorage.class);
             UploadOperations operations = context.getBean(UploadOperations.class);
             assertThat(context.getBean(UploadOptions.class)).isEqualTo(UploadOptions.defaults());
             var task = operations.init("owner",
                     new UploadRequest("empty", 0, UploadHashes.sha256(java.io.InputStream.nullInputStream()), 8));
-            UploadedFile result = operations.complete("owner", task.uploadId());
+            StoredFile result = operations.complete("owner", task.uploadId());
             assertThat(result.location().getScheme()).isEqualTo("file");
             assertThat(Path.of(result.location())).startsWith(root.resolve("workspace/files"));
             assertThat(Files.size(Path.of(result.location()))).isZero();
@@ -93,22 +93,34 @@ class UploadAutoConfigurationTest {
 
     @Test
     void customStorageOverridesDefaultAndKeepsTheSameCompletionMethod() {
-        UploadStorage storage = new UploadStorage() {
+        FileStorage storage = new FileStorage() {
             @Override
-            public Optional<UploadedFile> find(String key, long size, String hash) {
+            public FileMetadata metadata(StoredFile file) {
+                return file.metadata();
+            }
+
+            @Override
+            public java.io.InputStream open(StoredFile file, FileMetadata snapshot, long offset, long length) {
+                throw new UnsupportedOperationException("Publication fixture");
+            }
+
+            @Override
+            public Optional<StoredFile> find(String key, long size, String hash, String contentType, String fileName) {
                 return Optional.empty();
             }
 
             @Override
-            public UploadedFile store(String key, Path verified, long size, String hash, String contentType) {
-                return new UploadedFile(URI.create("custom://files/" + key), size, hash);
+            public StoredFile store(String key, Path verified, long size, String hash, String contentType,
+                    String fileName) {
+                return new StoredFile(URI.create("custom://files/" + key), fileName, hash,
+                        new quick.start.boot.upload.FileMetadata(size, contentType, "\"tag\"", null, null));
             }
         };
         runner().withPropertyValues("quick.start.boot.upload.enabled=true")
-            .withBean(UploadStorage.class, () -> storage)
+            .withBean(FileStorage.class, () -> storage)
             .run(context -> {
-                assertThat(context).hasSingleBean(UploadStorage.class);
-                assertThat(context.getBean(UploadStorage.class)).isSameAs(storage);
+                assertThat(context).hasSingleBean(FileStorage.class);
+                assertThat(context.getBean(FileStorage.class)).isSameAs(storage);
                 UploadOperations operations = context.getBean(UploadOperations.class);
                 var task = operations.init("owner",
                         new UploadRequest("empty", 0, UploadHashes.sha256(java.io.InputStream.nullInputStream()), 8));
@@ -124,7 +136,7 @@ class UploadAutoConfigurationTest {
         runner().withPropertyValues("quick.start.boot.upload.enabled=true")
             .withBean(UploadOperations.class, () -> custom)
             .run(context -> {
-                assertThat(context).hasSingleBean(UploadOperations.class).doesNotHaveBean(UploadStorage.class);
+                assertThat(context).hasSingleBean(UploadOperations.class).doesNotHaveBean(FileStorage.class);
                 assertThat(context.getBean(UploadOperations.class)).isSameAs(custom);
                 assertThat(root.resolve("workspace")).doesNotExist();
             });

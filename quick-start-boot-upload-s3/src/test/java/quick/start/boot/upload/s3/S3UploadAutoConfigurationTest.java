@@ -10,7 +10,7 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import quick.start.boot.upload.UploadAutoConfiguration;
 import quick.start.boot.upload.UploadOperations;
-import quick.start.boot.upload.UploadStorage;
+import quick.start.boot.upload.FileStorage;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.auth.credentials.AwsSessionCredentials;
@@ -30,7 +30,7 @@ class S3UploadAutoConfigurationTest {
     void s3DependencyAloneDoesNotCreateClientAndFileRemainsDefault() {
         runner().withPropertyValues("quick.start.boot.upload.enabled=true").run(context -> {
             assertThat(context).hasSingleBean(UploadOperations.class)
-                .hasSingleBean(UploadStorage.class)
+                .hasSingleBean(FileStorage.class)
                 .doesNotHaveBean(S3Client.class)
                 .doesNotHaveBean(S3UploadProperties.class);
         });
@@ -54,10 +54,10 @@ class S3UploadAutoConfigurationTest {
             .withBean(S3Client.class, () -> client)
             .run(context -> {
                 assertThat(context).hasSingleBean(UploadOperations.class)
-                    .hasSingleBean(UploadStorage.class)
+                    .hasSingleBean(FileStorage.class)
                     .hasSingleBean(S3Client.class);
                 assertThat(context.getBean(S3Client.class)).isSameAs(client);
-                assertThat(context.getBean(UploadStorage.class)).isInstanceOf(S3UploadStorage.class);
+                assertThat(context.getBean(FileStorage.class)).isInstanceOf(S3FileStorage.class);
                 assertThat(context.getBean(S3UploadProperties.class).partSize().toBytes()).isEqualTo(16L * 1024 * 1024);
                 assertThat(context.getBean(S3UploadProperties.class).checksumAlgorithm())
                     .isEqualTo(S3ChecksumAlgorithm.SHA256);
@@ -103,12 +103,12 @@ class S3UploadAutoConfigurationTest {
 
     @Test
     void customStoragePreventsDefaultClientCreation() {
-        UploadStorage custom = mock(UploadStorage.class);
+        FileStorage custom = mock(FileStorage.class);
         runner().withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3")
-            .withBean(UploadStorage.class, () -> custom)
+            .withBean(FileStorage.class, () -> custom)
             .run(context -> {
                 assertThat(context).hasSingleBean(UploadOperations.class).doesNotHaveBean(S3Client.class);
-                assertThat(context.getBean(UploadStorage.class)).isSameAs(custom);
+                assertThat(context.getBean(FileStorage.class)).isSameAs(custom);
             });
     }
 
@@ -119,7 +119,7 @@ class S3UploadAutoConfigurationTest {
             .withBean(UploadOperations.class, () -> custom)
             .run(context -> {
                 assertThat(context).hasSingleBean(UploadOperations.class)
-                    .doesNotHaveBean(UploadStorage.class)
+                    .doesNotHaveBean(FileStorage.class)
                     .doesNotHaveBean(S3Client.class);
                 assertThat(context.getBean(UploadOperations.class)).isSameAs(custom);
                 assertThat(root.resolve("workspace")).doesNotExist();

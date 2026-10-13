@@ -22,15 +22,15 @@ public class UploadAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnMissingBean(UploadStorage.class)
+    @ConditionalOnMissingBean(FileStorage.class)
     @ConditionalOnProperty(prefix = "quick.start.boot.upload", name = "storage", havingValue = "file",
             matchIfMissing = true)
-    UploadStorage fileUploadStorage(UploadProperties properties, UploadOptions options) throws IOException {
-        return new FileUploadStorage(Path.of(properties.workspace()).resolve("files"));
+    FileStorage localFileStorage(UploadProperties properties, UploadOptions options) throws IOException {
+        return new LocalFileStorage(Path.of(properties.workspace()).resolve("files"));
     }
 
     @Bean
-    UploadOperations uploadOperations(UploadProperties properties, UploadOptions options, UploadStorage storage)
+    UploadOperations uploadOperations(UploadProperties properties, UploadOptions options, FileStorage storage)
             throws IOException {
         return new DefaultUploadOperations(Path.of(properties.workspace()).resolve("tasks"), options, storage);
     }

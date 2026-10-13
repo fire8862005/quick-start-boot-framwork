@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import quick.start.boot.upload.UploadContentTypes;
+import quick.start.boot.upload.StoredFile;
 
 /** 对象存储直传入口；scope 必须来自可信鉴权上下文，分段从 1 编号。 */
 public interface S3DirectUploadOperations {
@@ -18,7 +19,7 @@ public interface S3DirectUploadOperations {
     PartUrl presignPart(String scope, String uploadId, int partNumber, String checksumHex) throws IOException;
 
     /** 服务端通过 ListParts 确认实际分段，不接受客户端声明的 ETag 或完成清单。 */
-    Result complete(String scope, String uploadId) throws IOException;
+    StoredFile complete(String scope, String uploadId) throws IOException;
 
     void abort(String scope, String uploadId) throws IOException;
 
@@ -46,9 +47,9 @@ public interface S3DirectUploadOperations {
     }
 
     record Status(String uploadId, long fileSize, long partSize, int totalParts, List<Part> uploadedParts,
-            Result completedFile, S3ChecksumAlgorithm checksumAlgorithm, String contentType) {
+            StoredFile completedFile, S3ChecksumAlgorithm checksumAlgorithm, String contentType) {
         public Status(String uploadId, long fileSize, long partSize, int totalParts, List<Part> uploadedParts,
-                Result completedFile) {
+                StoredFile completedFile) {
             this(uploadId, fileSize, partSize, totalParts, uploadedParts, completedFile, S3ChecksumAlgorithm.SHA256,
                     UploadContentTypes.DEFAULT);
         }
@@ -65,10 +66,6 @@ public interface S3DirectUploadOperations {
                 .collect(java.util.stream.Collectors.toUnmodifiableMap(Map.Entry::getKey,
                         e -> List.copyOf(e.getValue())));
         }
-    }
-
-    /** 直传不返回完整文件 SHA-256；所选分段 checksum 由对象存储验证，location 不代表下载授权。 */
-    record Result(URI location, long fileSize) {
     }
 
 }

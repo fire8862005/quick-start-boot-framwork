@@ -54,27 +54,45 @@ class DefaultUploadOperationsTest {
         assertThat(restarted.complete(SCOPE, task.uploadId())).isEqualTo(completed);
         assertThat(restarted.init(SCOPE, request(CONTENT, 6)).completed()).isTrue();
         assertThat(restarted.status(SCOPE, task.uploadId()).uploadedChunks()).isEmpty();
+        assertThat(completed.fileName()).isEqualTo(request.fileName());
+        assertThat(localOperations().complete(SCOPE, task.uploadId())).isEqualTo(completed);
         try (var files = Files.list(result.getParent())) {
             assertThat(files.map(p -> p.getFileName().toString()).toList()).containsExactlyInAnyOrder("task.lock",
-                    "task.properties", "content.bin");
+                    "task.properties", "content.bin", "completed.properties");
         }
+        Files.setLastModifiedTime(result,
+                java.nio.file.attribute.FileTime.from(completed.metadata().lastModified().plusSeconds(10)));
+        assertThatThrownBy(() -> localOperations().complete(SCOPE, task.uploadId())).isInstanceOf(IOException.class)
+            .hasMessageContaining("changed");
     }
 
     @Test
     void persistsContentTypeAndKeepsDifferentTypesInSeparateTasks() throws Exception {
-        class RecordingStorage implements UploadStorage {
+        class RecordingStorage implements FileStorage {
 
             String storedType;
 
             @Override
-            public Optional<UploadedFile> find(String key, long size, String hash) {
+            public FileMetadata metadata(StoredFile file) {
+                return file.metadata();
+            }
+
+            @Override
+            public java.io.InputStream open(StoredFile file, FileMetadata snapshot, long offset, long length) {
+                throw new UnsupportedOperationException("Publication fixture");
+            }
+
+            @Override
+            public Optional<StoredFile> find(String key, long size, String hash, String contentType, String fileName) {
                 return Optional.empty();
             }
 
             @Override
-            public UploadedFile store(String key, Path file, long size, String hash, String contentType) {
+            public StoredFile store(String key, Path file, long size, String hash, String contentType,
+                    String fileName) {
                 storedType = contentType;
-                return new UploadedFile(file.toUri(), size, hash);
+                return new StoredFile(file.toUri(), fileName, hash,
+                        new quick.start.boot.upload.FileMetadata(size, contentType, "\"tag\"", null, null));
             }
 
         }
@@ -89,7 +107,7 @@ class DefaultUploadOperationsTest {
         assertThat(restarted.status(SCOPE, task.uploadId()).contentType()).isEqualTo("application/pdf");
         assertThat(restarted.init(SCOPE, new UploadRequest("document.bin", CONTENT.length, hash, CONTENT.length))
             .uploadId()).isNotEqualTo(task.uploadId());
-        restarted.complete(SCOPE, task.uploadId());
+        assertThat(restarted.complete(SCOPE, task.uploadId()).contentType()).isEqualTo("application/pdf");
         assertThat(storage.storedType).isEqualTo("application/pdf");
     }
 
@@ -209,7 +227,7 @@ class DefaultUploadOperationsTest {
                 future.get();
             }
             var results = executor.invokeAll(
-                    List.<Callable<UploadedFile>>of(() -> first.complete(SCOPE, id), () -> second.complete(SCOPE, id)));
+                    List.<Callable<StoredFile>>of(() -> first.complete(SCOPE, id), () -> second.complete(SCOPE, id)));
             assertThat(results.get(0).get()).isEqualTo(results.get(1).get());
             assertThat(Files.readAllBytes(Path.of(results.get(0).get().location()))).isEqualTo(CONTENT);
         }
@@ -259,8 +277,10 @@ class DefaultUploadOperationsTest {
     @Test
     void emptyFileAndOriginalFilenameNeverBecomeStoragePaths() throws Exception {
         var service = localOperations();
-        var task = service.init(SCOPE,
-                new UploadRequest("../../产品介绍.mov", 0, UploadHashes.sha256(stream(new byte[0])), 4));
+        assertThatThrownBy(() -> service.init(SCOPE,
+                new UploadRequest("../../产品介绍.mov", 0, UploadHashes.sha256(stream(new byte[0])), 4)))
+            .isInstanceOf(IllegalArgumentException.class);
+        var task = service.init(SCOPE, new UploadRequest("产品介绍.mov", 0, UploadHashes.sha256(stream(new byte[0])), 4));
         assertThat(task.totalChunks()).isZero();
         assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), UploadOperations.FIRST_CHUNK_NUMBER,
                 stream(new byte[0]), null))
@@ -269,7 +289,7 @@ class DefaultUploadOperationsTest {
         assertThat(result).startsWith(root);
         assertThat(result.getFileName().toString()).isEqualTo("content.bin");
         assertThat(Files.size(result)).isZero();
-        assertThat(service.status(SCOPE, task.uploadId()).fileName()).isEqualTo("../../产品介绍.mov");
+        assertThat(service.status(SCOPE, task.uploadId()).fileName()).isEqualTo("产品介绍.mov");
     }
 
     @Test
@@ -296,7 +316,7 @@ class DefaultUploadOperationsTest {
     }
 
     private UploadOperations localOperations() throws IOException {
-        return new DefaultUploadOperations(root, UploadOptions.defaults(), new FileUploadStorage(root));
+        return new DefaultUploadOperations(root, UploadOptions.defaults(), new LocalFileStorage(root));
     }
 
     private static UploadRequest request(byte[] content, long chunkSize) throws IOException {
@@ -306,7 +326,7 @@ class DefaultUploadOperationsTest {
     @Test
     void configurableLimitsAndDefaultExpiryAreEnforced() throws Exception {
         var options = new UploadOptions(12, 6, 2, 1, 20, Duration.ofSeconds(1));
-        var service = new DefaultUploadOperations(root, options, new FileUploadStorage(root));
+        var service = new DefaultUploadOperations(root, options, new LocalFileStorage(root));
         assertThatThrownBy(() -> service.init(SCOPE, request(CONTENT, 4))).isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Too many chunks");
         assertThatThrownBy(() -> service.init(SCOPE, request(new byte[13], 6)))
@@ -323,23 +343,34 @@ class DefaultUploadOperationsTest {
 
     @Test
     void remoteCommitWithLostResponseIsRecoveredWithoutReuploadOrPrematureChunkDeletion() throws Exception {
-        class RemoteStorage implements UploadStorage {
+        class RemoteStorage implements FileStorage {
 
-            UploadedFile committed;
+            StoredFile committed;
 
             int writes;
 
             @Override
-            public Optional<UploadedFile> find(String key, long size, String hash) {
+            public FileMetadata metadata(StoredFile file) {
+                return file.metadata();
+            }
+
+            @Override
+            public java.io.InputStream open(StoredFile file, FileMetadata snapshot, long offset, long length) {
+                throw new UnsupportedOperationException("Publication fixture");
+            }
+
+            @Override
+            public Optional<StoredFile> find(String key, long size, String hash, String contentType, String fileName) {
                 return Optional.ofNullable(committed);
             }
 
             @Override
-            public UploadedFile store(String key, Path file, long size, String hash, String contentType)
+            public StoredFile store(String key, Path file, long size, String hash, String contentType, String fileName)
                     throws IOException {
                 assertThat(Files.readAllBytes(file)).isEqualTo(CONTENT);
                 writes++;
-                committed = new UploadedFile(URI.create("s3://bucket/" + key), size, hash);
+                committed = new StoredFile(URI.create("s3://bucket/" + key), "file.bin", hash,
+                        new quick.start.boot.upload.FileMetadata(size, contentType, "\"tag\"", null, null));
                 throw new IOException("Response lost after commit");
             }
 

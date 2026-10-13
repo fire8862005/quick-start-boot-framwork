@@ -18,7 +18,7 @@ public interface UploadOperations {
             throws IOException;
 
     /** 幂等完成上传；存储定位信息不代表下载授权。 */
-    UploadedFile complete(String scope, String uploadId) throws IOException;
+    StoredFile complete(String scope, String uploadId) throws IOException;
 
     /** 按配置的闲置期限清理指定范围的未完成任务，不删除完成文件。 */
     int cleanExpired(String scope) throws IOException;

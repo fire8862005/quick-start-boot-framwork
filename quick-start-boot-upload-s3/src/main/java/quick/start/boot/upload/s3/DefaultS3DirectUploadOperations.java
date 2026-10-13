@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import quick.start.boot.upload.UploadProperties;
+import quick.start.boot.upload.StoredFile;
 import org.springframework.http.HttpStatus;
 import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -57,6 +58,9 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
     @Override
     public Status init(String scope, Request request) throws IOException {
         String scopeKey = DirectUploadRepository.scopeKey(scope);
+        if (request != null) {
+            StoredFile.validateFileName(request.fileName());
+        }
         if (request == null || request.fileName() == null || request.fileName().isBlank()
                 || request.fileName().length() > limits.maxFileNameLength()
                 || request.fileName().chars().anyMatch(Character::isISOControl) || request.fileSize() <= 0
@@ -89,7 +93,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 throw new IOException("S3 returned no direct multipart upload ID");
             }
             var task = new DirectUploadRepository.Task(remoteId, options.bucket(), key, request.fileSize(), partSize,
-                    clock.millis(), false, options.checksumAlgorithm(), request.contentType());
+                    clock.millis(), options.checksumAlgorithm(), request.contentType(), request.fileName(), null);
             try {
                 session.save(task);
             }
@@ -110,10 +114,10 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
     public Status status(String scope, String uploadId) throws IOException {
         return repository.locked(scope, uploadId, session -> {
             var task = require(session);
-            Result result = completed(uploadId, task);
+            StoredFile result = completed(uploadId, task);
             if (result != null) {
                 if (!task.completed()) {
-                    session.save(task.touch(clock.millis(), true));
+                    session.save(task.finish(clock.millis(), result.metadata()));
                 }
                 return view(uploadId, task, List.of(), result);
             }
@@ -141,7 +145,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 .build()));
             try {
                 var result = new PartUrl(signed.url().toURI(), signed.signedHeaders(), size, signed.expiration());
-                session.save(task.touch(clock.millis(), false));
+                session.save(task.touch(clock.millis()));
                 return result;
             }
             catch (URISyntaxException ex) {
@@ -151,13 +155,13 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
     }
 
     @Override
-    public Result complete(String scope, String uploadId) throws IOException {
+    public StoredFile complete(String scope, String uploadId) throws IOException {
         return repository.locked(scope, uploadId, session -> {
             var task = require(session);
-            Result recovered = completed(uploadId, task);
+            StoredFile recovered = completed(uploadId, task);
             if (recovered != null) {
                 if (!task.completed()) {
-                    session.save(task.touch(clock.millis(), true));
+                    session.save(task.finish(clock.millis(), recovered.metadata()));
                 }
                 return recovered;
             }
@@ -179,17 +183,17 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                     .apply(CompletedPart.builder().partNumber(part.partNumber()).eTag(part.eTag()), part.checksum())
                     .build());
             }
-            call(() -> client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
+            var completionResult = call(() -> client.completeMultipartUpload(CompleteMultipartUploadRequest.builder()
                 .bucket(task.bucket())
                 .key(task.key())
                 .uploadId(task.remoteId())
                 .multipartUpload(CompletedMultipartUpload.builder().parts(completion).build())
                 .build()));
-            Result result = completed(uploadId, task);
+            StoredFile result = completed(uploadId, task, completionResult.versionId());
             if (result == null) {
                 throw new IOException("Completed direct object not found; retry completion to recover");
             }
-            session.save(task.touch(clock.millis(), true));
+            session.save(task.finish(clock.millis(), result.metadata()));
             return result;
         });
     }
@@ -200,9 +204,10 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
             var task = session.find();
             if (task != null) {
                 task = require(session);
-                if (completed(uploadId, task) != null) {
+                StoredFile result = completed(uploadId, task);
+                if (result != null) {
                     if (!task.completed()) {
-                        session.save(task.touch(clock.millis(), true));
+                        session.save(task.finish(clock.millis(), result.metadata()));
                     }
                     throw new IllegalStateException("Cannot abort a completed direct upload");
                 }
@@ -223,8 +228,9 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                     return 0;
                 }
                 task = require(session);
-                if (completed(id, task) != null) {
-                    session.save(task.touch(clock.millis(), true));
+                StoredFile result = completed(id, task);
+                if (result != null) {
+                    session.save(task.finish(clock.millis(), result.metadata()));
                     return 0;
                 }
                 abortRemote(task);
@@ -255,15 +261,28 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
         }
     }
 
-    private Result completed(String id, DirectUploadRepository.Task task) throws IOException {
+    private StoredFile completed(String id, DirectUploadRepository.Task task) throws IOException {
+        return completed(id, task, task.completedMetadata() == null ? null : task.completedMetadata().versionId());
+    }
+
+    private StoredFile completed(String id, DirectUploadRepository.Task task, String versionId) throws IOException {
         try {
-            var head = client.headObject(HeadObjectRequest.builder().bucket(task.bucket()).key(task.key()).build());
+            var head = client.headObject(HeadObjectRequest.builder()
+                .bucket(task.bucket())
+                .key(task.key())
+                .versionId("null".equals(versionId) ? null : versionId)
+                .build());
             if (head.contentLength() == null || head.contentLength() != task.size()
-                    || !id.equals(head.metadata().get(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA))) {
+                    || !id.equals(head.metadata().get(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA))
+                    || (versionId != null && !"null".equals(versionId) && !versionId.equals(head.versionId()))) {
                 throw new IOException("Direct object size or upload identity mismatch");
             }
-            return new Result(new URI(S3UploadProtocol.LOCATION_SCHEME, task.bucket(), "/" + task.key(), null),
-                    task.size());
+            var snapshot = S3FileStorage.representation(head, task.contentType());
+            if (task.completedMetadata() != null && !snapshot.equals(task.completedMetadata())) {
+                throw new IOException("Completed direct object representation changed");
+            }
+            return new StoredFile(new URI(S3UploadProtocol.LOCATION_SCHEME, task.bucket(), "/" + task.key(), null),
+                    task.fileName(), null, snapshot);
         }
         catch (S3Exception ex) {
             if (ex.statusCode() == HttpStatus.NOT_FOUND.value() && !S3UploadProtocol.NO_SUCH_BUCKET
@@ -333,7 +352,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
         }
     }
 
-    private static Status view(String id, DirectUploadRepository.Task task, List<Part> parts, Result result) {
+    private static Status view(String id, DirectUploadRepository.Task task, List<Part> parts, StoredFile result) {
         return new Status(id, task.size(), task.partSize(), task.totalParts(), parts, result, task.checksumAlgorithm(),
                 task.contentType());
     }

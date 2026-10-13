@@ -57,9 +57,9 @@ class S3DirectUploadOperationsTest {
 
     private static final String TASK_METADATA_FILE = "task.properties";
 
-    private static final String LEGACY_CHECKSUM_PREFIX = "checksum.";
+    private static final String MANIFEST_CHECKSUM_PREFIX = "checksum.";
 
-    private static final String LEGACY_COMPLETION_PREPARED = "completionPrepared";
+    private static final String MANIFEST_COMPLETION_PREPARED = "completionPrepared";
 
     private static final byte[] CHECKSUM_BYTES = new byte[S3UploadProtocol.SHA256_BYTES];
 
@@ -113,6 +113,8 @@ class S3DirectUploadOperationsTest {
         var ops = operations();
         var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .eTag("\"tag\"")
+            .contentType("application/octet-stream")
             .contentLength(task.fileSize())
             .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
             .build());
@@ -126,10 +128,32 @@ class S3DirectUploadOperationsTest {
         var later = operations(Clock.fixed(NOW.plus(Duration.ofHours(1)), ZoneOffset.UTC), mock(S3Presigner.class));
         assertThat(later.status("tenant", task.uploadId()).completedFile()).isEqualTo(result);
         assertThat(later.complete("tenant", task.uploadId())).isEqualTo(result);
+        assertThat(result.fileName()).isEqualTo("file.bin");
+        assertThat(result.metadata().eTag()).isEqualTo("\"tag\"");
         assertThatThrownBy(() -> later.abort("tenant", task.uploadId())).isInstanceOf(IllegalStateException.class);
         assertThat(java.nio.file.Files.readAllBytes(metadata)).isEqualTo(original);
         assertThat(java.nio.file.Files.getLastModifiedTime(metadata)).isEqualTo(actualModified);
         verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
+    }
+
+    @Test
+    void completedRecordRejectsReplacementAfterRestart() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("合同.pdf", 10, "application/pdf"));
+        var original = HeadObjectResponse.builder()
+            .contentLength(10L)
+            .contentType("application/pdf")
+            .eTag("\"original\"")
+            .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
+            .build();
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(original);
+        var file = ops.complete("tenant", task.uploadId());
+        assertThat(file.fileName()).isEqualTo("合同.pdf");
+        assertThat(operations().complete("tenant", task.uploadId())).isEqualTo(file);
+        when(client.headObject(any(HeadObjectRequest.class)))
+            .thenReturn(original.toBuilder().eTag("\"replacement\"").build());
+        assertThatThrownBy(() -> operations().complete("tenant", task.uploadId())).isInstanceOf(IOException.class)
+            .hasMessageContaining("changed");
     }
 
     @BeforeEach
@@ -172,6 +196,8 @@ class S3DirectUploadOperationsTest {
                 throw missing();
             }
             return HeadObjectResponse.builder()
+                .eTag("\"tag\"")
+                .contentType("application/octet-stream")
                 .contentLength(10L)
                 .metadata(Map.of("direct-upload-id", task.uploadId()))
                 .build();
@@ -229,6 +255,8 @@ class S3DirectUploadOperationsTest {
         });
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class))).thenAnswer(invocation -> {
             when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+                .eTag("\"tag\"")
+                .contentType("application/octet-stream")
                 .contentLength(partSize + 10)
                 .metadata(Map.of("direct-upload-id", task.uploadId()))
                 .build());
@@ -293,6 +321,8 @@ class S3DirectUploadOperationsTest {
             .thenReturn(ListPartsResponse.builder().isTruncated(true).nextPartNumberMarker(0).build());
         assertThatThrownBy(() -> ops.status("tenant", task.uploadId())).isInstanceOf(IOException.class);
         when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .eTag("\"tag\"")
+            .contentType("application/octet-stream")
             .contentLength(10L)
             .metadata(Map.of("direct-upload-id", "other-id"))
             .build());
@@ -328,7 +358,7 @@ class S3DirectUploadOperationsTest {
     }
 
     @Test
-    void taskKeepsItsAlgorithmAfterConfigurationChangesAndLegacyTaskDefaultsToSha256() throws Exception {
+    void taskKeepsItsAlgorithmAfterConfigurationChangesAndRejectsMissingAlgorithm() throws Exception {
         when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder().build());
         var crcTask = operations(S3ChecksumAlgorithm.CRC32C).init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         assertThat(operations().status("tenant", crcTask.uploadId()).checksumAlgorithm()).isEqualTo(S3ChecksumAlgorithm.CRC32C);
@@ -340,13 +370,13 @@ class S3DirectUploadOperationsTest {
             assertThatThrownBy(() -> resumed.presignPart("tenant", crcTask.uploadId(), S3UploadProtocol.FIRST_PART_NUMBER, CHECKSUM_HEX))
                 .isInstanceOf(IllegalArgumentException.class);
         }
-        var legacy = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
-        var metadata = loadMetadata(legacy.uploadId());
+        var missingAlgorithm = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        var metadata = loadMetadata(missingAlgorithm.uploadId());
         metadata.remove("checksumAlgorithm");
-        try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(legacy.uploadId()), java.nio.charset.StandardCharsets.UTF_8)) {
+        try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(missingAlgorithm.uploadId()), java.nio.charset.StandardCharsets.UTF_8)) {
             metadata.store(writer, null);
         }
-        assertThat(operations(S3ChecksumAlgorithm.CRC32C).status("tenant", legacy.uploadId()).checksumAlgorithm()).isEqualTo(S3ChecksumAlgorithm.SHA256);
+        assertThatThrownBy(() -> operations(S3ChecksumAlgorithm.CRC32C).status("tenant", missingAlgorithm.uploadId())).isInstanceOf(IOException.class);
     }
 
     private DefaultS3DirectUploadOperations operations(S3ChecksumAlgorithm algorithm) throws IOException {
@@ -367,8 +397,8 @@ class S3DirectUploadOperationsTest {
         assertThat(first.headers()).containsEntry(CHECKSUM_HEADER, List.of(CHECKSUM));
         assertThat(retry.headers()).containsEntry(CHECKSUM_HEADER, List.of(other));
         java.util.Properties metadata = loadMetadata(task.uploadId());
-        assertThat(metadata.stringPropertyNames()).noneMatch(name -> name.startsWith(LEGACY_CHECKSUM_PREFIX));
-        assertThat(metadata).doesNotContainKey(LEGACY_COMPLETION_PREPARED);
+        assertThat(metadata.stringPropertyNames()).noneMatch(name -> name.startsWith(MANIFEST_CHECKSUM_PREFIX));
+        assertThat(metadata).doesNotContainKey(MANIFEST_COMPLETION_PREPARED);
         when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder()
             .parts(Part.builder()
                 .partNumber(S3UploadProtocol.FIRST_PART_NUMBER)
@@ -379,6 +409,8 @@ class S3DirectUploadOperationsTest {
             .build());
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class))).thenAnswer(invocation -> {
             when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+                .eTag("\"tag\"")
+                .contentType("application/octet-stream")
                 .contentLength(task.fileSize())
                 .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
                 .build());
@@ -391,24 +423,19 @@ class S3DirectUploadOperationsTest {
     }
 
     @Test
-    void resumesLegacyTaskAndRecoversCompletionWithoutManifestState() throws Exception {
+    void recoversCompletionAfterRestartWithoutManifestState() throws Exception {
         var task = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
-        java.util.Properties metadata = loadMetadata(task.uploadId());
-        metadata.setProperty(LEGACY_CHECKSUM_PREFIX + S3UploadProtocol.FIRST_PART_NUMBER, "obsolete-value");
-        metadata.setProperty(LEGACY_COMPLETION_PREPARED, Boolean.FALSE.toString());
-        try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(task.uploadId()),
-                java.nio.charset.StandardCharsets.UTF_8)) {
-            metadata.store(writer, null);
-        }
         when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .eTag("\"tag\"")
+            .contentType("application/octet-stream")
             .contentLength(task.fileSize())
             .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
             .build());
         var ops = operations();
         assertThat(ops.complete("tenant", task.uploadId()).fileSize()).isEqualTo(task.fileSize());
         assertThat(ops.status("tenant", task.uploadId()).completedFile()).isNotNull();
-        assertThat(loadMetadata(task.uploadId())).doesNotContainKeys(LEGACY_COMPLETION_PREPARED,
-                LEGACY_CHECKSUM_PREFIX + S3UploadProtocol.FIRST_PART_NUMBER);
+        assertThat(loadMetadata(task.uploadId())).doesNotContainKeys(MANIFEST_COMPLETION_PREPARED,
+                MANIFEST_CHECKSUM_PREFIX + S3UploadProtocol.FIRST_PART_NUMBER);
         verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
     }
 

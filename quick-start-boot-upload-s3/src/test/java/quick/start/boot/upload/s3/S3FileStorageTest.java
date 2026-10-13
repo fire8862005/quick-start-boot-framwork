@@ -43,7 +43,7 @@ import software.amazon.awssdk.services.s3.model.ServerSideEncryption;
 import software.amazon.awssdk.services.s3.model.UploadPartRequest;
 import software.amazon.awssdk.services.s3.model.UploadPartResponse;
 
-class S3UploadStorageTest {
+class S3FileStorageTest {
 
     @TempDir
     Path root;
@@ -57,13 +57,14 @@ class S3UploadStorageTest {
     void missingChecksumResponseAbortsInsteadOfDowngrading(S3ChecksumAlgorithm algorithm) throws Exception {
         byte[] content = "123456789".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
         Path file = Files.write(root.resolve("verified"), content);
-        var storage = new S3UploadStorage(client,
+        var storage = new S3FileStorage(client,
                 new S3UploadOptions("bucket", "uploads", S3UploadProtocol.MIN_PART_SIZE, null, null, algorithm));
         when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
             .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
         when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class)))
             .thenReturn(UploadPartResponse.builder().eTag("etag").build());
-        assertThatThrownBy(() -> storage.store(KEY, file, content.length, hash(content)))
+        assertThatThrownBy(
+                () -> storage.store(KEY, file, content.length, hash(content), "application/octet-stream", "file.bin"))
             .isInstanceOf(IOException.class)
             .cause()
             .hasMessageContaining(algorithm.name());
@@ -81,7 +82,7 @@ class S3UploadStorageTest {
         Path file = Files.write(root.resolve("verified"), bytes);
         String hash = hash(bytes);
         var options = new S3UploadOptions("bucket", "/folder 空间/", partSize, ServerSideEncryption.AWS_KMS, "kms-id");
-        var storage = new S3UploadStorage(client, options);
+        var storage = new S3FileStorage(client, options);
         when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
             .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
         var uploaded = new ArrayList<Integer>();
@@ -107,10 +108,18 @@ class S3UploadStorageTest {
         });
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
             .thenReturn(CompleteMultipartUploadResponse.builder().build());
-        var result = storage.store(KEY, file, bytes.length, hash, "application/pdf");
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .contentLength((long) bytes.length)
+            .contentType("application/pdf")
+            .eTag("\"tag\"")
+            .metadata(Map.of("sha256", hash))
+            .build());
+        var result = storage.store(KEY, file, bytes.length, hash, "application/pdf", "file.bin");
         assertThat(result.location().getScheme()).isEqualTo("s3");
         assertThat(result.location().getPath()).isEqualTo("/folder 空间/" + KEY);
         assertThat(result.fileSize()).isEqualTo(bytes.length);
+        assertThat(storage.metadata(result)).isEqualTo(result.metadata());
+        assertThat(result.fileName()).isEqualTo("file.bin");
         assertThat(uploaded).containsExactly(1, 2);
         var creation = ArgumentCaptor.forClass(CreateMultipartUploadRequest.class);
         verify(client).createMultipartUpload(creation.capture());
@@ -128,14 +137,16 @@ class S3UploadStorageTest {
     @Test
     void failedPartAbortsRemoteUploadAndRetainsAbortFailure() throws Exception {
         Path file = Files.write(root.resolve("verified"), new byte[] { 1 });
-        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
         when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
             .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
         var failure = SdkClientException.create("connection lost");
         when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class))).thenThrow(failure);
         when(client.abortMultipartUpload(any(AbortMultipartUploadRequest.class)))
             .thenThrow(SdkClientException.create("abort failed"));
-        assertThatThrownBy(() -> storage.store(KEY, file, 1, hash(new byte[] { 1 }))).isInstanceOf(IOException.class)
+        assertThatThrownBy(
+                () -> storage.store(KEY, file, 1, hash(new byte[] { 1 }), "application/octet-stream", "file.bin"))
+            .isInstanceOf(IOException.class)
             .hasCause(failure);
         assertThat(failure.getSuppressed()).hasSize(1);
         verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
@@ -148,7 +159,7 @@ class S3UploadStorageTest {
     @Test
     void failedCompletionAlsoAbortsAndCannotReportSuccess() throws Exception {
         Path file = Files.write(root.resolve("verified"), new byte[] { 1 });
-        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
         when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
             .thenReturn(CreateMultipartUploadResponse.builder().uploadId("remote-id").build());
         when(client.uploadPart(any(UploadPartRequest.class), any(RequestBody.class)))
@@ -158,39 +169,58 @@ class S3UploadStorageTest {
                 .build());
         when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class)))
             .thenThrow(SdkClientException.create("complete failed"));
-        assertThatThrownBy(() -> storage.store(KEY, file, 1, hash(new byte[] { 1 }))).isInstanceOf(IOException.class);
+        assertThatThrownBy(
+                () -> storage.store(KEY, file, 1, hash(new byte[] { 1 }), "application/octet-stream", "file.bin"))
+            .isInstanceOf(IOException.class);
         verify(client).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
     }
 
     @Test
     void onlyNotFoundIsAMissAndForbiddenOrCorruptObjectsFail() throws Exception {
-        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
         String hash = hash(new byte[] { 1 });
         when(client.headObject(any(HeadObjectRequest.class))).thenThrow(S3Exception.builder().statusCode(404).build());
-        assertThat(storage.find(KEY, 1, hash)).isEmpty();
+        assertThat(storage.find(KEY, 1, hash, "application/octet-stream", "file.bin")).isEmpty();
         when(client.headObject(any(HeadObjectRequest.class))).thenThrow(S3Exception.builder().statusCode(403).build());
-        assertThatThrownBy(() -> storage.find(KEY, 1, hash)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> storage.find(KEY, 1, hash, "application/octet-stream", "file.bin"))
+            .isInstanceOf(IOException.class);
         when(client.headObject(any(HeadObjectRequest.class))).thenThrow(S3Exception.builder()
             .statusCode(404)
             .awsErrorDetails(AwsErrorDetails.builder().errorCode("NoSuchBucket").build())
             .build());
-        assertThatThrownBy(() -> storage.find(KEY, 1, hash)).isInstanceOf(IOException.class);
-        when(client.headObject(any(HeadObjectRequest.class)))
-            .thenReturn(HeadObjectResponse.builder().contentLength(1L).metadata(Map.of("sha256", hash)).build());
-        assertThat(storage.find(KEY, 1, hash)).isPresent();
-        assertThatThrownBy(() -> storage.find(KEY, 2, hash)).isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> storage.find(KEY, 1, "c".repeat(64))).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> storage.find(KEY, 1, hash, "application/octet-stream", "file.bin"))
+            .isInstanceOf(IOException.class);
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .contentLength(1L)
+            .contentType("application/octet-stream")
+            .eTag("\"tag\"")
+            .metadata(Map.of("sha256", hash))
+            .build());
+        assertThat(storage.find(KEY, 1, hash, "application/octet-stream", "file.bin")).isPresent();
+        assertThatThrownBy(() -> storage.find(KEY, 2, hash, "application/octet-stream", "file.bin"))
+            .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> storage.find(KEY, 1, "c".repeat(64), "application/octet-stream", "file.bin"))
+            .isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> storage.find(KEY, 1, hash, "application/pdf", "file.bin"))
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("content type");
     }
 
     @Test
     void storesEmptyFileWithoutMultipartAndValidatesConfiguration() throws Exception {
         Path file = Files.write(root.resolve("empty"), new byte[0]);
-        var storage = new S3UploadStorage(client, S3UploadOptions.defaults("bucket"));
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
         when(client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
             .thenReturn(PutObjectResponse.builder()
                 .checksumSHA256(S3ChecksumAlgorithm.SHA256.calculate(new ByteArrayInputStream(new byte[0])))
                 .build());
-        storage.store(KEY, file, 0, hash(new byte[0]), "image/png");
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .contentLength(0L)
+            .contentType("image/png")
+            .eTag("\"tag\"")
+            .metadata(Map.of("sha256", hash(new byte[0])))
+            .build());
+        storage.store(KEY, file, 0, hash(new byte[0]), "image/png", "file.bin");
         var put = ArgumentCaptor.forClass(PutObjectRequest.class);
         verify(client).putObject(put.capture(), any(RequestBody.class));
         assertThat(put.getValue().contentType()).isEqualTo("image/png");
@@ -199,12 +229,106 @@ class S3UploadStorageTest {
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new S3UploadOptions("bucket", "uploads", S3UploadOptions.MIN_PART_SIZE, null, "kms"))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> storage.find("../../bad", 0, hash(new byte[0])))
+        assertThatThrownBy(
+                () -> storage.find("../../bad", 0, hash(new byte[0]), "application/octet-stream", "file.bin"))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static String hash(byte[] bytes) throws IOException {
         return UploadHashes.sha256(new ByteArrayInputStream(bytes));
+    }
+
+    @Test
+    void refusesSameSizeReplacementAndTypeMutationAgainstCompletedRecord() throws Exception {
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
+        var head = HeadObjectResponse.builder()
+            .contentLength(10L)
+            .contentType("text/plain")
+            .eTag("\"original\"")
+            .build();
+        var file = new quick.start.boot.upload.StoredFile(java.net.URI.create("s3://bucket/uploads/" + KEY), "file.txt",
+                null, S3FileStorage.representation(head, "text/plain"));
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(head);
+        assertThat(storage.metadata(file)).isEqualTo(file.metadata());
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(head.toBuilder().eTag("\"replaced\"").build());
+        assertThatThrownBy(() -> storage.metadata(file)).isInstanceOf(IOException.class)
+            .hasMessageContaining("changed");
+        when(client.headObject(any(HeadObjectRequest.class)))
+            .thenReturn(head.toBuilder().contentType("application/pdf").build());
+        assertThatThrownBy(() -> storage.metadata(file)).isInstanceOf(IOException.class)
+            .hasMessageContaining("content type");
+    }
+
+    @Test
+    void metadataAndRangeReadPinVersionAndRejectWrongRemoteRepresentation() throws Exception {
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
+        var file = new quick.start.boot.upload.StoredFile(java.net.URI.create("s3://bucket/uploads/" + KEY), "file.bin",
+                null, new quick.start.boot.upload.FileMetadata(10, "application/pdf", "\"tag\"", null, "version-1"));
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .contentLength(10L)
+            .eTag("\"tag\"")
+            .versionId("version-1")
+            .contentType("application/pdf")
+            .build());
+        var snapshot = storage.metadata(file);
+        var head = ArgumentCaptor.forClass(HeadObjectRequest.class);
+        verify(client).headObject(head.capture());
+        assertThat(head.getValue().versionId()).isEqualTo("version-1");
+        assertThat(snapshot.contentType()).isEqualTo("application/pdf");
+        var remote = org.mockito.Mockito.spy(new software.amazon.awssdk.core.ResponseInputStream<>(
+                software.amazon.awssdk.services.s3.model.GetObjectResponse.builder()
+                    .contentLength(3L)
+                    .contentRange("bytes 4-6/10")
+                    .eTag("\"tag\"")
+                    .versionId("version-1")
+                    .build(),
+                new ByteArrayInputStream(new byte[] { 52, 53, 54 })));
+        when(client.getObject(any(software.amazon.awssdk.services.s3.model.GetObjectRequest.class))).thenReturn(remote);
+        try (var input = storage.open(file, snapshot, 4, 3)) {
+            assertThat(input.readAllBytes()).isEqualTo(new byte[] { 52, 53, 54 });
+        }
+        verify(remote).close();
+        verify(remote, never()).abort();
+        var get = ArgumentCaptor.forClass(software.amazon.awssdk.services.s3.model.GetObjectRequest.class);
+        verify(client).getObject(get.capture());
+        assertThat(get.getValue().range()).isEqualTo("bytes=4-6");
+        assertThat(get.getValue().ifMatch()).isEqualTo("\"tag\"");
+        assertThat(get.getValue().versionId()).isEqualTo("version-1");
+        var wrong = org.mockito.Mockito.spy(new software.amazon.awssdk.core.ResponseInputStream<>(
+                remote.response().toBuilder().versionId("version-2").build(), new ByteArrayInputStream(new byte[3])));
+        when(client.getObject(any(software.amazon.awssdk.services.s3.model.GetObjectRequest.class))).thenReturn(wrong);
+        assertThatThrownBy(() -> storage.open(file, snapshot, 4, 3)).isInstanceOf(IOException.class);
+        verify(wrong).abort();
+        when(client.headObject(any(HeadObjectRequest.class)))
+            .thenReturn(HeadObjectResponse.builder().contentLength(10L).eTag("\"tag\"").versionId("version-2").build());
+        assertThatThrownBy(() -> storage.metadata(file)).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void interruptedReadAbortsAndRemoteFailuresRemainErrors() throws Exception {
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
+        var file = new quick.start.boot.upload.StoredFile(java.net.URI.create("s3://bucket/uploads/" + KEY), "file.bin",
+                null, new quick.start.boot.upload.FileMetadata(10, "text/plain", "\"tag\"", null, null));
+        var snapshot = new quick.start.boot.upload.FileMetadata(10, "text/plain", "\"tag\"", null, null);
+        var remote = org.mockito.Mockito.spy(new software.amazon.awssdk.core.ResponseInputStream<>(
+                software.amazon.awssdk.services.s3.model.GetObjectResponse.builder()
+                    .contentLength(10L)
+                    .contentRange("bytes 0-9/10")
+                    .eTag("\"tag\"")
+                    .build(),
+                new ByteArrayInputStream(new byte[10])));
+        when(client.getObject(any(software.amazon.awssdk.services.s3.model.GetObjectRequest.class))).thenReturn(remote);
+        try (var input = storage.open(file, snapshot, 0, 10)) {
+            assertThat(input.read()).isZero();
+        }
+        verify(remote).abort();
+        verify(remote, never()).close();
+        when(client.getObject(any(software.amazon.awssdk.services.s3.model.GetObjectRequest.class)))
+            .thenThrow(S3Exception.builder().statusCode(412).build());
+        assertThatThrownBy(() -> storage.open(file, snapshot, 0, 10)).isInstanceOf(IOException.class)
+            .hasCauseInstanceOf(S3Exception.class);
+        when(client.headObject(any(HeadObjectRequest.class))).thenThrow(SdkClientException.create("disconnected"));
+        assertThatThrownBy(() -> storage.metadata(file)).isInstanceOf(IOException.class);
     }
 
 }

@@ -13,6 +13,8 @@ import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
 import quick.start.boot.upload.UploadHashes;
 import quick.start.boot.upload.UploadContentTypes;
+import quick.start.boot.upload.FileMetadata;
+import quick.start.boot.upload.StoredFile;
 
 /** 只持久化直传控制信息；锁文件保留，避免不同进程锁住不同 inode。 */
 final class DirectUploadRepository {
@@ -46,6 +48,14 @@ final class DirectUploadRepository {
     private static final String CHECKSUM_ALGORITHM = "checksumAlgorithm";
 
     private static final String CONTENT_TYPE = "contentType";
+
+    private static final String FILE_NAME = "fileName";
+
+    private static final String ETAG = "eTag";
+
+    private static final String LAST_MODIFIED = "lastModified";
+
+    private static final String VERSION_ID = "versionId";
 
     private static final ReentrantLock[] LOCKS = new ReentrantLock[LOCK_STRIPE_COUNT];
 
@@ -158,10 +168,17 @@ final class DirectUploadRepository {
             try {
                 Task task = new Task(p.getProperty(REMOTE_ID), p.getProperty(BUCKET), p.getProperty(OBJECT_KEY),
                         Long.parseLong(p.getProperty(FILE_SIZE)), Long.parseLong(p.getProperty(PART_SIZE)),
-                        Long.parseLong(p.getProperty(LAST_TOUCHED)), Boolean.parseBoolean(p.getProperty(COMPLETED)),
-                        S3ChecksumAlgorithm
-                            .valueOf(p.getProperty(CHECKSUM_ALGORITHM, S3UploadProperties.DEFAULT_CHECKSUM_ALGORITHM)),
-                        UploadContentTypes.normalize(p.getProperty(CONTENT_TYPE)));
+                        Long.parseLong(p.getProperty(LAST_TOUCHED)),
+                        S3ChecksumAlgorithm.valueOf(p.getProperty(CHECKSUM_ALGORITHM)),
+                        UploadContentTypes.normalize(p.getProperty(CONTENT_TYPE)), p.getProperty(FILE_NAME),
+                        Boolean.parseBoolean(p.getProperty(COMPLETED))
+                                ? new FileMetadata(Long.parseLong(p.getProperty(FILE_SIZE)),
+                                        p.getProperty(CONTENT_TYPE), p.getProperty(ETAG),
+                                        p.getProperty(LAST_MODIFIED) == null ? null
+                                                : java.time.Instant.parse(p.getProperty(LAST_MODIFIED)),
+                                        p.getProperty(VERSION_ID))
+                                : null);
+                StoredFile.validateFileName(task.fileName());
                 if (task.remoteId() == null || task.bucket() == null || task.key() == null || task.size() <= 0
                         || task.partSize() < S3UploadOptions.MIN_PART_SIZE
                         || task.partSize() > S3UploadOptions.MAX_PART_SIZE
@@ -197,6 +214,16 @@ final class DirectUploadRepository {
             p.setProperty(COMPLETED, Boolean.toString(task.completed()));
             p.setProperty(CHECKSUM_ALGORITHM, task.checksumAlgorithm().name());
             p.setProperty(CONTENT_TYPE, task.contentType());
+            p.setProperty(FILE_NAME, task.fileName());
+            if (task.completedMetadata() != null) {
+                p.setProperty(ETAG, task.completedMetadata().eTag());
+                if (task.completedMetadata().lastModified() != null) {
+                    p.setProperty(LAST_MODIFIED, task.completedMetadata().lastModified().toString());
+                }
+                if (task.completedMetadata().versionId() != null) {
+                    p.setProperty(VERSION_ID, task.completedMetadata().versionId());
+                }
+            }
             Path temp = safe(dir.resolve(METADATA_TEMP_FILE));
             try {
                 try (var writer = Files.newBufferedWriter(temp, StandardCharsets.UTF_8)) {
@@ -217,8 +244,13 @@ final class DirectUploadRepository {
 
     }
 
-    record Task(String remoteId, String bucket, String key, long size, long partSize, long touched, boolean completed,
-            S3ChecksumAlgorithm checksumAlgorithm, String contentType) {
+    record Task(String remoteId, String bucket, String key, long size, long partSize, long touched,
+            S3ChecksumAlgorithm checksumAlgorithm, String contentType, String fileName,
+            FileMetadata completedMetadata) {
+
+        boolean completed() {
+            return completedMetadata != null;
+        }
 
         int totalParts() {
             return Math.toIntExact(1 + (size - 1) / partSize);
@@ -231,8 +263,14 @@ final class DirectUploadRepository {
             return Math.min(partSize, size - (number - 1L) * partSize);
         }
 
-        Task touch(long now, boolean done) {
-            return new Task(remoteId, bucket, key, size, partSize, now, done, checksumAlgorithm, contentType);
+        Task touch(long now) {
+            return new Task(remoteId, bucket, key, size, partSize, now, checksumAlgorithm, contentType, fileName,
+                    completedMetadata);
+        }
+
+        Task finish(long now, FileMetadata metadata) {
+            return new Task(remoteId, bucket, key, size, partSize, now, checksumAlgorithm, contentType, fileName,
+                    metadata);
         }
     }
 

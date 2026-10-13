@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -31,6 +32,9 @@ import quick.start.boot.upload.UploadAutoConfiguration;
 import quick.start.boot.upload.UploadHashes;
 import quick.start.boot.upload.UploadOperations;
 import quick.start.boot.upload.UploadRequest;
+import quick.start.boot.upload.DownloadRequest;
+import quick.start.boot.upload.DownloadOperations;
+import quick.start.boot.upload.DownloadAutoConfiguration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
@@ -132,9 +136,10 @@ class S3StorageCompatibilityTest {
 
     private ApplicationContextRunner runner(Path root) {
         return new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(UploadAutoConfiguration.class, S3UploadAutoConfiguration.class))
+            .withConfiguration(AutoConfigurations.of(UploadAutoConfiguration.class, S3UploadAutoConfiguration.class,
+                    S3DownloadAutoConfiguration.class, DownloadAutoConfiguration.class))
             .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.storage=s3",
-                    "quick.start.boot.upload.workspace=" + root,
+                    "quick.start.boot.download.enabled=true", "quick.start.boot.upload.workspace=" + root,
                     "quick.start.boot.upload.s3.endpoint=" + System.getProperty(ENDPOINT_PROPERTY),
                     "quick.start.boot.upload.s3.bucket=" + bucket,
                     "quick.start.boot.upload.s3.region=" + Region.US_EAST_1.id(),
@@ -145,6 +150,54 @@ class S3StorageCompatibilityTest {
                     "quick.start.boot.upload.s3.api-call-timeout=" + CALL_TIMEOUT,
                     "quick.start.boot.upload.s3.api-call-attempt-timeout=" + ATTEMPT_TIMEOUT,
                     "quick.start.boot.upload.s3.direct.enabled=true");
+    }
+
+    @Test
+    void presignedDownloadSupportsRangeAndRejectsReplacedObjectAndSignatureTampering() {
+        runner(workspace.resolve("download")).run(context -> {
+            byte[] content = "0123456789".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var uploads = context.getBean(UploadOperations.class);
+            var task = uploads.init(SCOPE,
+                    new UploadRequest("合同.pdf", content.length, hash(content), 10, "application/pdf"));
+            uploads.uploadChunk(SCOPE, task.uploadId(), 1, new ByteArrayInputStream(content), hash(content));
+            var file = uploads.complete(SCOPE, task.uploadId());
+            assertProxy(context.getBean(DownloadOperations.class), new DownloadRequest(file), content);
+            var downloads = context.getBean(S3DownloadOperations.class);
+            var signed = downloads.presign(new DownloadRequest(file));
+            var http = HttpClient.newHttpClient();
+            var full = http.send(downloadRequest(signed).build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(full.statusCode()).isEqualTo(200);
+            assertThat(full.body()).isEqualTo(content);
+            assertThat(full.headers().firstValue("Content-Type")).contains("application/pdf");
+            assertThat(full.headers().firstValue("Content-Disposition").orElseThrow()).contains("filename*=UTF-8''");
+            var resumed = http.send(downloadRequest(signed).header("Range", "bytes=4-").build(),
+                    HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(resumed.statusCode()).isEqualTo(206);
+            assertThat(resumed.body()).isEqualTo(Arrays.copyOfRange(content, 4, content.length));
+            assertThat(resumed.headers().firstValue("Content-Range")).contains("bytes 4-9/10");
+            var invalid = http.send(downloadRequest(signed).header("Range", "bytes=10-").build(),
+                    HttpResponse.BodyHandlers.discarding());
+            assertThat(invalid.statusCode()).isEqualTo(416);
+            var tampered = HttpRequest
+                .newBuilder(URI.create(signed.url().toString().replace("X-Amz-Expires=900", "X-Amz-Expires=901")))
+                .GET();
+            signed.headers().forEach((name, values) -> values.forEach(value -> tampered.header(name, value)));
+            assertThat(http.send(tampered.build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(403);
+            client.putObject(builder -> builder.bucket(bucket).key(file.location().getPath().substring(1)),
+                    software.amazon.awssdk.core.sync.RequestBody
+                        .fromBytes("9876543210".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            assertThat(http.send(downloadRequest(signed).build(), HttpResponse.BodyHandlers.discarding()).statusCode())
+                .isEqualTo(412);
+            assertThatThrownBy(() -> downloads.presign(new DownloadRequest(file))).isInstanceOf(IOException.class);
+            assertThatThrownBy(() -> context.getBean(DownloadOperations.class).metadata(file))
+                .isInstanceOf(IOException.class);
+        });
+    }
+
+    private HttpRequest.Builder downloadRequest(S3DownloadOperations.DownloadUrl signed) {
+        var builder = HttpRequest.newBuilder(signed.url()).GET();
+        signed.headers().forEach((name, values) -> values.forEach(value -> builder.header(name, value)));
+        return builder;
     }
 
     @Test
@@ -179,7 +232,13 @@ class S3StorageCompatibilityTest {
             var task = uploads.init(SCOPE, new UploadRequest(FILE_NAME, empty.length, hash(empty), CLIENT_CHUNK_BYTES));
             var result = uploads.complete(SCOPE, task.uploadId());
             assertThat(read(result.location())).isEmpty();
+            assertProxy(context.getBean(DownloadOperations.class), new DownloadRequest(result), empty);
             assertThat(result.sha256()).isEqualTo(hash(empty));
+            var signed = context.getBean(S3DownloadOperations.class).presign(new DownloadRequest(result));
+            var response = HttpClient.newHttpClient()
+                .send(downloadRequest(signed).build(), HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).isEmpty();
         });
     }
 
@@ -225,6 +284,16 @@ class S3StorageCompatibilityTest {
             assertThat(read(result.location())).isEqualTo(content);
             assertThat(uploads.complete(SCOPE, resumed.uploadId())).isEqualTo(result);
             assertThat(uploads.status(SCOPE, resumed.uploadId()).completedFile()).isEqualTo(result);
+            assertThat(result.sha256()).isNull();
+            assertThat(result.fileName()).isEqualTo(FILE_NAME);
+            assertProxy(context.getBean(DownloadOperations.class), new DownloadRequest(result), content);
+            var signed = context.getBean(S3DownloadOperations.class).presign(new DownloadRequest(result));
+            var response = HttpClient.newHttpClient()
+                .send(downloadRequest(signed).header("Range", "bytes=-37").build(),
+                        HttpResponse.BodyHandlers.ofByteArray());
+            assertThat(response.statusCode()).isEqualTo(206);
+            assertThat(response.body())
+                .isEqualTo(Arrays.copyOfRange(content, content.length - FINAL_PART_BYTES, content.length));
         });
         try (var paths = Files.walk(root)) {
             assertThat(paths.filter(Files::isRegularFile).map(path -> path.getFileName().toString()))
@@ -281,6 +350,88 @@ class S3StorageCompatibilityTest {
                 .key(location.getPath().substring(OBJECT_PATH_PREFIX.length()))
                 .build())
             .asByteArray();
+    }
+
+    @Test
+    void completedVersionRemainsReadableAndCanBeReauthorizedAfterOverwrite() {
+        String versionedBucket = BUCKET_PREFIX + UUID.randomUUID().toString().replace("-", "");
+        client.createBucket(builder -> builder.bucket(versionedBucket));
+        try {
+            client.putBucketVersioning(builder -> builder.bucket(versionedBucket)
+                .versioningConfiguration(software.amazon.awssdk.services.s3.model.VersioningConfiguration.builder()
+                    .status(software.amazon.awssdk.services.s3.model.BucketVersioningStatus.ENABLED)
+                    .build()));
+            runner(workspace.resolve("versioned"))
+                .withPropertyValues("quick.start.boot.upload.s3.bucket=" + versionedBucket)
+                .run(context -> {
+                    byte[] content = "original".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    var uploads = context.getBean(UploadOperations.class);
+                    var task = uploads.init(SCOPE, new UploadRequest(FILE_NAME, content.length, hash(content), 10));
+                    uploads.uploadChunk(SCOPE, task.uploadId(), 1, new ByteArrayInputStream(content), hash(content));
+                    var file = uploads.complete(SCOPE, task.uploadId());
+                    assertThat(file.versionId()).isNotBlank().isNotEqualTo("null");
+                    var request = new DownloadRequest(file, FILE_NAME);
+                    var direct = context.getBean(S3DownloadOperations.class);
+                    var signed = direct.presign(request);
+                    client.putObject(
+                            builder -> builder.bucket(versionedBucket).key(file.location().getPath().substring(1)),
+                            software.amazon.awssdk.core.sync.RequestBody.fromString("replaced"));
+                    assertProxy(context.getBean(DownloadOperations.class), request, content);
+                    assertThat(uploads.complete(SCOPE, task.uploadId())).isEqualTo(file);
+                    var renewed = direct.presign(request);
+                    assertThat(renewed.versionId()).isEqualTo(file.versionId());
+                    assertThat(renewed.eTag()).isEqualTo(signed.eTag());
+                    var http = HttpClient.newHttpClient();
+                    for (var authorization : java.util.List.of(signed, renewed)) {
+                        var response = http.send(downloadRequest(authorization).build(),
+                                HttpResponse.BodyHandlers.ofByteArray());
+                        assertThat(response.statusCode()).isEqualTo(200);
+                        assertThat(response.body()).isEqualTo(content);
+                    }
+                });
+        }
+        finally {
+            for (var page : client.listObjectVersionsPaginator(builder -> builder.bucket(versionedBucket))) {
+                for (var version : page.versions()) {
+                    client.deleteObject(builder -> builder.bucket(versionedBucket)
+                        .key(version.key())
+                        .versionId(version.versionId()));
+                }
+                for (var marker : page.deleteMarkers()) {
+                    client.deleteObject(
+                            builder -> builder.bucket(versionedBucket).key(marker.key()).versionId(marker.versionId()));
+                }
+            }
+            client.deleteBucket(builder -> builder.bucket(versionedBucket));
+        }
+    }
+
+    private void assertProxy(DownloadOperations downloads, DownloadRequest request, byte[] content) throws Exception {
+        assertThat(downloads.metadata(request.file())).isEqualTo(request.file().metadata());
+        var metadata = downloads.metadata(request.file());
+        assertThat(metadata.fileSize()).isEqualTo(content.length);
+        var full = downloads.prepare(request, org.springframework.http.HttpMethod.GET, new HttpHeaders());
+        var output = new java.io.ByteArrayOutputStream();
+        full.writeTo(output);
+        assertThat(full.statusCode()).isEqualTo(200);
+        assertThat(output.toByteArray()).isEqualTo(content);
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.RANGE, "bytes=4-");
+        headers.set(HttpHeaders.IF_RANGE, metadata.eTag());
+        var resumed = downloads.prepare(request, org.springframework.http.HttpMethod.GET, headers);
+        output.reset();
+        resumed.writeTo(output);
+        assertThat(resumed.statusCode()).isEqualTo(content.length == 0 ? 416 : 206);
+        assertThat(output.toByteArray())
+            .isEqualTo(content.length == 0 ? content : Arrays.copyOfRange(content, 4, content.length));
+        headers.set(HttpHeaders.IF_NONE_MATCH, "W/" + metadata.eTag());
+        assertThat(downloads.prepare(request, org.springframework.http.HttpMethod.GET, headers).statusCode())
+            .isEqualTo(304);
+        headers.clear();
+        headers.set(HttpHeaders.RANGE, "bytes=0-");
+        var head = downloads.prepare(request, org.springframework.http.HttpMethod.HEAD, headers);
+        assertThat(head.statusCode()).isEqualTo(200);
+        assertThat(head.headers().getContentLength()).isEqualTo(content.length);
     }
 
     private static byte[] multipartContent() {

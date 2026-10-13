@@ -10,6 +10,8 @@ final class UploadPaths {
 
     static final String METADATA = "task.properties";
     static final String METADATA_TEMP = "task.tmp";
+    static final String COMPLETED_METADATA = "completed.properties";
+    static final String COMPLETED_METADATA_TEMP = "completed.tmp";
     static final String LOCK = "task.lock";
     static final String CHUNK_TEMP = "chunk.tmp";
     static final String MERGING = "content.merging";
