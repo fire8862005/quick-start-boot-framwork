@@ -1,9 +1,19 @@
 package org.dw.idempotent;
 
-public class DuplicateExecutionException extends RuntimeException {
+import quick.start.boot.core.enums.CommonErrorCode;
+import quick.start.boot.core.exception.BusinessException;
+
+public class DuplicateExecutionException extends BusinessException {
+
+    private final String resource;
 
     public DuplicateExecutionException(String resource) {
-        super("Duplicate execution: " + resource);
+        super(CommonErrorCode.DUPLICATE_REQUEST);
+        this.resource = resource;
+    }
+
+    public String getResource() {
+        return resource;
     }
 
 }

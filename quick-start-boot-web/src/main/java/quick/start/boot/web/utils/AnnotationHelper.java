@@ -1,4 +1,4 @@
-package quick.start.boot.core.utils;
+package quick.start.boot.web.utils;
 
 import java.lang.annotation.Annotation;
 import java.util.Objects;

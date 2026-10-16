@@ -5,6 +5,7 @@
 这是一个基于 Maven 的多模块快速启动框架仓库，当前主要模块包括：
 
 - `quick-start-boot-core`
+- `quick-start-boot-web`
 - `quick-start-boot-upload`
 - `quick-start-boot-upload-s3`
 - `quick-start-boot-ratelimit`
@@ -18,6 +19,257 @@
 - `quick-start-boot-spring-netty`
 - `quick-start-boot-cache`
 - `quick-start-boot-sample-order`
+
+## 基础异常与错误码
+
+### 最小可运行示例
+
+非 Web 服务只需要 `quick-start-boot-core`。业务枚举实现 `ErrorCode`，抛出 `BusinessException`：
+
+```java
+import quick.start.boot.core.exception.BusinessException;
+import quick.start.boot.core.exception.ErrorCode;
+
+enum OrderErrorCode implements ErrorCode {
+    ORDER_CLOSED("10001", "订单已关闭");
+
+    private final String code;
+    private final String message;
+
+    OrderErrorCode(String code, String message) {
+        this.code = code;
+        this.message = message;
+    }
+
+    @Override
+    public String getCode() { return code; }
+
+    @Override
+    public String getMessage() { return message; }
+}
+
+class OrderService {
+    void check(boolean closed) {
+        if (closed) {
+            throw new BusinessException(OrderErrorCode.ORDER_CLOSED);
+        }
+    }
+}
+```
+
+### 示例逐段解释
+
+- `ErrorCode` 只约定字符串错误码和默认消息；领域码由业务枚举管理，避免在调用处重复拼字符串。
+- 抽象 `BaseException` 负责错误码、消息、cause，不包含 HTTP 状态；技术模块可继承它定义异常。
+- `BusinessException extends BaseException` 表示可预期的业务失败，消息允许对外展示。
+  技术异常不因继承 `BaseException` 就变成业务异常。
+- `CommonErrorCode` 提供 `BUSINESS_ERROR`、`INVALID_ARGUMENT`、`INTERNAL_ERROR` 等通用码；
+  业务专属码优先放在自己的枚举中，实现相同接口即可使用。
+- 未登录、登录失效、权限不足分别可抛出 `NotAuthenticatedException`、`LoginExpiredException`、
+  `PermissionDeniedException`，均继承 `BusinessException`。支持无参或传入 `Throwable cause`，
+  公开消息固定使用对应枚举默认值，不透传凭证、权限详情或 cause 消息。
+- `getError()` 获取错误码对象，`getErrorCode()` 获取稳定字符串码，`getMessage()` 获取实际消息。
+
+### 数字错误码规则
+
+枚举名称表达语义，对外错误码使用显式指定的数字字符串，例如
+`JsonErrorCode.JSON_SERIALIZE_ERROR.getCode()` 返回 `"4002"`。
+`ErrorCode.getCode()` 和 `ApiResponse.code` 保持 `String`，JSON 返回 `"code":"4002"`，前端按字符串比较。
+
+| 号段 | 用途 | 已分配错误码 |
+| --- | --- | --- |
+| `0` | 成功 | `ApiResponse.success` |
+| `1000–1999` | core 通用错误 | `1001` 业务处理失败、`1002` 参数不正确、`1003` 服务器内部错误 |
+| `2000–2999` | 认证与权限 | `2001` 未登录、`2002` 登录失效、`2003` 权限不足 |
+| `3000–3999` | 请求控制 | `3001` 限流、`3002` 重复提交 |
+| `4000–4999` | JSON 技术错误 | `4001` 配置、`4002` 序列化、`4003` 反序列化、`4004` 类型转换 |
+| `5000–5999` | HTTP 框架错误 | `5000 + HTTP状态码`，如 `5400`、`5404`、`5500` |
+| `6000–9999` | 其他框架组件预留 | 新组件接入统一 `ErrorCode` 模型时先登记子号段 |
+| `10000–99999` | 应用业务错误 | 应用自行划分，如订单 `10000–10999`、库存 `11000–11999` |
+
+框架四位码的首位表示类别，后三位在对应号段内分配；HTTP 号段的后三位直接沿用标准状态码。
+应用五位码可按“前两位领域 + 后三位序号”分配，如 `10001` 表示订单已关闭。
+这只是错误标识规则，HTTP 状态和错误类别分别由处理器、异常类型决定；业务失败仍返回 HTTP 200。
+
+- 同一响应协议内错误码须唯一，`0` 只用于成功；新增码先在对应枚举和本文登记。
+  `BaseException`（含业务、技术异常）及 `ApiResponse.failure` 会拒绝 `"0"`，防止失败响应被前端判为成功。
+- 固定码显式写入枚举，不使用 `ordinal()`、`name()` 或哈希生成；已发布码不得改义或复用，废弃后保留占用。
+- 组件内部调用使用枚举，前端集中定义数字字符串常量；不根据消息文本或枚举名称判断结果。
+- 接口保留扩展能力，不在运行时强制校验应用 `ErrorCode` 的数字格式；新业务按上述规则分配。
+
+### 常用构造与断言
+
+```java
+throw new BusinessException(OrderErrorCode.ORDER_CLOSED);
+throw new BusinessException(OrderErrorCode.ORDER_CLOSED, "该订单已取消，无法付款");
+// catch 中可保留 cause；公开消息须由业务明确提供，不直接使用 cause.getMessage()。
+throw new BusinessException(OrderErrorCode.ORDER_CLOSED, "订单不可用", cause);
+```
+
+`CheckUtil.notNull(value, OrderErrorCode.ORDER_CLOSED)`、
+`CheckUtil.isTrue(condition, CommonErrorCode.INVALID_ARGUMENT, "订单状态不正确")`
+也会抛出 `BusinessException`。错误码不能为空；未覆盖消息时使用枚举默认消息，显式空白消息会被拒绝。
+
+### 模块边界与迁移
+
+`core` 不再依赖 Spring Web、Servlet、Tomcat 和 Bean Validation API。
+HTTP 工具 `AnnotationHelper`、`AnnotationScanner` 移到 `quick.start.boot.web.utils`，由 Web 模块承载。
+已有 Spring、Redis、AOP 等 core 依赖保持当前组织方式，本次仅拆除 Web 边界。
+
+旧 `ErrorCodeException`、`ErrorCodeEnums` 已删除；原来直接构造 `BaseException` 或手写字符串码的调用，
+改为 `new BusinessException(业务错误码枚举)`。`BaseException` 子类构造也改为传入 `ErrorCode`；
+JSON 技术异常使用 `JsonErrorCode`，具体异常类型保留，错误码改为上述数字字符串。
+原公共名称码、`JSON_*` 名称码及 `HTTP_*` 名称码已迁移到数字码；前端码表、日志告警条件与
+按错误码匹配的事务处理配置需同步更新，组件不会在同一字段同时返回新旧两套码。
+这是源码不兼容调整，下游应用需要同步迁移，不能直接替换二进制包。
+
+## HTTP 统一异常处理与返回值
+
+### 最小可运行示例
+
+Spring Boot 3 / Spring MVC 应用显式引入 `quick-start-boot-web`（会传递依赖 core 和 MVC starter），
+依赖版本由父 POM 管理：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-web</artifactId>
+</dependency>
+```
+
+在 `application.yml` 显式启用：
+
+```yaml
+quick:
+  start:
+    boot:
+      web:
+        exception-handling:
+          enabled: true
+```
+
+Controller 示例：
+
+```java
+import java.util.Map;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import quick.start.boot.core.exception.BusinessException;
+import quick.start.boot.web.ApiResponse;
+
+@RestController
+public class OrderController {
+    @GetMapping("/orders/check")
+    public ApiResponse<Map<String, Boolean>> check(@RequestParam boolean closed) {
+        if (closed) {
+            throw new BusinessException(OrderErrorCode.ORDER_CLOSED);
+        }
+        return ApiResponse.success(Map.of("available", true));
+    }
+}
+```
+
+### 示例逐段解释
+
+- `OrderErrorCode` 使用上一节的业务枚举；自动配置只对 Servlet Web 应用生效，无需扫描组件包。
+- 成功返回 HTTP 200 和 `{"code":"0","msg":"成功","data":{"available":true}}`。
+- 业务异常同样返回 HTTP 200 和 `{"code":"10001","msg":"订单已关闭","data":null}`。
+  仅 `BusinessException` 的业务消息允许公开展示。
+- 客户端通过响应体的 `code` 判断业务结果：`"0"` 表示成功，其他业务码表示具体失败；不能仅凭 HTTP 200 判断业务成功。
+- `ApiResponse.code` 始终为字符串，支持业务自定义码；它与 HTTP 状态相互独立。
+  MVC 框架错误使用 `5000 + HTTP状态码`，例如 `5400`、`5404`、`5500`。
+- 成功结果由 Controller 显式调用 `ApiResponse.success`，组件只统一异常响应。
+
+### 常用属性与默认处理
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `quick.start.boot.web.exception-handling.enabled` | `false` | 引入 Web 模块后显式启用 |
+
+| 异常或场景 | HTTP 状态 | 行为 |
+| --- | --- | --- |
+| `BusinessException` | 200 | 通过业务 ErrorCode 区分失败，保留公开消息 |
+| 其他 `BaseException`（如 JSON 技术异常） | 500 | 保留错误码，消息统一为“服务器内部错误” |
+| 缺少参数、类型转换、JSON 解析、Bean Validation 校验失败 | 400 | 返回统一参数错误消息，不回传拒绝值和原始异常 |
+| MVC 方法返回值校验失败 | 500 | 保留 Spring 的服务端错误语义 |
+| 无接口或静态资源、方法不支持、媒体类型不支持、上传超限 | 404 / 405 / 415 / 413 | 保留 Spring MVC 状态和协议响应头，例如 `Allow` |
+| `ResponseStatusException`、`ErrorResponse`、异常类上的 `@ResponseStatus` | 声明的状态 | 包含包装异常的 cause 链，从外到内采用首个声明状态，保留相应响应头并隐藏内部 reason/detail |
+| 其他未处理异常 | 500 | 返回“服务器内部错误”，服务端记录异常堆栈 |
+
+常见框架异常的具体覆盖如下，均返回相同的 `code/msg/data` 结构：
+
+| 异常类型 | 处理入口 | HTTP 状态 / 响应 `code` |
+| --- | --- | --- |
+| `DataAccessException` 及其子类 | 通用兜底，记录服务端堆栈，不回传 SQL、表名或连接信息 | 500 / `5500` |
+| `NoHandlerFoundException`、`NoResourceFoundException` | Spring MVC 父处理器，统一重写响应体 | 404 / `5404` |
+| `HttpRequestMethodNotSupportedException` | Spring MVC 父处理器，保留 `Allow` 响应头 | 405 / `5405` |
+| `MethodArgumentTypeMismatchException` | Spring MVC 父处理器的类型转换分支 | 400 / `5400` |
+| `jakarta.validation.ConstraintViolationException` | 显式区分参数约束与方法返回值约束失败 | 输入 400 / `5400`；返回值 500 / `5500` |
+| `org.springframework.validation.BindException` | 显式处理普通绑定失败 | 400 / `5400` |
+| `MethodArgumentNotValidException` | Spring MVC 父处理器，参数绑定或校验失败 | 400 / `5400` |
+
+框架异常复用 `ResponseEntityExceptionHandler` 的分发机制，无需为每种类型重复添加 `@ExceptionHandler`。
+普通 `BindException` 在 Spring 6 中不再由父处理器覆盖，单独补充处理；其子类
+`MethodArgumentNotValidException` 仍使用父处理器更具体的匹配。参数错误统一提示“请求参数不正确”，
+不直接回传异常消息、校验拒绝值或任意自定义校验消息。
+`@Validated` 的 AOP 方法校验同样区分输入与输出：约束路径含 `RETURN_VALUE` 节点时返回 500，
+参数约束失败返回 400；服务端返回值校验失败会记录异常堆栈。
+数据库唯一约束冲突等只有在业务明确识别后才能转换为对应 `BusinessException`；
+不能将所有 `DataAccessException` 当成重复提交或其他业务失败。
+
+以下可预期失败在 MVC 中均由现有业务处理器返回 HTTP 200，无需另写 Advice：
+
+| 异常 | `CommonErrorCode` | 响应 `code` | 默认公开消息 |
+| --- | --- | --- | --- |
+| `NotAuthenticatedException` | `AUTHENTICATION_REQUIRED` | `2001` | 请先登录 |
+| `LoginExpiredException` | `LOGIN_EXPIRED` | `2002` | 登录已失效，请重新登录 |
+| `PermissionDeniedException` | `PERMISSION_DENIED` | `2003` | 无权执行该操作 |
+| `RateLimitExceededException` | `RATE_LIMITED` | `3001` | 请求过于频繁，请稍后重试 |
+| `DuplicateExecutionException` | `DUPLICATE_REQUEST` | `3002` | 请求重复，请勿重复提交 |
+
+认证、权限异常及公共码位于 core，不依赖 Web 或 Spring Security；应用负责识别登录态、凭证失效和权限。
+这部分提供错误模型，`quick-start-boot-acl` 当前仍未实现认证鉴权流程。
+限流和重复请求异常分别由对应组件抛出，Web 通过 `BusinessException` 处理它们，生产依赖无需互相引入。
+
+使用 `@Valid` / 方法约束时，业务应用须引入 `org.springframework.boot:spring-boot-starter-validation`
+或提供自己的校验实现。Web 模块生产依赖仅包含校验 API，core 不引入校验依赖。
+
+原 `PageResult` 是带 `map` 的进程内转换工具，并非完整的 HTTP 返回协议。
+保留它的 `code/msg/data`、`getError()` 和转换行为，但 `error` 不再参与 JSON 序列化，
+防止堆栈、cause、内部消息泄露。新 HTTP 接口推荐使用 `ApiResponse`；旧接口迁移时注意整数码与字符串码的差异。
+`ResPayLoad` 属于设备二进制协议应答，不参与 HTTP 返回值统一。
+
+### 进阶场景与边界
+
+处理器以 `Ordered.LOWEST_PRECEDENCE` 运行。应用可使用更高优先级的 `@RestControllerAdvice`
+处理特定异常、覆盖公开提示，或将应用特有异常转换为 `BusinessException`。
+组件不把通用 `IllegalArgumentException` 一律当作客户端错误，内部编程错误默认保留 HTTP 500。
+需要完整替换时，声明 `GlobalWebExceptionHandler` 子类 Bean，默认 Bean 自动退让。
+
+作用范围为 DispatcherServlet 处理的 MVC 异常；Filter、Spring Security 认证/鉴权链、
+容器 `/error`、后台线程及 WebFlux 不由此 Advice 处理，应在各自入口接入对应处理器。
+例如，应用的 Servlet Filter 已确认登录凭证失效时，可使用注入的 `ObjectMapper` 直接写入统一响应并结束处理：
+
+```java
+// response 为 HttpServletResponse，objectMapper 由应用注入。
+response.setStatus(HttpServletResponse.SC_OK);
+response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+objectMapper.writeValue(response.getOutputStream(),
+        ApiResponse.failure(CommonErrorCode.LOGIN_EXPIRED));
+return; // 不再调用 filterChain.doFilter
+```
+
+以上使用 `jakarta.servlet.http.HttpServletResponse`、`org.springframework.http.MediaType`、
+`quick.start.boot.core.enums.CommonErrorCode` 和 `quick.start.boot.web.ApiResponse`。
+Spring Security 的 `AuthenticationEntryPoint` / `AccessDeniedHandler` 也可按同样方式写响应，
+应用须在各自认证链配置中注册；仅抛出 core 异常不会自动接入这些入口。
+前端通过 `"2001"` / `"2002"` 引导登录，通过 `"2003"` 提示无权操作；
+`"3001"` 提示稍后重试，`"3002"` 提示避免重复提交。
+
+响应已经提交、流式下载已经写出或客户端断连时无法保证追加 JSON 错误体；
+客户端须接受 JSON，不能依赖不支持 JSON 的 `Accept` 得到统一返回体。
+Netty、MQTT 等协议继续使用各自异常处理链路。
 
 ## 幂等与限流组件
 
@@ -78,7 +330,8 @@ public class OrderService {
 - `resource` 标识业务，`key` 是 SpEL，支持 `#p0`、`#a0` 和保留参数名的 `#userId`；也可用 `keyResolver` 指定类型化解析器。限流两者均不填写表示该业务的全局额度；幂等必须选择一种入口提供业务请求标识，不自动摘要整个请求。
 - 限流使用 Redis 原子固定窗口，从首个请求起计时；超额抛出 `RateLimitExceededException`，结果包含剩余额度和窗口剩余时间。窗口边界可能短时间出现两倍阈值的突发。
 - 幂等先原子获取执行租约，重复调用抛出 `DuplicateExecutionException`；成功后保留防重记录，失败后仅释放自己的租约。重复成功请求会被拒绝，不重放第一次的返回值。
-- 注解遵循 Spring AOP 代理规则，Bean 内部自调用不生效。默认先限流再幂等，因此重复请求也消耗限流额度。异常由应用通过 `@RestControllerAdvice` 映射，例如限流映射 HTTP 429、重复请求映射 HTTP 409。
+- 注解遵循 Spring AOP 代理规则，Bean 内部自调用不生效。默认先限流再幂等，因此重复请求也消耗限流额度。引入并启用 `quick-start-boot-web` 后，限流和重复请求异常自动返回 HTTP 200，分别使用 `"3001"`、`"3002"`；没有 Web 处理器时由调用方捕获。
+- `RateLimitExceededException`、`DuplicateExecutionException` 的构造签名保留，现继承 `BusinessException`；`getMessage()` 改为面向用户的统一提示。内部资源标识改用 `getResource()` 读取，限流的 `getResult()` 保留，均不进入统一响应体。`IdempotentLeaseLostException` 表示执行结果无法安全确认，Redis 故障同样属于技术失败，默认仍返回 HTTP 500。
 - 注解可声明在业务接口或实现方法上，实现方法的规则优先；JDK 与 CGLIB 代理使用相同的注解查找逻辑。启动检查拒绝 `private`、`static` 方法；CGLIB 下拒绝 `final` 方法，JDK 下要求方法属于代理暴露的接口，接口调用可以拦截实现类的 `final` 方法。关闭 Spring AOP 时，已有带注解的业务 Bean 不会静默放行，而是启动报错。
 
 ### 上下文取键与类型化解析器
@@ -210,6 +463,9 @@ mvn -pl quick-start-boot-ratelimit,quick-start-boot-idempotent -am verify "-Dqui
 - 版本统一在 parent，避免各模块自己写版本
 - 通用依赖统一在 core，避免每个子模块重复声明一遍
 - 子模块 `pom.xml` 更干净，也更符合当前仓库“core 兜通用能力”的组织方式
+
+“通用”不包含特定传输协议：Spring MVC starter、Servlet、HTTP 处理器和 HTTP 工具放在
+`quick-start-boot-web`。需要 Web 的模块显式声明相应依赖，不能依赖 core 顺带引入。
 
 ### 3. 配置处理器是例外，谁定义配置谁声明
 
@@ -467,7 +723,7 @@ var directPdf = new S3DirectUploadOperations.Request("合同.pdf", fileSize, "ap
 | `POST /api/uploads/{uploadId}/complete` | `complete(scope, uploadId)`，所有后端使用同一返回类型 |
 
 分片接口使用 `try (InputStream input = file.getInputStream())` 获取并关闭输入流。
-业务异常处理器可将非法参数映射为 400、未完成任务映射为 409；I/O 失败保留为服务端错误。
+业务异常处理器可将可预期的非法参数、未完成任务转换为携带不同错误码的 `BusinessException`，统一返回 HTTP 200；I/O 失败保留为服务端错误。
 8 MiB 分片的 multipart 配置可设为 `max-file-size: 12MB`、`max-request-size: 16MB`。
 客户端建议限制 3～6 个并发请求。
 

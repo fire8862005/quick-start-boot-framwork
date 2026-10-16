@@ -21,7 +21,10 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.http.FullHttpResponse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import quick.start.boot.core.exception.BusinessException;
+import quick.start.boot.core.exception.ErrorCode;
 import quick.start.boot.core.exception.BaseException;
+import quick.start.boot.core.enums.CommonErrorCode;
 
 class GlobalExceptionHandlerProtocolTest {
 
@@ -33,7 +36,7 @@ class GlobalExceptionHandlerProtocolTest {
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_ID).set("req-json-1");
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set("LoginRequest");
 
-        channel.pipeline().fireExceptionCaught(new BaseException("INVALID_PARAM", "参数错误"));
+        channel.pipeline().fireExceptionCaught(new BusinessException(TestErrorCode.INVALID_PARAM));
 
         ByteBuf outbound = channel.readOutbound();
         assertThat(outbound).isNotNull();
@@ -73,7 +76,7 @@ class GlobalExceptionHandlerProtocolTest {
         EmbeddedChannel channel = new EmbeddedChannel(handler);
         channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.HTTP);
 
-        channel.pipeline().fireExceptionCaught(new BaseException("BAD_REQUEST", "非法请求"));
+        channel.pipeline().fireExceptionCaught(new BusinessException(TestErrorCode.BAD_REQUEST));
 
         FullHttpResponse response = channel.readOutbound();
         assertThat(response).isNotNull();
@@ -91,7 +94,7 @@ class GlobalExceptionHandlerProtocolTest {
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_ID).set("req-pb-1");
         channel.attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).set("Heartbeat");
 
-        channel.pipeline().fireExceptionCaught(new BaseException("PB_ERROR", "protobuf业务异常"));
+        channel.pipeline().fireExceptionCaught(new BusinessException(TestErrorCode.PB_ERROR));
 
         ByteBuf outbound = channel.readOutbound();
         assertThat(outbound).isNotNull();
@@ -117,7 +120,7 @@ class GlobalExceptionHandlerProtocolTest {
         EmbeddedChannel channel = new EmbeddedChannel(handler);
         channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.BINARY);
 
-        channel.pipeline().fireExceptionCaught(new BaseException("RAW_ERROR", "二进制协议错误"));
+        channel.pipeline().fireExceptionCaught(new BusinessException(TestErrorCode.RAW_ERROR));
 
         ByteBuf outbound = channel.readOutbound();
         assertThat(outbound).isNotNull();
@@ -151,6 +154,38 @@ class GlobalExceptionHandlerProtocolTest {
             .count()).isEqualTo(1.0);
 
         channel.finishAndReleaseAll();
+    }
+
+    @Test
+    void 技术异常不应按业务消息输出() {
+        EmbeddedChannel channel = new EmbeddedChannel(new GlobalExceptionHandler(activeProtocol(ProtocolNames.JSON)));
+        channel.attr(ChannelAttributes.PROTOCOL_TYPE).set(ProtocolNames.JSON);
+        channel.pipeline().fireExceptionCaught(new BaseException(CommonErrorCode.INTERNAL_ERROR, "secret-details") {
+        });
+
+        ByteBuf outbound = channel.readOutbound();
+        assertThat(outbound).isNotNull();
+        int length = outbound.readInt();
+        String response = outbound.readCharSequence(length, StandardCharsets.UTF_8).toString();
+        assertThat(response).contains("SYSTEM_ERROR").doesNotContain("secret-details");
+        outbound.release();
+        channel.finishAndReleaseAll();
+    }
+
+    enum TestErrorCode implements ErrorCode {
+
+        INVALID_PARAM, BAD_REQUEST, PB_ERROR, RAW_ERROR;
+
+        @Override
+        public String getCode() {
+            return name();
+        }
+
+        @Override
+        public String getMessage() {
+            return "业务请求失败";
+        }
+
     }
 
     private ActiveProtocolDefinition activeProtocol(String protocolName) {

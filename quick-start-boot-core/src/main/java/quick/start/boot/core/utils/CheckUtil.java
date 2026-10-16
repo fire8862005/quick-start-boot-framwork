@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.util.Assert;
 
-import quick.start.boot.core.enums.ErrorCodeEnums;
-import quick.start.boot.core.exception.ErrorCodeException;
+import quick.start.boot.core.exception.ErrorCode;
+import quick.start.boot.core.exception.BusinessException;
 
 /**
  * 检查工具类
@@ -150,66 +150,66 @@ public class CheckUtil {
     /**
      * 检查不为空
      * @param object
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void notNull(Object object, ErrorCodeEnums errorCodeEnums) {
+    public static void notNull(Object object, ErrorCode errorCode) {
         if (object == null) {
-            throw new ErrorCodeException(errorCodeEnums);
+            throw new BusinessException(errorCode);
         }
     }
 
     /**
      * 检查为空
      * @param object
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void isNull(Object object, ErrorCodeEnums errorCodeEnums) {
+    public static void isNull(Object object, ErrorCode errorCode) {
         if (object != null) {
-            throw new ErrorCodeException(errorCodeEnums);
+            throw new BusinessException(errorCode);
         }
     }
 
     /**
      * 检查不为Blank
      * @param value
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void notBlank(String value, ErrorCodeEnums errorCodeEnums) {
+    public static void notBlank(String value, ErrorCode errorCode) {
         if (StringUtils.isBlank(value)) {
-            throw new ErrorCodeException(errorCodeEnums);
+            throw new BusinessException(errorCode);
         }
     }
 
     /**
      * 检查为Blank
      * @param value
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void isBlank(String value, ErrorCodeEnums errorCodeEnums) {
+    public static void isBlank(String value, ErrorCode errorCode) {
         if (StringUtils.isNotBlank(value)) {
-            throw new ErrorCodeException(errorCodeEnums);
+            throw new BusinessException(errorCode);
         }
     }
 
     /**
      * 检查为真
      * @param value
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void isTrue(boolean value, ErrorCodeEnums errorCodeEnums) {
+    public static void isTrue(boolean value, ErrorCode errorCode) {
         if (!value) {
-            throw new ErrorCodeException(errorCodeEnums);
+            throw new BusinessException(errorCode);
         }
     }
 
     /**
      * 检查为真
      * @param value
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void isTrue(boolean value, ErrorCodeEnums errorCodeEnums, String message) {
+    public static void isTrue(boolean value, ErrorCode errorCode, String message) {
         if (!value) {
-            throw new ErrorCodeException(errorCodeEnums, message);
+            throw new BusinessException(errorCode, message);
         }
     }
 
@@ -262,11 +262,11 @@ public class CheckUtil {
     /**
      * 检查为真
      * @param email
-     * @param errorCodeEnums
+     * @param errorCode
      */
-    public static void validEmail(String email, ErrorCodeEnums errorCodeEnums) {
+    public static void validEmail(String email, ErrorCode errorCode) {
         if (!isValidEmail(email)) {
-            throw new ErrorCodeException(errorCodeEnums);
+            throw new BusinessException(errorCode);
         }
     }
 

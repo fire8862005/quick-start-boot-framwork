@@ -16,7 +16,8 @@ import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.handler.codec.DecoderException;
 import io.netty.handler.codec.EncoderException;
 import lombok.extern.slf4j.Slf4j;
-import quick.start.boot.core.exception.BaseException;
+import quick.start.boot.core.enums.CommonErrorCode;
+import quick.start.boot.core.exception.BusinessException;
 
 /**
  * 全局异常处理器。
@@ -76,11 +77,11 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
         String messageId = ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_ID).get();
         String messageType = ctx.channel().attr(ChannelAttributes.CURRENT_MESSAGE_TYPE).get();
         String exceptionId = generateExceptionId();
-        String errorCode = "BUSINESS_ERROR";
+        String errorCode = CommonErrorCode.BUSINESS_ERROR.getCode();
         String errorMessage = cause.getMessage();
 
-        if (cause instanceof BaseException baseException) {
-            errorCode = baseException.getErrorCode();
+        if (cause instanceof BusinessException businessException) {
+            errorCode = businessException.getErrorCode();
         }
 
         writeProtocolErrorResponse(ctx, errorCode, errorMessage, messageId, messageType, exceptionId, cause);
@@ -124,7 +125,7 @@ public class GlobalExceptionHandler extends ChannelInboundHandlerAdapter {
     }
 
     private boolean isBusinessException(Throwable cause) {
-        return cause instanceof BaseException;
+        return cause instanceof BusinessException;
     }
 
     private boolean isConnectionClosingException(Throwable cause) {

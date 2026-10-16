@@ -6,7 +6,7 @@ package quick.start.boot.json.api.exception;
 public class JsonSerializeException extends JsonException {
 
     public JsonSerializeException(String message, Throwable cause) {
-        super("JSON_SERIALIZE_ERROR", message, cause);
+        super(JsonErrorCode.JSON_SERIALIZE_ERROR, message, cause);
     }
 
 }

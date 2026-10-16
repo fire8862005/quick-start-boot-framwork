@@ -72,7 +72,10 @@ class IdempotentTest {
         var operations = new RedisIdempotentOperations(redis, "test:");
         AtomicInteger calls = new AtomicInteger();
         assertThatThrownBy(() -> operations.execute(request, calls::incrementAndGet))
-            .isInstanceOf(DuplicateExecutionException.class);
+            .isInstanceOfSatisfying(DuplicateExecutionException.class, failure -> {
+                assertThat(failure.getErrorCode()).isEqualTo("3002");
+                assertThat(failure.getResource()).isEqualTo("orders");
+            });
         assertThat(calls).hasValue(0);
         assertThatThrownBy(() -> operations.execute(request, calls::incrementAndGet))
             .isInstanceOf(IdempotentLeaseLostException.class);

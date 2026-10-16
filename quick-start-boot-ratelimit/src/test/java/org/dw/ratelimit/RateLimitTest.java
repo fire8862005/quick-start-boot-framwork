@@ -56,7 +56,12 @@ class RateLimitTest {
             .run(context -> {
                 Service service = context.getBean(Service.class);
                 assertThat(service.call("user-1")).isEqualTo(1);
-                assertThatThrownBy(() -> service.call("user-1")).isInstanceOf(RateLimitExceededException.class);
+                assertThatThrownBy(() -> service.call("user-1"))
+                    .isInstanceOfSatisfying(RateLimitExceededException.class, failure -> {
+                        assertThat(failure.getErrorCode()).isEqualTo("3001");
+                        assertThat(failure.getResource()).isEqualTo("orders");
+                        assertThat(failure.getResult()).isEqualTo(new RateLimitResult(false, 0, Duration.ofSeconds(1)));
+                    });
                 assertThat(service.count()).isEqualTo(1);
             });
     }

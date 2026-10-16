@@ -11,6 +11,17 @@
     <artifactId>quick-start-boot-idempotent</artifactId>
     <version>${quick-start-boot-idempotent.version}</version>
     <dependencies>
+        <!-- 请求上下文示例测试显式声明 Web API，生产代码不依赖 Servlet。 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.servlet</groupId>
+            <artifactId>jakarta.servlet-api</artifactId>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-core</artifactId>

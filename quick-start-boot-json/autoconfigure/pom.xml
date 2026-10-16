@@ -15,6 +15,11 @@
     <version>${quick-start-boot-json-autoconfigure.version}</version>
 
     <dependencies>
+        <!-- Jackson2ObjectMapperBuilder 属于 spring-web，不能依赖 core 间接提供。 -->
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-json-core</artifactId>

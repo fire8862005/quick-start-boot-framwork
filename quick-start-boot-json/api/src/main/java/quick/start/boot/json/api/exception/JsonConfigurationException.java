@@ -6,11 +6,11 @@ package quick.start.boot.json.api.exception;
 public class JsonConfigurationException extends JsonException {
 
     public JsonConfigurationException(String message) {
-        super("JSON_CONFIGURATION_ERROR", message);
+        super(JsonErrorCode.JSON_CONFIGURATION_ERROR, message);
     }
 
     public JsonConfigurationException(String message, Throwable cause) {
-        super("JSON_CONFIGURATION_ERROR", message, cause);
+        super(JsonErrorCode.JSON_CONFIGURATION_ERROR, message, cause);
     }
 
 }

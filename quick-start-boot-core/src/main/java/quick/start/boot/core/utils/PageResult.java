@@ -9,6 +9,8 @@ package quick.start.boot.core.utils;
 import java.io.Serializable;
 import java.util.function.Function;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -30,6 +32,8 @@ public final class PageResult<T> implements Serializable {
 
     private T data;
 
+    // 异常仅用于进程内转换，不能把堆栈、cause 和内部消息输出到接口。
+    @JsonIgnore
     private Throwable error;
 
     public <R> PageResult<R> map(Function<T, R> func) {

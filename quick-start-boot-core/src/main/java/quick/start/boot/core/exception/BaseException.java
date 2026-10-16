@@ -1,63 +1,51 @@
 package quick.start.boot.core.exception;
 
-import lombok.Getter;
+import java.util.Objects;
 
 /**
- * 业务异常基类
- * <p>
- * 表示可预期的业务错误，如参数校验失败、权限不足等。 此类异常会生成适当的错误响应返回给客户端，不会中断正常处理流程。
- *
- * @author praying
- * @date 2024/07/21
+ * 与传输协议无关的异常基类。技术异常继承此类；可向使用方展示的业务失败使用 BusinessException。
  */
-@Getter
-public class BaseException extends RuntimeException {
+public abstract class BaseException extends RuntimeException {
 
-    /**
-     * 错误代码 -- GETTER -- 获取错误代码
-     * @return 错误代码
-     *
-     */
+    private final ErrorCode error;
+
     private final String errorCode;
 
-    /**
-     * 默认构造函数，使用默认错误代码"BUSINESS_ERROR"
-     * @param message 错误消息
-     */
-    public BaseException(String message) {
-        super(message);
-        this.errorCode = "BUSINESS_ERROR";
+    protected BaseException(ErrorCode error) {
+        this(error, null, null);
     }
 
-    /**
-     * 带错误代码的构造函数
-     * @param errorCode 错误代码
-     * @param message 错误消息
-     */
-    public BaseException(String errorCode, String message) {
-        super(message);
-        this.errorCode = errorCode;
+    protected BaseException(ErrorCode error, Throwable cause) {
+        this(error, null, cause);
     }
 
-    /**
-     * 带原因的构造函数，使用默认错误代码"BUSINESS_ERROR"
-     * @param message 错误消息
-     * @param cause 导致此异常的原因
-     */
-    public BaseException(String message, Throwable cause) {
-        super(message, cause);
-        this.errorCode = "BUSINESS_ERROR";
+    protected BaseException(ErrorCode error, String message) {
+        this(error, message, null);
     }
 
-    /**
-     * 完整的构造函数
-     * @param errorCode 错误代码
-     * @param message 错误消息
-     * @param cause 导致此异常的原因
-     */
-    public BaseException(String errorCode, String message, Throwable cause) {
-        super(message, cause);
-        this.errorCode = errorCode;
+    protected BaseException(ErrorCode error, String message, Throwable cause) {
+        super(requireText(message == null ? Objects.requireNonNull(error, "error").getMessage() : message, "message"),
+                cause);
+        this.error = Objects.requireNonNull(error, "error");
+        this.errorCode = requireText(error.getCode(), "error.code");
+        if ("0".equals(this.errorCode)) {
+            throw new IllegalArgumentException("error.code must not be the reserved success code 0");
+        }
+    }
+
+    public final ErrorCode getError() {
+        return error;
+    }
+
+    public final String getErrorCode() {
+        return errorCode;
+    }
+
+    private static String requireText(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " must not be blank");
+        }
+        return value;
     }
 
 }
