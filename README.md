@@ -572,6 +572,477 @@ final class CodegenMarker {
 
 不要在业务模块里直接 new `ObjectMapper`，也不要绕开统一入口自己拼一套 JSON 自动装配。
 
+## Excel 批量导入与分批导出
+
+### 最小可运行示例
+
+Spring Boot 应用按需引入独立组件；使用本仓库父 POM 时可以省略版本：
+
+```xml
+<dependency>
+    <groupId>org.dw</groupId>
+    <artifactId>quick-start-boot-excel</artifactId>
+    <version>1.0.1</version>
+</dependency>
+```
+
+引入后自动装配 `ExcelOperations`，无需开启上传下载、配置组件扫描或手动创建监听器。
+**导入定位：常规 XLSX 表格，默认读取一个 Sheet；也支持一次指定多个 Sheet。整个工作簿合计不超过 100000 条非空数据行且输入文件不超过 20MB，
+同步分批处理。** 这是当前组件的设计范围和可配置保护值，不是经过压测认证的性能上限，
+不承诺指定耗时、固定内存或百万行导入性能。超出该范围优先拆分文件，不为超大导入引入专用调度体系。
+业务只需引入该组件，Fesod 随依赖传递并由框架管理版本。常规场景使用 `excel.read/write`，
+可配置 Fesod 原生 Converter 和 WriteHandler；完整原生流程直接 import
+`org.apache.fesod.sheet.FesodSheet`，无需额外引入依赖，也不经过组件工厂转发。
+统一流程内置 Jakarta Validation 实现，无需再引入 validation starter。下面的 HTTP 示例要求应用自行
+引入 `spring-boot-starter-web`；非 Web 应用也可以直接处理输入输出流。
+
+```java
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import java.io.IOException;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import org.apache.fesod.sheet.annotation.ExcelIgnoreUnannotated;
+import org.apache.fesod.sheet.annotation.ExcelProperty;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import quick.start.boot.excel.ExcelDownload;
+import quick.start.boot.excel.ExcelImportResult;
+import quick.start.boot.excel.ExcelOperations;
+
+@RestController
+public class ExcelExampleController {
+    private final ExcelOperations excel;
+
+    public ExcelExampleController(ExcelOperations excel) {
+        this.excel = excel;
+    }
+
+    @PostMapping("/examples/excel/import")
+    public ExcelImportResult importUsers(@RequestParam("file") MultipartFile file) throws IOException {
+        AtomicLong accepted = new AtomicLong();
+        try (var input = file.getInputStream()) {
+            return excel.read(input, UserRow.class, batch -> accepted.addAndGet(batch.size()));
+        }
+    }
+
+    @GetMapping("/examples/excel/export")
+    public ResponseEntity<StreamingResponseBody> exportUsers() {
+        List<UserRow> rows = List.of(new UserRow("张三", 20));
+        return ResponseEntity.ok().headers(ExcelDownload.headers("用户清单"))
+                .body(output -> excel.write(output, UserRow.class, "用户", rows));
+    }
+
+    @ExcelIgnoreUnannotated
+    public static class UserRow {
+        @ExcelProperty("姓名")
+        @NotBlank(message = "姓名不能为空")
+        private String name;
+
+        @ExcelProperty("年龄")
+        @Min(value = 0, message = "年龄不能小于零")
+        private Integer age;
+
+        public UserRow() {
+        }
+
+        public UserRow(String name, Integer age) {
+            this.name = name;
+            this.age = age;
+        }
+
+        public String getName() { return name; }
+        public void setName(String name) { this.name = name; }
+        public Integer getAge() { return age; }
+        public void setAge(Integer age) { this.age = age; }
+    }
+}
+```
+
+启动应用后，下载 `/examples/excel/export`，将得到的文件作为 multipart 字段 `file` POST 到
+`/examples/excel/import`，即可完成最小闭环。示例的回调仅累计接收数量，不写数据库；
+实际接入时将该回调替换为业务 Service 的批次处理方法。
+Web 上传请求另受 `spring.servlet.multipart.max-file-size` 和 `max-request-size` 限制，需与组件上限协调。
+
+### 示例逐段解释
+
+**组件统一能力和业务边界：**
+
+| 环节 | 组件统一负责 | 业务负责 |
+| --- | --- | --- |
+| 数据模型 | 复用 Fesod 列映射、转换器和格式注解，不新建注解体系 | 专用导入导出 DTO、列名、字段格式；避免直接导出实体 |
+| 导入结构 | 一次读取指定的一个或多个 Sheet；分别检查表头、定位类型转换错误 | 选择 Sheet、模型、表头行数和处理回调 |
+| 行校验 | 自动执行默认 Jakarta Validation 约束，收集结构化错误 | 字段约束、字典及跨字段规则；业务校验回调 |
+| 批次处理 | 只将通过校验的行分批交付，同步执行、不自动重试 | 查重、批量入库、事务、幂等、权限和租户隔离 |
+| 结果 | 统计扫描、拒绝、处理行数；限制错误明细数量 | 判断结果是否满足业务成功条件、展示或持久化错误 |
+| 导出 | 分批获取和写入、自动分 Sheet、空模板、中文文件名响应头 | 查询条件、稳定排序或游标、数据权限、脱敏与字段选择 |
+| 文件和任务 | 处理调用方提供的流，释放内部读写资源 | 文件鉴权、存储、留存、异步任务、进度、取消和重试 |
+
+首版统一入口只处理 `.xlsx`。`read(input, Row.class, handler)` 默认读取第 0 个 Sheet、1 行表头，
+跳过空行。行类型使用带无参构造器和 getter/setter 的普通 Java Bean；推荐 `@ExcelIgnoreUnannotated`
+配合 `@ExcelProperty` 明确列白名单。命名列可重排，所有映射列必须存在且名称唯一；
+显式 `index` 列还校验位置和标题。额外未映射列忽略，多级表头按最后一行标题匹配。
+表头不符、Sheet 不存在或文件损坏会中止，不会按空文件成功返回。
+
+组件先进行类型转换，再执行默认组字段校验，最后执行可选的业务行校验；
+只有全部通过的行才进入批次回调。回调接收的列表不可修改，最大长度为 `batch-size`，末批自动提交给回调。
+统一 `read/write` 的 `InputStream` / `OutputStream` 由调用方管理，组件不关闭它们；
+Spring MVC 管理示例中的响应输出流。直接使用 Fesod 时按其原生配置管理流，见进阶示例。
+组件 Bean 无请求状态，每次导入的监听器、缓冲和错误列表相互独立。
+默认监听器是组件内部实现，业务不需要创建或注册，也不作为可替换的单例 Bean 暴露。
+业务通过行校验器、Converter、批次回调和分页数据源扩展流程；需要自行处理原生读取事件时使用 `FesodSheet`。
+
+结果 `ExcelImportResult` 的字段含义：
+
+| 字段/方法 | 含义 |
+| --- | --- |
+| `totalRows` | 已扫描的非空数据行，含类型转换、字段校验和业务行校验失败的行；不含表头 |
+| `processedRows` | 批次回调正常返回的行数，表示业务已确认接收，不代表数据库已经提交 |
+| `rejectedRows` | 因行错误拒绝的行数，同一行有多个错误只计一行 |
+| `pendingRows()` | 已扫描但尚未确认处理或拒绝的行数；正常返回为 0，中止时可能包含未交付缓冲或失败批次，不代表数据库中未写入的行数 |
+| `errorCount` | 全部行错误条数，可能大于拒绝行数 |
+| `errors` / `errorsTruncated()` | 前 `max-errors` 条明细及是否已截断；截断后继续统计和处理 |
+
+每条 `ExcelError` 包含 `sheetNo/sheetName/rowNumber/columnNumber/field/kind/message`。
+Sheet 编号从 0 开始，行号和列号从 1 开始；实际行号包含表头及空行，便于使用者定位。
+无法定位字段对应列时 `columnNumber` 为 `null`。类型转换错误统一使用安全提示，不返回原始单元格值；
+字段约束和业务回调自行提供适合展示的消息。字段、转换、业务行错误分别标记为
+`VALIDATION`、`CONVERSION`、`BUSINESS`。
+
+**默认行错误策略为 `ExcelRowErrorPolicy.CONTINUE`。** 有行错误时跳过错误行、继续处理有效行并返回结果，
+业务不能仅以 HTTP 200 或方法正常返回表示整文件成功。每次导入可选择 `FAIL_FAST`，记录首个错误行后立即中止。
+解析/表头失败、资源超限、校验器或批次回调异常，以及 `FAIL_FAST` 遇到行错误，均抛出 `ExcelImportException`，
+通过 `reason()` 区分 `FORMAT/LIMIT/PROCESSING/ROW_ERROR`，通过 `result()` 获取中止时的统计快照。
+处理异常不会伪装成可跳过的行错误；失败批次可能已发生部分副作用，组件不自动重试、补偿或回滚。
+`processedRows` 只表示回调正常返回，外层事务仍可能随后提交失败或回滚；异常也不表示先前批次已撤销。
+应用负责将异常映射为自己的 HTTP 返回协议，不能直接向外序列化异常、cause 或堆栈。
+
+### 常用属性说明
+
+全部参数位于 `quick.start.boot.excel.*`，默认无需配置；除 `enabled` 控制 Bean 装配外，
+以下处理参数应用于统一 `read/write`（含自定义 Converter / WriteHandler），不注入业务自行创建的 Fesod 原生 Builder：
+
+| 属性 | 默认值 | 用途 |
+| --- | --- | --- |
+| `enabled` | `true` | 引入组件即装配无状态服务；设为 `false` 关闭默认装配 |
+| `batch-size` | `500` | 导入批次最大行数和导出每次请求的数据量 |
+| `max-file-size` | `20MB` | 本次导入输入流可消费的最大字节数，非解压后大小 |
+| `max-import-rows` | `100000` | 非空导入数据行数上限，含转换失败行；超过立即中止 |
+| `max-errors` | `1000` | 最多保留的错误明细条数，不改变错误总数统计 |
+| `max-export-rows` | `1000000` | 单次导出总数据行数上限，超过立即失败 |
+| `rows-per-sheet` | `1000000` | 每个 Sheet 的数据行数上限，范围 1～1000000，达到后自动续 Sheet |
+
+数值均须为正数，错误配置在启动时失败。组件保留 POI 默认的压缩文件保护，不修改进程级 POI 安全参数。
+流式处理仍可能使用临时磁盘；输入字节和行数限制不等于对解压体积、总内存、并发数或执行时长的完整约束，
+部署时由应用控制并发、请求超时和临时目录容量。Spring MVC 流式响应还需配置适当的异步执行器和超时。
+
+**导入规模与超限行为：**
+
+`100000` 行、`20MB` 是面向常规后台导入选择的工程保护默认值，尚未通过 10 万行或百万行专项压测，
+既不是 Fesod 的能力上限，也不能仅按行数推导资源消耗；列数、字符串长度、错误比例和业务查询/写入都会影响成本。
+当前默认设计范围同时受两项限制，较先达到者生效；批次和错误缓冲有界，不等于解析缓存、解压体积及临时磁盘有固定上限。
+
+恰好达到配置上限允许处理；需要消费第 `max-import-rows + 1` 条非空数据行或超过 `max-file-size` 的字节时，
+抛出 `ExcelImportException`，`reason()` 为 `LIMIT`，消息包含生效的配置限额及拆分文件提示。
+行数限制包含转换和校验失败的行，不含表头和空行；`CONTINUE` 也不会忽略超限。
+检查发生在读取过程中，行数超限前可能已有批次落库，不承诺在任何业务副作用前拒绝整个文件。
+`result()` 只反映已扫描部分；资源超限不是可跳过的行错误。
+若 HTTP multipart 限制先触发，请求可能在进入组件之前就被 Web 容器拒绝，不会抛出组件异常。
+
+业务可以调整上述属性，但提高数值不表示组件已验证或承诺更大规模。
+放宽前需以实际模型、回调和部署环境验证耗时、堆内存、GC、临时磁盘及并发；默认设计范围内也没有统一吞吐保证。
+几十万、百万行等超出当前定位的任务，优先拆分为多个可控导入，或由独立数据导入任务处理；
+本组件保持解析、校验、分批交付和限额职责，不增加并行解析、断点恢复、任务调度及全文件事务。
+导出的 `max-export-rows`、`rows-per-sheet` 是独立配置，不能用来推断导入能力。
+
+**执行线程与异步边界：**
+
+`read/write` 都在调用线程执行；导入逐行校验、批次回调串行执行，回调正常返回后才继续读取。
+组件没有异步入口、内部线程池或线程池配置；无状态服务可以被多个线程调用，但不会自动限制并发。
+业务有后台导入需求时，任务服务先保存上传文件并创建任务记录，再提交到 Spring 管理的有界执行器；
+执行器线程里同步调用 `excel.read(...)`。例如：
+
+```java
+@Async("excelImportExecutor")
+public CompletableFuture<ExcelImportResult> runImport(Path stagedFile) throws IOException {
+    try (var input = Files.newInputStream(stagedFile)) {
+        return CompletableFuture.completedFuture(
+            excel.read(input, UserRow.class, userService::saveBatch));
+    }
+}
+```
+
+`excelImportExecutor` 由应用配置为有界线程池并限制队列容量。任务服务负责落库任务状态、并发准入、结果查询、
+异常映射、文件保留和清理；组件只在该任务线程中同步解析。跨请求后台执行前先将上传文件保存到任务可访问的存储，
+任务内打开并关闭输入流，
+不能依赖请求结束后的 `MultipartFile` 临时资源或已关闭的流。
+批次回调应在实际处理完成后返回；不要只提交异步保存任务就返回，否则统计只代表提交成功，
+后续失败也无法由组件感知，且会破坏原有串行消费节奏。异步执行也不会提高限额或自动提供更大规模的处理保证。
+
+### 进阶场景
+
+**选择行错误策略：**
+
+```java
+import quick.start.boot.excel.ExcelImport;
+import quick.start.boot.excel.ExcelRowErrorPolicy;
+
+var specification = ExcelImport.of(UserRow.class)
+    .rowErrorPolicy(ExcelRowErrorPolicy.FAIL_FAST);
+try (var input = file.getInputStream()) {
+    ExcelImportResult result = excel.read(input, specification, userService::saveBatch);
+}
+```
+
+遇到行错误时，交由应用的异常处理器识别 `ExcelImportException.Reason.ROW_ERROR`，
+将异常的 `result()` 明细和部分统计映射为业务错误响应，不能按整文件处理成功返回。
+
+| 情况 | `CONTINUE`（默认） | `FAIL_FAST` |
+| --- | --- | --- |
+| 类型转换、字段约束、业务校验返回错误 | 记录错误、跳过该行并继续 | 记录首个错误行后抛出 `ROW_ERROR` |
+| 文件损坏、表头错误 | 中止，`FORMAT` | 中止，`FORMAT` |
+| 超出输入字节或导入行数限制 | 中止，`LIMIT` | 中止，`LIMIT` |
+| 校验器执行异常、批次回调异常 | 中止，`PROCESSING` | 中止，`PROCESSING` |
+
+`FAIL_FAST` 按错误行终止，不是发现第一条约束就停止检查：保留该行当前校验阶段返回的全部错误计数，
+明细仍受 `max-errors` 限制；字段约束失败后不执行该行的业务校验，类型转换失败后不执行行校验。
+中止后不继续扫描，也不将尚未凑满批次的缓冲交给回调；已完成批次仍计入 `processedRows`，
+未交付缓冲计入 `pendingRows()`。策略配置不可变，只影响当前导入，不修改其他调用的策略或组件限额。
+该策略不控制事务；“遇错中止”不等于“整文件无副作用”，也不等于“全部校验通过才入库”。
+
+**指定 Sheet、表头和业务行校验：**
+
+```java
+var specification = ExcelImport.of(UserRow.class).sheet(0).headRows(1).validate(row -> {
+    if (row.data().getAge() == null) {
+        return List.of(new ExcelViolation("age", "此业务要求填写年龄"));
+    }
+    return List.of();
+});
+try (var input = file.getInputStream()) {
+    ExcelImportResult result = excel.read(input, specification, userService::saveBatch);
+}
+```
+
+以上使用 `quick.start.boot.excel.ExcelImport` 和 `ExcelViolation`。业务行校验只对通过字段约束的行执行；
+预期的数据问题返回错误列表，外部查询或程序异常应抛出以中止导入。不要将数据库不可用返回为某一行“不合法”。
+事务应放在独立业务 Service 的代理方法上；组件不创建事务，也不默认开启异步线程。
+若要求整文件无错误后才入库，应先验证到业务暂存区，再确认提交；不要用当前逐批回调模式假装实现整文件原子性。
+
+**一次读取多个 Sheet：**
+
+```java
+import java.util.List;
+import quick.start.boot.excel.ExcelImport;
+import quick.start.boot.excel.ExcelSheetImport;
+
+var result = excel.read(input, List.of(
+    ExcelSheetImport.of(
+        ExcelImport.of(UserRow.class).sheet(0),
+        userService::saveBatch),
+    ExcelSheetImport.of(
+        ExcelImport.of(DepartmentRow.class).sheet(1).headRows(2).validate(departmentValidator),
+        departmentService::saveBatch)));
+```
+
+每项分别声明 Sheet 序号、行模型、表头行数、错误策略、转换器/校验器及批次回调；
+各 Sheet 在同一个 Fesod Reader 中处理，不重复打开和解析工作簿。Sheet 序号不可重复，
+结果的行数和错误统计聚合整个工作簿，错误明细保留 Sheet 序号和名称。
+`max-import-rows` 与 `max-errors` 按整个工作簿共享；任一 Sheet 超限都会中止整次读取。
+未配置的 Sheet 会跳过。多个 Sheet 之间的关联校验和跨 Sheet 事务仍由业务编排。
+
+**Spring 默认实现与业务扩展：**
+
+对外注入 `ExcelOperations` 接口，自动配置通过 `@ConditionalOnMissingBean(ExcelOperations.class)`
+提供内部的 `DefaultExcelOperations`。优先组合 `ExcelRowValidator`、原生 Converter / WriteHandler、
+批次 `Consumer<List<T>>` 和 `ExcelPageSource`；行校验器 Bean 需显式传给 `.validate(...)`，不会自动应用到所有导入。
+组件不为每个内部类创建接口，也不扫描和共享持有导入状态的监听器。
+
+确需整体替换时，在业务配置类中注册接口 Bean：
+
+```java
+@Bean
+ExcelOperations excelOperations() {
+    return new BusinessExcelOperations();
+}
+```
+
+`BusinessExcelOperations` 是业务自行实现的类，需实现接口的 `read(input, specification, batchHandler)`
+和 `write(output, specification, source)` 方法，其他便捷重载由接口提供。
+声明该 Bean 后默认实现自动退让，无需开启 Bean 覆盖或添加 `@Primary`。
+替换实现应遵守接口契约，负责自己的校验、统计、策略、限额和资源管理；自动配置不再额外叠加这些能力。
+多 Sheet 重载默认兼容单个 Sheet 配置；要支持一次读取多个 Sheet，自定义实现需覆盖 `read(input, sheets)`。
+默认实现提供完整的多 Sheet 读取及工作簿级共享限额。
+默认实现和内部监听器保持包内可见，不作为业务继承或替换监听器的扩展入口。
+
+**从数据库分批导出：**
+
+```java
+excel.write(output, UserRow.class, "用户", (pageNumber, pageSize) ->
+        userService.findExportPage(pageNumber, pageSize));
+```
+
+页码从 0 开始，每次必须返回不超过 `pageSize` 的列表；空列表表示结束，非空短页仍会继续请求，
+`null` 或超量列表立即失败。数据源可以在本次调用内维护游标，以避免深分页；查询一致性、排序和权限仍由业务保证。
+`write` 成功返回实际写入的数据行数，不表示客户端已收到文件；异常时输出流可能已包含部分内容。
+数据不足一页不要求补齐。小列表可以直接使用列表重载；
+空列表生成带表头的模板。多 Sheet 沿用相同模型，续 Sheet 名称追加序号并适配 Excel 的 31 字符限制。
+
+`ExcelDownload.headers("用户清单")` 生成 XLSX 类型、支持中文的 attachment 文件名和私有禁止缓存响应头，
+自动补 `.xlsx` 后缀；拒绝控制字符和路径分隔符。该辅助类需要应用提供 Spring Web，核心读写不需要。
+动态生成响应不声明文件长度或 Range；响应开始后失败只能中断，不能再追加 JSON 错误。
+需要“生成成功后才可下载”、断点下载或长期留存时，先生成到业务独占临时文件，成功后再发布到文件存储，
+由现有上传下载组件管理完成文件。生成、存储发布、业务记录绑定与鉴权由应用编排，不强制走分片上传。
+
+**自定义转换、样式与统一校验组合：**
+
+仅需自定义转换或导出样式时，继续使用统一流程。配置对象直接接收 Fesod 原生 SPI，
+不用重新实现组件监听器，也不开放可替换输入流、模型、监听器或文件类型的任意 Builder 回调：
+
+```java
+import quick.start.boot.excel.ExcelExport;
+import quick.start.boot.excel.ExcelImport;
+
+// departmentConverter 是业务实现的 Fesod Converter<?>。
+// 新配置不改变原配置，链式调用会保留已注册的 Converter。
+var imported = ExcelImport.of(UserRow.class)
+        .converter(departmentConverter)
+        .sheet(0)
+        .headRows(1)
+        .validate(userRowValidator);
+try (var input = file.getInputStream()) {
+    ExcelImportResult result = excel.read(input, imported, userService::saveBatch);
+}
+
+// styleHandler 是 Fesod WriteHandler，例如 SheetWriteHandler、单元格样式或列宽策略。
+var exported = ExcelExport.of(UserRow.class, "用户")
+        .converter(departmentConverter)
+        .writeHandler(styleHandler);
+excel.write(output, exported, (page, size) -> userService.findExportPage(page, size));
+// 同样支持列表和空模板：excel.write(output, exported, rows);
+```
+
+导入的 Converter 在字段和业务行校验之前运行。转换失败仍记录为 `CONVERSION`，
+转换成功的数据继续执行 Jakarta Validation 和 `ExcelRowValidator`；批次处理、错误明细上限、
+字节和行数限制仍生效。导出的 Converter 和 WriteHandler 应用于续建的每个 Sheet，
+分页、总行数限制、自动分 Sheet 和调用方管理输出流的约定仍生效。
+WriteHandler / 数据源异常不会当作成功吞掉，输出可能只有部分内容，业务应丢弃或中断响应。
+
+Converter 的 Java 类型、单元格类型和匹配优先级遵循 Fesod。DTO 上显式指定的字段 Converter 优先于
+按类型注册的转换器；读取时要实现 `supportJavaTypeKey` 和 `supportExcelTypeKey`，
+XLSX 常规写出按 Java 类型匹配（`supportExcelTypeKey()` 返回 `null`），有不同匹配键时使用独立转换器。
+仅在 Spring 注册 Converter Bean 不会自动影响所有导入导出，需要在本次配置显式注册或在 DTO 注解指定。
+转换器只负责转换；外部查询、业务校验、入库应放在对应业务扩展点。
+
+配置集合做不可变快照，但不会克隆 Converter、WriteHandler 和业务校验器实例。
+无状态实现可以复用；有状态处理器每次操作新建，避免并发请求共享状态。处理器能够访问原生工作簿，
+业务应按 Fesod 契约使用，不在处理器中额外写入绕过组件计数的数据或提前关闭组件管理的 Writer。
+
+**直接使用完整 Fesod 原生能力：**
+
+复杂模板填充、图片、动态表头，以及在一个工作簿中写入多个不同模型的 Sheet，直接使用随组件传递的 Fesod 类型。
+不继承静态工厂、不反射转发，也不复制原生方法和全部重载。
+Fesod 新增工厂方法或 Builder 能力时，升级依赖后即可按原生 API 调用，无需等待组件增加包装方法。
+升级产生的原生类型或方法不兼容仍需修改调用代码，不承诺跨版本兼容。
+
+| 使用路径 | 默认处理约定 | 适用需求 |
+| --- | --- | --- |
+| `excel.read/write`，配合 `ExcelImport` / `ExcelExport` | 组件校验、错误报告、分批处理和资源限制；调用方关闭流 | 常规表格、自定义转换和导出样式 |
+| `FesodSheet` / 原生 Builder、Reader、Writer | Fesod 原生配置、异常和流关闭行为 | 完整模板、图片、动态列及复杂多 Sheet |
+
+已有 XLSX 模板使用 Fesod 占位符，例如 `{title}` 为普通字段、`{.name}` 为列表字段。
+在前述 Controller 中 import `org.apache.fesod.sheet.FesodSheet` 后，以下方法可使用从业务模板仓
+读取的内容填充标题和列表：
+
+```java
+public byte[] fillReport(byte[] templateBytes) throws java.io.IOException {
+    try (var template = new java.io.ByteArrayInputStream(templateBytes);
+            var output = new java.io.ByteArrayOutputStream();
+            var writer = FesodSheet.write(output)
+                    .withTemplate(template).autoCloseStream(false).build()) {
+        var sheet = FesodSheet.writerSheet(0, "报表").build();
+        writer.fill(java.util.Map.of("title", "月度报表"), sheet);
+        writer.fill(List.of(java.util.Map.of("name", "张三"), java.util.Map.of("name", "李四")), sheet);
+        // finish 后 XLSX 才完整；close 是幂等的，try-with-resources 在异常时仍会释放 writer。
+        writer.finish();
+        return output.toByteArray();
+    }
+}
+```
+
+上例用小文件展示，较大输出应直接写入业务提供的输出流或独占临时文件。
+模板中的区域、样式和列表填充策略遵循 Fesod，可继续使用 `FillConfig` 等原生类型。
+模板内容与读取权限、版本选择由业务管理，组件不新增模板注册表。
+
+需要多模型多 Sheet 导出，或需要在读取时自行控制原生监听器时，由业务通过原生 Reader/Writer 编排。
+常规多模型多 Sheet 导入可使用前述 `ExcelOperations.read(input, sheets)`：
+
+```java
+try (var writer = FesodSheet.write(output).autoCloseStream(false).build()) {
+    writer.write(users, FesodSheet.writerSheet(0, "用户").head(UserRow.class).build());
+    writer.write(orders, FesodSheet.writerSheet(1, "订单").head(OrderRow.class).build());
+}
+// 读取多个 Sheet 时，分别注册业务原生监听器；各 Sheet 的模型和规则相互独立。
+try (var reader = FesodSheet.read(input).autoCloseStream(false).build()) {
+    reader.read(FesodSheet.readSheet(0).head(UserRow.class).registerReadListener(userListener).build(),
+            FesodSheet.readSheet(1).head(OrderRow.class).registerReadListener(orderListener).build());
+}
+```
+
+`FesodSheet` 的完整重载以及原生 `Converter`、`ReadListener`、`WriteHandler`、`FillConfig` 等均可直接使用。
+原生 Builder、Reader 和 Writer 的状态由本次业务调用独占。
+
+**原生路径不会自动执行 Jakarta Validation、`ExcelRowValidator`、结构模板校验、
+`ExcelImportResult` 错误统计、自动分 Sheet 或组件资源限制，也不将异常包装成 `ExcelImportException`。**
+原生 `doReadSync()` 可能将数据全量载入内存，分页、校验和资源控制由调用方配置。
+原生流关闭行为沿用 Fesod（默认自动关闭读写流），如上例显式设置 `autoCloseStream(false)` 后由业务管理流；
+Reader/Writer 使用 try-with-resources，或按 Fesod 规则完成并释放。直接引用原生类型意味着高级调用代码与
+框架选择的 Fesod 版本关联，升级时应验证使用到的高级功能；组件不宣称能无缝替换底层 Excel 引擎。
+
+底座使用 `org.apache.fesod:fesod-sheet:2.1.0-incubating`，由父 POM 管理版本；
+引入现有含 POI 的应用时，应检查实际依赖树并验证兼容性，避免混用不兼容的 POI 组件版本。
+
+### 扩展能力归属
+
+当前组件刻意保持“稳定内核 + 业务扩展点”的边界：
+
+| 需求 | 当前处理方式 | 是否进入基础组件 |
+| --- | --- | --- |
+| 字段约束、类型转换和表头校验 | `ExcelOperations` 自动处理 | 是 |
+| 业务行校验 | `ExcelRowValidator` 返回 `ExcelViolation` | 组件提供接口，规则由业务实现 |
+| 自定义枚举、金额、日期转换 | DTO 注解，或 `ExcelImport` / `ExcelExport` 注册原生 `Converter` | 与统一流程组合，不固化业务规则 |
+| 固定列模板 | DTO、`@ExcelProperty`、`headRows` 和 Sheet 配置 | 是，限于结构校验 |
+| 已有 `.xlsx` 模板填充 | 直接使用 `FesodSheet.write(...)` 的 `withTemplate` / `fill` | 传递原生依赖，不重建填充流程 |
+| 模板版本、模板下载和模板权限 | 业务模板服务 | 否 |
+| 导出列宽、冻结窗格和样式 | `ExcelExport.writeHandler(...)` 接收原生策略 | 与统一导出流程组合 |
+| 图片、动态列、复杂公式和模板布局 | 直接使用原生 API | 不限制原生 API，由业务配置 |
+| 常规多 Sheet 导入 | `ExcelOperations.read(input, sheets)` 按 Sheet 配置 DTO、校验和批次回调；共享工作簿级行数及错误明细上限 | 业务负责跨 Sheet 关联校验、事务和数据编排 |
+| 复杂多 Sheet 布局或原生事件处理 | 直接使用 Fesod Reader/Writer | 传递原生依赖，不限制原生 API，由业务配置 |
+| 异步任务、进度、取消和重试 | 业务任务服务或独立任务模块 | 否 |
+| 数据库事务、整文件回滚、去重和幂等 | 业务 Service | 否 |
+| 文件存储、留存和下载授权 | 业务编排现有上传下载组件 | 否 |
+
+其中“固定列模板”是指组件校验导入文件是否符合 DTO 的列结构，不代表组件拥有模板文件管理能力。
+例如业务可以通过模板版本选择不同 DTO：
+
+```java
+ExcelImport<?> specification = switch (templateVersion) {
+    case "v1" -> ExcelImport.of(UserImportV1Row.class);
+    case "v2" -> ExcelImport.of(UserImportV2Row.class).headRows(2);
+    default -> throw new IllegalArgumentException("Unsupported template version");
+};
+```
+
+业务优先使用统一流程的 Converter / WriteHandler 扩展，需要完整原生流程时直接使用 Fesod；
+只有多个业务仍重复出现相同的模板填充约定时，
+才考虑增加独立的 `ExcelTemplateOperations`，由同一组件体系提供按需能力。
+模板版本、字段语义、权限和业务数据仍由业务负责，不将模板管理、数据库事务和异步任务并入基础组件。
+
 ## 大文件分片上传
 
 ### 最小可运行示例

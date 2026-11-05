@@ -22,6 +22,7 @@
         <module>quick-start-boot-web</module>
         <module>quick-start-boot-upload</module>
         <module>quick-start-boot-upload-s3</module>
+        <module>quick-start-boot-excel</module>
         <module>quick-start-boot-ratelimit</module>
         <module>quick-start-boot-idempotent</module>
         <module>quick-start-boot-codegen-annotations</module>
@@ -61,6 +62,8 @@
         <quick-start-boot-web.version>${revision}</quick-start-boot-web.version>
         <quick-start-boot-upload.version>${revision}</quick-start-boot-upload.version>
         <quick-start-boot-upload-s3.version>${revision}</quick-start-boot-upload-s3.version>
+        <quick-start-boot-excel.version>${revision}</quick-start-boot-excel.version>
+        <fesod.version>2.1.0-incubating</fesod.version>
         <quick-start-boot-ratelimit.version>${revision}</quick-start-boot-ratelimit.version>
         <quick-start-boot-idempotent.version>${revision}</quick-start-boot-idempotent.version>
         <aws-sdk.version>2.31.78</aws-sdk.version>
@@ -123,6 +126,16 @@
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.apache.fesod</groupId>
+                <artifactId>fesod-sheet</artifactId>
+                <version>${fesod.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-excel</artifactId>
+                <version>${quick-start-boot-excel.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-ratelimit</artifactId>
