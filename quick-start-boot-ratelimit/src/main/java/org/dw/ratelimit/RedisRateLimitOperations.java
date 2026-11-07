@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.List;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
+import quick.start.boot.core.aop.MethodKeySupport;
 
 /** 单键 Lua 保证 Redis Cluster 下的原子固定窗口。拒绝不延长窗口。 */
 final class RedisRateLimitOperations implements RateLimitOperations {
@@ -33,7 +34,7 @@ final class RedisRateLimitOperations implements RateLimitOperations {
     @Override
     public RateLimitResult acquire(RateLimitRequest request) {
         List<?> result = redis.execute(ACQUIRE,
-                List.of(prefix + MethodRuleSupport.digest(request.resource(), request.key())),
+                List.of(prefix + MethodKeySupport.digest(request.resource(), request.key())),
                 Long.toString(request.limit()), Long.toString(request.window().toMillis()));
         if (result == null || result.size() != 3) {
             throw new IllegalStateException("Invalid Redis rate limit result");

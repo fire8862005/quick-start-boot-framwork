@@ -9,6 +9,7 @@ import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
+import quick.start.boot.core.aop.MethodKeySupport;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -77,7 +78,7 @@ class RateLimitTest {
         when(redis.execute(any(RedisScript.class), anyList(), any(Object[].class)))
             .thenThrow(new IllegalStateException("offline"));
         assertThatThrownBy(() -> operations.acquire(request)).hasMessage("offline");
-        assertThat(MethodRuleSupport.digest("ab", "c")).isNotEqualTo(MethodRuleSupport.digest("a", "bc"));
+        assertThat(MethodKeySupport.digest("ab", "c")).isNotEqualTo(MethodKeySupport.digest("a", "bc"));
         assertThatThrownBy(() -> new RateLimitRequest("orders", "", 0, Duration.ofSeconds(1)))
             .isInstanceOf(IllegalArgumentException.class);
     }

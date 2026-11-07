@@ -10,6 +10,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import quick.start.boot.core.aop.MethodKeySupport;
 import static org.assertj.core.api.Assertions.*;
 import static org.awaitility.Awaitility.await;
 
@@ -47,7 +48,7 @@ class RedisIdempotentIntegrationTest {
             var failureRequest = new IdempotentRequest("orders", "failed-owner", Duration.ofSeconds(30),
                     Duration.ofSeconds(30));
             assertThatThrownBy(() -> operations.execute(failureRequest, () -> {
-                assertThat(redis.expire(prefix + MethodRuleSupport.digest("orders", "failed-owner"), Duration.ZERO))
+                assertThat(redis.expire(prefix + MethodKeySupport.digest("orders", "failed-owner"), Duration.ZERO))
                     .isTrue();
                 operations.execute(failureRequest, () -> "new-owner");
                 throw new IllegalStateException("old-owner failed");
@@ -60,7 +61,7 @@ class RedisIdempotentIntegrationTest {
                 .isInstanceOf(DuplicateExecutionException.class);
             await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(
-                        () -> assertThat(redis.hasKey(prefix + MethodRuleSupport.digest("orders", "one"))).isFalse());
+                        () -> assertThat(redis.hasKey(prefix + MethodKeySupport.digest("orders", "one"))).isFalse());
             assertThat(operations.execute(request, () -> "retry")).isEqualTo("retry");
             var failed = new IdempotentRequest("orders", "failed", Duration.ofSeconds(5), Duration.ofSeconds(5));
             assertThatThrownBy(() -> operations.execute(failed, () -> {
@@ -88,7 +89,7 @@ class RedisIdempotentIntegrationTest {
             var newOwnerCompleted = new AtomicBoolean();
             assertThatThrownBy(() -> operations.execute(request, () -> {
                 // 显式使旧租约到期，避免新所有者也因极短租约丢失而掩盖断言来源。
-                assertThat(redis.expire(prefix + MethodRuleSupport.digest("orders", "one"), Duration.ZERO)).isTrue();
+                assertThat(redis.expire(prefix + MethodKeySupport.digest("orders", "one"), Duration.ZERO)).isTrue();
                 assertThat(operations.execute(request, () -> "new-owner")).isEqualTo("new-owner");
                 newOwnerCompleted.set(true);
                 return "old-owner";
