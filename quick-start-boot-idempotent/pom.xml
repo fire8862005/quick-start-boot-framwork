@@ -11,6 +11,15 @@
     <artifactId>quick-start-boot-idempotent</artifactId>
     <version>${quick-start-boot-idempotent.version}</version>
     <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-tx</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-ratelimit</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- 请求上下文示例测试显式声明 Web API，生产代码不依赖 Servlet。 -->
         <dependency>
             <groupId>org.springframework</groupId>

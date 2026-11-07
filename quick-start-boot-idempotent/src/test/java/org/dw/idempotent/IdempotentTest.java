@@ -114,6 +114,22 @@ class IdempotentTest {
         verify(redis, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void completionFailurePreservesLeaseAfterSuccessfulBusinessExecution() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+        var failure = new IllegalStateException("Redis completion unavailable");
+        when(redis.execute(any(RedisScript.class), anyList(), any(Object[].class))).thenThrow(failure);
+        var operations = new RedisIdempotentOperations(redis, "test:");
+        var calls = new AtomicInteger();
+        assertThatThrownBy(() -> operations.execute(request, calls::incrementAndGet)).isSameAs(failure);
+        assertThat(calls).hasValue(1);
+        verify(redis, never()).execute(any(RedisScript.class), anyList(), anyString());
+    }
+
     static class PassThrough implements IdempotentOperations {
 
         @Override
