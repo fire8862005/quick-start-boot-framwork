@@ -20,6 +20,14 @@ class ExcelDownloadTest {
     }
 
     @Test
+    void allowsExactly255CharactersIncludingTheExtension() {
+        String name = "a".repeat(250) + ".xlsx";
+        assertThat(ExcelDownload.headers(name).getContentDisposition().getFilename()).isEqualTo(name);
+        assertThatThrownBy(() -> ExcelDownload.headers("a" + name)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(ExcelDownload.headers("a".repeat(250)).getContentDisposition().getFilename()).isEqualTo(name);
+    }
+
+    @Test
     void rejectsHeaderInjectionAndPathFilenames() {
         for (String name : new String[] { "a\r\nb", "../a", "a\\b", " ", "a".repeat(256) }) {
             assertThatThrownBy(() -> ExcelDownload.headers(name)).isInstanceOf(IllegalArgumentException.class);

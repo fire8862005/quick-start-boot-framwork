@@ -23,9 +23,9 @@ public interface ExcelOperations {
 
     /**
      * 一次读取多个指定 Sheet；返回值为整个工作簿的聚合统计，各 Sheet 共用文件、行数和错误明细上限。 默认实现兼容一个
-     * Sheet；自定义实现须覆盖此方法才能支持多个 Sheet。
+     * Sheet；自定义实现须覆盖此方法才能支持多个 Sheet。默认组件按工作簿内的 Sheet 顺序处理，配置列表不决定执行顺序。
      */
-    default ExcelImportResult read(InputStream input, List<ExcelSheetImport<?>> sheets) {
+    default ExcelImportResult read(InputStream input, List<? extends ExcelSheetImport<?>> sheets) {
         List<ExcelSheetImport<?>> specifications = List.copyOf(sheets);
         if (specifications.isEmpty()) {
             throw new IllegalArgumentException("At least one sheet specification is required");

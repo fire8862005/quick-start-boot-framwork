@@ -3,14 +3,12 @@ package quick.start.boot.excel;
 import jakarta.validation.Validator;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.IOException;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.function.Consumer;
 import org.apache.fesod.sheet.ExcelReader;
 import org.apache.fesod.sheet.ExcelWriter;
@@ -38,7 +36,7 @@ final class DefaultExcelOperations implements ExcelOperations {
     }
 
     @Override
-    public ExcelImportResult read(InputStream input, List<ExcelSheetImport<?>> sheets) {
+    public ExcelImportResult read(InputStream input, List<? extends ExcelSheetImport<?>> sheets) {
         Objects.requireNonNull(input, "input");
         List<ExcelSheetImport<?>> specifications = List.copyOf(sheets);
         if (specifications.isEmpty()) {
@@ -56,7 +54,7 @@ final class DefaultExcelOperations implements ExcelOperations {
         for (ExcelSheetImport<?> sheet : specifications) {
             addReadSheet(sheet, tracker, listeners, readSheets);
         }
-        var bounded = new LimitedInput(input, limits.maxFileSize().toBytes());
+        var bounded = new ExcelInputStream(input, limits.maxFileSize().toBytes());
         var builder = FesodSheet.read(bounded).excelType(ExcelTypeEnum.XLSX).autoCloseStream(false);
         try (ExcelReader reader = builder.build()) {
             reader.read(readSheets);
@@ -66,9 +64,13 @@ final class DefaultExcelOperations implements ExcelOperations {
             if (tracker.failure() != null) {
                 throw tracker.failure();
             }
+            if (bounded.failure() != null) {
+                throw new ExcelImportException(ExcelImportException.Reason.PROCESSING, "Excel 输入流读取失败",
+                        tracker.result(), bounded.failure());
+            }
             throw new ExcelImportException(
-                    bounded.exceeded ? ExcelImportException.Reason.LIMIT : ExcelImportException.Reason.FORMAT,
-                    bounded.exceeded
+                    bounded.exceeded() ? ExcelImportException.Reason.LIMIT : ExcelImportException.Reason.FORMAT,
+                    bounded.exceeded()
                             ? "Excel 文件大小超过上限（max-file-size=" + limits.maxFileSize().toBytes() + " bytes），请拆分文件后重试"
                             : "无法读取 XLSX 文件",
                     tracker.result(), exception);
@@ -146,48 +148,6 @@ final class DefaultExcelOperations implements ExcelOperations {
         }
         while (!usedNames.add(title.toLowerCase(Locale.ROOT)));
         return FesodSheet.writerSheet(number, title).build();
-    }
-
-    /** 只限制本次消费字节，不取得调用方流的所有权；跳过也通过 read 计数。 */
-    private static final class LimitedInput extends InputStream {
-
-        private final InputStream input;
-
-        private final long maximum;
-
-        private long count;
-
-        private boolean exceeded;
-
-        private LimitedInput(InputStream input, long maximum) {
-            this.input = input;
-            this.maximum = maximum;
-        }
-
-        @Override
-        public int read() throws IOException {
-            byte[] value = new byte[1];
-            return read(value, 0, 1) == -1 ? -1 : value[0] & 0xff;
-        }
-
-        @Override
-        public int read(byte[] bytes, int offset, int length) throws IOException {
-            Objects.checkFromIndexSize(offset, length, bytes.length);
-            if (length == 0) {
-                return 0;
-            }
-            int allowed = (int) Math.min(length, maximum - count);
-            int read = input.read(bytes, offset, allowed == 0 ? 1 : allowed);
-            if (read > 0) {
-                if (count == maximum) {
-                    exceeded = true;
-                    throw new IOException("Excel input byte limit exceeded");
-                }
-                count += read;
-            }
-            return read;
-        }
-
     }
 
 }

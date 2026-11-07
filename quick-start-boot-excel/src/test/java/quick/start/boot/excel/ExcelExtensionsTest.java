@@ -10,6 +10,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.apache.fesod.sheet.FesodSheet;
 import org.apache.fesod.sheet.converters.Converter;
 import org.apache.fesod.sheet.converters.ReadConverterContext;
 import org.apache.fesod.sheet.converters.WriteConverterContext;
@@ -89,6 +90,28 @@ class ExcelExtensionsTest {
     }
 
     @Test
+    void importConvertersStayLocalToTheirSheet() {
+        var output = new ByteArrayOutputStream();
+        try (var writer = FesodSheet.write(output, UserRow.class).autoCloseStream(false).build()) {
+            writer.write(List.of(List.of("a", "20岁")), FesodSheet.writerSheet(0, "converted").build());
+            writer.write(List.of(List.of("b", "30岁")), FesodSheet.writerSheet(1, "plain").build());
+        }
+        List<UserRow> converted = new ArrayList<>();
+        var result = operations(10, 10).read(new ByteArrayInputStream(output.toByteArray()), List.of(
+                ExcelSheetImport.of(ExcelImport.of(UserRow.class).converter(new AgeReader()), converted::addAll),
+                ExcelSheetImport.of(ExcelImport.of(UserRow.class).sheet(1), rows -> {
+                    throw new AssertionError("Sheet converter leaked");
+                })));
+        assertThat(converted).extracting(UserRow::getAge).containsExactly(20);
+        assertThat(result.processedRows()).isOne();
+        assertThat(result.rejectedRows()).isOne();
+        assertThat(result.errors()).singleElement().satisfies(error -> {
+            assertThat(error.sheetNo()).isEqualTo(1);
+            assertThat(error.kind()).isEqualTo(ExcelError.Kind.CONVERSION);
+        });
+    }
+
+    @Test
     void importConverterDoesNotBypassRowAndFileLimitsOrBatchFailure() throws Exception {
         byte[] content = book(List.of(List.of("a", "20岁"), List.of("b", "30岁")));
         var specification = ExcelImport.of(UserRow.class).converter(new AgeReader());
@@ -156,7 +179,7 @@ class ExcelExtensionsTest {
         var specification = ExcelExport.of(UserRow.class, "用户").converter(new AgeWriter());
         var output = new TrackedOutput();
         var row = new UserRow("a", 20);
-        assertThatThrownBy(() -> operations(10, 2).write(output, specification, (page, size) -> List.of(row, row)))
+        assertThatThrownBy(() -> operations(10, 2).write(output, specification, List.of(row, row, row)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("row limit");
         assertThatThrownBy(

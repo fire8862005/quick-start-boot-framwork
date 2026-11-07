@@ -72,7 +72,7 @@ final class ExcelImportListener<T> implements ReadListener<T> {
     @Override
     public void invoke(T data, AnalysisContext context) {
         requireHeader();
-        countRow();
+        tracker.countRow();
         ExcelRow<T> row = row(data, context);
         if (!validate(row, context)) {
             stopOnRowError();
@@ -151,22 +151,10 @@ final class ExcelImportListener<T> implements ReadListener<T> {
         }
     }
 
-    ExcelImportResult result() {
-        return tracker.result();
-    }
-
-    ExcelImportException failure() {
-        return tracker.failure();
-    }
-
     private void stopOnRowError() {
         if (specification.rowErrorPolicy() == ExcelRowErrorPolicy.FAIL_FAST) {
             throw abort(ExcelImportException.Reason.ROW_ERROR, "Excel 遇到行错误，已按策略中止", null);
         }
-    }
-
-    private void countRow() {
-        tracker.countRow();
     }
 
     private void requireHeader() {
