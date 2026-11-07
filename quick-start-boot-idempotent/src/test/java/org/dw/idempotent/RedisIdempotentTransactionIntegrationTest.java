@@ -14,6 +14,7 @@ import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactor
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.transaction.support.TransactionTemplate;
+import quick.start.boot.core.aop.MethodKeySupport;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -55,13 +56,13 @@ class RedisIdempotentTransactionIntegrationTest {
         transaction.executeWithoutResult(status -> {
             assertThatCode(() -> operations.execute(request, () -> "ok")).doesNotThrowAnyException();
             assertDuplicate();
-            assertThat(redis.getExpire(prefix + MethodRuleSupport.digest(request.resource(), request.key()),
+            assertThat(redis.getExpire(prefix + MethodKeySupport.digest(request.resource(), request.key()),
                     TimeUnit.MILLISECONDS))
                 .isPositive()
                 .isLessThanOrEqualTo(5000L);
         });
         assertDuplicate();
-        assertThat(redis.getExpire(prefix + MethodRuleSupport.digest(request.resource(), request.key()),
+        assertThat(redis.getExpire(prefix + MethodKeySupport.digest(request.resource(), request.key()),
                 TimeUnit.MILLISECONDS))
             .isGreaterThan(20000L);
     }

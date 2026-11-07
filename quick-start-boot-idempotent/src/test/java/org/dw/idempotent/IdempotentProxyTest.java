@@ -3,9 +3,14 @@ package org.dw.idempotent;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.framework.autoproxy.AutoProxyUtils;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.support.BeanDefinitionBuilder;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.core.env.StandardEnvironment;
 import static org.assertj.core.api.Assertions.*;
 
 class IdempotentProxyTest {
@@ -111,6 +116,54 @@ class IdempotentProxyTest {
     }
 
     @Test
+    void lazyBeanProxyTypeIsValidatedFromBeanDefinitionMetadata() {
+        runner.withPropertyValues("spring.aop.proxy-target-class=false")
+            .withBean("unexposed", UnexposedImplementation.class, UnexposedImplementation::new,
+                    definition -> definition.setLazyInit(true))
+            .run(context -> {
+                assertThat(context).hasFailed();
+                assertThat(context.getStartupFailure()).hasMessageContaining("must be exposed");
+            });
+
+        runner.withPropertyValues("spring.aop.proxy-target-class=false")
+            .withBean("unexposed", UnexposedImplementation.class, UnexposedImplementation::new, definition -> {
+                definition.setLazyInit(true);
+                definition.setAttribute(AutoProxyUtils.PRESERVE_TARGET_CLASS_ATTRIBUTE, true);
+            })
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                context.getBean("unexposed", UnexposedImplementation.class).hidden();
+                assertThat(calls).hasValue(1);
+            });
+    }
+
+    @Test
+    void validatorDoesNotInitializeFactoryBeansToDiscoverTypes() {
+        LazyProductFactory.instances.set(0);
+        var beanFactory = new DefaultListableBeanFactory();
+        beanFactory.registerBeanDefinition("lazyProduct",
+                BeanDefinitionBuilder.genericBeanDefinition(LazyProductFactory.class)
+                    .setLazyInit(true)
+                    .getBeanDefinition());
+
+        new IdempotentAnnotationValidator(beanFactory, new StandardEnvironment()).afterSingletonsInstantiated();
+
+        assertThat(LazyProductFactory.instances).hasValue(0);
+    }
+
+    @Test
+    void lazyClassWithoutInterfacesUsesCglibProxy() {
+        runner.withPropertyValues("spring.aop.proxy-target-class=false")
+            .withBean("lazyClass", LazyClassService.class, LazyClassService::new,
+                    definition -> definition.setLazyInit(true))
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context.getBean(LazyClassService.class).call()).isEqualTo("ok");
+                assertThat(calls).hasValue(1);
+            });
+    }
+
+    @Test
     void genericInterfaceAnnotationsWorkWithBothProxyTypes() {
         for (boolean cglib : new boolean[] { false, true }) {
             runner.withPropertyValues("spring.aop.proxy-target-class=" + cglib)
@@ -199,6 +252,44 @@ class IdempotentProxyTest {
 
         @Idempotent(resource = "hidden", key = "'one'")
         public void hidden() {
+        }
+
+    }
+
+    @SuppressWarnings("rawtypes")
+    static class LazyProductFactory implements FactoryBean {
+
+        static final AtomicInteger instances = new AtomicInteger();
+
+        LazyProductFactory() {
+            instances.incrementAndGet();
+        }
+
+        @Override
+        public Object getObject() {
+            return new FactoryProduct();
+        }
+
+        @Override
+        public Class<?> getObjectType() {
+            return FactoryProduct.class;
+        }
+
+    }
+
+    static class FactoryProduct {
+
+        @Idempotent(resource = "factory", key = "'one'")
+        public void call() {
+        }
+
+    }
+
+    static class LazyClassService {
+
+        @Idempotent(resource = "lazy", key = "'one'")
+        public String call() {
+            return "ok";
         }
 
     }

@@ -2,6 +2,7 @@ package org.dw.idempotent;
 
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -111,6 +112,24 @@ class IdempotentTest {
         var operations = new RedisIdempotentOperations(redis, "test:");
         assertThatThrownBy(() -> operations.execute(request, CompletableFuture::new))
             .isInstanceOf(IllegalArgumentException.class);
+        verify(redis, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void futureAndPublisherActionsDoNotReleaseOrCompleteTheirLeases() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.setIfAbsent(anyString(), anyString(), any(Duration.class))).thenReturn(true);
+        var operations = new RedisIdempotentOperations(redis, "test:");
+        FutureTask<String> future = new FutureTask<>(() -> "async");
+        assertThatThrownBy(() -> operations.execute(request, () -> future))
+            .isInstanceOf(IllegalArgumentException.class);
+        org.reactivestreams.Publisher<String> publisher = mock(org.reactivestreams.Publisher.class);
+        assertThatThrownBy(() -> operations.execute(request, () -> publisher))
+            .isInstanceOf(IllegalArgumentException.class);
+        verify(redis, times(2)).opsForValue();
         verify(redis, never()).execute(any(RedisScript.class), anyList(), any(Object[].class));
     }
 

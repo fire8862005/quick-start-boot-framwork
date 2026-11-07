@@ -10,6 +10,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
+import quick.start.boot.core.aop.MethodKeySupport;
 
 final class RedisIdempotentOperations implements IdempotentOperations {
 
@@ -40,7 +41,7 @@ final class RedisIdempotentOperations implements IdempotentOperations {
                 !TransactionSynchronizationManager.isActualTransactionActive()
                         || TransactionSynchronizationManager.isSynchronizationActive(),
                 "Idempotent execution requires transaction synchronization for an active transaction");
-        String key = prefix + MethodRuleSupport.digest(request.resource(), request.key());
+        String key = prefix + MethodKeySupport.digest(request.resource(), request.key());
         String owner = UUID.randomUUID().toString();
         acquire(request, key, owner);
         T result;

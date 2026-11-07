@@ -1,10 +1,15 @@
 package org.dw.idempotent;
 
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import org.springframework.beans.factory.FactoryBean;
+import org.springframework.beans.factory.support.BeanDefinitionBuilder;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import quick.start.boot.core.aop.MethodKeySupport;
 import static org.assertj.core.api.Assertions.*;
 
 class IdempotentKeyResolverTest {
@@ -93,6 +98,32 @@ class IdempotentKeyResolverTest {
     }
 
     @Test
+    void spelKeysAcceptNumbersAndUuids() {
+        runner.withBean(ValueService.class).run(context -> {
+            assertThat(context).hasNotFailed();
+            context.getBean(ValueService.class).call(42);
+            assertThat(observed).hasValue("42");
+            UUID id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000");
+            context.getBean(ValueService.class).call(id);
+            assertThat(observed).hasValue(id.toString());
+        });
+    }
+
+    @Test
+    void resolverTypeValidationDoesNotInitializeLazyFactoryBeans() {
+        LazyResolverFactory.instances.set(0);
+        var beanFactory = new DefaultListableBeanFactory();
+        beanFactory.registerBeanDefinition("resolverFactory",
+                BeanDefinitionBuilder.genericBeanDefinition(LazyResolverFactory.class)
+                    .setLazyInit(true)
+                    .getBeanDefinition());
+
+        assertThatNoException().isThrownBy(() -> MethodKeySupport.validate("", CurrentKeyResolver.class,
+                IdempotentKeyResolver.class, beanFactory, true, "Idempotent requires key or keyResolver"));
+        assertThat(LazyResolverFactory.instances).hasValue(0);
+    }
+
+    @Test
     void lazyBusinessBeanIsValidatedWithoutInstantiation() {
         runner.withBean("lazy", MissingBeanService.class, () -> {
             throw new AssertionError("Must not instantiate lazy bean");
@@ -178,6 +209,34 @@ class IdempotentKeyResolverTest {
 
         @Idempotent(resource = "orders", key = "@identity.userId() + ':' + #p0")
         public void call(String requestId) {
+        }
+
+    }
+
+    static class ValueService {
+
+        @Idempotent(resource = "orders", key = "#p0")
+        public void call(Object value) {
+        }
+
+    }
+
+    static class LazyResolverFactory implements FactoryBean<CurrentKeyResolver> {
+
+        static final java.util.concurrent.atomic.AtomicInteger instances = new java.util.concurrent.atomic.AtomicInteger();
+
+        LazyResolverFactory() {
+            instances.incrementAndGet();
+        }
+
+        @Override
+        public CurrentKeyResolver getObject() {
+            return new CurrentKeyResolver();
+        }
+
+        @Override
+        public Class<?> getObjectType() {
+            return CurrentKeyResolver.class;
         }
 
     }
