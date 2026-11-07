@@ -2,6 +2,8 @@ package quick.start.boot.web;
 
 import jakarta.validation.Validation;
 import jakarta.validation.constraints.NotBlank;
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.http.HttpHeaders;
@@ -89,6 +91,28 @@ class WebExceptionBoundaryTest {
         var response = new GlobalWebExceptionHandler().handleUnexpectedException(first, request);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(response.getBody()).isEqualTo(ApiResponse.failure("5500", "服务器内部错误"));
+    }
+
+    @Test
+    void mapsHttpStatusesToSafeMessages() {
+        Map<HttpStatus, String> expectedMessages = Map.ofEntries(Map.entry(HttpStatus.BAD_REQUEST, "请求参数不正确"),
+                Map.entry(HttpStatus.UNAUTHORIZED, "请先完成身份认证"), Map.entry(HttpStatus.FORBIDDEN, "无权访问该资源"),
+                Map.entry(HttpStatus.NOT_FOUND, "请求的资源不存在"), Map.entry(HttpStatus.METHOD_NOT_ALLOWED, "不支持该请求方法"),
+                Map.entry(HttpStatus.NOT_ACCEPTABLE, "不支持该响应媒体类型"), Map.entry(HttpStatus.CONFLICT, "请求与当前资源状态冲突"),
+                Map.entry(HttpStatus.PAYLOAD_TOO_LARGE, "上传内容过大"),
+                Map.entry(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "不支持该请求媒体类型"),
+                Map.entry(HttpStatus.TOO_MANY_REQUESTS, "请求过于频繁"), Map.entry(HttpStatus.SERVICE_UNAVAILABLE, "服务暂时不可用"),
+                Map.entry(HttpStatus.I_AM_A_TEAPOT, "请求处理失败"), Map.entry(HttpStatus.INTERNAL_SERVER_ERROR, "服务器内部错误"));
+
+        expectedMessages.forEach((status, expectedMessage) -> {
+            var request = new ServletWebRequest(new MockHttpServletRequest(), new MockHttpServletResponse());
+            var response = new GlobalWebExceptionHandler()
+                .handleUnexpectedException(new ResponseStatusException(status, "must not leak"), request);
+
+            assertThat(response.getStatusCode()).isEqualTo(status);
+            assertThat(response.getBody())
+                .isEqualTo(ApiResponse.failure(Integer.toString(5000 + status.value()), expectedMessage));
+        });
     }
 
     @Test

@@ -23,6 +23,7 @@ import quick.start.boot.core.exception.BusinessException;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.StreamSupport;
 
@@ -38,6 +39,12 @@ public class GlobalWebExceptionHandler extends ResponseEntityExceptionHandler {
 
     // 5xxx 为 HTTP 框架错误号段，后三位沿用标准状态码，例如 400 -> 5400。
     private static final int HTTP_ERROR_CODE_BASE = 5000;
+
+    private static final Map<Integer, String> STATUS_MESSAGES = Map.ofEntries(Map.entry(400, "请求参数不正确"),
+            Map.entry(401, "请先完成身份认证"), Map.entry(403, "无权访问该资源"), Map.entry(404, "请求的资源不存在"),
+            Map.entry(405, "不支持该请求方法"), Map.entry(406, "不支持该响应媒体类型"), Map.entry(409, "请求与当前资源状态冲突"),
+            Map.entry(413, "上传内容过大"), Map.entry(415, "不支持该请求媒体类型"), Map.entry(429, "请求过于频繁"),
+            Map.entry(503, "服务暂时不可用"));
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Object> handleBusinessException(BusinessException exception, WebRequest request) {
@@ -74,7 +81,10 @@ public class GlobalWebExceptionHandler extends ResponseEntityExceptionHandler {
         Set<Throwable> visited = Collections.newSetFromMap(new IdentityHashMap<>());
         Throwable current = exception;
         // 沿用 Spring 从外到内解析声明状态的语义，identity 集合避免循环 cause 链阻塞请求。
-        while (current instanceof Exception && visited.add(current)) {
+        while (current instanceof Exception) {
+            if (!visited.add(current)) {
+                break;
+            }
             if (current instanceof ErrorResponse errorResponse) {
                 return handleExceptionInternal(exception, null, errorResponse.getHeaders(),
                         errorResponse.getStatusCode(), request);
@@ -102,20 +112,7 @@ public class GlobalWebExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     private static String statusMessage(HttpStatusCode status) {
-        return switch (status.value()) {
-            case 400 -> "请求参数不正确";
-            case 401 -> "请先完成身份认证";
-            case 403 -> "无权访问该资源";
-            case 404 -> "请求的资源不存在";
-            case 405 -> "不支持该请求方法";
-            case 406 -> "不支持该响应媒体类型";
-            case 409 -> "请求与当前资源状态冲突";
-            case 413 -> "上传内容过大";
-            case 415 -> "不支持该请求媒体类型";
-            case 429 -> "请求过于频繁";
-            case 503 -> "服务暂时不可用";
-            default -> status.is5xxServerError() ? "服务器内部错误" : "请求处理失败";
-        };
+        return STATUS_MESSAGES.getOrDefault(status.value(), status.is5xxServerError() ? "服务器内部错误" : "请求处理失败");
     }
 
 }
