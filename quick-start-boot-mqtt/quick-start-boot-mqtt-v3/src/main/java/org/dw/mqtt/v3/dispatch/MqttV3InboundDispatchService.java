@@ -3,6 +3,7 @@ package org.dw.mqtt.v3.dispatch;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.dw.mqtt.common.exception.MqttException;
 import org.dw.mqtt.common.exception.MqttExceptionCategory;
 import org.dw.mqtt.v3.api.MqttV3BusinessProtocolAdapter;
@@ -41,8 +42,8 @@ public class MqttV3InboundDispatchService {
             Object payload = decode(adapter, current);
             handlePayload(payload, current);
         }
-        catch (Throwable throwable) {
-            failureHandler.handle(envelope, throwable);
+        catch (Exception exception) {
+            failureHandler.handle(envelope, exception);
         }
     }
 
@@ -59,10 +60,9 @@ public class MqttV3InboundDispatchService {
         return current;
     }
 
-    @SuppressWarnings("unchecked")
-    private <T> Object decode(MqttV3BusinessProtocolAdapter<?> adapter, MqttV3InboundEnvelope envelope) {
+    private Object decode(MqttV3BusinessProtocolAdapter<?> adapter, MqttV3InboundEnvelope envelope) {
         try {
-            return ((MqttV3BusinessProtocolAdapter<T>) adapter).decode(envelope);
+            return Objects.requireNonNull(adapter.decode(envelope), "MQTT V3 协议解码结果不能为 null");
         }
         catch (RuntimeException runtimeException) {
             if (runtimeException instanceof MqttException) {
@@ -75,10 +75,13 @@ public class MqttV3InboundDispatchService {
 
     @SuppressWarnings("unchecked")
     private <T> void handlePayload(Object payload, MqttV3InboundEnvelope envelope) {
+        MqttV3ProtocolMessageHandler<T> handler = (MqttV3ProtocolMessageHandler<T>) handlerRegistry
+            .getRequired(payload.getClass());
         try {
-            MqttV3ProtocolMessageHandler<T> handler = (MqttV3ProtocolMessageHandler<T>) handlerRegistry
-                .getRequired(payload.getClass());
             handler.handle((T) payload, envelope);
+        }
+        catch (MqttException exception) {
+            throw exception;
         }
         catch (Exception exception) {
             throw new MqttException("MQTT_V3_BUSINESS_HANDLER_ERROR", MqttExceptionCategory.BUSINESS, false,

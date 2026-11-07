@@ -5,6 +5,7 @@ import java.util.List;
 import org.dw.mqtt.common.support.DefaultMqttExceptionTranslator;
 import org.dw.mqtt.common.support.MqttExceptionTranslator;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -95,8 +96,8 @@ public class MqttV5AutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public MqttV5RawClient mqttV5RawClient(MqttV5Properties properties,
-            MqttV5InboundDispatchService inboundDispatchService, MqttExceptionTranslator exceptionTranslator)
-            throws Exception {
+            MqttV5InboundDispatchService inboundDispatchService,
+            @Qualifier("mqttV5ExceptionTranslator") MqttExceptionTranslator exceptionTranslator) throws Exception {
         return new MqttV5PahoRawClient(properties, inboundDispatchService, exceptionTranslator);
     }
 

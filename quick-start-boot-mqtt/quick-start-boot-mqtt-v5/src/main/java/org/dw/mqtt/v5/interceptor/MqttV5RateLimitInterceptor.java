@@ -1,8 +1,7 @@
 package org.dw.mqtt.v5.interceptor;
 
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
+import org.dw.mqtt.common.support.MqttMessageRateLimiter;
 import org.dw.mqtt.common.exception.MqttException;
 import org.dw.mqtt.common.exception.MqttExceptionCategory;
 import org.dw.mqtt.v5.api.MqttV5InboundInterceptor;
@@ -16,9 +15,7 @@ public class MqttV5RateLimitInterceptor implements MqttV5InboundInterceptor {
 
     private final MqttV5Properties properties;
 
-    private final AtomicLong windowSecond = new AtomicLong(-1);
-
-    private final AtomicInteger counter = new AtomicInteger();
+    private final MqttMessageRateLimiter rateLimiter = new MqttMessageRateLimiter();
 
     public MqttV5RateLimitInterceptor(MqttV5Properties properties) {
         this.properties = properties;
@@ -32,16 +29,7 @@ public class MqttV5RateLimitInterceptor implements MqttV5InboundInterceptor {
     @Override
     public MqttV5InboundEnvelope intercept(MqttV5InboundEnvelope envelope) {
         int max = properties.getInbound().getMaxMessagesPerSecond();
-        if (max <= 0) {
-            return envelope;
-        }
-        long currentSecond = System.currentTimeMillis() / 1000;
-        long previous = windowSecond.get();
-        if (previous != currentSecond && windowSecond.compareAndSet(previous, currentSecond)) {
-            counter.set(0);
-        }
-        int current = counter.incrementAndGet();
-        if (current > max) {
+        if (!rateLimiter.tryAcquire(max)) {
             throw new MqttException("MQTT_V5_RATE_LIMITED", MqttExceptionCategory.PROTOCOL, true, "MQTT V5 入站消息超过限流阈值",
                     null, Map.of("topic", envelope.topic(), "maxMessagesPerSecond", max));
         }
