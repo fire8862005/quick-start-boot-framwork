@@ -10,6 +10,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileTime;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,6 +81,7 @@ class DefaultDownloadOperationsTest {
         headers.set(HttpHeaders.RANGE, range);
         var response = downloads.prepare(request, HttpMethod.GET, headers);
         assertThat(response.statusCode()).isEqualTo(416);
+        assertThat(response.headers().getContentLength()).isZero();
         assertThat(response.headers().getFirst(HttpHeaders.CONTENT_RANGE)).isEqualTo("bytes */10");
         assertThat(body(response)).isEmpty();
     }
@@ -119,12 +125,112 @@ class DefaultDownloadOperationsTest {
     }
 
     @Test
+    void ifRangeDateBecomesStrongAtExactlySixtySeconds() throws Exception {
+        var modified = request.file().metadata().lastModified();
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.RANGE, "bytes=1-1");
+        headers.set(HttpHeaders.IF_RANGE, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME
+            .format(modified.atZone(java.time.ZoneOffset.UTC)));
+        var storage = new LocalFileStorage(root.resolve("files"));
+        var exact = new DefaultDownloadOperations(storage,
+                java.time.Clock.fixed(modified.plusSeconds(60), java.time.ZoneOffset.UTC));
+        assertThat(exact.prepare(request, HttpMethod.GET, headers).statusCode()).isEqualTo(206);
+        var early = new DefaultDownloadOperations(storage,
+                java.time.Clock.fixed(modified.plusSeconds(60).minusMillis(1), java.time.ZoneOffset.UTC));
+        assertThat(early.prepare(request, HttpMethod.GET, headers).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void oneByteFileAcceptsAFullRangeAndRejectsAnEmptySuffix() throws Exception {
+        var path = Path.of(request.file().location());
+        Files.write(path, new byte[] { 65 });
+        var file = new LocalFileStorage(root.resolve("files"))
+            .find("a".repeat(64) + "/" + "b".repeat(64), 1, "a".repeat(64), "text/plain", "single")
+            .orElseThrow();
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.RANGE, "bytes=0-");
+        var response = downloads.prepare(new DownloadRequest(file), HttpMethod.GET, headers);
+        assertThat(response.statusCode()).isEqualTo(206);
+        assertThat(body(response)).isEqualTo("A");
+        headers.set(HttpHeaders.RANGE, "bytes=-0");
+        assertThat(downloads.prepare(new DownloadRequest(file), HttpMethod.GET, headers).statusCode()).isEqualTo(416);
+    }
+
+    @Test
     void multipleRangesAndUnknownUnitsReturnFullRepresentation() throws Exception {
         var headers = new HttpHeaders();
         headers.set(HttpHeaders.RANGE, "bytes=0-1,4-5");
         assertThat(body(downloads.prepare(request, HttpMethod.GET, headers))).isEqualTo("0123456789");
         headers.set(HttpHeaders.RANGE, "items=1-3");
         assertThat(downloads.prepare(request, HttpMethod.GET, headers).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void concurrentRangesAndDisconnectedClientDoNotShareTransferState() throws Exception {
+        var entered = new CountDownLatch(3);
+        var release = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(3);
+        try {
+            var futures = List
+                .<Callable<String>>of(() -> concurrentBody("bytes=0-3", false, entered, release),
+                        () -> concurrentBody("bytes=7-", false, entered, release),
+                        () -> concurrentBody("bytes=4-6", true, entered, release))
+                .stream()
+                .map(executor::submit)
+                .toList();
+            assertThat(entered.await(10, TimeUnit.SECONDS)).as("all bodies are actively streaming").isTrue();
+            release.countDown();
+            assertThat(futures.get(0).get(10, TimeUnit.SECONDS)).isEqualTo("0123");
+            assertThat(futures.get(1).get(10, TimeUnit.SECONDS)).isEqualTo("789");
+            assertThat(futures.get(2).get(10, TimeUnit.SECONDS)).isEqualTo("disconnected");
+            assertThat(body(downloads.prepare(request, HttpMethod.GET, new HttpHeaders()))).isEqualTo("0123456789");
+        }
+        finally {
+            release.countDown();
+            executor.shutdownNow();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    private String concurrentBody(String range, boolean disconnect, CountDownLatch entered, CountDownLatch release)
+            throws Exception {
+        var headers = new HttpHeaders();
+        headers.set(HttpHeaders.RANGE, range);
+        var response = downloads.prepare(request, HttpMethod.GET, headers);
+        assertThat(response.statusCode()).isEqualTo(206);
+        var bytes = new ByteArrayOutputStream();
+        var output = new java.io.OutputStream() {
+            @Override
+            public void write(int value) throws IOException {
+                throw new AssertionError("Expected block transfer");
+            }
+
+            @Override
+            public void write(byte[] buffer, int start, int length) throws IOException {
+                entered.countDown();
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) {
+                        throw new IOException("Concurrent transfer was not released");
+                    }
+                }
+                catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(exception);
+                }
+                if (disconnect) {
+                    throw new IOException("disconnected");
+                }
+                bytes.write(buffer, start, length);
+            }
+        };
+        if (disconnect) {
+            assertThatThrownBy(() -> response.writeTo(output)).isInstanceOf(IOException.class)
+                .hasMessage("disconnected");
+            return "disconnected";
+        }
+        response.writeTo(output);
+        assertThat(response.headers().getContentLength()).isEqualTo(bytes.size());
+        return bytes.toString(java.nio.charset.StandardCharsets.UTF_8);
     }
 
     @Test
@@ -193,6 +299,7 @@ class DefaultDownloadOperationsTest {
         headers.set(HttpHeaders.RANGE, "bytes=99-");
         var failed = downloads.prepare(request, HttpMethod.GET, headers);
         assertThat(failed.statusCode()).isEqualTo(412);
+        assertThat(failed.headers().getContentLength()).isZero();
         assertThat(body(failed)).isEmpty();
         assertThat(failed.headers().getFirst(HttpHeaders.CONTENT_RANGE)).isNull();
         headers.set(HttpHeaders.IF_MATCH, "\"other\"");

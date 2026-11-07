@@ -31,6 +31,19 @@ class DefaultUploadOperationsTest {
     private static final byte[] CONTENT = "你好abcdef".getBytes(StandardCharsets.UTF_8);
 
     @Test
+    void missingTaskOperationsDoNotCreateDirectoriesOrLocks() throws Exception {
+        var service = localOperations();
+        String missing = "f".repeat(64);
+        assertThatThrownBy(() -> service.status(SCOPE, missing)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, missing, 1, stream(CONTENT), null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.complete(SCOPE, missing)).isInstanceOf(IllegalArgumentException.class);
+        try (var files = Files.list(root)) {
+            assertThat(files).isEmpty();
+        }
+    }
+
+    @Test
     void resumesAfterRestartAndPublishesInOrderThenInstantUploads() throws Exception {
         var service = localOperations();
         var request = request(CONTENT, 5);
@@ -174,6 +187,8 @@ class DefaultUploadOperationsTest {
         var service = localOperations();
         var task = service.init(SCOPE, request(CONTENT, 4));
         upload(service, task.uploadId(), 1, CONTENT, 4);
+        assertThat(service.cleanExpired(SCOPE)).isZero();
+        assertThat(service.status(SCOPE, task.uploadId()).uploadedChunks()).containsExactly(1);
         InputStream broken = new InputStream() {
             @Override
             public int read() throws IOException {
@@ -250,6 +265,7 @@ class DefaultUploadOperationsTest {
         }
         assertThat(service.cleanExpired("other")).isZero();
         assertThat(service.cleanExpired(SCOPE)).isEqualTo(1);
+        assertThat(service.cleanExpired(SCOPE)).isZero();
         assertThatThrownBy(() -> service.status(SCOPE, task.uploadId())).isInstanceOf(IllegalArgumentException.class);
         var fresh = service.init(SCOPE, request(CONTENT, 6));
         assertThat(fresh.uploadedChunks()).isEmpty();
@@ -317,6 +333,67 @@ class DefaultUploadOperationsTest {
 
     private UploadOperations localOperations() throws IOException {
         return new DefaultUploadOperations(root, UploadOptions.defaults(), new LocalFileStorage(root));
+    }
+
+    @Test
+    void rejectsNullAndNonHashTaskIdsBeforeFileAccess() throws Exception {
+        var service = localOperations();
+        for (String id : new String[] { null, "invalid-id", "../../escape" }) {
+            assertThatThrownBy(() -> service.status(SCOPE, id)).isInstanceOf(IllegalArgumentException.class);
+        }
+        try (var paths = Files.list(root)) {
+            assertThat(paths).isEmpty();
+        }
+    }
+
+    @Test
+    void rejectsOversizedSlowInputBeforeWritingBeyondTheChunkLimit() throws Exception {
+        var service = new DefaultUploadOperations(root, new UploadOptions(20, 20, 2, 4, 255, Duration.ofHours(24)),
+                new LocalFileStorage(root));
+        var task = service.init(SCOPE, request(new byte[5], 5));
+        var input = new ByteArrayInputStream(new byte[7]);
+        assertThatThrownBy(() -> service.uploadChunk(SCOPE, task.uploadId(), 1, input, null))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Chunk exceeds expected size");
+        assertThat(input.available()).isOne();
+        assertThat(service.status(SCOPE, task.uploadId()).uploadedChunks()).isEmpty();
+    }
+
+    @Test
+    void acceptsExactUploadLimitsAndRejectsEachLimitIndependently() throws Exception {
+        var options = new UploadOptions(6, 3, 2, 2, 5, Duration.ofHours(1));
+        var service = new DefaultUploadOperations(root, options, new LocalFileStorage(root));
+        String hash = UploadHashes.sha256(stream(CONTENT));
+        var exact = service.init(SCOPE, new UploadRequest("a.txt", 6, hash, 3));
+        assertThat(exact.fileSize()).isEqualTo(6);
+        assertThat(exact.chunkSize()).isEqualTo(3);
+        assertThat(exact.totalChunks()).isEqualTo(2);
+        for (var invalid : List.of(new UploadRequest("aa.txt", 6, hash, 3), new UploadRequest("a.txt", 7, hash, 3),
+                new UploadRequest("a.txt", -1, hash, 3), new UploadRequest("a.txt", 6, hash, 4),
+                new UploadRequest("a.txt", 6, hash, 0), new UploadRequest("a.txt", 6, hash, 2))) {
+            assertThatThrownBy(() -> service.init(SCOPE, invalid)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(service.init("other", new UploadRequest("a.txt", 0, hash, 3)).totalChunks()).isZero();
+        assertThat(service.init("single", new UploadRequest("a.txt", 1, hash, 1)).chunkSize()).isOne();
+    }
+
+    @Test
+    void cleanupRetainsTheExactCutoffAndRemovesStrictlyOlderTasks() throws Exception {
+        var now = java.time.Instant.parse("2026-11-07T00:00:00Z");
+        var clock = java.time.Clock.fixed(now, java.time.ZoneOffset.UTC);
+        var service = new DefaultUploadOperations(root, UploadOptions.defaults(), new LocalFileStorage(root), clock);
+        service.init(SCOPE, request(CONTENT, 4));
+        Path metadata;
+        try (var paths = Files.walk(root)) {
+            metadata = paths.filter(path -> path.getFileName().toString().equals("task.properties"))
+                .findFirst()
+                .orElseThrow();
+        }
+        var cutoff = now.minus(Duration.ofHours(24));
+        Files.setLastModifiedTime(metadata, FileTime.from(cutoff));
+        assertThat(service.cleanExpired(SCOPE)).isZero();
+        Files.setLastModifiedTime(metadata, FileTime.from(cutoff.minusMillis(1)));
+        assertThat(service.cleanExpired(SCOPE)).isOne();
     }
 
     private static UploadRequest request(byte[] content, long chunkSize) throws IOException {

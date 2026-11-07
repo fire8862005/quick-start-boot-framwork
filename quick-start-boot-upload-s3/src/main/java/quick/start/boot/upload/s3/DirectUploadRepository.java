@@ -171,20 +171,8 @@ final class DirectUploadRepository {
                         Long.parseLong(p.getProperty(LAST_TOUCHED)),
                         S3ChecksumAlgorithm.valueOf(p.getProperty(CHECKSUM_ALGORITHM)),
                         UploadContentTypes.normalize(p.getProperty(CONTENT_TYPE)), p.getProperty(FILE_NAME),
-                        Boolean.parseBoolean(p.getProperty(COMPLETED))
-                                ? new FileMetadata(Long.parseLong(p.getProperty(FILE_SIZE)),
-                                        p.getProperty(CONTENT_TYPE), p.getProperty(ETAG),
-                                        p.getProperty(LAST_MODIFIED) == null ? null
-                                                : java.time.Instant.parse(p.getProperty(LAST_MODIFIED)),
-                                        p.getProperty(VERSION_ID))
-                                : null);
-                StoredFile.validateFileName(task.fileName());
-                if (task.remoteId() == null || task.bucket() == null || task.key() == null || task.size() <= 0
-                        || task.partSize() < S3UploadOptions.MIN_PART_SIZE
-                        || task.partSize() > S3UploadOptions.MAX_PART_SIZE
-                        || task.totalParts() > S3UploadProtocol.MAX_PARTS) {
-                    throw new IllegalArgumentException("Invalid direct task");
-                }
+                        completedMetadata(p));
+                validateTask(task);
                 return task;
             }
             catch (RuntimeException ex) {
@@ -242,6 +230,25 @@ final class DirectUploadRepository {
             Files.deleteIfExists(safe(dir.resolve(METADATA_TEMP_FILE)));
         }
 
+    }
+
+    private static FileMetadata completedMetadata(Properties p) {
+        if (!Boolean.parseBoolean(p.getProperty(COMPLETED))) {
+            return null;
+        }
+        return new FileMetadata(Long.parseLong(p.getProperty(FILE_SIZE)), p.getProperty(CONTENT_TYPE),
+                p.getProperty(ETAG),
+                p.getProperty(LAST_MODIFIED) == null ? null : java.time.Instant.parse(p.getProperty(LAST_MODIFIED)),
+                p.getProperty(VERSION_ID));
+    }
+
+    private static void validateTask(Task task) {
+        StoredFile.validateFileName(task.fileName());
+        if (task.remoteId() == null || task.bucket() == null || task.key() == null || task.size() <= 0
+                || task.partSize() < S3UploadOptions.MIN_PART_SIZE || task.partSize() > S3UploadOptions.MAX_PART_SIZE
+                || task.totalParts() > S3UploadProtocol.MAX_PARTS) {
+            throw new IllegalArgumentException("Invalid direct task");
+        }
     }
 
     record Task(String remoteId, String bucket, String key, long size, long partSize, long touched,

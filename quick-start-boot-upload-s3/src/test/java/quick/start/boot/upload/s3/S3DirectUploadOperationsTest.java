@@ -1,6 +1,7 @@
 package quick.start.boot.upload.s3;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -177,6 +178,95 @@ class S3DirectUploadOperationsTest {
     }
 
     @Test
+    void expandsPartSizeOnlyWhenNeededAndKeepsExactDivisionWithinTenThousandParts() throws Exception {
+        var options = new S3UploadOptions("bucket", "uploads", S3UploadOptions.MIN_PART_SIZE, null, null);
+        var uploads = new UploadProperties(true, "s3", root.toString(),
+                DataSize.ofBytes(S3UploadProtocol.MAX_OBJECT_SIZE), DataSize.ofMegabytes(8), 100000,
+                DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+        var ops = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class), new DirectUploadRepository(root),
+                options, uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        long exact = (S3UploadOptions.MIN_PART_SIZE + 1) * S3UploadProtocol.MAX_PARTS;
+        for (long size : new long[] { exact - 1, exact, exact + 1 }) {
+            var task = ops.init("tenant", new S3DirectUploadOperations.Request("large.bin", size));
+            long expected = (size + S3UploadProtocol.MAX_PARTS - 1) / S3UploadProtocol.MAX_PARTS;
+            assertThat(task.partSize()).isEqualTo(expected);
+            assertThat(task.totalParts()).isLessThanOrEqualTo(S3UploadProtocol.MAX_PARTS);
+        }
+    }
+
+    @Test
+    void acceptsExactly1024ObjectKeyBytesAndRejectsLongerKeysBeforeRemoteCreation() throws Exception {
+        var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+        for (int prefixLength : new int[] { 919, 920 }) {
+            var options = new S3UploadOptions("bucket", "p".repeat(prefixLength), S3UploadOptions.MIN_PART_SIZE, null,
+                    null);
+            var ops = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class),
+                    new DirectUploadRepository(root), options, uploads,
+                    new S3DirectUploadProperties(true, Duration.ofMinutes(15)), Clock.fixed(NOW, ZoneOffset.UTC));
+            if (prefixLength == 919) {
+                assertThat(ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 1)).totalParts())
+                    .isOne();
+                var creation = ArgumentCaptor.forClass(CreateMultipartUploadRequest.class);
+                verify(client).createMultipartUpload(creation.capture());
+                assertThat(creation.getValue().key().getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSize(1024);
+            }
+            else {
+                clearInvocations(client);
+                assertThatThrownBy(() -> ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 1)))
+                    .isInstanceOf(IllegalArgumentException.class);
+                verifyNoInteractions(client);
+            }
+        }
+    }
+
+    @Test
+    void rejectsMissingRemoteUploadIdAndInvalidRequestBeforeSavingTask() throws Exception {
+        var ops = operations();
+        assertThatThrownBy(() -> ops.init("tenant", null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ops.init("tenant", new S3DirectUploadOperations.Request("a".repeat(256), 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 0)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", -1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ops.init("tenant",
+                new S3DirectUploadOperations.Request("file.bin", DataSize.ofGigabytes(20).toBytes() + 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(client);
+        for (String remoteId : new String[] { null, " " }) {
+            when(client.createMultipartUpload(any(CreateMultipartUploadRequest.class)))
+                .thenReturn(CreateMultipartUploadResponse.builder().uploadId(remoteId).build());
+            assertThatThrownBy(() -> ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 1)))
+                .isInstanceOf(IOException.class)
+                .hasMessageContaining("multipart upload ID");
+        }
+        try (var paths = java.nio.file.Files.walk(root)) {
+            assertThat(paths.filter(path -> path.getFileName().toString().equals(TASK_METADATA_FILE))).isEmpty();
+        }
+    }
+
+    @Test
+    void acceptsExactConfiguredAndProtocolFileLimits() throws Exception {
+        var uploads = new UploadProperties(true, "s3", root.toString(),
+                DataSize.ofBytes(S3UploadProtocol.MAX_OBJECT_SIZE + 1), DataSize.ofMegabytes(8), 100000,
+                DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+        var ops = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class), new DirectUploadRepository(root),
+                S3UploadOptions.defaults("bucket"), uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+        assertThat(ops
+            .init("tenant", new S3DirectUploadOperations.Request("a".repeat(255), S3UploadProtocol.MAX_OBJECT_SIZE))
+            .fileSize()).isEqualTo(S3UploadProtocol.MAX_OBJECT_SIZE);
+        assertThatThrownBy(() -> ops.init("tenant",
+                new S3DirectUploadOperations.Request("file.bin", S3UploadProtocol.MAX_OBJECT_SIZE + 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(operations()
+            .init("tenant", new S3DirectUploadOperations.Request("file.bin", DataSize.ofGigabytes(20).toBytes()))
+            .fileSize()).isEqualTo(DataSize.ofGigabytes(20).toBytes());
+    }
+
+    @Test
     void persistsSessionAndRecoversAfterCompletionResponseIsLost() throws Exception {
         var ops = operations();
         var task = ops.init("tenant", new S3DirectUploadOperations.Request("large.bin", 10));
@@ -312,6 +402,35 @@ class S3DirectUploadOperationsTest {
     }
 
     @Test
+    void cleanupKeepsActiveTasksAndExpiresAtTheExactIdleDeadline() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        assertThat(ops.cleanExpired("tenant")).isZero();
+        verify(client, never()).abortMultipartUpload(any(AbortMultipartUploadRequest.class));
+        var later = operations(Clock.fixed(NOW.plus(Duration.ofHours(24)), ZoneOffset.UTC), mock(S3Presigner.class));
+        assertThat(later.cleanExpired("tenant")).isOne();
+        assertThat(later.cleanExpired("tenant")).isZero();
+        assertThatThrownBy(() -> later.status("tenant", task.uploadId())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void rejectsChangingOnlyTheBucketOrOnlyThePrefixBeforeNetworkAccess() throws Exception {
+        var task = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+        for (var options : List.of(new S3UploadOptions("other", "uploads", S3UploadOptions.MIN_PART_SIZE, null, null),
+                new S3UploadOptions("bucket", "other", S3UploadOptions.MIN_PART_SIZE, null, null))) {
+            var changed = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class),
+                    new DirectUploadRepository(root), options, uploads,
+                    new S3DirectUploadProperties(true, Duration.ofMinutes(15)), Clock.fixed(NOW, ZoneOffset.UTC));
+            clearInvocations(client);
+            assertThatThrownBy(() -> changed.status("tenant", task.uploadId())).isInstanceOf(IOException.class)
+                .hasMessageContaining("configuration changed");
+            verifyNoInteractions(client);
+        }
+    }
+
+    @Test
     void failsClosedOnIncompletePartsPaginationAndWrongCompletedObject() throws Exception {
         var ops = operations();
         var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
@@ -330,8 +449,189 @@ class S3DirectUploadOperationsTest {
         verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
     }
 
+    @Test
+    void pinsCompletedVersionAndPreservesItAfterRestart() throws Exception {
+        for (String version : List.of("v1", "null")) {
+            var ops = operations();
+            var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+            when(client.headObject(any(HeadObjectRequest.class))).thenThrow(missing());
+            when(client.listParts(any(ListPartsRequest.class)))
+                .thenReturn(ListPartsResponse.builder().parts(part(1, 10)).build());
+            var head = HeadObjectResponse.builder()
+                .eTag("\"tag\"")
+                .contentType(task.contentType())
+                .contentLength(10L)
+                .versionId(version)
+                .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
+                .build();
+            when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class))).thenAnswer(invocation -> {
+                when(client.headObject(any(HeadObjectRequest.class))).thenReturn(head);
+                return CompleteMultipartUploadResponse.builder().versionId(version).build();
+            });
+            String expectedVersion = "null".equals(version) ? null : version;
+            assertThat(ops.complete("tenant", task.uploadId()).versionId()).isEqualTo(expectedVersion);
+            clearInvocations(client);
+            assertThat(operations().complete("tenant", task.uploadId()).versionId()).isEqualTo(expectedVersion);
+            assertThat(operations().status("tenant", task.uploadId()).completedFile().versionId())
+                .isEqualTo(expectedVersion);
+            var request = ArgumentCaptor.forClass(HeadObjectRequest.class);
+            verify(client, times(2)).headObject(request.capture());
+            assertThat(request.getAllValues())
+                .allSatisfy(value -> assertThat(value.versionId()).isEqualTo("null".equals(version) ? null : version));
+            when(client.headObject(any(HeadObjectRequest.class)))
+                .thenReturn(head.toBuilder().versionId("other").build());
+            assertThatThrownBy(() -> operations().complete("tenant", task.uploadId())).isInstanceOf(IOException.class);
+        }
+    }
+
+    @Test
+    void rejectsTheWrongVersionReturnedImmediatelyAfterRemoteCompletion() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        when(client.listParts(any(ListPartsRequest.class)))
+            .thenReturn(ListPartsResponse.builder().parts(part(1, 10)).build());
+        when(client.completeMultipartUpload(any(CompleteMultipartUploadRequest.class))).thenAnswer(invocation -> {
+            when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+                .eTag("\"tag\"")
+                .contentType(task.contentType())
+                .contentLength(10L)
+                .versionId("v2")
+                .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
+                .build());
+            return CompleteMultipartUploadResponse.builder().versionId("v1").build();
+        });
+        assertThatThrownBy(() -> ops.complete("tenant", task.uploadId())).isInstanceOf(IOException.class)
+            .hasMessageContaining("identity mismatch");
+        assertThat(loadMetadata(task.uploadId()).getProperty("completed")).isNotEqualTo("true");
+    }
+
+    @Test
+    void rejectsMissingOrIncorrectCompletedObjectSizes() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        for (Long size : new Long[] { null, 9L, 11L }) {
+            when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+                .eTag("\"tag\"")
+                .contentType(task.contentType())
+                .contentLength(size)
+                .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, task.uploadId()))
+                .build());
+            assertThatThrownBy(() -> ops.complete("tenant", task.uploadId())).isInstanceOf(IOException.class)
+                .hasMessageContaining("identity mismatch");
+        }
+        verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
+    }
+
+    @Test
+    void rejectsPartMetadataWithEitherMissingNumberOrMissingSize() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        for (var part : List.of(part(1, 10).toBuilder().partNumber((Integer) null).build(),
+                part(1, 10).toBuilder().size((Long) null).build())) {
+            when(client.listParts(any(ListPartsRequest.class)))
+                .thenReturn(ListPartsResponse.builder().parts(part).build());
+            assertThatThrownBy(() -> ops.status("tenant", task.uploadId())).isInstanceOf(IOException.class)
+                .hasMessage("Invalid S3 direct part metadata");
+        }
+    }
+
+    @Test
+    void acceptsTheLastPartMarkerAndRejectsMissingOrOutOfBoundsMarkers() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        when(client.listParts(any(ListPartsRequest.class))).thenReturn(
+                ListPartsResponse.builder().isTruncated(true).nextPartNumberMarker(S3UploadProtocol.MAX_PARTS).build(),
+                ListPartsResponse.builder().isTruncated(false).build());
+        assertThat(ops.status("tenant", task.uploadId()).uploadedParts()).isEmpty();
+        for (Integer marker : new Integer[] { null, S3UploadProtocol.MAX_PARTS + 1, 0 }) {
+            when(client.listParts(any(ListPartsRequest.class)))
+                .thenReturn(ListPartsResponse.builder().isTruncated(true).nextPartNumberMarker(marker).build());
+            assertThatThrownBy(() -> ops.status("tenant", task.uploadId())).isInstanceOf(IOException.class);
+        }
+    }
+
+    @Test
+    void rejectsInvalidScopeAndTaskIdsWithoutRemoteRequests() throws Exception {
+        var ops = operations();
+        for (String value : new String[] { null, "", " " }) {
+            assertThatThrownBy(() -> ops.init(value, new S3DirectUploadOperations.Request("file.bin", 1)))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+        for (String id : new String[] { null, "invalid-id" }) {
+            assertThatThrownBy(() -> ops.status("tenant", id)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 1)).fileSize()).isOne();
+    }
+
+    @Test
+    void validatesDirectSignatureDurationAgainstProtocolAndTaskExpiryLimits() {
+        var maximum = Duration.ofDays(7);
+        assertThatThrownBy(() -> new S3DirectUploadProperties(true, null).validate(maximum))
+            .isInstanceOf(IllegalArgumentException.class);
+        for (var invalid : List.of(Duration.ZERO, Duration.ofNanos(-1), maximum.plusNanos(1), maximum.plusSeconds(1))) {
+            assertThatThrownBy(() -> new S3DirectUploadProperties(true, invalid).validate(maximum))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(
+                () -> new S3DirectUploadProperties(true, Duration.ofSeconds(2)).validate(Duration.ofSeconds(1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatCode(() -> new S3DirectUploadProperties(true, maximum).validate(maximum)).doesNotThrowAnyException();
+        assertThatCode(() -> new S3DirectUploadProperties(false, Duration.ofSeconds(1)).validate(Duration.ofSeconds(1)))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
+    void retainsTheTaskOnOther404AndServerAbortErrors() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        for (var failure : List.of(
+                S3Exception.builder()
+                    .statusCode(404)
+                    .awsErrorDetails(AwsErrorDetails.builder().errorCode("NoSuchBucket").build())
+                    .build(),
+                S3Exception.builder()
+                    .statusCode(500)
+                    .awsErrorDetails(AwsErrorDetails.builder().errorCode("NoSuchUpload").build())
+                    .build(),
+                S3Exception.builder().statusCode(404).build())) {
+            when(client.abortMultipartUpload(any(AbortMultipartUploadRequest.class))).thenThrow(failure);
+            assertThatThrownBy(() -> ops.abort("tenant", task.uploadId())).isInstanceOf(IOException.class);
+            assertThat(metadataPath(task.uploadId())).exists();
+        }
+    }
+
+    @Test
+    void rejectsEachMissingRequiredPersistedTaskField() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        var original = loadMetadata(task.uploadId());
+        for (String field : List.of("remoteId", "bucket", "key")) {
+            var metadata = new java.util.Properties();
+            metadata.putAll(original);
+            metadata.remove(field);
+            try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(task.uploadId()),
+                    java.nio.charset.StandardCharsets.UTF_8)) {
+                metadata.store(writer, null);
+            }
+            assertThatThrownBy(() -> ops.status("tenant", task.uploadId())).isInstanceOf(IOException.class)
+                .hasMessage("Invalid direct upload metadata");
+        }
+    }
+
     private static Part part(int number, long size) {
         return Part.builder().partNumber(number).size(size).eTag("etag-" + number).checksumSHA256(CHECKSUM).build();
+    }
+
+    @Test
+    void rejectsPartsWithMissingOrBlankEtagsBeforeCompletion() throws Exception {
+        var ops = operations();
+        var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        for (String tag : new String[] { null, " " }) {
+            when(client.listParts(any(ListPartsRequest.class)))
+                .thenReturn(ListPartsResponse.builder().parts(part(1, 10).toBuilder().eTag(tag).build()).build());
+            assertThatThrownBy(() -> ops.complete("tenant", task.uploadId())).isInstanceOf(IOException.class);
+        }
+        verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
     }
 
     @ParameterizedTest

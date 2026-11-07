@@ -4,6 +4,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Instant;
+import java.time.Clock;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -16,8 +17,15 @@ final class DefaultDownloadOperations implements DownloadOperations {
 
     private final FileStorage storage;
 
+    private final Clock clock;
+
     DefaultDownloadOperations(FileStorage storage) {
+        this(storage, Clock.systemUTC());
+    }
+
+    DefaultDownloadOperations(FileStorage storage, Clock clock) {
         this.storage = java.util.Objects.requireNonNull(storage, "storage");
+        this.clock = java.util.Objects.requireNonNull(clock, "clock");
     }
 
     @Override
@@ -53,22 +61,28 @@ final class DefaultDownloadOperations implements DownloadOperations {
             }
             return empty(condition, response);
         }
+        if (HttpMethod.HEAD.equals(method)) {
+            response.setContentLength(snapshot.fileSize());
+            return empty(200, response);
+        }
+        return prepareGet(request, headers, snapshot, response);
+    }
+
+    private DownloadResponse prepareGet(DownloadRequest request, HttpHeaders headers, FileMetadata snapshot,
+            HttpHeaders response) {
         long start = 0;
         long length = snapshot.fileSize();
         int status = 200;
         String range = headers.getFirst(HttpHeaders.RANGE);
-        if (HttpMethod.GET.equals(method) && range != null && range.startsWith("bytes=")
+        if (range != null && range.startsWith("bytes=")
                 && matchesIfRange(headers.getFirst(HttpHeaders.IF_RANGE), snapshot)) {
             try {
                 var ranges = HttpRange.parseRanges(range);
                 // 多区间请求可返回完整表示；标准单区间承担断点恢复及并行下载。
                 if (ranges.size() == 1) {
-                    if (length == 0) {
-                        throw new IllegalArgumentException("Empty byte range");
-                    }
                     start = ranges.get(0).getRangeStart(snapshot.fileSize());
                     long end = ranges.get(0).getRangeEnd(snapshot.fileSize());
-                    if (start >= snapshot.fileSize() || end < start) {
+                    if (end < start) {
                         throw new IllegalArgumentException("Unsatisfiable range");
                     }
                     length = end - start + 1;
@@ -83,9 +97,6 @@ final class DefaultDownloadOperations implements DownloadOperations {
             }
         }
         response.setContentLength(length);
-        if (HttpMethod.HEAD.equals(method)) {
-            return empty(status, response);
-        }
         long offset = start;
         long count = length;
         return new DownloadResponse(status, response, output -> write(request.file(), snapshot, offset, count, output));
@@ -108,6 +119,10 @@ final class DefaultDownloadOperations implements DownloadOperations {
         if (none != null) {
             return matchesTags(none, snapshot.eTag(), true) ? 304 : 200;
         }
+        return modifiedSince(headers, snapshot);
+    }
+
+    private int modifiedSince(HttpHeaders headers, FileMetadata snapshot) {
         Instant modifiedSince = date(headers.getFirst(HttpHeaders.IF_MODIFIED_SINCE));
         return modifiedSince != null && snapshot.lastModified() != null && !modifiedAfter(snapshot, modifiedSince) ? 304
                 : 200;
@@ -152,7 +167,7 @@ final class DefaultDownloadOperations implements DownloadOperations {
         }
         Instant date = date(value);
         return date != null && snapshot.lastModified() != null
-                && snapshot.lastModified().toEpochMilli() <= System.currentTimeMillis() - 60_000
+                && snapshot.lastModified().toEpochMilli() <= clock.millis() - 60_000
                 && date.getEpochSecond() == snapshot.lastModified().getEpochSecond();
     }
 

@@ -1,6 +1,7 @@
 package quick.start.boot.upload.s3;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 import java.nio.file.Path;
@@ -99,6 +100,51 @@ class S3UploadAutoConfigurationTest {
                 assertThat(context.getBean(S3UploadProperties.class).apiCallTimeout())
                     .isEqualTo(java.time.Duration.ofSeconds(30));
             });
+    }
+
+    @Test
+    void rejectsInvalidClientTimeoutsAndAllowsEqualPositiveTimeouts() {
+        for (var values : java.util.List.<String[]>of(
+                new String[] { "api-call-timeout=0s", "api-call-attempt-timeout=1s" },
+                new String[] { "api-call-timeout=-1s", "api-call-attempt-timeout=1s" },
+                new String[] { "api-call-timeout=5s", "api-call-attempt-timeout=0s" },
+                new String[] { "api-call-timeout=5s", "api-call-attempt-timeout=-1s" },
+                new String[] { "api-call-timeout=5s", "api-call-attempt-timeout=6s" })) {
+            configured()
+                .withPropertyValues("quick.start.boot.upload.s3." + values[0],
+                        "quick.start.boot.upload.s3." + values[1])
+                .run(context -> assertThat(context).hasFailed());
+        }
+        configured()
+            .withPropertyValues("quick.start.boot.upload.s3.api-call-timeout=5s",
+                    "quick.start.boot.upload.s3.api-call-attempt-timeout=5s")
+            .run(context -> assertThat(context).hasNotFailed());
+
+        for (var timeouts : java.util.List.<java.time.Duration[]>of(
+                new java.time.Duration[] { java.time.Duration.ZERO, java.time.Duration.ofSeconds(1) },
+                new java.time.Duration[] { java.time.Duration.ofSeconds(-1), java.time.Duration.ofSeconds(1) },
+                new java.time.Duration[] { java.time.Duration.ofSeconds(5), java.time.Duration.ZERO },
+                new java.time.Duration[] { java.time.Duration.ofSeconds(5), java.time.Duration.ofSeconds(-1) },
+                new java.time.Duration[] { java.time.Duration.ofSeconds(5), java.time.Duration.ofSeconds(6) })) {
+            var properties = new S3UploadProperties("bucket", "uploads",
+                    org.springframework.util.unit.DataSize.ofMegabytes(8), null, null, "us-east-1",
+                    java.net.URI.create("http://127.0.0.1:1"), true, timeouts[0], timeouts[1], null, null, null,
+                    S3ChecksumAlgorithm.SHA256);
+            assertThatThrownBy(() -> S3Clients.client(properties)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("S3 timeouts must be positive and attempt timeout must not exceed call timeout");
+        }
+    }
+
+    @Test
+    void reportsMissingOrBlankRegionBeforeBuildingTheSdkClient() {
+        for (String region : new String[] { null, "" }) {
+            var properties = new S3UploadProperties("bucket", "uploads",
+                    org.springframework.util.unit.DataSize.ofMegabytes(8), null, null, region, null, true,
+                    java.time.Duration.ofSeconds(5), java.time.Duration.ofSeconds(1), null, null, null,
+                    S3ChecksumAlgorithm.SHA256);
+            assertThatThrownBy(() -> S3Clients.client(properties)).isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("S3 region is required unless an S3Client bean is provided");
+        }
     }
 
     @Test

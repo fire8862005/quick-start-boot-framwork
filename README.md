@@ -1156,6 +1156,8 @@ public class AttachmentService {
 - `cleanExpired(scope)`：使用配置的闲置期限清理未完成任务，完成文件不删除；调用方自行安排定时执行。
 - `UploadHashes.sha256(input)`：独立的流式校验工具；所有接收 `InputStream` 的方法均由调用方关闭输入流。
 
+只有 `init` 创建任务目录和锁文件；对不存在任务调用 `status/uploadChunk/complete` 会拒绝请求，不产生任务文件。
+
 示例仅用小文件演示流程。实际大文件由客户端切片，服务端直接接收分片流，避免
 `MultipartFile.getBytes()` 和整文件 `Files.readAllBytes()`。空文件使用 0 个分片，直接调用 `complete`。
 `scope` 必须来自登录态/租户上下文，推荐租户和用户组合，禁止信任客户端任意指定的范围。

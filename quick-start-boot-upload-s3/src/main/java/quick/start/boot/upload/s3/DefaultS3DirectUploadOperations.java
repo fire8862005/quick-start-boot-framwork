@@ -58,16 +58,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
     @Override
     public Status init(String scope, Request request) throws IOException {
         String scopeKey = DirectUploadRepository.scopeKey(scope);
-        if (request != null) {
-            StoredFile.validateFileName(request.fileName());
-        }
-        if (request == null || request.fileName() == null || request.fileName().isBlank()
-                || request.fileName().length() > limits.maxFileNameLength()
-                || request.fileName().chars().anyMatch(Character::isISOControl) || request.fileSize() <= 0
-                || request.fileSize() > limits.maxFileSize().toBytes()
-                || request.fileSize() > S3UploadProtocol.MAX_OBJECT_SIZE) {
-            throw new IllegalArgumentException("Invalid direct upload request; empty files use server upload");
-        }
+        validateRequest(request);
         String id = UUID.randomUUID().toString().replace("-", "");
         // 和服务端模式隔离，直传对象不能命中完整文件 SHA-256 秒传。
         String key = (options.keyPrefix().isEmpty() ? "" : options.keyPrefix() + "/")
@@ -108,6 +99,18 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
             }
             return view(id, task, List.of(), null);
         });
+    }
+
+    private void validateRequest(Request request) {
+        if (request == null) {
+            throw new IllegalArgumentException("Direct upload request is required");
+        }
+        StoredFile.validateFileName(request.fileName());
+        if (request.fileName().length() > limits.maxFileNameLength() || request.fileSize() <= 0
+                || request.fileSize() > limits.maxFileSize().toBytes()
+                || request.fileSize() > S3UploadProtocol.MAX_OBJECT_SIZE) {
+            throw new IllegalArgumentException("Invalid direct upload request; empty files use server upload");
+        }
     }
 
     @Override
@@ -173,12 +176,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
             var completion = new ArrayList<CompletedPart>();
             for (int i = 0; i < uploaded.size(); i++) {
                 Part part = uploaded.get(i);
-                if (part.partNumber() != i + S3UploadProtocol.FIRST_PART_NUMBER
-                        || part.size() != task.partBytes(i + S3UploadProtocol.FIRST_PART_NUMBER) || part.eTag() == null
-                        || part.eTag().isBlank() || !task.checksumAlgorithm().valid(part.checksum())) {
-                    throw new IOException("S3 direct part size, order, ETag or " + task.checksumAlgorithm()
-                            + " checksum mismatch; backend must return the configured checksum in ListParts");
-                }
+                validatePart(task, part, i + S3UploadProtocol.FIRST_PART_NUMBER);
                 completion.add(task.checksumAlgorithm()
                     .apply(CompletedPart.builder().partNumber(part.partNumber()).eTag(part.eTag()), part.checksum())
                     .build());
@@ -196,6 +194,14 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
             session.save(task.finish(clock.millis(), result.metadata()));
             return result;
         });
+    }
+
+    private void validatePart(DirectUploadRepository.Task task, Part part, int number) throws IOException {
+        if (part.partNumber() != number || part.size() != task.partBytes(number) || part.eTag() == null
+                || part.eTag().isBlank() || !task.checksumAlgorithm().valid(part.checksum())) {
+            throw new IOException("S3 direct part size, order, ETag or " + task.checksumAlgorithm()
+                    + " checksum mismatch; backend must return the configured checksum in ListParts");
+        }
     }
 
     @Override
@@ -272,11 +278,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 .key(task.key())
                 .versionId("null".equals(versionId) ? null : versionId)
                 .build());
-            if (head.contentLength() == null || head.contentLength() != task.size()
-                    || !id.equals(head.metadata().get(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA))
-                    || (versionId != null && !"null".equals(versionId) && !versionId.equals(head.versionId()))) {
-                throw new IOException("Direct object size or upload identity mismatch");
-            }
+            validateCompleted(head, id, task, versionId);
             var snapshot = S3FileStorage.representation(head, task.contentType());
             if (task.completedMetadata() != null && !snapshot.equals(task.completedMetadata())) {
                 throw new IOException("Completed direct object representation changed");
@@ -285,8 +287,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                     task.fileName(), null, snapshot);
         }
         catch (S3Exception ex) {
-            if (ex.statusCode() == HttpStatus.NOT_FOUND.value() && !S3UploadProtocol.NO_SUCH_BUCKET
-                .equals(ex.awsErrorDetails() == null ? null : ex.awsErrorDetails().errorCode())) {
+            if (S3UploadProtocol.isMissingObject(ex)) {
                 if (task.completed()) {
                     throw new IOException("Completed direct object is missing", ex);
                 }
@@ -296,6 +297,15 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
         }
         catch (SdkException | URISyntaxException ex) {
             throw new IOException("Direct object lookup failed", ex);
+        }
+    }
+
+    private void validateCompleted(software.amazon.awssdk.services.s3.model.HeadObjectResponse head, String id,
+            DirectUploadRepository.Task task, String versionId) throws IOException {
+        if (head.contentLength() == null || head.contentLength() != task.size()
+                || !id.equals(head.metadata().get(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA))
+                || (versionId != null && !"null".equals(versionId) && !versionId.equals(head.versionId()))) {
+            throw new IOException("Direct object size or upload identity mismatch");
         }
     }
 
@@ -311,26 +321,34 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 .partNumberMarker(current)
                 .maxParts(S3UploadProtocol.LIST_PARTS_PAGE_SIZE)
                 .build()));
-            for (var part : response.parts()) {
-                if (part.partNumber() == null || part.size() == null) {
-                    throw new IOException("Invalid S3 direct part metadata");
-                }
-                parts.add(new Part(part.partNumber(), part.size(), part.eTag(), task.checksumAlgorithm().read(part),
-                        task.checksumAlgorithm()));
-            }
+            appendParts(parts, response.parts(), task.checksumAlgorithm());
             if (parts.size() > task.totalParts()) {
                 throw new IOException("Too many direct parts");
             }
             marker = Boolean.TRUE.equals(response.isTruncated()) ? response.nextPartNumberMarker() : null;
-            if (marker != null && (marker > S3UploadProtocol.MAX_PARTS || marker <= (current == null ? 0 : current))) {
-                throw new IOException("S3 direct part pagination did not advance");
-            }
-            if (Boolean.TRUE.equals(response.isTruncated()) && marker == null) {
-                throw new IOException("Missing S3 direct part pagination marker");
-            }
+            validateMarker(marker, current, Boolean.TRUE.equals(response.isTruncated()));
         }
         while (marker != null);
         return parts;
+    }
+
+    private void appendParts(List<Part> parts, List<software.amazon.awssdk.services.s3.model.Part> page,
+            S3ChecksumAlgorithm algorithm) throws IOException {
+        for (var part : page) {
+            if (part.partNumber() == null || part.size() == null) {
+                throw new IOException("Invalid S3 direct part metadata");
+            }
+            parts.add(new Part(part.partNumber(), part.size(), part.eTag(), algorithm.read(part), algorithm));
+        }
+    }
+
+    private void validateMarker(Integer marker, Integer current, boolean truncated) throws IOException {
+        if (marker != null && (marker > S3UploadProtocol.MAX_PARTS || marker <= (current == null ? 0 : current))) {
+            throw new IOException("S3 direct part pagination did not advance");
+        }
+        if (truncated && marker == null) {
+            throw new IOException("Missing S3 direct part pagination marker");
+        }
     }
 
     private void abortRemote(DirectUploadRepository.Task task) throws IOException {

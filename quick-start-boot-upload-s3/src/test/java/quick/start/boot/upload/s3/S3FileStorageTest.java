@@ -239,6 +239,33 @@ class S3FileStorageTest {
     }
 
     @Test
+    void rangeStreamRestoresItsRemainingBytesAfterReset() throws Exception {
+        var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
+        var snapshot = new quick.start.boot.upload.FileMetadata(10, "text/plain", "\"tag\"", null, null);
+        var file = new quick.start.boot.upload.StoredFile(java.net.URI.create("s3://bucket/uploads/" + KEY), "file.bin",
+                null, snapshot);
+        var remote = org.mockito.Mockito.spy(new software.amazon.awssdk.core.ResponseInputStream<>(
+                software.amazon.awssdk.services.s3.model.GetObjectResponse.builder()
+                    .contentLength(3L)
+                    .contentRange("bytes 4-6/10")
+                    .eTag("\"tag\"")
+                    .build(),
+                new ByteArrayInputStream(new byte[] { 52, 53, 54 })));
+        when(client.getObject(any(software.amazon.awssdk.services.s3.model.GetObjectRequest.class))).thenReturn(remote);
+        try (var input = storage.open(file, snapshot, 4, 3)) {
+            assertThat(input.markSupported()).isTrue();
+            assertThat(input.read()).isEqualTo(52);
+            input.mark(3);
+            assertThat(input.skip(2)).isEqualTo(2);
+            assertThat(input.read()).isEqualTo(-1);
+            input.reset();
+            assertThat(input.readAllBytes()).isEqualTo(new byte[] { 53, 54 });
+        }
+        verify(remote).close();
+        verify(remote, never()).abort();
+    }
+
+    @Test
     void refusesSameSizeReplacementAndTypeMutationAgainstCompletedRecord() throws Exception {
         var storage = new S3FileStorage(client, S3UploadOptions.defaults("bucket"));
         var head = HeadObjectResponse.builder()

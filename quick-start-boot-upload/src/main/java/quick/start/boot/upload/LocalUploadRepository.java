@@ -67,6 +67,14 @@ final class LocalUploadRepository {
     }
 
     <T> T locked(String scope, String id, Operation<T> operation) throws IOException {
+        return locked(scope, id, false, operation);
+    }
+
+    <T> T create(String scope, String id, Operation<T> operation) throws IOException {
+        return locked(scope, id, true, operation);
+    }
+
+    private <T> T locked(String scope, String id, boolean create, Operation<T> operation) throws IOException {
         if (id == null || !id.matches(UploadPaths.ID_PATTERN)) {
             throw new IllegalArgumentException("Invalid upload ID");
         }
@@ -75,10 +83,17 @@ final class LocalUploadRepository {
         ReentrantLock local = LOCKS[Math.floorMod(dir.hashCode(), LOCKS.length)];
         local.lock();
         try {
-            Files.createDirectories(dir);
             Session session = new Session(dir, scopeDir.getFileName() + "/" + id);
-            try (FileChannel channel = FileChannel.open(session.path(UploadPaths.LOCK), StandardOpenOption.CREATE,
-                    StandardOpenOption.WRITE); FileLock lock = channel.lock()) {
+            Path lockFile = session.path(UploadPaths.LOCK);
+            if (create) {
+                Files.createDirectories(dir);
+            }
+            else if (!Files.exists(lockFile)) {
+                throw new IllegalArgumentException("Upload not found in this scope");
+            }
+            var openOptions = create ? java.util.Set.of(StandardOpenOption.CREATE, StandardOpenOption.WRITE)
+                    : java.util.Set.of(StandardOpenOption.WRITE);
+            try (FileChannel channel = FileChannel.open(lockFile, openOptions); FileLock lock = channel.lock()) {
                 return operation.run(session);
             }
         }

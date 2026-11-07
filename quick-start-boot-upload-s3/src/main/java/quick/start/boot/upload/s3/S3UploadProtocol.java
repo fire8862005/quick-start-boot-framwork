@@ -45,4 +45,9 @@ final class S3UploadProtocol {
     private S3UploadProtocol() {
     }
 
+    static boolean isMissingObject(software.amazon.awssdk.services.s3.model.S3Exception exception) {
+        return exception.statusCode() == 404 && (exception.awsErrorDetails() == null
+                || !NO_SUCH_BUCKET.equals(exception.awsErrorDetails().errorCode()));
+    }
+
 }

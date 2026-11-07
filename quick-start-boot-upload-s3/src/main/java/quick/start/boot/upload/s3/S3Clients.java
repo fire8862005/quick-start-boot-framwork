@@ -17,12 +17,7 @@ final class S3Clients {
         if (properties.region() == null || properties.region().isBlank()) {
             throw new IllegalArgumentException("S3 region is required unless an S3Client bean is provided");
         }
-        if (properties.apiCallTimeout().isNegative() || properties.apiCallTimeout().isZero()
-                || properties.apiCallAttemptTimeout().isNegative() || properties.apiCallAttemptTimeout().isZero()
-                || properties.apiCallAttemptTimeout().compareTo(properties.apiCallTimeout()) > 0) {
-            throw new IllegalArgumentException(
-                    "S3 timeouts must be positive and attempt timeout must not exceed call timeout");
-        }
+        validateTimeouts(properties);
         var builder = S3Client.builder()
             .region(Region.of(properties.region()))
             .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(properties.pathStyle()).build())
@@ -38,6 +33,15 @@ final class S3Clients {
             builder.endpointOverride(properties.endpoint());
         }
         return builder.build();
+    }
+
+    private static void validateTimeouts(S3UploadProperties properties) {
+        if (properties.apiCallTimeout().isNegative() || properties.apiCallTimeout().isZero()
+                || properties.apiCallAttemptTimeout().isNegative() || properties.apiCallAttemptTimeout().isZero()
+                || properties.apiCallAttemptTimeout().compareTo(properties.apiCallTimeout()) > 0) {
+            throw new IllegalArgumentException(
+                    "S3 timeouts must be positive and attempt timeout must not exceed call timeout");
+        }
     }
 
     static S3Presigner presigner(S3Client client, S3UploadProperties properties) {

@@ -5,6 +5,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -20,12 +21,19 @@ final class DefaultUploadOperations implements UploadOperations {
 
     private final FileStorage storage;
 
+    private final Clock clock;
+
     /** root 专用于当前存储后端的任务暂存，切换后端时使用新的 root。 */
     DefaultUploadOperations(Path root, UploadOptions options, FileStorage storage) throws IOException {
+        this(root, options, storage, Clock.systemUTC());
+    }
+
+    DefaultUploadOperations(Path root, UploadOptions options, FileStorage storage, Clock clock) throws IOException {
         this.options = Objects.requireNonNull(options, "options");
         this.storage = Objects.requireNonNull(storage, "storage");
         this.repository = new LocalUploadRepository(root);
         this.integrity = new UploadIntegrity(options.bufferSize());
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     @Override
@@ -33,7 +41,7 @@ final class DefaultUploadOperations implements UploadOperations {
         UploadTask requested = validate(request);
         String id = UploadIntegrity
             .key(requested.fileHash() + ":" + requested.fileSize() + ":" + requested.contentType());
-        return repository.locked(scope, id, session -> {
+        return repository.create(scope, id, session -> {
             Optional<UploadTask> existing = session.find();
             UploadTask task = existing.orElse(requested);
             if (existing.isEmpty()) {
@@ -100,7 +108,7 @@ final class DefaultUploadOperations implements UploadOperations {
     @Override
     public int cleanExpired(String scope) throws IOException {
         Duration idleTime = options.idleTimeout();
-        long cutoff = System.currentTimeMillis() - idleTime.toMillis();
+        long cutoff = clock.millis() - idleTime.toMillis();
         int count = 0;
         for (String id : repository.taskIds(scope)) {
             boolean removed = repository.locked(scope, id, session -> {
@@ -121,8 +129,7 @@ final class DefaultUploadOperations implements UploadOperations {
     private UploadTask validate(UploadRequest request) {
         Objects.requireNonNull(request, "request");
         StoredFile.validateFileName(request.fileName());
-        if (request.fileName() == null || request.fileName().isBlank()
-                || request.fileName().length() > options.maxFileNameLength() || request.fileSize() < 0
+        if (request.fileName().length() > options.maxFileNameLength() || request.fileSize() < 0
                 || request.fileSize() > options.maxFileSize() || request.chunkSize() <= 0
                 || request.chunkSize() > options.maxChunkSize()) {
             throw new IllegalArgumentException("Invalid upload metadata or size limits");
