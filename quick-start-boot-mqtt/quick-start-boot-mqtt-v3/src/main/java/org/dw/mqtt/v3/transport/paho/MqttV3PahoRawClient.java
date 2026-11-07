@@ -3,10 +3,11 @@ package org.dw.mqtt.v3.transport.paho;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
+import java.util.concurrent.ConcurrentHashMap;
 import org.dw.mqtt.common.exception.MqttConfigurationException;
 import org.dw.mqtt.common.support.MqttExceptionTranslator;
 import org.dw.mqtt.common.support.MqttOperation;
+import org.dw.mqtt.common.support.MqttSslProperties;
 import org.dw.mqtt.v3.api.MqttV3RawClient;
 import org.dw.mqtt.v3.config.MqttV3Properties;
 import org.dw.mqtt.v3.dispatch.MqttV3InboundDispatchService;
@@ -15,7 +16,10 @@ import org.dw.mqtt.v3.model.MqttV3OutboundEnvelope;
 import org.dw.mqtt.v3.model.MqttV3PublishResult;
 import org.dw.mqtt.v3.model.MqttV3Subscription;
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken;
+import org.eclipse.paho.client.mqttv3.IMqttActionListener;
+import org.eclipse.paho.client.mqttv3.IMqttToken;
 import org.eclipse.paho.client.mqttv3.MqttAsyncClient;
+import org.eclipse.paho.client.mqttv3.MqttCallback;
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended;
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions;
 import org.eclipse.paho.client.mqttv3.MqttMessage;
@@ -47,9 +51,7 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
 
     private final Object outboundLifecycleMonitor = new Object();
 
-    private volatile boolean inboundConnected;
-
-    private volatile boolean outboundConnected;
+    private final Map<String, Integer> subscriptionsByTopic = new ConcurrentHashMap<>();
 
     public MqttV3PahoRawClient(MqttV3Properties properties, MqttV3InboundDispatchService inboundDispatchService,
             MqttExceptionTranslator exceptionTranslator) throws Exception {
@@ -79,8 +81,12 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
 
     @Override
     public synchronized void disconnect() {
-        disconnectQuietly(inboundClient, true);
-        disconnectQuietly(outboundClient, false);
+        try {
+            disconnectQuietly(inboundClient, true);
+        }
+        finally {
+            disconnectQuietly(outboundClient, false);
+        }
     }
 
     @Override
@@ -116,6 +122,7 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
             String[] topics = subscriptions.stream().map(MqttV3Subscription::topic).toArray(String[]::new);
             int[] qosArray = subscriptions.stream().mapToInt(MqttV3Subscription::qos).toArray();
             inboundClient.subscribe(topics, qosArray).waitForCompletion();
+            subscriptions.forEach(each -> subscriptionsByTopic.put(each.topic(), each.qos()));
         }
         catch (Exception exception) {
             throw exceptionTranslator.translate(exception, MqttOperation.SUBSCRIBE,
@@ -131,6 +138,7 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
         connectInboundIfNecessary();
         try {
             inboundClient.unsubscribe(topic).waitForCompletion();
+            subscriptionsByTopic.remove(topic);
         }
         catch (Exception exception) {
             throw exceptionTranslator.translate(exception, MqttOperation.UNSUBSCRIBE,
@@ -140,11 +148,12 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
 
     @Override
     public boolean isConnected() {
-        boolean inboundReady = !properties.getInbound().isEnabled()
-                || (inboundClient != null && inboundConnected && inboundClient.isConnected());
-        boolean outboundReady = !properties.getOutbound().isEnabled()
-                || (outboundClient != null && outboundConnected && outboundClient.isConnected());
-        return inboundReady && outboundReady;
+        return isReady(properties.getInbound().isEnabled(), inboundClient)
+                && isReady(properties.getOutbound().isEnabled(), outboundClient);
+    }
+
+    private boolean isReady(boolean enabled, MqttAsyncClient client) {
+        return !enabled || (client != null && client.isConnected());
     }
 
     private void connectInboundIfNecessary() {
@@ -154,7 +163,13 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
             }
             try {
                 inboundClient.connect(inboundOptions).waitForCompletion();
-                inboundConnected = true;
+                Map<String, Integer> subscriptions = Map.copyOf(subscriptionsByTopic);
+                if (!subscriptions.isEmpty()) {
+                    inboundClient
+                        .subscribe(subscriptions.keySet().toArray(String[]::new),
+                                subscriptions.values().stream().mapToInt(Integer::intValue).toArray())
+                        .waitForCompletion();
+                }
             }
             catch (Exception exception) {
                 throw exceptionTranslator.translate(exception, MqttOperation.CONNECT,
@@ -170,7 +185,6 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
             }
             try {
                 outboundClient.connect(outboundOptions).waitForCompletion();
-                outboundConnected = true;
             }
             catch (Exception exception) {
                 throw exceptionTranslator.translate(exception, MqttOperation.CONNECT,
@@ -183,12 +197,6 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
         Object monitor = inbound ? inboundLifecycleMonitor : outboundLifecycleMonitor;
         synchronized (monitor) {
             if (client == null || !client.isConnected()) {
-                if (inbound) {
-                    inboundConnected = false;
-                }
-                else {
-                    outboundConnected = false;
-                }
                 return;
             }
             try {
@@ -198,14 +206,31 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
                 throw exceptionTranslator.translate(exception, MqttOperation.DISCONNECT,
                         Map.of("clientId", client.getClientId(), "direction", inbound ? "inbound" : "outbound"));
             }
-            finally {
-                if (inbound) {
-                    inboundConnected = false;
-                }
-                else {
-                    outboundConnected = false;
-                }
-            }
+        }
+    }
+
+    private void restoreSubscriptions() {
+        Map<String, Integer> subscriptions = Map.copyOf(subscriptionsByTopic);
+        if (subscriptions.isEmpty()) {
+            return;
+        }
+        try {
+            // Paho 在回调线程处理 ACK，不能在此线程等待订阅完成。
+            inboundClient.subscribe(subscriptions.keySet().toArray(String[]::new),
+                    subscriptions.values().stream().mapToInt(Integer::intValue).toArray(), null,
+                    new IMqttActionListener() {
+                        @Override
+                        public void onSuccess(IMqttToken token) {
+                        }
+
+                        @Override
+                        public void onFailure(IMqttToken token, Throwable exception) {
+                            log.warn("MQTT 重连后恢复订阅失败: clientId={}", properties.getInbound().getClientId(), exception);
+                        }
+                    });
+        }
+        catch (Exception exception) {
+            log.warn("MQTT 重连后恢复订阅失败: clientId={}", properties.getInbound().getClientId(), exception);
         }
     }
 
@@ -216,7 +241,6 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
         inboundClient.setCallback(new MqttCallbackExtended() {
             @Override
             public void connectionLost(Throwable cause) {
-                inboundConnected = false;
                 log.warn("MQTT v3 入站连接断开: clientId={}", properties.getInbound().getClientId(), cause);
             }
 
@@ -232,7 +256,9 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
 
             @Override
             public void connectComplete(boolean reconnect, String serverURI) {
-                inboundConnected = true;
+                if (reconnect) {
+                    restoreSubscriptions();
+                }
             }
         });
     }
@@ -241,10 +267,9 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
         if (outboundClient == null) {
             return;
         }
-        outboundClient.setCallback(new MqttCallbackExtended() {
+        outboundClient.setCallback(new MqttCallback() {
             @Override
             public void connectionLost(Throwable cause) {
-                outboundConnected = false;
                 log.warn("MQTT v3 出站连接断开: clientId={}", properties.getOutbound().getClientId(), cause);
             }
 
@@ -256,10 +281,6 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
             public void deliveryComplete(IMqttDeliveryToken token) {
             }
 
-            @Override
-            public void connectComplete(boolean reconnect, String serverURI) {
-                outboundConnected = true;
-            }
         });
     }
 
@@ -290,17 +311,8 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
             options.setPassword(properties.getConnection().getPassword().toCharArray());
         }
         if (properties.getConnection().isSsl()) {
-            Properties sslProperties = new Properties();
-            if (properties.getConnection().getSslCertPath() != null
-                    && !properties.getConnection().getSslCertPath().isBlank()) {
-                sslProperties.setProperty("com.ibm.ssl.trustStore", properties.getConnection().getSslCertPath());
-            }
-            if (properties.getConnection().getSslCertPassword() != null
-                    && !properties.getConnection().getSslCertPassword().isBlank()) {
-                sslProperties.setProperty("com.ibm.ssl.trustStorePassword",
-                        properties.getConnection().getSslCertPassword());
-            }
-            options.setSSLProperties(sslProperties);
+            options.setSSLProperties(MqttSslProperties.create(properties.getConnection().getSslCertPath(),
+                    properties.getConnection().getSslCertPassword()));
         }
         return options;
     }

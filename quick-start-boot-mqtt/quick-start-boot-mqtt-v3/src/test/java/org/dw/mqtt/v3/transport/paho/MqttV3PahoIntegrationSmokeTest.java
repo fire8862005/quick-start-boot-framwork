@@ -1,6 +1,7 @@
 package org.dw.mqtt.v3.transport.paho;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -37,10 +38,31 @@ class MqttV3PahoIntegrationSmokeTest {
     private static final GenericContainer<?> MOSQUITTO = new GenericContainer<>(
             DockerImageName.parse("eclipse-mosquitto:2"))
         .withExposedPorts(1883)
+        .withCommand("sh", "-c", "while true; do mosquitto -c /mosquitto/config/mosquitto.conf; done")
         .withCopyFileToContainer(MountableFile.forClasspathResource("mosquitto/mosquitto.conf"),
                 "/mosquitto/config/mosquitto.conf")
         .waitingFor(Wait.forListeningPort())
         .withStartupTimeout(Duration.ofSeconds(30));
+
+    @Test
+    void shouldResumeInboundDeliveryAfterBrokerRestart() throws Exception {
+        CountDownLatch handled = new CountDownLatch(1);
+        MqttV3PahoRawClient rawClient = new MqttV3PahoRawClient(properties(),
+                dispatchService(handled, new AtomicReference<>(), new AtomicReference<>()),
+                new DefaultMqttExceptionTranslator());
+        try {
+            rawClient.subscribe(new MqttV3Subscription(TOPIC, 1));
+            assertThat(MOSQUITTO.execInContainer("sh", "-c", "kill -TERM $(pidof mosquitto)").getExitCode()).isZero();
+            await().atMost(Duration.ofSeconds(30)).ignoreExceptions().untilAsserted(() -> {
+                rawClient.publish(
+                        new MqttV3OutboundEnvelope(TOPIC, "reconnected".getBytes(StandardCharsets.UTF_8), 1, false));
+                assertThat(handled.getCount()).isZero();
+            });
+        }
+        finally {
+            rawClient.disconnect();
+        }
+    }
 
     @Test
     void shouldPublishToBrokerAndDispatchInboundMessage() throws Exception {
