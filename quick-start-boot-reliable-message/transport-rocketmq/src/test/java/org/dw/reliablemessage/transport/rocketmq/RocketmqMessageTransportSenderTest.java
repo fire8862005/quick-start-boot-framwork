@@ -34,6 +34,32 @@ import org.mockito.ArgumentCaptor;
  */
 class RocketmqMessageTransportSenderTest {
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = SendStatus.class, names = "SEND_OK",
+            mode = org.junit.jupiter.params.provider.EnumSource.Mode.EXCLUDE)
+    void shouldRejectBrokerResultWithoutSuccessfulDurability(SendStatus status) throws Exception {
+        RocketMQTemplate template = mock(RocketMQTemplate.class);
+        DefaultMQProducer producer = mock(DefaultMQProducer.class);
+        when(template.getProducer()).thenReturn(producer);
+        ReliableMessageDigestGenerator generator = mock(ReliableMessageDigestGenerator.class);
+        when(generator.serialize(any())).thenReturn("{}");
+        doAnswer(invocation -> {
+            invocation.<SendCallback>getArgument(1)
+                .onSuccess(
+                        new SendResult(status, "msg-1", "offset-1", new MessageQueue("demo-topic", "broker-a", 0), 1L));
+            return null;
+        }).when(producer).send(any(Message.class), any(SendCallback.class));
+        RocketmqMessageTransportSender sender = new RocketmqMessageTransportSender(template, generator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
+
+        CompletableFuture<TransportSendResult> result = sender
+            .send(ReliableMessage.of("rocketmq://destination?topic=demo-topic", "TYPE", "DEFAULT", "key", "body"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(result::join)
+            .hasCauseInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(status.name());
+    }
+
     @Test
     void shouldSendViaDefaultProducerAndMapSendResult() throws Exception {
         RocketMQTemplate template = mock(RocketMQTemplate.class);

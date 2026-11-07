@@ -41,6 +41,16 @@
 | [benchmark/README.md](./benchmark/README.md) | 想做吞吐、时延、积压评估的人 | benchmark 运行方式、场景矩阵、报告解读 |
 | [docker/observability-stack/README.md](../docker/observability-stack/README.md) | 想本地拉起完整可视化栈的人 | Grafana、Prometheus、Tempo、Loki、Alloy、OTel Collector |
 
+### 本地构建与测试
+
+可靠消息的 `core` 使用仓库 codegen 注解处理器生成 mapper。执行组件测试时，从仓库根目录把注解、处理器和可靠消息聚合模块一并放入 Maven reactor：
+
+```bash
+mvn -pl quick-start-boot-codegen-annotations,quick-start-boot-codegen-processor,quick-start-boot-reliable-message -am test
+```
+
+不要单独以 `quick-start-boot-reliable-message/pom.xml` 作为 reactor 根目录；这样不会包含仓库根目录的 codegen 模块，`core` 编译会缺少 `ReliableMessageMapper`。
+
 ## 2. 当前能力总览
 
 ### 2.1 业务能直接用什么
@@ -1088,6 +1098,9 @@ quick:
 - RabbitMQ queue：`demo.order-paid.queue`
 - RabbitMQ bindingKey：`order.*`
 - 当前应用实例会按 `concurrency=2` 创建 RabbitMQ 消费线程
+
+RabbitMQ 生产端必须在 `spring.rabbitmq` 下启用 `publisher-confirm-type: correlated`、`publisher-returns: true` 和
+`template.mandatory: true`。发送器会等待 broker confirm；NACK 或未路由消息按发送失败进入补偿。
 
 当前实现为了复用统一消息模型，会把 RabbitMQ destination 编码到框架内部的 synthetic topic 字符串里；  
 消费侧则把 `queue` 映射到统一 `group` 语义，用来复用监听器注册表和消费状态主键模型。

@@ -1,6 +1,7 @@
 package org.dw.reliablemessage.core.compensation;
 
 import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,11 +61,23 @@ public class ReliableMessageCompensationService {
 
     private final ReliableMessageTraceContextBridge traceContextBridge;
 
+    private final Clock clock;
+
     public ReliableMessageCompensationService(ProducerLogStore producerLogStore, DistributedExecutionLock executionLock,
             ReliableMessageDispatcher dispatcher, ReliableMessageRecordFactory recordFactory, String lockName,
             Duration readyResendDelay, Duration deadAfter, int maxRetryTimes, int batchSize, Duration waitTimeout,
             Duration leaseTimeout, ReliableMessageObservationCollector observationCollector,
             ReliableMessageTraceContextBridge traceContextBridge) {
+        this(producerLogStore, executionLock, dispatcher, recordFactory, lockName, readyResendDelay, deadAfter,
+                maxRetryTimes, batchSize, waitTimeout, leaseTimeout, observationCollector, traceContextBridge,
+                Clock.systemUTC());
+    }
+
+    ReliableMessageCompensationService(ProducerLogStore producerLogStore, DistributedExecutionLock executionLock,
+            ReliableMessageDispatcher dispatcher, ReliableMessageRecordFactory recordFactory, String lockName,
+            Duration readyResendDelay, Duration deadAfter, int maxRetryTimes, int batchSize, Duration waitTimeout,
+            Duration leaseTimeout, ReliableMessageObservationCollector observationCollector,
+            ReliableMessageTraceContextBridge traceContextBridge, Clock clock) {
         this.producerLogStore = producerLogStore;
         this.executionLock = executionLock;
         this.dispatcher = dispatcher;
@@ -80,6 +93,7 @@ public class ReliableMessageCompensationService {
                 : observationCollector;
         this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
                 : traceContextBridge;
+        this.clock = clock == null ? Clock.systemUTC() : clock;
     }
 
     public void scanAndCompensate() {
@@ -118,6 +132,9 @@ public class ReliableMessageCompensationService {
     }
 
     private void handle(ProcessingMessageRecord record) {
+        if (recoverTerminalRecord(record)) {
+            return;
+        }
         // 首发或重发刚进入发送态时，不能让补偿线程提前接管；超过宽限窗口则按异常中断恢复。
         if (shouldSkipDispatchingRecord(record)) {
             return;
@@ -129,6 +146,27 @@ public class ReliableMessageCompensationService {
         if (!shouldRetry(record)) {
             return;
         }
+        retry(record);
+    }
+
+    private boolean recoverTerminalRecord(ProcessingMessageRecord record) {
+        if (!ProcessingMessageRecord.STATE_TERMINAL.equals(record.state())) {
+            return false;
+        }
+        if (record.status() == ReliableMessageStatus.NORMAL) {
+            producerLogStore.saveArchivedRecord(recordFactory.buildArchivedRecord(record));
+        }
+        else if (record.status() == ReliableMessageStatus.DEAD) {
+            producerLogStore.saveDeadRecord(recordFactory.buildDeadRecord(record));
+        }
+        else {
+            return false;
+        }
+        producerLogStore.deleteProcessingRecord(record.id());
+        return true;
+    }
+
+    private void retry(ProcessingMessageRecord record) {
         ProcessingMessageRecord retryRecord = record
             .withRetryStatus(record.retryTimes() == null ? 1 : record.retryTimes() + 1);
         if (!producerLogStore.tryUpdateProcessingRecord(record, retryRecord)) {
@@ -176,21 +214,22 @@ public class ReliableMessageCompensationService {
         if (!record.isDispatching()) {
             return false;
         }
-        return Duration.between(record.updatedAt(), Instant.now()).compareTo(resolveReadyResendDelay(record)) < 0;
+        return Duration.between(record.updatedAt(), clock.instant()).compareTo(resolveReadyResendDelay(record)) <= 0;
     }
 
     private boolean shouldRetry(ProcessingMessageRecord record) {
-        if (record.status() == ReliableMessageStatus.FAIL) {
+        if (record.status() == ReliableMessageStatus.FAIL || record.status() == ReliableMessageStatus.COMPENSATE) {
             return true;
         }
         if (record.status() == ReliableMessageStatus.READY) {
-            return Duration.between(record.createdAt(), Instant.now()).compareTo(resolveReadyResendDelay(record)) >= 0;
+            return Duration.between(record.createdAt(), clock.instant())
+                .compareTo(resolveReadyResendDelay(record)) >= 0;
         }
         return false;
     }
 
     private boolean shouldMarkDead(ProcessingMessageRecord record) {
-        Duration age = Duration.between(record.createdAt(), Instant.now());
+        Duration age = Duration.between(record.createdAt(), clock.instant());
         if (record.status() == ReliableMessageStatus.READY) {
             return age.compareTo(resolveDeadAfter(record)) >= 0;
         }

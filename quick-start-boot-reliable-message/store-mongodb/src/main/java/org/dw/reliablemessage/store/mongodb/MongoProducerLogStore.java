@@ -119,7 +119,8 @@ public class MongoProducerLogStore implements ProducerLogStore {
     public List<ProcessingMessageRecord> findCompensationCandidates(int limit) {
         Query query = Query
             .query(Criteria.where("status")
-                .in(ReliableMessageStatus.READY, ReliableMessageStatus.FAIL, ReliableMessageStatus.COMPENSATE))
+                .in(ReliableMessageStatus.READY, ReliableMessageStatus.FAIL, ReliableMessageStatus.COMPENSATE,
+                        ReliableMessageStatus.NORMAL, ReliableMessageStatus.DEAD))
             .with(Sort.by(Sort.Direction.ASC, "createdAt"))
             .limit(limit);
         return mongoTemplate.find(query, ProcessingMessageDocument.class)

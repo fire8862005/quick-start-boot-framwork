@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 
 import org.dw.reliablemessage.api.constant.ReliableMessageAttributeKeys;
 import org.dw.reliablemessage.api.constant.ReliableMessageProviders;
@@ -20,6 +21,7 @@ import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 
 /**
  * RabbitMQ 发送实现。
@@ -41,6 +43,12 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
         this.hooks = hooks;
         this.traceContextBridge = traceContextBridge == null ? ReliableMessageTraceContextBridge.NO_OP
                 : traceContextBridge;
+        org.springframework.amqp.rabbit.connection.ConnectionFactory connectionFactory = rabbitTemplate
+            .getConnectionFactory();
+        if (connectionFactory == null || !connectionFactory.isPublisherConfirms()
+                || !connectionFactory.isPublisherReturns()) {
+            throw new IllegalStateException("RabbitMQ 可靠发送要求同时启用 publisher confirms 与 publisher returns");
+        }
     }
 
     @Override
@@ -60,8 +68,29 @@ public class RabbitmqMessageTransportSender implements MessageTransportSender {
         }
         validateMessageInvariants(amqpMessage, originalBody);
         restoreFrameworkProperties(amqpMessage, message, effectiveHeaders);
-        rabbitTemplate.send(destination.exchange(), destination.routingKey(), amqpMessage);
-        return CompletableFuture.completedFuture(new TransportSendResult(message.getTopic(), null, null));
+        if (!rabbitTemplate.isMandatoryFor(amqpMessage)) {
+            return CompletableFuture.failedFuture(new IllegalStateException("RabbitMQ 可靠发送要求为消息启用 mandatory 发布"));
+        }
+        String correlationId = (message.getDigest() == null ? "reliable-message" : message.getDigest()) + "-"
+                + java.util.UUID.randomUUID();
+        CorrelationData correlationData = new CorrelationData(correlationId);
+        try {
+            rabbitTemplate.send(destination.exchange(), destination.routingKey(), amqpMessage, correlationData);
+        }
+        catch (Exception exception) {
+            return CompletableFuture.failedFuture(exception);
+        }
+        return correlationData.getFuture().thenApply(confirm -> {
+            if (!confirm.isAck()) {
+                throw new CompletionException(
+                        new IllegalStateException("RabbitMQ broker 拒绝消息: " + confirm.getReason()));
+            }
+            if (correlationData.getReturned() != null) {
+                throw new CompletionException(new IllegalStateException(
+                        "RabbitMQ 消息未路由到队列: " + correlationData.getReturned().getReplyText()));
+            }
+            return new TransportSendResult(message.getTopic(), null, null);
+        });
     }
 
     private Message buildMessage(ReliableMessage<?> message, String payload, Map<String, String> effectiveHeaders) {

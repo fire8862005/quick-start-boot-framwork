@@ -34,6 +34,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.amqp.rabbit.listener.api.ChannelAwareMessageListener;
@@ -45,7 +46,7 @@ class RabbitmqTransportHookTest {
 
     @Test
     void shouldApplyProducerMessageCustomizer() {
-        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        RabbitTemplate rabbitTemplate = confirmedRabbitTemplate();
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         RabbitmqProducerMessageHook hook = (message, source) -> message.getMessageProperties()
@@ -60,13 +61,14 @@ class RabbitmqTransportHookTest {
         sender.send(message);
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture());
+        verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture(),
+                any(CorrelationData.class));
         assertThat(messageCaptor.getValue().getMessageProperties().getHeaders()).containsEntry("x-custom", "yes");
     }
 
     @Test
     void shouldApplyHeadersFromRabbitmqSendContext() {
-        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        RabbitTemplate rabbitTemplate = confirmedRabbitTemplate();
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
@@ -85,13 +87,14 @@ class RabbitmqTransportHookTest {
         }
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture());
+        verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture(),
+                any(CorrelationData.class));
         assertThat(messageCaptor.getValue().getMessageProperties().getHeaders()).containsEntry("x-spec", "header");
     }
 
     @Test
     void shouldRestoreFrameworkAndTraceHeadersAfterProducerHook() {
-        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        RabbitTemplate rabbitTemplate = confirmedRabbitTemplate();
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         ReliableMessageTraceContextBridge traceContextBridge = new ReliableMessageTraceContextBridge() {
@@ -117,7 +120,8 @@ class RabbitmqTransportHookTest {
         sender.send(message);
 
         ArgumentCaptor<Message> messageCaptor = ArgumentCaptor.forClass(Message.class);
-        verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture());
+        verify(rabbitTemplate).send(any(String.class), any(String.class), messageCaptor.capture(),
+                any(CorrelationData.class));
         assertThat(messageCaptor.getValue().getMessageProperties().getHeaders())
             .containsEntry(ReliableMessageAttributeKeys.DIGEST.name(), "digest-a")
             .containsEntry(ReliableMessageTraceLogKeys.TRACE_PARENT,
@@ -127,7 +131,7 @@ class RabbitmqTransportHookTest {
 
     @Test
     void shouldRejectProducerHookThatChangesPayload() {
-        RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+        RabbitTemplate rabbitTemplate = confirmedRabbitTemplate();
         ReliableMessageDigestGenerator digestGenerator = mock(ReliableMessageDigestGenerator.class);
         when(digestGenerator.serialize(any(ReliableMessage.class))).thenReturn("{\"demo\":true}");
         RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(rabbitTemplate, digestGenerator,
@@ -148,6 +152,103 @@ class RabbitmqTransportHookTest {
 
         assertThatThrownBy(() -> badSender.send(message)).isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("payload");
+    }
+
+    private RabbitTemplate confirmedRabbitTemplate() {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        ConnectionFactory connectionFactory = mock(ConnectionFactory.class);
+        when(template.getConnectionFactory()).thenReturn(connectionFactory);
+        when(connectionFactory.isPublisherConfirms()).thenReturn(true);
+        when(connectionFactory.isPublisherReturns()).thenReturn(true);
+        when(template.isMandatoryFor(any(Message.class))).thenReturn(true);
+        return template;
+    }
+
+    @Test
+    void shouldFailFastWithoutPublisherConfirmsAndReturns() {
+        RabbitTemplate template = mock(RabbitTemplate.class);
+        when(template.getConnectionFactory()).thenReturn(mock(ConnectionFactory.class));
+
+        assertThatThrownBy(() -> new RabbitmqMessageTransportSender(template,
+                mock(ReliableMessageDigestGenerator.class), List.of(), ReliableMessageTraceContextBridge.NO_OP))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("publisher confirms");
+    }
+
+    @Test
+    void shouldFailSendWhenMandatoryPublishingIsDisabled() {
+        RabbitTemplate template = confirmedRabbitTemplate();
+        when(template.isMandatoryFor(any(Message.class))).thenReturn(false);
+        ReliableMessageDigestGenerator generator = mock(ReliableMessageDigestGenerator.class);
+        when(generator.serialize(any(ReliableMessage.class))).thenReturn("{}");
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(template, generator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key",
+                "payload");
+
+        assertThatThrownBy(() -> sender.send(message).join()).hasCauseInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("mandatory");
+    }
+
+    @Test
+    void shouldWaitForRabbitBrokerPublisherConfirm() {
+        RabbitTemplate template = confirmedRabbitTemplate();
+        ArgumentCaptor<CorrelationData> correlation = ArgumentCaptor.forClass(CorrelationData.class);
+        ReliableMessageDigestGenerator generator = mock(ReliableMessageDigestGenerator.class);
+        when(generator.serialize(any(ReliableMessage.class))).thenReturn("{}");
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(template, generator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key",
+                "payload");
+
+        CompletableFuture<org.dw.reliablemessage.core.transport.TransportSendResult> result = sender.send(message);
+        verify(template).send(any(String.class), any(String.class), any(Message.class), correlation.capture());
+        assertThat(result).isNotCompleted();
+        correlation.getValue().getFuture().complete(new CorrelationData.Confirm(true, "ack"));
+        assertThat(result.join().topic()).isEqualTo(message.getTopic());
+    }
+
+    @Test
+    void shouldFailWhenRabbitBrokerRejectsPublisherConfirm() {
+        RabbitTemplate template = confirmedRabbitTemplate();
+        ArgumentCaptor<CorrelationData> correlation = ArgumentCaptor.forClass(CorrelationData.class);
+        ReliableMessageDigestGenerator generator = mock(ReliableMessageDigestGenerator.class);
+        when(generator.serialize(any(ReliableMessage.class))).thenReturn("{}");
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(template, generator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key",
+                "payload");
+
+        CompletableFuture<org.dw.reliablemessage.core.transport.TransportSendResult> result = sender.send(message);
+        verify(template).send(any(String.class), any(String.class), any(Message.class), correlation.capture());
+        correlation.getValue().getFuture().complete(new CorrelationData.Confirm(false, "nack"));
+
+        assertThatThrownBy(result::join).hasCauseInstanceOf(IllegalStateException.class).hasMessageContaining("nack");
+    }
+
+    @Test
+    void shouldFailWhenRabbitBrokerReturnsUnroutableMessage() {
+        RabbitTemplate template = confirmedRabbitTemplate();
+        ArgumentCaptor<CorrelationData> correlation = ArgumentCaptor.forClass(CorrelationData.class);
+        ReliableMessageDigestGenerator generator = mock(ReliableMessageDigestGenerator.class);
+        when(generator.serialize(any(ReliableMessage.class))).thenReturn("{}");
+        RabbitmqMessageTransportSender sender = new RabbitmqMessageTransportSender(template, generator, List.of(),
+                ReliableMessageTraceContextBridge.NO_OP);
+        ReliableMessage<String> message = ReliableMessage.of(
+                "rabbitmq://destination?exchange=demo.exchange&routingKey=order.paid", "TYPE", "DEFAULT", "key",
+                "payload");
+
+        CompletableFuture<org.dw.reliablemessage.core.transport.TransportSendResult> result = sender.send(message);
+        verify(template).send(any(String.class), any(String.class), any(Message.class), correlation.capture());
+        correlation.getValue()
+            .setReturned(new org.springframework.amqp.core.ReturnedMessage(
+                    new Message(new byte[0], new MessageProperties()), 312, "NO_ROUTE", "exchange", "routing-key"));
+        correlation.getValue().getFuture().complete(new CorrelationData.Confirm(true, "ack"));
+
+        assertThatThrownBy(result::join).hasCauseInstanceOf(IllegalStateException.class).hasMessageContaining("未路由");
     }
 
     @Test

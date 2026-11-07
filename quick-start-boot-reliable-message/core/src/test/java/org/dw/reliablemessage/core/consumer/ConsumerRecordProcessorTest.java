@@ -34,6 +34,28 @@ import org.junit.jupiter.api.Test;
 class ConsumerRecordProcessorTest {
 
     @Test
+    void shouldClassifyDecodeFailureWhenTransportHasNoOffset() {
+        ReliableMessageDigestGenerator generator = mock(ReliableMessageDigestGenerator.class);
+        when(generator.deserialize("malformed", String.class)).thenThrow(new IllegalArgumentException("bad json"));
+        ConsumerRecordProcessor processor = new ConsumerRecordProcessor(mock(ConsumerClaimStore.class),
+                mock(ConsumerParkedStore.class), mock(ConsumerWorkStore.class), mock(ConsumerRetryHandoff.class),
+                generator, mock(ReliableMessageRecordFactory.class), Duration.ofSeconds(5),
+                ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP,
+                mock(BusinessMessageInvoker.class), new ConsumerFailureDecisionEngine());
+        RegisteredListener listener = new RegisteredListener(ListenerDefinition.forHandler("handler", String.class)
+            .id("listener-no-offset")
+            .topic("topic-record")
+            .group("group-record")
+            .build(), ignored -> {
+            });
+
+        RecordProcessResult result = processor.processRecord(listener,
+                new TransportMessageRecord("topic-record", 0, null, "cursor-1", "malformed", Map.of()));
+
+        assertThat(result).isEqualTo(RecordProcessResult.DECODE_FAIL);
+    }
+
+    @Test
     void shouldReturnDuplicateWithoutInvokingBusinessListener() {
         ConsumerClaimStore claimStore = mock(ConsumerClaimStore.class);
         ConsumerWorkStore workStore = mock(ConsumerWorkStore.class);

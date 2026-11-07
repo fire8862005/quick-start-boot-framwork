@@ -91,13 +91,8 @@ final class ConsumerRecordProcessor {
         RecordProcessResult processResult = RecordProcessResult.SUCCESS;
         try (ReliableMessageTraceContextBridge.TraceScope traceScope = traceContextBridge
             .openScope(record.attributes())) {
-            ReliableMessageConsumeObservationContext observationContext = new ReliableMessageConsumeObservationContext(
-                    registeredListener.definition().getMode() == ListenerMode.ANNOTATED_METHOD ? "annotated"
-                            : "handler",
-                    ReliableMessageProviderDetector.detect(record.topic(),
-                            registeredListener.definition().getSubscriptionType()),
-                    registeredListener.definition().getSubscription(), registeredListener.definition().getId(),
-                    record.topic(), registeredListener.definition().getGroup());
+            ReliableMessageConsumeObservationContext observationContext = buildObservationContext(registeredListener,
+                    record);
             ReliableMessageObservationHandle observationHandle = observationCollector.startConsume(observationContext);
             try {
                 ReliableMessageTraceEventLogger.info("rm.consume.received",
@@ -112,34 +107,13 @@ final class ConsumerRecordProcessor {
                     candidateConsumerMessageRecord = candidateConsumerMessageRecord.withClaimOwner(claimOwner);
                     ConsumerMessageClaimResult claimResult = consumerClaimStore.tryClaimConsumerMessageRecord(
                             candidateConsumerMessageRecord, resolveClaimTimeout(registeredListener));
-                    if (claimResult == ConsumerMessageClaimResult.ALREADY_CONSUMED) {
-                        code = "reliable-message.duplicate";
-                        result = "消息已消费，忽略重复投递";
-                        observationResult = RecordProcessResult.DUPLICATE.observationResult();
-                        processResult = RecordProcessResult.DUPLICATE;
-                        ReliableMessageTraceEventLogger.warn("rm.consume.duplicate",
-                                ConsumerTraceFields.message(registeredListener, record, decodedMessage, code, result),
-                                "可靠消息命中重复消费");
-                        return processResult;
-                    }
-                    if (claimResult == ConsumerMessageClaimResult.ALREADY_PARKED) {
-                        code = "reliable-message.parked";
-                        result = "消息已进入停车场，忽略重复投递";
-                        observationResult = RecordProcessResult.PARKED_DUPLICATE.observationResult();
-                        processResult = RecordProcessResult.PARKED_DUPLICATE;
-                        ReliableMessageTraceEventLogger.warn("rm.consume.parked_duplicate",
-                                ConsumerTraceFields.message(registeredListener, record, decodedMessage, code, result),
-                                "可靠消息已命中停车场，本次投递直接放行提交");
-                        return processResult;
-                    }
-                    if (claimResult == ConsumerMessageClaimResult.IN_PROGRESS) {
-                        code = "reliable-message.in_progress";
-                        result = "消息仍在处理中，本次投递暂不放行提交";
-                        observationResult = RecordProcessResult.IN_PROGRESS.observationResult();
-                        processResult = RecordProcessResult.IN_PROGRESS;
-                        ReliableMessageTraceEventLogger.warn("rm.consume.in_progress",
-                                ConsumerTraceFields.message(registeredListener, record, decodedMessage, code, result),
-                                "可靠消息命中处理中 claim，本次投递保持阻断");
+                    RecordProcessResult existingClaimResult = handleExistingClaim(registeredListener, record,
+                            decodedMessage, claimResult);
+                    if (existingClaimResult != null) {
+                        code = existingClaimResult.code();
+                        result = describeResult(existingClaimResult);
+                        observationResult = existingClaimResult.observationResult();
+                        processResult = existingClaimResult;
                         return processResult;
                     }
                     String claimId = candidateConsumerMessageRecord.id();
@@ -169,29 +143,12 @@ final class ConsumerRecordProcessor {
                         }
                         throw exception;
                     }
-                    try {
-                        if (!consumerClaimStore.markConsumerMessageConsumed(candidateConsumerMessageRecord.id(),
-                                claimOwner)) {
-                            code = "reliable-message.claim-owner-lost";
-                            result = "消费处理成功，但 claim 已被其他 owner 接管";
-                            observationResult = RecordProcessResult.CLAIM_OWNER_LOST.observationResult();
-                            processResult = RecordProcessResult.CLAIM_OWNER_LOST;
-                            ReliableMessageTraceEventLogger.warn("rm.consume.claim_owner_lost", ConsumerTraceFields
-                                .message(registeredListener, record, decodedMessage, code, result),
-                                    "消费处理成功后确认失败，当前处理线程已失去 claim owner");
-                            return processResult;
-                        }
-                        observationResult = RecordProcessResult.SUCCESS.observationResult();
-                        processResult = RecordProcessResult.SUCCESS;
-                    }
-                    catch (Exception exception) {
-                        code = "reliable-message.consume-confirm";
-                        result = "消费处理成功，但消费确认落库失败";
-                        observationResult = RecordProcessResult.CONFIRM_PENDING.observationResult();
-                        processResult = RecordProcessResult.CONFIRM_PENDING;
-                        ReliableMessageTraceEventLogger.error("rm.consume.confirm_fail",
-                                ConsumerTraceFields.message(registeredListener, record, decodedMessage, code, result),
-                                "可靠消息消费确认落库失败，主业务已执行成功", exception);
+                    processResult = confirmConsumption(registeredListener, record, decodedMessage,
+                            candidateConsumerMessageRecord, claimOwner);
+                    code = processResult.code();
+                    result = describeResult(processResult);
+                    observationResult = processResult.observationResult();
+                    if (processResult != RecordProcessResult.SUCCESS) {
                         return processResult;
                     }
                 }
@@ -204,10 +161,9 @@ final class ConsumerRecordProcessor {
                 ReliableMessageTraceEventLogger.error("rm.consume.decode_fail",
                         ConsumerTraceFields.receive(registeredListener, record, code, result), "可靠消息解码失败",
                         decodeException);
-                if (tryParkFailedRecord(registeredListener, record, null, null, code, result, processResult)) {
-                    observationResult = RecordProcessResult.PARKED.observationResult();
-                    processResult = RecordProcessResult.PARKED;
-                }
+                processResult = parkFailureIfConfigured(registeredListener, record, null, null, code, result,
+                        processResult);
+                observationResult = processResult.observationResult();
             }
             catch (ReliableMessageHandleException handleException) {
                 code = handleException.getCode();
@@ -217,11 +173,9 @@ final class ConsumerRecordProcessor {
                 ReliableMessageTraceEventLogger.error("rm.consume.handle_fail",
                         ConsumerTraceFields.message(registeredListener, record, decodedMessage, code, result),
                         "可靠消息业务处理失败", handleException);
-                if (tryParkFailedRecord(registeredListener, record, decodedMessage, candidateConsumerMessageRecord,
-                        code, result, processResult)) {
-                    observationResult = RecordProcessResult.PARKED.observationResult();
-                    processResult = RecordProcessResult.PARKED;
-                }
+                processResult = parkFailureIfConfigured(registeredListener, record, decodedMessage,
+                        candidateConsumerMessageRecord, code, result, processResult);
+                observationResult = processResult.observationResult();
             }
             catch (Exception exception) {
                 code = "reliable-message.consume";
@@ -243,6 +197,99 @@ final class ConsumerRecordProcessor {
         return processResult;
     }
 
+    private ReliableMessageConsumeObservationContext buildObservationContext(RegisteredListener registeredListener,
+            TransportMessageRecord record) {
+        return new ReliableMessageConsumeObservationContext(
+                registeredListener.definition().getMode() == ListenerMode.ANNOTATED_METHOD ? "annotated" : "handler",
+                ReliableMessageProviderDetector.detect(record.topic(),
+                        registeredListener.definition().getSubscriptionType()),
+                registeredListener.definition().getSubscription(), registeredListener.definition().getId(),
+                record.topic(), registeredListener.definition().getGroup());
+    }
+
+    private RecordProcessResult handleExistingClaim(RegisteredListener registeredListener,
+            TransportMessageRecord record, org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+            ConsumerMessageClaimResult claimResult) {
+        if (claimResult == null || claimResult == ConsumerMessageClaimResult.ACQUIRED) {
+            return null;
+        }
+        RecordProcessResult result = switch (claimResult) {
+            case ALREADY_CONSUMED -> RecordProcessResult.DUPLICATE;
+            case ALREADY_PARKED -> RecordProcessResult.PARKED_DUPLICATE;
+            case IN_PROGRESS -> RecordProcessResult.IN_PROGRESS;
+            case ACQUIRED -> throw new IllegalStateException("已获取消费 claim，不应按已存在状态处理");
+        };
+        logExistingClaim(registeredListener, record, decodedMessage, result);
+        return result;
+    }
+
+    private void logExistingClaim(RegisteredListener registeredListener, TransportMessageRecord record,
+            org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage, RecordProcessResult result) {
+        ClaimLogDetails details = claimLogDetails(result);
+        ReliableMessageTraceEventLogger.warn(details.event(), ConsumerTraceFields.message(registeredListener, record,
+                decodedMessage, result.code(), describeResult(result)), details.message());
+    }
+
+    private ClaimLogDetails claimLogDetails(RecordProcessResult result) {
+        return switch (result) {
+            case DUPLICATE -> new ClaimLogDetails("rm.consume.duplicate", "可靠消息命中重复消费");
+            case PARKED_DUPLICATE -> new ClaimLogDetails("rm.consume.parked_duplicate", "可靠消息已命中停车场，本次投递直接放行提交");
+            default -> new ClaimLogDetails("rm.consume.in_progress", "可靠消息命中处理中 claim，本次投递保持阻断");
+        };
+    }
+
+    private record ClaimLogDetails(String event, String message) {
+    }
+
+    private RecordProcessResult parkFailureIfConfigured(RegisteredListener registeredListener,
+            TransportMessageRecord record, org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+            ConsumerMessageRecord consumerMessageRecord, String code, String result,
+            RecordProcessResult failureResult) {
+        return tryParkFailedRecord(registeredListener, record, decodedMessage, consumerMessageRecord, code, result,
+                failureResult) ? RecordProcessResult.PARKED : failureResult;
+    }
+
+    private String describeResult(RecordProcessResult result) {
+        if (result == RecordProcessResult.DUPLICATE) {
+            return "消息已消费，忽略重复投递";
+        }
+        if (result == RecordProcessResult.PARKED_DUPLICATE) {
+            return "消息已进入停车场，忽略重复投递";
+        }
+        if (result == RecordProcessResult.IN_PROGRESS) {
+            return "消息仍在处理中，本次投递暂不放行提交";
+        }
+        if (result == RecordProcessResult.CLAIM_OWNER_LOST) {
+            return "消费处理成功，但 claim 已被其他 owner 接管";
+        }
+        if (result == RecordProcessResult.CONFIRM_PENDING) {
+            return "消费处理成功，但消费确认落库失败";
+        }
+        return "OK";
+    }
+
+    private RecordProcessResult confirmConsumption(RegisteredListener registeredListener, TransportMessageRecord record,
+            org.dw.reliablemessage.api.model.ReliableMessage<?> decodedMessage,
+            ConsumerMessageRecord consumerMessageRecord, String claimOwner) {
+        try {
+            if (consumerClaimStore.markConsumerMessageConsumed(consumerMessageRecord.id(), claimOwner)) {
+                return RecordProcessResult.SUCCESS;
+            }
+            ReliableMessageTraceEventLogger.warn("rm.consume.claim_owner_lost",
+                    ConsumerTraceFields.message(registeredListener, record, decodedMessage,
+                            RecordProcessResult.CLAIM_OWNER_LOST.code(), "消费处理成功，但 claim 已被其他 owner 接管"),
+                    "消费处理成功后确认失败，当前处理线程已失去 claim owner");
+            return RecordProcessResult.CLAIM_OWNER_LOST;
+        }
+        catch (Exception exception) {
+            ReliableMessageTraceEventLogger.error("rm.consume.confirm_fail",
+                    ConsumerTraceFields.message(registeredListener, record, decodedMessage,
+                            "reliable-message.consume-confirm", "消费处理成功，但消费确认落库失败"),
+                    "可靠消息消费确认落库失败，主业务已执行成功", exception);
+            return RecordProcessResult.CONFIRM_PENDING;
+        }
+    }
+
     private Duration resolveClaimTimeout(RegisteredListener registeredListener) {
         Duration timeout = registeredListener.definition().getTimeout();
         if (timeout == null || timeout.isZero() || timeout.isNegative()) {
@@ -258,9 +305,23 @@ final class ConsumerRecordProcessor {
         }
         catch (Exception exception) {
             throw new ReliableMessageDecodeException("反序列化消费消息失败", exception,
-                    Map.of("topic", record.topic(), "partition", record.partition(), "offset", record.offset(),
-                            "listenerId", registeredListener.definition().getId()));
+                    failureAttributes(registeredListener, record));
         }
+    }
+
+    private Map<String, Object> failureAttributes(RegisteredListener registeredListener,
+            TransportMessageRecord record) {
+        Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+        attributes.put("topic", record.topic());
+        attributes.put("partition", record.partition());
+        if (record.offset() != null) {
+            attributes.put("offset", record.offset());
+        }
+        if (record.cursor() != null) {
+            attributes.put("cursor", record.cursor());
+        }
+        attributes.put("listenerId", registeredListener.definition().getId());
+        return attributes;
     }
 
     private void invokeBusinessHandler(RegisteredListener registeredListener,

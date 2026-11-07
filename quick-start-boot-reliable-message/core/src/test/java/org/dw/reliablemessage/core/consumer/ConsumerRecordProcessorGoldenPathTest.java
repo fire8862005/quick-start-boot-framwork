@@ -92,7 +92,7 @@ class ConsumerRecordProcessorGoldenPathTest {
     @ParameterizedTest
     @MethodSource("existingClaimResults")
     void shouldMapExistingClaimStateToStableResultAndTraceEvent(ConsumerMessageClaimResult claimResult,
-            RecordProcessResult expectedResult, String expectedEvent) {
+            RecordProcessResult expectedResult, String expectedEvent, String expectedTraceResult) {
         Fixture fixture = new Fixture();
         when(fixture.claimStore.tryClaimConsumerMessageRecord(any(), any())).thenReturn(claimResult);
 
@@ -100,6 +100,9 @@ class ConsumerRecordProcessorGoldenPathTest {
         try (TraceEvents events = new TraceEvents()) {
             result = fixture.process();
             assertThat(events.names()).contains(expectedEvent);
+            if (expectedTraceResult != null) {
+                assertThat(events.results()).contains(expectedTraceResult);
+            }
         }
 
         assertThat(result).isEqualTo(expectedResult);
@@ -241,11 +244,11 @@ class ConsumerRecordProcessorGoldenPathTest {
     private static Stream<Arguments> existingClaimResults() {
         return Stream.of(
                 Arguments.of(ConsumerMessageClaimResult.ALREADY_CONSUMED, RecordProcessResult.DUPLICATE,
-                        "rm.consume.duplicate"),
+                        "rm.consume.duplicate", "消息已消费，忽略重复投递"),
                 Arguments.of(ConsumerMessageClaimResult.ALREADY_PARKED, RecordProcessResult.PARKED_DUPLICATE,
-                        "rm.consume.parked_duplicate"),
+                        "rm.consume.parked_duplicate", "消息已进入停车场，忽略重复投递"),
                 Arguments.of(ConsumerMessageClaimResult.IN_PROGRESS, RecordProcessResult.IN_PROGRESS,
-                        "rm.consume.in_progress"));
+                        "rm.consume.in_progress", "消息仍在处理中，本次投递暂不放行提交"));
     }
 
     private static final class Fixture {
@@ -363,6 +366,12 @@ class ConsumerRecordProcessorGoldenPathTest {
         private List<String> names() {
             return appender.list.stream()
                 .map(event -> event.getMDCPropertyMap().get(ReliableMessageTraceLogKeys.EVENT))
+                .toList();
+        }
+
+        private List<String> results() {
+            return appender.list.stream()
+                .map(event -> event.getMDCPropertyMap().get(ReliableMessageTraceLogKeys.RESULT))
                 .toList();
         }
 

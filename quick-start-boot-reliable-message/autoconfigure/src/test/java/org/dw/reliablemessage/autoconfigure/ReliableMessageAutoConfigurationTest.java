@@ -1274,8 +1274,12 @@ class ReliableMessageAutoConfigurationTest {
     static class RabbitmqInfrastructureConfiguration {
 
         @Bean
-        RabbitTemplate rabbitTemplate() {
-            return mock(RabbitTemplate.class);
+        RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
+            RabbitTemplate rabbitTemplate = mock(RabbitTemplate.class);
+            when(rabbitTemplate.getConnectionFactory()).thenReturn(connectionFactory);
+            when(connectionFactory.isPublisherConfirms()).thenReturn(true);
+            when(connectionFactory.isPublisherReturns()).thenReturn(true);
+            return rabbitTemplate;
         }
 
         @Bean

@@ -28,6 +28,21 @@ import org.springframework.data.mongodb.core.query.Update;
 class MongoProducerLogStoreTest {
 
     @Test
+    void shouldScanUnfinishedTerminalMigrations() {
+        MongoTemplate template = mock(MongoTemplate.class);
+        when(template.find(any(Query.class), eq(ProcessingMessageDocument.class))).thenReturn(java.util.List.of());
+        MongoProducerLogStore store = new MongoProducerLogStore(template);
+
+        store.findCompensationCandidates(20);
+
+        ArgumentCaptor<Query> scan = ArgumentCaptor.forClass(Query.class);
+        verify(template).find(scan.capture(), eq(ProcessingMessageDocument.class));
+        org.bson.Document status = (org.bson.Document) scan.getValue().getQueryObject().get("status");
+        assertThat(status.getList("$in", ReliableMessageStatus.class)).contains(ReliableMessageStatus.NORMAL,
+                ReliableMessageStatus.DEAD);
+    }
+
+    @Test
     void shouldCountProcessingBacklog() {
         MongoTemplate mongoTemplate = mock(MongoTemplate.class);
         when(mongoTemplate.count(any(Query.class), eq(ProcessingMessageDocument.class))).thenReturn(7L);

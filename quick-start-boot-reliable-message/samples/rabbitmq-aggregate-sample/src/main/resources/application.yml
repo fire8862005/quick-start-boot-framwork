@@ -6,6 +6,10 @@ spring:
     port: ${sample.rabbitmq.port:5672}
     username: ${sample.rabbitmq.username:guest}
     password: ${sample.rabbitmq.password:guest}
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
   autoconfigure:
     exclude:
       - org.redisson.spring.starter.RedissonAutoConfigurationV2

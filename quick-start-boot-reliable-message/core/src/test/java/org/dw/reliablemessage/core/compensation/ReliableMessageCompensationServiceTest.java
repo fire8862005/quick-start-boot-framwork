@@ -11,7 +11,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -37,6 +39,300 @@ import quick.start.boot.core.context.TTLContext;
  * 补偿服务测试。
  */
 class ReliableMessageCompensationServiceTest {
+
+    @Test
+    void shouldResumeCompensationAfterDispatchingProcessCrashed() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ProcessingMessageRecord candidate = recoveryCandidate(ReliableMessageStatus.COMPENSATE,
+                ProcessingMessageRecord.STATE_DISPATCHING);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(dispatcher.resend(any()))
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success(candidate.id(), 0, 1L)));
+
+        recoveryService(store, dispatcher, mock(ReliableMessageRecordFactory.class)).scanAndCompensate();
+
+        verify(dispatcher).resend(org.mockito.ArgumentMatchers.argThat(record -> record.retryTimes() == 2));
+    }
+
+    @Test
+    void shouldCompleteArchiveAfterSuccessfulSendPersistenceWasInterrupted() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory factory = mock(ReliableMessageRecordFactory.class);
+        ProcessingMessageRecord candidate = recoveryCandidate(ReliableMessageStatus.NORMAL,
+                ProcessingMessageRecord.STATE_TERMINAL);
+        org.dw.reliablemessage.api.store.model.ArchivedMessageRecord archived = mock(
+                org.dw.reliablemessage.api.store.model.ArchivedMessageRecord.class);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(factory.buildArchivedRecord(candidate)).thenReturn(archived);
+
+        recoveryService(store, dispatcher, factory).scanAndCompensate();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(store);
+        order.verify(store).saveArchivedRecord(archived);
+        order.verify(store).deleteProcessingRecord(candidate.id());
+        verifyNoInteractions(dispatcher);
+    }
+
+    @Test
+    void shouldCompleteDeadLetterAfterTerminalTransitionWasInterrupted() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageRecordFactory factory = mock(ReliableMessageRecordFactory.class);
+        ProcessingMessageRecord candidate = recoveryCandidate(ReliableMessageStatus.DEAD,
+                ProcessingMessageRecord.STATE_TERMINAL);
+        DeadMessageRecord dead = mock(DeadMessageRecord.class);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(factory.buildDeadRecord(candidate)).thenReturn(dead);
+
+        recoveryService(store, dispatcher, factory).scanAndCompensate();
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(store);
+        order.verify(store).saveDeadRecord(dead);
+        order.verify(store).deleteProcessingRecord(candidate.id());
+        verify(store, never()).tryUpdateProcessingRecord(any(), any());
+        verifyNoInteractions(dispatcher);
+    }
+
+    @Test
+    void shouldRetryTerminalCompensationRecordWithNonterminalStatus() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ProcessingMessageRecord candidate = recoveryCandidate(ReliableMessageStatus.COMPENSATE,
+                ProcessingMessageRecord.STATE_TERMINAL);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(dispatcher.resend(any()))
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success(candidate.id(), 0, 1L)));
+
+        recoveryService(store, dispatcher, mock(ReliableMessageRecordFactory.class)).scanAndCompensate();
+
+        verify(dispatcher).resend(any());
+    }
+
+    @Test
+    void shouldNotRetryNormallyCompletedNonterminalRecord() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ProcessingMessageRecord candidate = recoveryCandidate(ReliableMessageStatus.NORMAL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+
+        recoveryService(store, dispatcher, mock(ReliableMessageRecordFactory.class)).scanAndCompensate();
+
+        verifyNoInteractions(dispatcher);
+        verify(store, never()).tryUpdateProcessingRecord(any(), any());
+    }
+
+    @Test
+    void shouldNotMoveOldNormallyCompletedRecordToDead() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord("digest-old-normal", "biz-old-normal",
+                "message-old-normal", 0, "message-old-normal", "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", 1, false,
+                ReliableMessageStatus.NORMAL, ProcessingMessageRecord.STATE_WAITING_COMPENSATION, "{}", null, null,
+                Duration.ofSeconds(5), Duration.ofMinutes(1), 3, Instant.now().minusSeconds(120),
+                Instant.now().minusSeconds(120));
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+
+        recoveryService(store, dispatcher, mock(ReliableMessageRecordFactory.class)).scanAndCompensate();
+
+        verifyNoInteractions(dispatcher);
+        verify(store, never()).tryUpdateProcessingRecord(any(), any());
+    }
+
+    @Test
+    void shouldKeepDispatchingCompensationUntilReadyResendDeadlineHasPassed() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        DistributedExecutionLock lock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        Duration readyDelay = Duration.ofSeconds(5);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord("digest-deadline", "biz-deadline",
+                "message-deadline", 0, "message-deadline", "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", 1, false,
+                ReliableMessageStatus.COMPENSATE, ProcessingMessageRecord.STATE_DISPATCHING, "{}", null, null,
+                readyDelay, Duration.ofMinutes(10), 3, now.minus(readyDelay), now.minusSeconds(60));
+        when(lock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(lock.renewLock(anyString(), anyLong())).thenReturn(true);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(store, lock, dispatcher,
+                mock(ReliableMessageRecordFactory.class), "deadline-lock", Duration.ofSeconds(5), Duration.ofMinutes(1),
+                3, 20, Duration.ZERO, Duration.ofSeconds(10), ReliableMessageObservationCollector.NO_OP,
+                ReliableMessageTraceContextBridge.NO_OP, Clock.fixed(now, ZoneOffset.UTC));
+
+        service.scanAndCompensate();
+
+        verifyNoInteractions(dispatcher);
+        verify(store, never()).tryUpdateProcessingRecord(any(), any());
+    }
+
+    @Test
+    void shouldRetryReadyRecordAtResendDeadline() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        Duration readyDelay = Duration.ofSeconds(5);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord("digest-ready-deadline", "biz-ready-deadline",
+                "message-ready-deadline", 0, "message-ready-deadline", "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", 0,
+                false, ReliableMessageStatus.READY, ProcessingMessageRecord.STATE_WAITING_COMPENSATION, "{}", null,
+                null, readyDelay, Duration.ofMinutes(1), 3, now.minusSeconds(60), now.minus(readyDelay));
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(dispatcher.resend(any()))
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success(candidate.id(), 0, 1L)));
+
+        recoveryService(store, dispatcher, mock(ReliableMessageRecordFactory.class), Clock.fixed(now, ZoneOffset.UTC))
+            .scanAndCompensate();
+
+        verify(dispatcher).resend(any());
+    }
+
+    @Test
+    void shouldMoveReadyRecordToDeadAtDeadAfterDeadline() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageRecordFactory factory = mock(ReliableMessageRecordFactory.class);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        Duration deadAfter = Duration.ofMinutes(1);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord("digest-ready-deadline", "biz-ready-deadline",
+                "message-ready-deadline", 0, "message-ready-deadline", "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", 0,
+                false, ReliableMessageStatus.READY, ProcessingMessageRecord.STATE_WAITING_COMPENSATION, "{}", null,
+                null, Duration.ofSeconds(5), deadAfter, 3, now.minus(deadAfter), now.minus(deadAfter));
+        DeadMessageRecord dead = mock(DeadMessageRecord.class);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(factory.buildDeadRecord(any())).thenReturn(dead);
+
+        recoveryService(store, mock(ReliableMessageDispatcher.class), factory, Clock.fixed(now, ZoneOffset.UTC))
+            .scanAndCompensate();
+
+        verify(store).saveDeadRecord(dead);
+        verify(store).deleteProcessingRecord(candidate.id());
+    }
+
+    @Test
+    void shouldMoveFailedCompensationToDeadAtDeadAfterDeadline() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageRecordFactory factory = mock(ReliableMessageRecordFactory.class);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        Duration deadAfter = Duration.ofMinutes(1);
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord("digest-failed-deadline", "biz-failed-deadline",
+                "message-failed-deadline", 0, "message-failed-deadline", "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", 0,
+                false, ReliableMessageStatus.COMPENSATE, ProcessingMessageRecord.STATE_WAITING_COMPENSATION, "{}", null,
+                null, Duration.ofSeconds(5), deadAfter, 3, now.minus(deadAfter), now.minus(deadAfter));
+        DeadMessageRecord dead = mock(DeadMessageRecord.class);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(factory.buildDeadRecord(any())).thenReturn(dead);
+
+        recoveryService(store, mock(ReliableMessageDispatcher.class), factory, Clock.fixed(now, ZoneOffset.UTC))
+            .scanAndCompensate();
+
+        verify(store).saveDeadRecord(dead);
+        verify(store).deleteProcessingRecord(candidate.id());
+    }
+
+    @Test
+    void shouldUseZeroRetryCountWhenFailedRecordHasNoRetryCount() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        Instant now = Instant.parse("2026-01-01T00:00:00Z");
+        ProcessingMessageRecord candidate = new ProcessingMessageRecord("digest-null-retry", "biz-null-retry",
+                "message-null-retry", 0, "message-null-retry", "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", null, false,
+                ReliableMessageStatus.FAIL, ProcessingMessageRecord.STATE_WAITING_COMPENSATION, "{}", null, null,
+                Duration.ofSeconds(5), Duration.ofMinutes(1), 1, now.minusSeconds(10), now.minusSeconds(20));
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(dispatcher.resend(any()))
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success(candidate.id(), 0, 1L)));
+
+        recoveryService(store, dispatcher, mock(ReliableMessageRecordFactory.class), Clock.fixed(now, ZoneOffset.UTC))
+            .scanAndCompensate();
+
+        verify(dispatcher).resend(any());
+    }
+
+    @Test
+    void shouldStopRenewingLeaseAfterCompensationScanCompletes() throws Exception {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        DistributedExecutionLock lock = mock(DistributedExecutionLock.class);
+        when(lock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(lock.renewLock(anyString(), anyLong())).thenReturn(true);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of());
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(store, lock,
+                mock(ReliableMessageDispatcher.class), mock(ReliableMessageRecordFactory.class), "lease-close-lock",
+                Duration.ofSeconds(1), Duration.ofMinutes(1), 3, 20, Duration.ZERO, Duration.ofMillis(30),
+                ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP);
+
+        service.scanAndCompensate();
+        Thread.sleep(80L);
+
+        verify(lock, never()).renewLock(anyString(), anyLong());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        boolean renewThreadAlive;
+        do {
+            renewThreadAlive = Thread.getAllStackTraces()
+                .keySet()
+                .stream()
+                .anyMatch(thread -> thread.isAlive()
+                        && thread.getName().equals("reliable-message-compensation-lock-renew"));
+            if (!renewThreadAlive) {
+                break;
+            }
+            Thread.sleep(10L);
+        }
+        while (System.nanoTime() < deadline);
+        org.assertj.core.api.Assertions.assertThat(renewThreadAlive).isFalse();
+    }
+
+    @Test
+    void shouldRestoreStoredTraceContextForCompensationRetry() {
+        ProducerLogStore store = mock(ProducerLogStore.class);
+        DistributedExecutionLock lock = mock(DistributedExecutionLock.class);
+        ReliableMessageDispatcher dispatcher = mock(ReliableMessageDispatcher.class);
+        ReliableMessageTraceContextBridge traceContextBridge = mock(ReliableMessageTraceContextBridge.class);
+        ProcessingMessageRecord candidate = recoveryCandidate(ReliableMessageStatus.FAIL,
+                ProcessingMessageRecord.STATE_WAITING_COMPENSATION)
+            .withTraceContext("00-0123456789abcdef0123456789abcdef-0123456789abcdef-01", "state=sample");
+        when(lock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(lock.renewLock(anyString(), anyLong())).thenReturn(true);
+        when(store.findCompensationCandidates(20)).thenReturn(List.of(candidate));
+        when(store.tryUpdateProcessingRecord(eq(candidate), any())).thenReturn(true);
+        when(dispatcher.resend(any()))
+            .thenReturn(CompletableFuture.completedFuture(ReliableMessageSendResult.success(candidate.id(), 0, 1L)));
+        ReliableMessageCompensationService service = new ReliableMessageCompensationService(store, lock, dispatcher,
+                mock(ReliableMessageRecordFactory.class), "trace-lock", Duration.ofSeconds(5), Duration.ofMinutes(1), 3,
+                20, Duration.ZERO, Duration.ofSeconds(10), ReliableMessageObservationCollector.NO_OP,
+                traceContextBridge);
+
+        service.scanAndCompensate();
+
+        verify(traceContextBridge, org.mockito.Mockito.atLeastOnce()).openScope(org.mockito.ArgumentMatchers
+            .eq(java.util.Map.of("traceparent", candidate.traceParent(), "tracestate", candidate.traceState())));
+    }
+
+    private ProcessingMessageRecord recoveryCandidate(ReliableMessageStatus status, String state) {
+        Instant old = Instant.now().minusSeconds(20);
+        return new ProcessingMessageRecord("digest-recovery", "biz-recovery", "message-recovery", 0, "message-recovery",
+                "topic-a", 0, 1L, "TYPE", "SUBTYPE", "KEY", 1, status == ReliableMessageStatus.DEAD, status, state,
+                "{}", null, null, old, old);
+    }
+
+    private ReliableMessageCompensationService recoveryService(ProducerLogStore store,
+            ReliableMessageDispatcher dispatcher, ReliableMessageRecordFactory factory) {
+        return recoveryService(store, dispatcher, factory, Clock.systemUTC());
+    }
+
+    private ReliableMessageCompensationService recoveryService(ProducerLogStore store,
+            ReliableMessageDispatcher dispatcher, ReliableMessageRecordFactory factory, Clock clock) {
+        DistributedExecutionLock lock = mock(DistributedExecutionLock.class);
+        when(lock.tryLock(anyString(), anyLong(), anyLong())).thenReturn(true);
+        when(lock.renewLock(anyString(), anyLong())).thenReturn(true);
+        return new ReliableMessageCompensationService(store, lock, dispatcher, factory, "recovery-lock",
+                Duration.ofSeconds(5), Duration.ofMinutes(1), 3, 20, Duration.ZERO, Duration.ofSeconds(10),
+                ReliableMessageObservationCollector.NO_OP, ReliableMessageTraceContextBridge.NO_OP, clock);
+    }
 
     @Test
     void shouldSkipDispatchingRecordWhenScanningCandidates() {

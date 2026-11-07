@@ -80,6 +80,11 @@ public class RocketmqMessageTransportSender implements MessageTransportSender {
         SendCallback callback = new SendCallback() {
             @Override
             public void onSuccess(SendResult sendResult) {
+                if (sendResult.getSendStatus() != org.apache.rocketmq.client.producer.SendStatus.SEND_OK) {
+                    future.completeExceptionally(
+                            new IllegalStateException("RocketMQ broker 未确认消息写入成功: " + sendResult.getSendStatus()));
+                    return;
+                }
                 future.complete(new TransportSendResult(message.getTopic(),
                         sendResult.getMessageQueue() == null ? null : sendResult.getMessageQueue().getQueueId(),
                         sendResult.getQueueOffset()));
