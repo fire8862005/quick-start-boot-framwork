@@ -106,7 +106,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
                     promise.setSuccess();
                 }
                 invokeAfterSend(messageContext, message, rejectedResult, connectionId);
-                log.debug("消息被拦截: [连接={}, 类型={}]", connectionId, message.getMessageType().getSimpleName());
+                log.debug("消息被拦截: [连接={}, 类型={}]", connectionId, resolveMessageType(message).getSimpleName());
                 return;
             }
             // 添加监听器以处理消息发送后的回调
@@ -139,7 +139,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
     protected Message interceptMessage(MessageContext context, Message message, String connectionId) {
-        Class<?> messageClass = message.getMessageType();
+        Class<?> messageClass = resolveMessageType(message);
         List<OutboundMessageInterceptor<?>> sortedInterceptors = getSortedInterceptors(messageClass);
         // 执行所有拦截器的 beforeSend 方法。
         for (OutboundMessageInterceptor interceptor : sortedInterceptors) {
@@ -147,7 +147,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
                 boolean shouldContinue = interceptor.beforeSend(context, message);
                 if (!shouldContinue) {
                     log.debug("消息被拦截器{}拦截: [连接={}, 类型={}]", interceptor.getClass().getSimpleName(), connectionId,
-                            message.getMessageType().getSimpleName());
+                            resolveMessageType(message).getSimpleName());
                     return null; // 拦截消息
                 }
             }
@@ -170,7 +170,7 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
      */
     @SuppressWarnings({ "unchecked", "rawtypes" })
     private void invokeAfterSend(MessageContext context, Message message, SendResult result, String connectionId) {
-        Class<?> messageClass = message.getMessageType();
+        Class<?> messageClass = resolveMessageType(message);
         List<OutboundMessageInterceptor<?>> sortedInterceptors = getSortedInterceptors(messageClass);
         // 执行所有拦截器的 afterSend 方法。
         for (OutboundMessageInterceptor interceptor : sortedInterceptors) {
@@ -197,6 +197,10 @@ public class OutboundMessageInterceptorHandler extends ChannelOutboundHandlerAda
         List<OutboundMessageInterceptor<?>> sortedInterceptors = new ArrayList<>(applicableInterceptors);
         sortedInterceptors.sort(Comparator.comparingInt(OutboundMessageInterceptor::getOrder));
         return sortedInterceptors;
+    }
+
+    private Class<? extends Message> resolveMessageType(Message message) {
+        return message.getMessageType() == null ? message.getClass() : message.getMessageType();
     }
 
 }
