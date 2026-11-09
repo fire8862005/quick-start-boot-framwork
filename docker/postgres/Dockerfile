@@ -1,8 +1,0 @@
-# 拉取仓库的postgres
-ARG BASE_IMAGE_REPOSITORY
-ARG BASE_IMAGE_TAG
-FROM ${BASE_IMAGE_REPOSITORY}:${BASE_IMAGE_TAG}
-LABEL maintainer="roggie"
-# 暴露端口
-EXPOSE 5432
-# 启动命令

@@ -27,8 +27,7 @@
 
 当前已统一文档与脚本入口的数据库：
 - Oracle
-- PostgreSQL
-- PostgreSQL + pgvector
+- PostgreSQL（内置 pgvector）
 - MySQL
 - MongoDB
 
@@ -61,7 +60,7 @@
 | RabbitMQ | 是 | 是 | 是 | 3 节点 quorum queue 集群 |
 | RocketMQ | 是 | 是 | 是 | 2 NameServer + 3 DLedger Broker |
 | Zookeeper | 是 | 是 | 是 | 3 节点 ensemble |
-| MySQL、PostgreSQL、pgvector、MongoDB、Redis、Oracle | 是 | 否 | 否 | 本次仅统一镜像与容器命名 |
+| MySQL、PostgreSQL（含 pgvector）、MongoDB、Redis、Oracle | 是 | 否 | 否 | 本次仅统一镜像与容器命名 |
 | 其他 Compose 服务 | 是 | 否 | 否 | 本次仅统一镜像与容器命名 |
 
 五种集群中间件的入口统一位于：
@@ -81,7 +80,6 @@ Compose 集群面向 Linux 多宿主机，每台机器运行一个指定角色�
 - `pulsar/README.md`
 - `oracle/README.md`
 - `postgres/README.md`
-- `postgres-pgvector/README.md`
 - `mysql/README.md`
 - `mongodb/README.md`
 - `hertzbeat/README.md`
@@ -104,13 +102,11 @@ Oracle:
 - 备份：`cd oracle/automation && bash run-backup.sh`
 - 重置恢复：`cd oracle/automation && bash run-reset-restore.sh`
 
-PostgreSQL:
+PostgreSQL（含 pgvector）:
+- 启动：`cd postgres && docker compose up -d`
+- 停止：`cd postgres && docker compose down`
 - 备份：`cd postgres && bash run-backup.sh`
 - 重置恢复：`cd postgres && bash run-reset-restore.sh`
-
-PostgreSQL + pgvector:
-- 启动：`cd postgres-pgvector && docker compose up -d`
-- 停止：`cd postgres-pgvector && docker compose down`
 
 MySQL:
 - 备份：`cd mysql && bash run-backup.sh`

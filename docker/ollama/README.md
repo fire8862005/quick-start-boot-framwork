@@ -64,12 +64,12 @@ docker compose --profile init up ollama-model-init
 如果你要验证 `single-agent-chat-ollama-sample`，推荐同时启动：
 
 - `docker/ollama`
-- `docker/postgres-pgvector`
+- `docker/postgres`（内置 pgvector，初始化与迁移见该目录 README）
 
 对应环境变量：
 
 - `SPRING_PROFILES_ACTIVE=local-ollama`
-- `DB_URL=jdbc:postgresql://localhost:15433/quick_ai_local`
+- `DB_URL=jdbc:postgresql://localhost:15432/quick_ai_local`
 - `DB_USERNAME=root`
 - `DB_PASSWORD=123456`
 - `OLLAMA_BASE_URL=http://localhost:11434`
