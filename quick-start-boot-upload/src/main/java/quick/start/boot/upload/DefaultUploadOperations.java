@@ -23,6 +23,8 @@ final class DefaultUploadOperations implements UploadOperations {
 
     private final Clock clock;
 
+    private final UploadCapacity capacity;
+
     /** root 专用于当前存储后端的任务暂存，切换后端时使用新的 root。 */
     DefaultUploadOperations(Path root, UploadOptions options, FileStorage storage) throws IOException {
         this(root, options, storage, Clock.systemUTC());
@@ -34,6 +36,7 @@ final class DefaultUploadOperations implements UploadOperations {
         this.repository = new LocalUploadRepository(root);
         this.integrity = new UploadIntegrity(options.bufferSize());
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.capacity = UploadCapacity.forWorkspace(root, options.resources());
     }
 
     @Override
@@ -41,18 +44,20 @@ final class DefaultUploadOperations implements UploadOperations {
         UploadTask requested = validate(request);
         String id = UploadIntegrity
             .key(requested.fileHash() + ":" + requested.fileSize() + ":" + requested.contentType());
-        return repository.create(scope, id, session -> {
-            Optional<UploadTask> existing = session.find();
-            UploadTask task = existing.orElse(requested);
-            if (existing.isEmpty()) {
-                session.save(task);
-            }
-            boolean completed = completed(session, task).isPresent();
-            if (!completed && task.chunkSize() != requested.chunkSize()) {
-                throw new IllegalArgumentException("Active upload uses a different chunk size");
-            }
-            return status(id, session, task, completed);
-        });
+        return capacity.admit(scope, id, options.resources().reservation(requested.fileSize()),
+                (owner, uploadId) -> repository.usage(owner, uploadId, options.resources()),
+                () -> repository.create(scope, id, session -> {
+                    Optional<UploadTask> existing = session.find();
+                    UploadTask task = existing.orElse(requested);
+                    if (existing.isEmpty()) {
+                        session.save(task);
+                    }
+                    boolean completed = completed(session, task).isPresent();
+                    if (!completed && task.chunkSize() != requested.chunkSize()) {
+                        throw new IllegalArgumentException("Active upload uses a different chunk size");
+                    }
+                    return status(id, session, task, completed);
+                }));
     }
 
     @Override
@@ -75,6 +80,7 @@ final class DefaultUploadOperations implements UploadOperations {
             if (completed(session, task).isPresent()) {
                 throw new IllegalStateException("Upload already completed");
             }
+            session.clearWorkFiles();
             integrity.writeChunk(session, task, chunkNo, input, hash);
             session.save(task);
             return null;
@@ -91,18 +97,25 @@ final class DefaultUploadOperations implements UploadOperations {
                 session.clearStaging();
                 return existing.get();
             }
-            Path merged = integrity.merge(session, task);
-            try {
-                StoredFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash(),
-                        task.contentType(), task.fileName());
-                session.saveCompletedFile(result);
-                session.clearStaging();
-                return result;
-            }
-            finally {
-                Files.deleteIfExists(merged);
+            try (var lease = capacity.publish()) {
+                return publish(session, task);
             }
         });
+    }
+
+    private StoredFile publish(LocalUploadRepository.Session session, UploadTask task) throws IOException {
+        session.clearWorkFiles();
+        Path merged = integrity.merge(session, task);
+        try {
+            StoredFile result = storage.store(session.storageKey(), merged, task.fileSize(), task.fileHash(),
+                    task.contentType(), task.fileName());
+            session.saveCompletedFile(result);
+            session.clearStaging();
+            return result;
+        }
+        finally {
+            Files.deleteIfExists(merged);
+        }
     }
 
     @Override

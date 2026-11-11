@@ -29,6 +29,8 @@ import software.amazon.awssdk.services.s3.presigner.model.UploadPartPresignReque
 /** 本地只保存任务控制信息，文件分段由客户端直接发送到对象存储。 */
 final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations {
 
+    private final quick.start.boot.upload.UploadCapacity capacity;
+
     private final S3Client client;
 
     private final S3Presigner presigner;
@@ -53,6 +55,8 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
         this.limits = limits;
         this.direct = direct;
         this.clock = clock;
+        this.capacity = repository.capacity(
+                new quick.start.boot.upload.UploadResourceLimits(limits.resources().maxActiveTasksPerScope(), 0, 0));
     }
 
     @Override
@@ -67,7 +71,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
             throw new IllegalArgumentException("Direct object key exceeds 1024 UTF-8 bytes");
         }
         long partSize = Math.max(options.partSize(), 1 + (request.fileSize() - 1) / S3UploadProtocol.MAX_PARTS);
-        return repository.create(scope, id, session -> {
+        return capacity.admit(scope, id, 0, repository::usage, () -> repository.create(scope, id, session -> {
             String remoteId = call(() -> client
                 .createMultipartUpload(CreateMultipartUploadRequest.builder()
                     .bucket(options.bucket())
@@ -98,7 +102,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
                 throw ex;
             }
             return view(id, task, List.of(), null);
-        });
+        }));
     }
 
     private void validateRequest(Request request) {

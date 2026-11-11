@@ -66,6 +66,50 @@ final class LocalUploadRepository {
         }
     }
 
+    UploadCapacity.Usage usage(String scope, String id, UploadResourceLimits limits) throws IOException {
+        Path requestedScope = scopeDirectory(scope);
+        Path requested = UploadPaths.safe(root, requestedScope.resolve(id));
+        boolean existing = new Session(requested, "").find().isPresent();
+        long active = 0;
+        long reserved = 0;
+        for (Path scopeDir : scopeDirectories(requestedScope, limits.maxStagingBytes() > 0)) {
+            try (var paths = Files.list(scopeDir)) {
+                for (Path dir : paths.filter(p -> p.getFileName().toString().matches(UploadPaths.ID_PATTERN))
+                    .toList()) {
+                    Session session = new Session(UploadPaths.safe(root, dir), "");
+                    Optional<UploadTask> task = session.find();
+                    if (task.isPresent() && session.occupiesCapacity()) {
+                        if (scopeDir.equals(requestedScope)) {
+                            active++;
+                        }
+                        reserved = addReservation(reserved, limits.reservation(task.get().fileSize()));
+                    }
+                }
+            }
+        }
+        return new UploadCapacity.Usage(existing, active, reserved);
+    }
+
+    private List<Path> scopeDirectories(Path requested, boolean allScopes) throws IOException {
+        if (!allScopes) {
+            return Files.exists(requested) ? List.of(requested) : List.of();
+        }
+        try (var paths = Files.list(root)) {
+            List<Path> result = new ArrayList<>();
+            for (Path path : paths.filter(p -> p.getFileName().toString().matches(UploadPaths.ID_PATTERN)).toList()) {
+                result.add(UploadPaths.safe(root, path));
+            }
+            return result;
+        }
+    }
+
+    private long addReservation(long current, long additional) {
+        if (additional > Long.MAX_VALUE - current) {
+            throw new UploadLimitExceededException(UploadLimitExceededException.Limit.STAGING_BYTES);
+        }
+        return current + additional;
+    }
+
     <T> T locked(String scope, String id, Operation<T> operation) throws IOException {
         return locked(scope, id, false, operation);
     }
@@ -140,6 +184,9 @@ final class LocalUploadRepository {
             Properties properties = new Properties();
             try (Reader reader = Files.newBufferedReader(metadata, StandardCharsets.UTF_8)) {
                 properties.load(reader);
+            }
+            catch (java.nio.file.NoSuchFileException cleaned) {
+                return Optional.empty();
             }
             try {
                 return Optional.of(new UploadTask(properties.getProperty(FILE_NAME),
@@ -241,15 +288,30 @@ final class LocalUploadRepository {
             return Files.getLastModifiedTime(path(UploadPaths.METADATA)).toMillis();
         }
 
+        boolean occupiesCapacity() throws IOException {
+            if (completedFile().isEmpty()) {
+                return true;
+            }
+            try (var paths = Files.list(directory)) {
+                return paths.map(p -> p.getFileName().toString())
+                    .anyMatch(name -> name.matches("[0-9]+\\.part") || name.equals(UploadPaths.MERGING)
+                            || name.equals(UploadPaths.CHUNK_TEMP));
+            }
+        }
+
+        void clearWorkFiles() throws IOException {
+            for (String name : List.of(UploadPaths.MERGING, UploadPaths.CHUNK_TEMP, UploadPaths.METADATA_TEMP)) {
+                Files.deleteIfExists(path(name));
+            }
+        }
+
         void clearStaging() throws IOException {
             try (var paths = Files.list(directory)) {
                 for (Path part : paths.filter(p -> p.getFileName().toString().matches("[0-9]+\\.part")).toList()) {
                     Files.deleteIfExists(UploadPaths.safe(root, part));
                 }
             }
-            for (String name : List.of(UploadPaths.MERGING, UploadPaths.CHUNK_TEMP, UploadPaths.METADATA_TEMP)) {
-                Files.deleteIfExists(path(name));
-            }
+            clearWorkFiles();
         }
 
         void expire() throws IOException {

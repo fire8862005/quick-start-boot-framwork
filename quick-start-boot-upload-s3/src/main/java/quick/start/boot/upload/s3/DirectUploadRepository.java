@@ -15,6 +15,8 @@ import quick.start.boot.upload.UploadHashes;
 import quick.start.boot.upload.UploadContentTypes;
 import quick.start.boot.upload.FileMetadata;
 import quick.start.boot.upload.StoredFile;
+import quick.start.boot.upload.UploadCapacity;
+import quick.start.boot.upload.UploadResourceLimits;
 
 /** 只持久化直传控制信息；锁文件保留，避免不同进程锁住不同 inode。 */
 final class DirectUploadRepository {
@@ -95,6 +97,26 @@ final class DirectUploadRepository {
         }
     }
 
+    UploadCapacity capacity(UploadResourceLimits limits) {
+        return UploadCapacity.forWorkspace(root, limits);
+    }
+
+    UploadCapacity.Usage usage(String scope, String id) throws IOException {
+        Path scopeDir = safe(root.resolve(scopeKey(scope)));
+        boolean existing = false;
+        long active = 0;
+        for (String taskId : ids(scope)) {
+            var task = new Session(safe(scopeDir.resolve(taskId)), true).find();
+            if (task != null) {
+                existing |= taskId.equals(id);
+                if (!task.completed()) {
+                    active++;
+                }
+            }
+        }
+        return new UploadCapacity.Usage(existing, active, 0);
+    }
+
     <T> T locked(String scope, String id, Operation<T> operation) throws IOException {
         return locked(scope, id, false, operation);
     }
@@ -164,6 +186,9 @@ final class DirectUploadRepository {
             Properties p = new Properties();
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 p.load(reader);
+            }
+            catch (java.nio.file.NoSuchFileException cleaned) {
+                return null;
             }
             try {
                 Task task = new Task(p.getProperty(REMOTE_ID), p.getProperty(BUCKET), p.getProperty(OBJECT_KEY),
