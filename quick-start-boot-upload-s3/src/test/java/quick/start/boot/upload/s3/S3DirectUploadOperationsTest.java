@@ -7,7 +7,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +18,8 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.UUID;
 import java.util.HexFormat;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +30,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 import org.springframework.util.unit.DataSize;
 import quick.start.boot.upload.UploadProperties;
+import quick.start.boot.upload.UploadScopePolicy;
+import quick.start.boot.upload.UploadContentTypes;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
@@ -83,7 +90,7 @@ class S3DirectUploadOperationsTest {
         assertThat(operations().status("tenant", task.uploadId()).contentType()).isEqualTo("application/pdf");
         assertThat(loadMetadata(task.uploadId()).getProperty("contentType")).isEqualTo("application/pdf");
         assertThat(new S3DirectUploadOperations.Request("file", 10).contentType())
-            .isEqualTo(quick.start.boot.upload.UploadContentTypes.DEFAULT);
+            .isEqualTo(UploadContentTypes.DEFAULT);
         assertThatThrownBy(() -> new S3DirectUploadOperations.Request("file", 10, "image/*"))
             .isInstanceOf(IllegalArgumentException.class);
     }
@@ -91,14 +98,14 @@ class S3DirectUploadOperationsTest {
     @Test
     void missingTaskOperationsDoNotCreateDirectoriesOrLocks() throws Exception {
         var ops = operations();
-        String missingId = java.util.UUID.randomUUID().toString().replace("-", "");
+        String missingId = UUID.randomUUID().toString().replace("-", "");
         assertThatThrownBy(() -> ops.status("tenant", missingId)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ops.presignPart("tenant", missingId, S3UploadProtocol.FIRST_PART_NUMBER, CHECKSUM_HEX))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ops.complete("tenant", missingId)).isInstanceOf(IllegalArgumentException.class);
         ops.abort("tenant", missingId);
         assertThat(ops.cleanExpired("tenant")).isZero();
-        try (var paths = java.nio.file.Files.list(root)) {
+        try (var paths = Files.list(root)) {
             assertThat(paths).isEmpty();
         }
         verifyNoInteractions(client);
@@ -122,18 +129,18 @@ class S3DirectUploadOperationsTest {
         var result = ops.complete("tenant", task.uploadId());
         assertThat(loadMetadata(task.uploadId()).getProperty("completed")).isEqualTo(Boolean.TRUE.toString());
         Path metadata = metadataPath(task.uploadId());
-        byte[] original = java.nio.file.Files.readAllBytes(metadata);
-        var sentinel = java.nio.file.attribute.FileTime.from(NOW.minus(Duration.ofHours(1)));
-        java.nio.file.Files.setLastModifiedTime(metadata, sentinel);
-        var actualModified = java.nio.file.Files.getLastModifiedTime(metadata);
+        byte[] original = Files.readAllBytes(metadata);
+        var sentinel = FileTime.from(NOW.minus(Duration.ofHours(1)));
+        Files.setLastModifiedTime(metadata, sentinel);
+        var actualModified = Files.getLastModifiedTime(metadata);
         var later = operations(Clock.fixed(NOW.plus(Duration.ofHours(1)), ZoneOffset.UTC), mock(S3Presigner.class));
         assertThat(later.status("tenant", task.uploadId()).completedFile()).isEqualTo(result);
         assertThat(later.complete("tenant", task.uploadId())).isEqualTo(result);
         assertThat(result.fileName()).isEqualTo("file.bin");
         assertThat(result.metadata().eTag()).isEqualTo("\"tag\"");
         assertThatThrownBy(() -> later.abort("tenant", task.uploadId())).isInstanceOf(IllegalStateException.class);
-        assertThat(java.nio.file.Files.readAllBytes(metadata)).isEqualTo(original);
-        assertThat(java.nio.file.Files.getLastModifiedTime(metadata)).isEqualTo(actualModified);
+        assertThat(Files.readAllBytes(metadata)).isEqualTo(original);
+        assertThat(Files.getLastModifiedTime(metadata)).isEqualTo(actualModified);
         verify(client, never()).completeMultipartUpload(any(CompleteMultipartUploadRequest.class));
     }
 
@@ -166,11 +173,11 @@ class S3DirectUploadOperationsTest {
     }
 
     private DefaultS3DirectUploadOperations operations(Clock clock, S3Presigner signer) throws IOException {
-        return operations(clock, signer, quick.start.boot.upload.UploadScopePolicy::requireValid);
+        return operations(clock, signer, UploadScopePolicy::requireValid);
     }
 
-    private DefaultS3DirectUploadOperations operations(Clock clock, S3Presigner signer,
-            quick.start.boot.upload.UploadScopePolicy policy) throws IOException {
+    private DefaultS3DirectUploadOperations operations(Clock clock, S3Presigner signer, UploadScopePolicy policy)
+            throws IOException {
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
                 DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24),
                 UploadProperties.Resources.defaults());
@@ -211,14 +218,14 @@ class S3DirectUploadOperationsTest {
         assertThat(requests.getAllValues().stream().map(AbortMultipartUploadRequest::key))
             .anyMatch(key -> key.endsWith(first.uploadId()))
             .anyMatch(key -> key.endsWith(second.uploadId()));
-        for (var task : java.util.List.of(active, done)) {
+        for (var task : List.of(active, done)) {
             assertThat(root.resolve(DirectUploadRepository.scopeKey("app"))
                 .resolve(task.uploadId())
                 .resolve(TASK_METADATA_FILE)).exists();
         }
-        for (String scope : java.util.List.of("user:7", "app")) {
+        for (String scope : List.of("user:7", "app")) {
             var task = scope.equals("app") ? second : first;
-            try (var files = java.nio.file.Files
+            try (var files = Files
                 .list(root.resolve(DirectUploadRepository.scopeKey(scope)).resolve(task.uploadId()))) {
                 assertThat(files.map(path -> path.getFileName().toString())).containsExactly("task.lock");
             }
@@ -291,7 +298,7 @@ class S3DirectUploadOperationsTest {
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("multipart upload ID");
         }
-        try (var paths = java.nio.file.Files.walk(root)) {
+        try (var paths = Files.walk(root)) {
             assertThat(paths.filter(path -> path.getFileName().toString().equals(TASK_METADATA_FILE))).isEmpty();
         }
     }
@@ -467,14 +474,14 @@ class S3DirectUploadOperationsTest {
         var task = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         Path directory = metadataPath(task.uploadId()).getParent();
         Path temp = directory.resolve("task.tmp");
-        java.nio.file.Files.createDirectory(temp);
-        java.nio.file.Files.writeString(temp.resolve("blocked"), "blocked");
+        Files.createDirectory(temp);
+        Files.writeString(temp.resolve("blocked"), "blocked");
         var later = operations(Clock.fixed(NOW.plus(Duration.ofDays(2)), ZoneOffset.UTC), mock(S3Presigner.class));
         assertThatThrownBy(() -> later.cleanExpired("tenant")).isInstanceOf(IOException.class);
         assertThat(metadataPath(task.uploadId())).exists();
-        java.nio.file.Files.delete(temp.resolve("blocked"));
+        Files.delete(temp.resolve("blocked"));
         assertThat(later.cleanExpired("tenant")).isOne();
-        try (var files = java.nio.file.Files.list(directory)) {
+        try (var files = Files.list(directory)) {
             assertThat(files.map(p -> p.getFileName().toString())).containsExactly("task.lock");
         }
     }
@@ -673,11 +680,10 @@ class S3DirectUploadOperationsTest {
         var task = ops.init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         var original = loadMetadata(task.uploadId());
         for (String field : List.of("remoteId", "bucket", "key")) {
-            var metadata = new java.util.Properties();
+            var metadata = new Properties();
             metadata.putAll(original);
             metadata.remove(field);
-            try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(task.uploadId()),
-                    java.nio.charset.StandardCharsets.UTF_8)) {
+            try (var writer = Files.newBufferedWriter(metadataPath(task.uploadId()), StandardCharsets.UTF_8)) {
                 metadata.store(writer, null);
             }
             assertThatThrownBy(() -> ops.status("tenant", task.uploadId())).isInstanceOf(IOException.class)
@@ -740,7 +746,7 @@ class S3DirectUploadOperationsTest {
         var missingAlgorithm = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         var metadata = loadMetadata(missingAlgorithm.uploadId());
         metadata.remove("checksumAlgorithm");
-        try (var writer = java.nio.file.Files.newBufferedWriter(metadataPath(missingAlgorithm.uploadId()), java.nio.charset.StandardCharsets.UTF_8)) {
+        try (var writer = Files.newBufferedWriter(metadataPath(missingAlgorithm.uploadId()), StandardCharsets.UTF_8)) {
             metadata.store(writer, null);
         }
         assertThatThrownBy(() -> operations(S3ChecksumAlgorithm.CRC32C).status("tenant", missingAlgorithm.uploadId())).isInstanceOf(IOException.class);
@@ -764,7 +770,7 @@ class S3DirectUploadOperationsTest {
         String other = Base64.getEncoder().encodeToString(HexFormat.of().parseHex(OTHER_CHECKSUM_HEX));
         assertThat(first.headers()).containsEntry(CHECKSUM_HEADER, List.of(CHECKSUM));
         assertThat(retry.headers()).containsEntry(CHECKSUM_HEADER, List.of(other));
-        java.util.Properties metadata = loadMetadata(task.uploadId());
+        Properties metadata = loadMetadata(task.uploadId());
         assertThat(metadata.stringPropertyNames()).noneMatch(name -> name.startsWith(MANIFEST_CHECKSUM_PREFIX));
         assertThat(metadata).doesNotContainKey(MANIFEST_COMPLETION_PREPARED);
         when(client.listParts(any(ListPartsRequest.class))).thenReturn(ListPartsResponse.builder()
@@ -811,10 +817,9 @@ class S3DirectUploadOperationsTest {
         return root.resolve(DirectUploadRepository.scopeKey("tenant")).resolve(id).resolve(TASK_METADATA_FILE);
     }
 
-    private java.util.Properties loadMetadata(String id) throws IOException {
-        var metadata = new java.util.Properties();
-        try (var reader = java.nio.file.Files.newBufferedReader(metadataPath(id),
-                java.nio.charset.StandardCharsets.UTF_8)) {
+    private Properties loadMetadata(String id) throws IOException {
+        var metadata = new Properties();
+        try (var reader = Files.newBufferedReader(metadataPath(id), StandardCharsets.UTF_8)) {
             metadata.load(reader);
         }
         return metadata;

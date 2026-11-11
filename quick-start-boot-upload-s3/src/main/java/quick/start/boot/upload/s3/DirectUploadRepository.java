@@ -1,13 +1,16 @@
 package quick.start.boot.upload.s3;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
 import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.locks.ReentrantLock;
@@ -17,6 +20,8 @@ import quick.start.boot.upload.FileMetadata;
 import quick.start.boot.upload.StoredFile;
 import quick.start.boot.upload.UploadCapacity;
 import quick.start.boot.upload.UploadResourceLimits;
+import quick.start.boot.upload.UploadScopePolicy;
+import quick.start.boot.upload.UploadTaskDiscovery;
 
 /** 只持久化直传控制信息；锁文件保留，避免不同进程锁住不同 inode。 */
 final class DirectUploadRepository {
@@ -69,23 +74,23 @@ final class DirectUploadRepository {
 
     private final Path root;
 
-    private final quick.start.boot.upload.UploadScopePolicy scopes;
+    private final UploadScopePolicy scopes;
 
     DirectUploadRepository(Path root) throws IOException {
-        this(root, quick.start.boot.upload.UploadScopePolicy::requireValid);
+        this(root, UploadScopePolicy::requireValid);
     }
 
-    DirectUploadRepository(Path root, quick.start.boot.upload.UploadScopePolicy scopes) throws IOException {
-        this.scopes = java.util.Objects.requireNonNull(scopes, "scopes");
+    DirectUploadRepository(Path root, UploadScopePolicy scopes) throws IOException {
+        this.scopes = Objects.requireNonNull(scopes, "scopes");
         this.root = root.toAbsolutePath().normalize();
         safe(this.root);
         Files.createDirectories(this.root);
     }
 
     static String scopeKey(String scope) {
-        quick.start.boot.upload.UploadScopePolicy.requireValid(scope);
+        UploadScopePolicy.requireValid(scope);
         try {
-            return UploadHashes.sha256(new java.io.ByteArrayInputStream(scope.getBytes(StandardCharsets.UTF_8)));
+            return UploadHashes.sha256(new ByteArrayInputStream(scope.getBytes(StandardCharsets.UTF_8)));
         }
         catch (IOException ex) {
             throw new IllegalStateException(ex);
@@ -141,8 +146,7 @@ final class DirectUploadRepository {
     }
 
     int cleanAll(Operation<Integer> operation) throws IOException {
-        return quick.start.boot.upload.UploadTaskDiscovery.clean(root, UPLOAD_ID_PATTERN,
-                dir -> locked(safe(dir), false, operation));
+        return UploadTaskDiscovery.clean(root, UPLOAD_ID_PATTERN, dir -> locked(safe(dir), false, operation));
     }
 
     private <T> T locked(Path dir, boolean create, Operation<T> operation) throws IOException {
@@ -181,7 +185,7 @@ final class DirectUploadRepository {
     }
 
     void checkScope(String scope) {
-        quick.start.boot.upload.UploadScopePolicy.requireValid(scope);
+        UploadScopePolicy.requireValid(scope);
         scopes.check(scope);
     }
 
@@ -212,7 +216,7 @@ final class DirectUploadRepository {
             try (var reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
                 p.load(reader);
             }
-            catch (java.nio.file.NoSuchFileException cleaned) {
+            catch (NoSuchFileException cleaned) {
                 return null;
             }
             try {
