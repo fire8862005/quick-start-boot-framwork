@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration
 @ConditionalOnProperty(prefix = "quick.start.boot.upload", name = "enabled", havingValue = "true")
 @ConditionalOnMissingBean(UploadOperations.class)
-@EnableConfigurationProperties(UploadProperties.class)
+@EnableConfigurationProperties({ UploadProperties.class, UploadCleanupProperties.class })
 public class UploadAutoConfiguration {
 
     @Bean
@@ -33,6 +33,12 @@ public class UploadAutoConfiguration {
     UploadOperations uploadOperations(UploadProperties properties, UploadOptions options, FileStorage storage)
             throws IOException {
         return new DefaultUploadOperations(Path.of(properties.workspace()).resolve("tasks"), options, storage);
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "quick.start.boot.upload.cleanup", name = "enabled", havingValue = "true")
+    UploadCleanupScheduler uploadCleanupScheduler(UploadOperations operations, UploadCleanupProperties properties) {
+        return new UploadCleanupScheduler(operations::cleanExpired, properties);
     }
 
 }

@@ -81,6 +81,25 @@ class UploadAutoConfigurationTest {
     }
 
     @Test
+    void cleanupSchedulerIsOptInAndUsesConfiguredScopes() {
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.cleanup.enabled=true",
+                    "quick.start.boot.upload.cleanup.scopes=owner,other",
+                    "quick.start.boot.upload.cleanup.interval=10m")
+            .run(context -> {
+                assertThat(context).hasSingleBean(UploadCleanupScheduler.class);
+                assertThat(context.getBean(UploadCleanupProperties.class).scopes()).containsExactly("owner", "other");
+            });
+    }
+
+    @Test
+    void cleanupCannotBeEnabledWithoutScopes() {
+        runner()
+            .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.cleanup.enabled=true")
+            .run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     void bindsDataSizesAndDurationAndEnforcesLimits() {
         runner()
             .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.max-file-size=4B",

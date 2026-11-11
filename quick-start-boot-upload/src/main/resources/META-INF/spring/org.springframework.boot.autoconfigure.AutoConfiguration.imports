@@ -1,2 +1,3 @@
 quick.start.boot.upload.UploadAutoConfiguration
 quick.start.boot.upload.DownloadAutoConfiguration
+quick.start.boot.upload.UploadCleanupAutoConfiguration

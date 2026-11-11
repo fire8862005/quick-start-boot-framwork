@@ -1179,7 +1179,10 @@ public class AttachmentService {
 | `max-chunks` | `100000` | 单任务分片数量上限 |
 | `buffer-size` | `64KB` | 暂存及合并流缓冲区 |
 | `max-file-name-length` | `255` | 展示文件名长度上限，文件名不参与存储路径拼接 |
-| `idle-timeout` | `24h` | 自最后一次成功写入起计算的过期时间，不自动启动清理调度器 |
+| `idle-timeout` | `24h` | 自最后一次成功写入起计算的过期时间 |
+| `cleanup.enabled` | `false` | 是否启用组件内置过期清理调度；启用时必须配置可信 scope |
+| `cleanup.interval` | `1h` | 清理调度周期 |
+| `cleanup.scopes` | 空 | 要清理的可信 scope 列表，支持逗号分隔 |
 | `resources.max-active-tasks-per-scope` | `4` | 每个可信 scope 的未完成任务上限；服务端接收与 S3 直传分别计数 |
 | `resources.max-staging-size` | `40GB` | 服务端接收的任务暂存预算；所有 scope 共用，按每个文件大小的两倍预留 |
 | `resources.max-concurrent-publishes` | `2` | 服务端接收同时合并并发布的任务数，覆盖合并、存储发布和暂存清理 |
@@ -1250,6 +1253,10 @@ quick:
           max-active-tasks-per-scope: 4
           max-staging-size: 10GB
           max-concurrent-publishes: 2
+        cleanup:
+          enabled: true
+          interval: 1h
+          scopes: [tenant-a, tenant-b]
 ```
 
 服务端接收在创建任务时按 `2 × fileSize` 预留暂存额度，覆盖分片和合并文件同时存在的阶段；
@@ -1483,8 +1490,17 @@ public class DirectAttachmentService {
 | `workspace/direct-tasks` | 保存任务元数据和锁，不保存文件分段；进程重启可恢复，多实例须共用支持文件锁和原子移动的目录 |
 
 `abort(scope, uploadId)` 中止未完成的远端 multipart 并移除任务元数据；重复中止幂等，不删除已完成对象。
-应用自行调度 `cleanExpired(scope)` 清理过期任务；远端中止失败时保留任务以便重试。完成任务元数据和锁文件保留。
+组件提供可选的清理调度器。配置 `cleanup.enabled=true` 和 `cleanup.scopes` 后，组件会按 `cleanup.interval` 调用
+`cleanExpired(scope)`；单个 scope 清理失败会保留任务并在下一周期重试。未启用调度器时，应用仍可自行调用该方法。
+远端中止失败时保留任务以便重试。完成任务元数据和锁文件保留。
 创建远端任务后、保存本地记录前的进程中断仍可能遗留分段，必须配置 bucket 的未完成 multipart lifecycle 清理规则。
+例如 AWS CLI 可为整个 bucket 设置 1 天后中止未完成 multipart：
+
+```shell
+aws s3api put-bucket-lifecycle-configuration --bucket uploads --lifecycle-configuration '{"Rules":[{"ID":"abort-incomplete-multipart","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
+```
+
+MinIO、Silo、RustFS 等兼容服务使用各自的 lifecycle 管理命令设置同等规则；该规则只处理中止的 multipart，不删除已完成对象。
 
 两种模式都提供完整性校验：服务端接收会计算完整文件 SHA-256；直传由对象存储验证签名绑定的所选分段 checksum，
 服务端确认实际分段的顺序、数量、大小及完成对象大小，并以远端分段清单提交合并，保障传输与组装完整性。

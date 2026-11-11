@@ -13,6 +13,8 @@ import quick.start.boot.upload.FileStorage;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import quick.start.boot.upload.UploadProperties;
+import quick.start.boot.upload.UploadCleanupProperties;
+import quick.start.boot.upload.UploadCleanupScheduler;
 import java.nio.file.Path;
 import java.time.Clock;
 
@@ -43,7 +45,8 @@ public class S3UploadAutoConfiguration {
         @Configuration(proxyBeanMethods = false)
         @ConditionalOnProperty(prefix = S3DirectUploadProperties.PREFIX, name = "enabled", havingValue = "true")
         @ConditionalOnMissingBean(S3DirectUploadOperations.class)
-        @EnableConfigurationProperties({ S3DirectUploadProperties.class, UploadProperties.class })
+        @EnableConfigurationProperties({ S3DirectUploadProperties.class, UploadProperties.class,
+                UploadCleanupProperties.class })
         static class DirectConfiguration {
 
             @Bean(destroyMethod = "close")
@@ -61,6 +64,13 @@ public class S3UploadAutoConfiguration {
                         new DirectUploadRepository(
                                 Path.of(uploads.workspace()).resolve(DirectUploadRepository.WORKSPACE_DIRECTORY)),
                         properties.options(), uploads, direct, Clock.systemUTC());
+            }
+
+            @Bean
+            @ConditionalOnProperty(prefix = "quick.start.boot.upload.cleanup", name = "enabled", havingValue = "true")
+            UploadCleanupScheduler s3DirectUploadCleanupScheduler(S3DirectUploadOperations operations,
+                    UploadCleanupProperties properties) {
+                return new UploadCleanupScheduler(operations::cleanExpired, properties);
             }
 
         }
