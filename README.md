@@ -22,7 +22,7 @@
 
 ## 基础异常与错误码
 
-### 最小可运行示例
+### 最小接入示例
 
 非 Web 服务只需要 `quick-start-boot-core`。业务枚举实现 `ErrorCode`，抛出 `BusinessException`：
 
@@ -1096,6 +1096,13 @@ quick:
         enabled: true
         storage: file
         workspace: ./runtime/uploads
+```
+
+代码示例是可嵌入业务应用的 Service，不包含应用启动类或 HTTP Controller。想先验证组件而不准备真实文件或 S3，
+可在仓库根目录运行本地上传模块测试；测试用临时目录和小数据，不依赖外部存储：
+
+```shell
+mvn -pl quick-start-boot-upload -am test
 ```
 
 业务类通过构造器注入接口。本地和 S3 使用相同的方法及结果类型：
