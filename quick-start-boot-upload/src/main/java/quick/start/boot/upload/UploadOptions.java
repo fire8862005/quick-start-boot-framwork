@@ -16,15 +16,9 @@ public record UploadOptions(long maxFileSize, long maxChunkSize, int maxChunks, 
         }
     }
 
-    public UploadOptions(long maxFileSize, long maxChunkSize, int maxChunks, int bufferSize, int maxFileNameLength,
-            Duration idleTimeout) {
-        this(maxFileSize, maxChunkSize, maxChunks, bufferSize, maxFileNameLength, idleTimeout,
-                UploadResourceLimits.unlimited());
-    }
-
     public static UploadOptions defaults() {
         return new UploadOptions(20L * 1024 * 1024 * 1024, 8L * 1024 * 1024, 100_000, 64 * 1024, 255,
-                Duration.ofHours(24));
+                Duration.ofHours(24), UploadResourceLimits.defaults());
     }
 
 }

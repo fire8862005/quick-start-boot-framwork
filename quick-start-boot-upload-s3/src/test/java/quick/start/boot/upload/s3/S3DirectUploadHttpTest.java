@@ -133,7 +133,7 @@ class S3DirectUploadHttpTest {
                 assertThat(ops.complete("tenant", task.uploadId())).isEqualTo(result);
                 try (var files = java.nio.file.Files.walk(root.resolve("direct-tasks"))) {
                     assertThat(files.filter(java.nio.file.Files::isRegularFile).map(p -> p.getFileName().toString()))
-                        .containsOnly("task.lock", "task.properties");
+                        .containsOnly("task.lock", "task.properties", "admission.lock");
                 }
             });
         }

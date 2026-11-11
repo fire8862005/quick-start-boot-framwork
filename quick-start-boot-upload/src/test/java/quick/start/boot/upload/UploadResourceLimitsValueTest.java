@@ -10,11 +10,15 @@ class UploadResourceLimitsValueTest {
 
     @Test
     void negativeLimitsAndSizesAreRejected() {
-        assertThatThrownBy(() -> new UploadResourceLimits(-1, 0, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new UploadResourceLimits(0, -1, 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new UploadResourceLimits(0, 0, -1)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new UploadResourceLimits(0, 1, 0).reservation(-1))
+        assertThatThrownBy(() -> new UploadResourceLimits(-1, 1, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UploadResourceLimits(1, -1, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UploadResourceLimits(1, 1, -1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UploadResourceLimits(0, 1, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UploadResourceLimits(1, 0, 1)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UploadResourceLimits(1, 1, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new UploadResourceLimits(1, 1, 1).reservation(-1))
             .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new UploadResourceLimits(1, 1, 1).reservation(0)).isZero();
     }
 
     @Test
@@ -23,10 +27,8 @@ class UploadResourceLimitsValueTest {
         assertThat(limits.reservation(5)).isEqualTo(10);
         assertThatCode(() -> limits.check(1, 6, 4)).doesNotThrowAnyException();
         assertThatCode(() -> limits.check(1, 10, 0)).doesNotThrowAnyException();
-        assertThatThrownBy(() -> new UploadResourceLimits(1, 0, 0).check(1, 0, 0))
-            .isInstanceOf(UploadLimitExceededException.class);
-        assertThatThrownBy(() -> new UploadResourceLimits(0, 1, 0).check(0, 0, 2))
-            .isInstanceOf(UploadLimitExceededException.class);
+        assertThatThrownBy(() -> limits.check(2, 0, 0)).isInstanceOf(UploadLimitExceededException.class);
+        assertThatThrownBy(() -> limits.check(1, 10, 1)).isInstanceOf(UploadLimitExceededException.class);
         assertThatThrownBy(() -> limits.check(2, 0, 0)).isInstanceOf(UploadLimitExceededException.class)
             .extracting(error -> ((UploadLimitExceededException) error).limit())
             .isEqualTo(UploadLimitExceededException.Limit.ACTIVE_TASKS);
@@ -37,15 +39,9 @@ class UploadResourceLimitsValueTest {
     }
 
     @Test
-    void zeroMeansUnlimitedAndCannotOverflowReservationArithmetic() {
-        var unlimited = UploadResourceLimits.unlimited();
-        assertThat(unlimited).isEqualTo(new UploadResourceLimits(0, 0, 0));
-        assertThat(unlimited.reservation(0)).isZero();
-        assertThat(unlimited.reservation(Long.MAX_VALUE)).isZero();
-        assertThatCode(() -> unlimited.check(Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE))
-            .doesNotThrowAnyException();
-        var limits = new UploadResourceLimits(0, Long.MAX_VALUE, 0);
-        assertThat(limits.reservation(0)).isZero();
+    void defaultsAndReservationArithmeticAreSafe() {
+        assertThat(UploadResourceLimits.defaults()).isEqualTo(new UploadResourceLimits(4, 40L * 1024 * 1024 * 1024, 2));
+        var limits = new UploadResourceLimits(1, Long.MAX_VALUE, 1);
         assertThat(limits.reservation(Long.MAX_VALUE / 2)).isEqualTo(Long.MAX_VALUE - 1);
         assertThatThrownBy(() -> limits.reservation(Long.MAX_VALUE / 2 + 1))
             .isInstanceOf(UploadLimitExceededException.class);

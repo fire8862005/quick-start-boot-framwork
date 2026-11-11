@@ -167,7 +167,8 @@ class S3DirectUploadOperationsTest {
 
     private DefaultS3DirectUploadOperations operations(Clock clock, S3Presigner signer) throws IOException {
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
-                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24),
+                UploadProperties.Resources.defaults());
         return new DefaultS3DirectUploadOperations(client, signer, new DirectUploadRepository(root),
                 S3UploadOptions.defaults("bucket"), uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)),
                 clock);
@@ -182,7 +183,7 @@ class S3DirectUploadOperationsTest {
         var options = new S3UploadOptions("bucket", "uploads", S3UploadOptions.MIN_PART_SIZE, null, null);
         var uploads = new UploadProperties(true, "s3", root.toString(),
                 DataSize.ofBytes(S3UploadProtocol.MAX_OBJECT_SIZE), DataSize.ofMegabytes(8), 100000,
-                DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+                DataSize.ofKilobytes(64), 255, Duration.ofHours(24), UploadProperties.Resources.defaults());
         var ops = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class), new DirectUploadRepository(root),
                 options, uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -198,7 +199,8 @@ class S3DirectUploadOperationsTest {
     @Test
     void acceptsExactly1024ObjectKeyBytesAndRejectsLongerKeysBeforeRemoteCreation() throws Exception {
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
-                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24),
+                UploadProperties.Resources.defaults());
         for (int prefixLength : new int[] { 919, 920 }) {
             var options = new S3UploadOptions("bucket", "p".repeat(prefixLength), S3UploadOptions.MIN_PART_SIZE, null,
                     null);
@@ -251,7 +253,7 @@ class S3DirectUploadOperationsTest {
     void acceptsExactConfiguredAndProtocolFileLimits() throws Exception {
         var uploads = new UploadProperties(true, "s3", root.toString(),
                 DataSize.ofBytes(S3UploadProtocol.MAX_OBJECT_SIZE + 1), DataSize.ofMegabytes(8), 100000,
-                DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+                DataSize.ofKilobytes(64), 255, Duration.ofHours(24), UploadProperties.Resources.defaults());
         var ops = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class), new DirectUploadRepository(root),
                 S3UploadOptions.defaults("bucket"), uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)),
                 Clock.fixed(NOW, ZoneOffset.UTC));
@@ -417,7 +419,8 @@ class S3DirectUploadOperationsTest {
     void rejectsChangingOnlyTheBucketOrOnlyThePrefixBeforeNetworkAccess() throws Exception {
         var task = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
-                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24),
+                UploadProperties.Resources.defaults());
         for (var options : List.of(new S3UploadOptions("other", "uploads", S3UploadOptions.MIN_PART_SIZE, null, null),
                 new S3UploadOptions("bucket", "other", S3UploadOptions.MIN_PART_SIZE, null, null))) {
             var changed = new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class),
@@ -681,7 +684,8 @@ class S3DirectUploadOperationsTest {
 
     private DefaultS3DirectUploadOperations operations(S3ChecksumAlgorithm algorithm) throws IOException {
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
-                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24));
+                DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24),
+                UploadProperties.Resources.defaults());
         return new DefaultS3DirectUploadOperations(client, mock(S3Presigner.class), new DirectUploadRepository(root),
                 new S3UploadOptions("bucket", "uploads", S3UploadProtocol.MIN_PART_SIZE, null, null, algorithm),
                 uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)), Clock.fixed(NOW, ZoneOffset.UTC));

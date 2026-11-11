@@ -26,9 +26,6 @@ final class FileUploadCapacity implements UploadCapacity {
     @Override
     public <T> T admit(String scope, String uploadId, long reservedBytes, UsageReader reader, Operation<T> operation)
             throws IOException {
-        if (limits.maxActiveTasksPerScope() == 0 && limits.maxStagingBytes() == 0) {
-            return operation.run();
-        }
         Lease lease = acquire("admission.lock");
         if (lease == null) {
             throw new UploadLimitExceededException(UploadLimitExceededException.Limit.ADMISSION_BUSY);
@@ -44,10 +41,6 @@ final class FileUploadCapacity implements UploadCapacity {
 
     @Override
     public Lease publish() throws IOException {
-        if (limits.maxConcurrentPublishes() == 0) {
-            return () -> {
-            };
-        }
         for (int slot = 0; slot < limits.maxConcurrentPublishes(); slot++) {
             Lease lease = acquire("publish-" + slot + ".lock");
             if (lease != null) {

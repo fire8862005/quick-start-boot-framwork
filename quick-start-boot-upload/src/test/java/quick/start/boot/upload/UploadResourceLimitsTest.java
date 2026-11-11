@@ -135,7 +135,8 @@ class UploadResourceLimitsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "max-active-tasks-per-scope=-1", "max-staging-size=-1B", "max-concurrent-publishes=-1" })
+    @ValueSource(strings = { "max-active-tasks-per-scope=-1", "max-staging-size=-1B", "max-concurrent-publishes=-1",
+            "max-active-tasks-per-scope=0", "max-staging-size=0B", "max-concurrent-publishes=0" })
     void invalidResourceLimitsFailBeforeCreatingDirectories(String property) {
         runner("quick.start.boot.upload.resources." + property).run(context -> {
             assertThat(context).hasFailed();

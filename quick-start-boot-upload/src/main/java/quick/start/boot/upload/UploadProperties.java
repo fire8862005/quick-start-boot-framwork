@@ -13,19 +13,20 @@ public record UploadProperties(@DefaultValue("false") boolean enabled, @DefaultV
         @DefaultValue("64KB") DataSize bufferSize, @DefaultValue("255") int maxFileNameLength,
         @DefaultValue("24h") Duration idleTimeout, @DefaultValue Resources resources) {
 
-    @org.springframework.boot.context.properties.bind.ConstructorBinding
     public UploadProperties {
         java.util.Objects.requireNonNull(resources, "resources");
     }
 
-    public UploadProperties(boolean enabled, String storage, String workspace, DataSize maxFileSize,
-            DataSize maxChunkSize, int maxChunks, DataSize bufferSize, int maxFileNameLength, Duration idleTimeout) {
-        this(enabled, storage, workspace, maxFileSize, maxChunkSize, maxChunks, bufferSize, maxFileNameLength,
-                idleTimeout, new Resources(0, DataSize.ofBytes(0), 0));
-    }
+    public record Resources(
+            @DefaultValue("" + UploadResourceLimits.DEFAULT_MAX_ACTIVE_TASKS_PER_SCOPE) int maxActiveTasksPerScope,
+            @DefaultValue(UploadResourceLimits.DEFAULT_MAX_STAGING_BYTES + "B") DataSize maxStagingSize,
+            @DefaultValue("" + UploadResourceLimits.DEFAULT_MAX_CONCURRENT_PUBLISHES) int maxConcurrentPublishes) {
 
-    public record Resources(@DefaultValue("0") int maxActiveTasksPerScope, @DefaultValue("0B") DataSize maxStagingSize,
-            @DefaultValue("0") int maxConcurrentPublishes) {
+        public static Resources defaults() {
+            return new Resources(UploadResourceLimits.DEFAULT_MAX_ACTIVE_TASKS_PER_SCOPE,
+                    DataSize.ofBytes(UploadResourceLimits.DEFAULT_MAX_STAGING_BYTES),
+                    UploadResourceLimits.DEFAULT_MAX_CONCURRENT_PUBLISHES);
+        }
 
         public Resources {
             new UploadResourceLimits(maxActiveTasksPerScope,

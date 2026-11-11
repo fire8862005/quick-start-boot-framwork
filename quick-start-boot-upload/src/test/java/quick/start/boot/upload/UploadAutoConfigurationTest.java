@@ -67,6 +67,20 @@ class UploadAutoConfigurationTest {
     }
 
     @Test
+    void resourceProtectionIsEnabledWithoutAdditionalConfiguration() {
+        runner().withPropertyValues("quick.start.boot.upload.enabled=true").run(context -> {
+            var resources = context.getBean(UploadOptions.class).resources();
+            assertThat(resources).isEqualTo(new UploadResourceLimits(4, 40L * 1024 * 1024 * 1024, 2));
+            var uploads = context.getBean(UploadOperations.class);
+            for (int i = 0; i < 4; i++) {
+                uploads.init("owner", new UploadRequest("file-" + i, 1, Integer.toString(i).repeat(64), 1));
+            }
+            assertThatThrownBy(() -> uploads.init("owner", new UploadRequest("file-4", 1, "4".repeat(64), 1)))
+                .isInstanceOf(UploadLimitExceededException.class);
+        });
+    }
+
+    @Test
     void bindsDataSizesAndDurationAndEnforcesLimits() {
         runner()
             .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.max-file-size=4B",
@@ -74,8 +88,8 @@ class UploadAutoConfigurationTest {
                     "quick.start.boot.upload.buffer-size=1B", "quick.start.boot.upload.max-file-name-length=6",
                     "quick.start.boot.upload.idle-timeout=10s")
             .run(context -> {
-                assertThat(context.getBean(UploadOptions.class))
-                    .isEqualTo(new UploadOptions(4, 2, 2, 1, 6, Duration.ofSeconds(10)));
+                assertThat(context.getBean(UploadOptions.class)).isEqualTo(
+                        new UploadOptions(4, 2, 2, 1, 6, Duration.ofSeconds(10), UploadResourceLimits.defaults()));
                 assertThatThrownBy(() -> context.getBean(UploadOperations.class)
                     .init("owner", new UploadRequest("file", 5, "a".repeat(64), 2)))
                     .isInstanceOf(IllegalArgumentException.class);

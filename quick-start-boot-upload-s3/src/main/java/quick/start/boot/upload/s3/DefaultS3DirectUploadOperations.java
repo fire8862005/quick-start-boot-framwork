@@ -55,8 +55,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
         this.limits = limits;
         this.direct = direct;
         this.clock = clock;
-        this.capacity = repository.capacity(
-                new quick.start.boot.upload.UploadResourceLimits(limits.resources().maxActiveTasksPerScope(), 0, 0));
+        this.capacity = repository.capacity(limits.resources().limits());
     }
 
     @Override

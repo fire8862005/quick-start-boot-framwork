@@ -31,6 +31,7 @@ import org.springframework.util.unit.DataSize;
 import quick.start.boot.upload.UploadAutoConfiguration;
 import quick.start.boot.upload.UploadHashes;
 import quick.start.boot.upload.UploadOperations;
+import quick.start.boot.upload.UploadLimitExceededException;
 import quick.start.boot.upload.UploadRequest;
 import quick.start.boot.upload.DownloadRequest;
 import quick.start.boot.upload.DownloadOperations;
@@ -297,8 +298,30 @@ class S3StorageCompatibilityTest {
         });
         try (var paths = Files.walk(root)) {
             assertThat(paths.filter(Files::isRegularFile).map(path -> path.getFileName().toString()))
-                .allSatisfy(name -> assertThat(name).isIn(TASK_LOCK_FILE, TASK_METADATA_FILE));
+                .allSatisfy(name -> assertThat(name).isIn(TASK_LOCK_FILE, TASK_METADATA_FILE, "admission.lock"));
         }
+    }
+
+    @Test
+    void directLimitRejectsBeforeRemoteMultipartCreation() {
+        var root = workspace.resolve("direct-limit");
+        runner(root).withPropertyValues("quick.start.boot.upload.resources.max-active-tasks-per-scope=1")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                var uploads = context.getBean(S3DirectUploadOperations.class);
+                var first = uploads.init(SCOPE, new S3DirectUploadOperations.Request("first.bin", FINAL_PART_BYTES));
+                long pendingBefore = pendingMultipartUploads();
+                assertThatThrownBy(
+                        () -> uploads.init(SCOPE, new S3DirectUploadOperations.Request("second.bin", FINAL_PART_BYTES)))
+                    .isInstanceOf(UploadLimitExceededException.class)
+                    .extracting(error -> ((UploadLimitExceededException) error).limit())
+                    .isEqualTo(UploadLimitExceededException.Limit.ACTIVE_TASKS);
+                assertThat(pendingMultipartUploads()).isEqualTo(pendingBefore);
+                uploads.abort(SCOPE, first.uploadId());
+                assertThat(pendingMultipartUploads()).isZero();
+                var retry = uploads.init(SCOPE, new S3DirectUploadOperations.Request("second.bin", FINAL_PART_BYTES));
+                uploads.abort(SCOPE, retry.uploadId());
+            });
     }
 
     @Test
@@ -350,6 +373,10 @@ class S3StorageCompatibilityTest {
                 .key(location.getPath().substring(OBJECT_PATH_PREFIX.length()))
                 .build())
             .asByteArray();
+    }
+
+    private long pendingMultipartUploads() {
+        return client.listMultipartUploads(request -> request.bucket(bucket)).uploads().size();
     }
 
     @Test

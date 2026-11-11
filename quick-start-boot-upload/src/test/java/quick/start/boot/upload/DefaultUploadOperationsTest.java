@@ -223,8 +223,7 @@ class DefaultUploadOperationsTest {
         var second = localOperations();
         var executor = Executors.newFixedThreadPool(4);
         try {
-            var requests = List.<Callable<String>>of(() -> first.init(SCOPE, request(CONTENT, 4)).uploadId(),
-                    () -> second.init(SCOPE, request(CONTENT, 4)).uploadId());
+            var requests = List.<Callable<String>>of(() -> initWithRetry(first), () -> initWithRetry(second));
             var ids = executor.invokeAll(requests);
             String id = ids.get(0).get();
             assertThat(ids.get(1).get()).isEqualTo(id);
@@ -335,6 +334,21 @@ class DefaultUploadOperationsTest {
         return new DefaultUploadOperations(root, UploadOptions.defaults(), new LocalFileStorage(root));
     }
 
+    private String initWithRetry(UploadOperations service) throws Exception {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            try {
+                return service.init(SCOPE, request(CONTENT, 4)).uploadId();
+            }
+            catch (UploadLimitExceededException busy) {
+                if (busy.limit() != UploadLimitExceededException.Limit.ADMISSION_BUSY) {
+                    throw busy;
+                }
+                Thread.sleep(5);
+            }
+        }
+        throw new AssertionError("admission remained busy");
+    }
+
     @Test
     void rejectsNullAndNonHashTaskIdsBeforeFileAccess() throws Exception {
         var service = localOperations();
@@ -348,7 +362,8 @@ class DefaultUploadOperationsTest {
 
     @Test
     void rejectsOversizedSlowInputBeforeWritingBeyondTheChunkLimit() throws Exception {
-        var service = new DefaultUploadOperations(root, new UploadOptions(20, 20, 2, 4, 255, Duration.ofHours(24)),
+        var service = new DefaultUploadOperations(root,
+                new UploadOptions(20, 20, 2, 4, 255, Duration.ofHours(24), UploadResourceLimits.defaults()),
                 new LocalFileStorage(root));
         var task = service.init(SCOPE, request(new byte[5], 5));
         var input = new ByteArrayInputStream(new byte[7]);
@@ -361,7 +376,7 @@ class DefaultUploadOperationsTest {
 
     @Test
     void acceptsExactUploadLimitsAndRejectsEachLimitIndependently() throws Exception {
-        var options = new UploadOptions(6, 3, 2, 2, 5, Duration.ofHours(1));
+        var options = new UploadOptions(6, 3, 2, 2, 5, Duration.ofHours(1), UploadResourceLimits.defaults());
         var service = new DefaultUploadOperations(root, options, new LocalFileStorage(root));
         String hash = UploadHashes.sha256(stream(CONTENT));
         var exact = service.init(SCOPE, new UploadRequest("a.txt", 6, hash, 3));
@@ -402,14 +417,15 @@ class DefaultUploadOperationsTest {
 
     @Test
     void configurableLimitsAndDefaultExpiryAreEnforced() throws Exception {
-        var options = new UploadOptions(12, 6, 2, 1, 20, Duration.ofSeconds(1));
+        var options = new UploadOptions(12, 6, 2, 1, 20, Duration.ofSeconds(1), UploadResourceLimits.defaults());
         var service = new DefaultUploadOperations(root, options, new LocalFileStorage(root));
         assertThatThrownBy(() -> service.init(SCOPE, request(CONTENT, 4))).isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("Too many chunks");
         assertThatThrownBy(() -> service.init(SCOPE, request(new byte[13], 6)))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.init(SCOPE, request(CONTENT, 7))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new UploadOptions(12, 6, 2, 0, 20, Duration.ofSeconds(1)))
+        assertThatThrownBy(
+                () -> new UploadOptions(12, 6, 2, 0, 20, Duration.ofSeconds(1), UploadResourceLimits.defaults()))
             .isInstanceOf(IllegalArgumentException.class);
         var task = service.init(SCOPE, request(CONTENT, 6));
         upload(service, task.uploadId(), 1, CONTENT, 6);
