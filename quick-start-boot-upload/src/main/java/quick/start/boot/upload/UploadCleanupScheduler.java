@@ -14,9 +14,13 @@ public final class UploadCleanupScheduler {
 
     private final UploadCleanupProperties properties;
 
-    public UploadCleanupScheduler(Cleanup operation, UploadCleanupProperties properties) {
+    public UploadCleanupScheduler(Cleanup operation, UploadCleanupProperties properties, UploadScopePolicy scopes) {
         this.operation = java.util.Objects.requireNonNull(operation, "operation");
         this.properties = properties;
+        properties.scopes().forEach(scope -> {
+            UploadScopePolicy.requireValid(scope);
+            scopes.check(scope);
+        });
     }
 
     @Scheduled(fixedDelayString = "${quick.start.boot.upload.cleanup.interval:1h}",

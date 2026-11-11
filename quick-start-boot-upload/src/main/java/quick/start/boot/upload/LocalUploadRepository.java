@@ -50,7 +50,10 @@ final class LocalUploadRepository {
 
     private final Path root;
 
-    LocalUploadRepository(Path root) throws IOException {
+    private final UploadScopePolicy scopes;
+
+    LocalUploadRepository(Path root, UploadScopePolicy scopes) throws IOException {
+        this.scopes = Objects.requireNonNull(scopes, "scopes");
         this.root = Objects.requireNonNull(root, "root").toAbsolutePath().normalize();
         UploadPaths.safe(this.root, this.root);
         Files.createDirectories(this.root);
@@ -147,10 +150,13 @@ final class LocalUploadRepository {
     }
 
     private Path scopeDirectory(String scope) throws IOException {
-        if (scope == null || scope.isBlank()) {
-            throw new IllegalArgumentException("A trusted non-empty scope is required");
-        }
+        checkScope(scope);
         return UploadPaths.safe(root, root.resolve(UploadIntegrity.key(scope)));
+    }
+
+    void checkScope(String scope) {
+        UploadScopePolicy.requireValid(scope);
+        scopes.check(scope);
     }
 
     final class Session {
@@ -300,7 +306,8 @@ final class LocalUploadRepository {
         }
 
         void clearWorkFiles() throws IOException {
-            for (String name : List.of(UploadPaths.MERGING, UploadPaths.CHUNK_TEMP, UploadPaths.METADATA_TEMP)) {
+            for (String name : List.of(UploadPaths.MERGING, UploadPaths.CHUNK_TEMP, UploadPaths.METADATA_TEMP,
+                    UploadPaths.COMPLETED_METADATA_TEMP)) {
                 Files.deleteIfExists(path(name));
             }
         }

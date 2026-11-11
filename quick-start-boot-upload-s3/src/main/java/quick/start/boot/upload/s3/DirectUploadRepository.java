@@ -69,16 +69,21 @@ final class DirectUploadRepository {
 
     private final Path root;
 
+    private final quick.start.boot.upload.UploadScopePolicy scopes;
+
     DirectUploadRepository(Path root) throws IOException {
+        this(root, quick.start.boot.upload.UploadScopePolicy::requireValid);
+    }
+
+    DirectUploadRepository(Path root, quick.start.boot.upload.UploadScopePolicy scopes) throws IOException {
+        this.scopes = java.util.Objects.requireNonNull(scopes, "scopes");
         this.root = root.toAbsolutePath().normalize();
         safe(this.root);
         Files.createDirectories(this.root);
     }
 
     static String scopeKey(String scope) {
-        if (scope == null || scope.isBlank()) {
-            throw new IllegalArgumentException("A trusted non-empty scope is required");
-        }
+        quick.start.boot.upload.UploadScopePolicy.requireValid(scope);
         try {
             return UploadHashes.sha256(new java.io.ByteArrayInputStream(scope.getBytes(StandardCharsets.UTF_8)));
         }
@@ -88,6 +93,7 @@ final class DirectUploadRepository {
     }
 
     List<String> ids(String scope) throws IOException {
+        checkScope(scope);
         Path dir = safe(root.resolve(scopeKey(scope)));
         if (!Files.exists(dir)) {
             return List.of();
@@ -126,6 +132,7 @@ final class DirectUploadRepository {
     }
 
     private <T> T locked(String scope, String id, boolean create, Operation<T> operation) throws IOException {
+        checkScope(scope);
         if (id == null || !id.matches(UPLOAD_ID_PATTERN)) {
             throw new IllegalArgumentException("Invalid direct upload ID");
         }
@@ -162,6 +169,11 @@ final class DirectUploadRepository {
             }
         }
         return path;
+    }
+
+    void checkScope(String scope) {
+        quick.start.boot.upload.UploadScopePolicy.requireValid(scope);
+        scopes.check(scope);
     }
 
     final class Session {
@@ -251,8 +263,8 @@ final class DirectUploadRepository {
         }
 
         void remove() throws IOException {
-            Files.deleteIfExists(safe(dir.resolve(METADATA_FILE)));
             Files.deleteIfExists(safe(dir.resolve(METADATA_TEMP_FILE)));
+            Files.deleteIfExists(safe(dir.resolve(METADATA_FILE)));
         }
 
     }

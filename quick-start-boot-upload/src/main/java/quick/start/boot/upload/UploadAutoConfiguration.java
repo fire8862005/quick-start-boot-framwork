@@ -12,8 +12,14 @@ import org.springframework.context.annotation.Bean;
 @AutoConfiguration
 @ConditionalOnProperty(prefix = "quick.start.boot.upload", name = "enabled", havingValue = "true")
 @ConditionalOnMissingBean(UploadOperations.class)
-@EnableConfigurationProperties({ UploadProperties.class, UploadCleanupProperties.class })
+@EnableConfigurationProperties({ UploadProperties.class, UploadCleanupProperties.class, UploadScopeProperties.class })
 public class UploadAutoConfiguration {
+
+    @Bean
+    @ConditionalOnMissingBean
+    UploadScopePolicy uploadScopePolicy(UploadScopeProperties properties) {
+        return properties.policy();
+    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -30,15 +36,17 @@ public class UploadAutoConfiguration {
     }
 
     @Bean
-    UploadOperations uploadOperations(UploadProperties properties, UploadOptions options, FileStorage storage)
-            throws IOException {
-        return new DefaultUploadOperations(Path.of(properties.workspace()).resolve("tasks"), options, storage);
+    UploadOperations uploadOperations(UploadProperties properties, UploadOptions options, FileStorage storage,
+            UploadScopePolicy scopes) throws IOException {
+        return new DefaultUploadOperations(Path.of(properties.workspace()).resolve("tasks"), options, storage,
+                java.time.Clock.systemUTC(), scopes);
     }
 
     @Bean
     @ConditionalOnProperty(prefix = "quick.start.boot.upload.cleanup", name = "enabled", havingValue = "true")
-    UploadCleanupScheduler uploadCleanupScheduler(UploadOperations operations, UploadCleanupProperties properties) {
-        return new UploadCleanupScheduler(operations::cleanExpired, properties);
+    UploadCleanupScheduler uploadCleanupScheduler(UploadOperations operations, UploadCleanupProperties properties,
+            UploadScopePolicy scopes) {
+        return new UploadCleanupScheduler(operations::cleanExpired, properties, scopes);
     }
 
 }

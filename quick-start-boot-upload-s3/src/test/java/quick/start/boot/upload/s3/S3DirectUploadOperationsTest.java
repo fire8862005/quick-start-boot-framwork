@@ -416,6 +416,23 @@ class S3DirectUploadOperationsTest {
     }
 
     @Test
+    void expiryRetainsRecordWhenLocalTempDeletionFailsAndRetriesAfterRemoteAbort() throws Exception {
+        var task = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
+        Path directory = metadataPath(task.uploadId()).getParent();
+        Path temp = directory.resolve("task.tmp");
+        java.nio.file.Files.createDirectory(temp);
+        java.nio.file.Files.writeString(temp.resolve("blocked"), "blocked");
+        var later = operations(Clock.fixed(NOW.plus(Duration.ofDays(2)), ZoneOffset.UTC), mock(S3Presigner.class));
+        assertThatThrownBy(() -> later.cleanExpired("tenant")).isInstanceOf(IOException.class);
+        assertThat(metadataPath(task.uploadId())).exists();
+        java.nio.file.Files.delete(temp.resolve("blocked"));
+        assertThat(later.cleanExpired("tenant")).isOne();
+        try (var files = java.nio.file.Files.list(directory)) {
+            assertThat(files.map(p -> p.getFileName().toString())).containsExactly("task.lock");
+        }
+    }
+
+    @Test
     void rejectsChangingOnlyTheBucketOrOnlyThePrefixBeforeNetworkAccess() throws Exception {
         var task = operations().init("tenant", new S3DirectUploadOperations.Request("file.bin", 10));
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),

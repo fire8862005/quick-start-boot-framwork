@@ -8,7 +8,10 @@ import java.util.Map;
 import quick.start.boot.upload.UploadContentTypes;
 import quick.start.boot.upload.StoredFile;
 
-/** 对象存储直传入口；scope 必须来自可信鉴权上下文，分段从 1 编号。 */
+/**
+ * 对象存储直传入口；scope 从鉴权上下文统一生成，例如 tenant:42/user:7，禁止客户端任意指定。 与服务端接收共用 scope.allowed 白名单或
+ * UploadScopePolicy Bean，分段从 1 编号。
+ */
 public interface S3DirectUploadOperations {
 
     Status init(String scope, Request request) throws IOException;
@@ -23,6 +26,7 @@ public interface S3DirectUploadOperations {
 
     void abort(String scope, String uploadId) throws IOException;
 
+    /** 中止过期 multipart，成功后删除本地临时文件和任务记录；失败保留记录供重试。 */
     int cleanExpired(String scope) throws IOException;
 
     record Request(String fileName, long fileSize, String contentType) {

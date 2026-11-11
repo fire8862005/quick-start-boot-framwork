@@ -17,12 +17,7 @@ public record UploadCleanupProperties(@DefaultValue("false") boolean enabled, @D
         if (interval.toMillis() <= 0) {
             throw new IllegalArgumentException("Upload cleanup interval must be positive");
         }
-        scopes = scopes.stream().map(scope -> {
-            if (scope == null || scope.isBlank()) {
-                throw new IllegalArgumentException("Upload cleanup scope must not be blank");
-            }
-            return scope;
-        }).distinct().toList();
+        scopes = scopes.stream().map(UploadScopePolicy::requireValid).distinct().toList();
         if (enabled && scopes.isEmpty()) {
             throw new IllegalArgumentException("Upload cleanup requires at least one trusted scope");
         }

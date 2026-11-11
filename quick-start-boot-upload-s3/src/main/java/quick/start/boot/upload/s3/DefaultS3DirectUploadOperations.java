@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import quick.start.boot.upload.UploadProperties;
+import quick.start.boot.upload.UploadCleanupBatch;
 import quick.start.boot.upload.StoredFile;
 import org.springframework.http.HttpStatus;
 import software.amazon.awssdk.core.exception.SdkException;
@@ -60,6 +61,7 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
 
     @Override
     public Status init(String scope, Request request) throws IOException {
+        repository.checkScope(scope);
         String scopeKey = DirectUploadRepository.scopeKey(scope);
         validateRequest(request);
         String id = UUID.randomUUID().toString().replace("-", "");
@@ -229,25 +231,21 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
 
     @Override
     public int cleanExpired(String scope) throws IOException {
-        int removed = 0;
-        for (String id : repository.ids(scope)) {
-            removed += repository.locked(scope, id, session -> {
-                var task = session.find();
-                if (task == null || task.completed() || !expired(task)) {
-                    return 0;
-                }
-                task = require(session);
-                StoredFile result = completed(id, task);
-                if (result != null) {
-                    session.save(task.finish(clock.millis(), result.metadata()));
-                    return 0;
-                }
-                abortRemote(task);
-                session.remove();
-                return 1;
-            });
-        }
-        return removed;
+        return UploadCleanupBatch.clean(repository.ids(scope), id -> repository.locked(scope, id, session -> {
+            var task = session.find();
+            if (task == null || task.completed() || !expired(task)) {
+                return 0;
+            }
+            task = require(session);
+            StoredFile result = completed(id, task);
+            if (result != null) {
+                session.save(task.finish(clock.millis(), result.metadata()));
+                return 0;
+            }
+            abortRemote(task);
+            session.remove();
+            return 1;
+        }));
     }
 
     private DirectUploadRepository.Task require(DirectUploadRepository.Session session) throws IOException {

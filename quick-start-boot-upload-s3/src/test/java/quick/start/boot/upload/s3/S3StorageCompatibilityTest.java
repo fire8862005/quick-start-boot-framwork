@@ -325,6 +325,47 @@ class S3StorageCompatibilityTest {
     }
 
     @Test
+    void expiryRemovesUploadedRemotePartsAndLocalTask() {
+        Path root = workspace.resolve("expire-parts");
+        runner(root).run(context -> {
+            var uploads = context.getBean(S3DirectUploadOperations.class);
+            byte[] content = new byte[FINAL_PART_BYTES];
+            var task = uploads.init(SCOPE, new S3DirectUploadOperations.Request(FILE_NAME, content.length));
+            assertThat(put(uploads.presignPart(SCOPE, task.uploadId(), 1, checksumHex(content)), content, Map.of())
+                .statusCode()).isEqualTo(200);
+            var remote = client.listMultipartUploads(request -> request.bucket(bucket))
+                .uploads()
+                .stream()
+                .filter(upload -> upload.key().endsWith(task.uploadId()))
+                .findFirst()
+                .orElseThrow();
+            assertThat(client.listParts(request -> request.bucket(bucket).key(remote.key()).uploadId(remote.uploadId()))
+                .parts()).hasSize(1);
+            var expired = new DefaultS3DirectUploadOperations(client,
+                    context.getBean(software.amazon.awssdk.services.s3.presigner.S3Presigner.class),
+                    new DirectUploadRepository(root.resolve(DirectUploadRepository.WORKSPACE_DIRECTORY)),
+                    context.getBean(S3UploadProperties.class).options(),
+                    context.getBean(quick.start.boot.upload.UploadProperties.class),
+                    context.getBean(S3DirectUploadProperties.class),
+                    java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofDays(2)));
+            assertThat(expired.cleanExpired(SCOPE)).isOne();
+            assertThat(expired.cleanExpired(SCOPE)).isZero();
+            assertThatThrownBy(() -> client
+                .listParts(request -> request.bucket(bucket).key(remote.key()).uploadId(remote.uploadId())))
+                .isInstanceOf(software.amazon.awssdk.services.s3.model.S3Exception.class)
+                .satisfies(
+                        error -> assertThat(((software.amazon.awssdk.services.s3.model.S3Exception) error).statusCode())
+                            .isEqualTo(404));
+            Path directory = root.resolve(DirectUploadRepository.WORKSPACE_DIRECTORY)
+                .resolve(DirectUploadRepository.scopeKey(SCOPE))
+                .resolve(task.uploadId());
+            try (var files = Files.list(directory)) {
+                assertThat(files.map(path -> path.getFileName().toString())).containsExactly(TASK_LOCK_FILE);
+            }
+        });
+    }
+
+    @Test
     void objectStorageRejectsCorruptedContentAndAlteredSignedChecksum() throws Exception {
         byte[] content = new byte[FINAL_PART_BYTES];
         byte[] corrupted = content.clone();

@@ -31,9 +31,14 @@ final class DefaultUploadOperations implements UploadOperations {
     }
 
     DefaultUploadOperations(Path root, UploadOptions options, FileStorage storage, Clock clock) throws IOException {
+        this(root, options, storage, clock, UploadScopePolicy::requireValid);
+    }
+
+    DefaultUploadOperations(Path root, UploadOptions options, FileStorage storage, Clock clock,
+            UploadScopePolicy scopes) throws IOException {
         this.options = Objects.requireNonNull(options, "options");
         this.storage = Objects.requireNonNull(storage, "storage");
-        this.repository = new LocalUploadRepository(root);
+        this.repository = new LocalUploadRepository(root, scopes);
         this.integrity = new UploadIntegrity(options.bufferSize());
         this.clock = Objects.requireNonNull(clock, "clock");
         this.capacity = UploadCapacity.forWorkspace(root, options.resources());
@@ -41,6 +46,7 @@ final class DefaultUploadOperations implements UploadOperations {
 
     @Override
     public UploadStatus init(String scope, UploadRequest request) throws IOException {
+        repository.checkScope(scope);
         UploadTask requested = validate(request);
         String id = UploadIntegrity
             .key(requested.fileHash() + ":" + requested.fileSize() + ":" + requested.contentType());
@@ -122,21 +128,18 @@ final class DefaultUploadOperations implements UploadOperations {
     public int cleanExpired(String scope) throws IOException {
         Duration idleTime = options.idleTimeout();
         long cutoff = clock.millis() - idleTime.toMillis();
-        int count = 0;
-        for (String id : repository.taskIds(scope)) {
-            boolean removed = repository.locked(scope, id, session -> {
-                Optional<UploadTask> task = session.find();
-                if (task.isEmpty() || session.lastWrite() >= cutoff || completed(session, task.get()).isPresent()) {
-                    return false;
-                }
-                session.expire();
-                return true;
-            });
-            if (removed) {
-                count++;
+        return UploadCleanupBatch.clean(repository.taskIds(scope), id -> repository.locked(scope, id, session -> {
+            Optional<UploadTask> task = session.find();
+            if (task.isEmpty() || session.lastWrite() >= cutoff) {
+                return 0;
             }
-        }
-        return count;
+            if (completed(session, task.get()).isPresent()) {
+                session.clearStaging();
+                return 0;
+            }
+            session.expire();
+            return 1;
+        }));
     }
 
     private UploadTask validate(UploadRequest request) {

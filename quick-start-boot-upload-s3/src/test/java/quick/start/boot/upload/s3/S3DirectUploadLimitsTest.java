@@ -101,4 +101,27 @@ class S3DirectUploadLimitsTest {
         return new S3DirectUploadOperations.Request("file.bin", 10);
     }
 
+    @Test
+    void scopePolicyRejectsBeforeCreatingRemoteOrLocalTask() {
+        runner().withPropertyValues("quick.start.boot.upload.scope.allowed=owner").run(context -> {
+            var uploads = context.getBean(S3DirectUploadOperations.class);
+            assertThatThrownBy(() -> uploads.init("typo", request())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("scope.allowed");
+            verify(client, never()).createMultipartUpload(any(CreateMultipartUploadRequest.class));
+            try (var files = java.nio.file.Files.list(root.resolve("direct-tasks"))) {
+                assertThat(files).isEmpty();
+            }
+            var task = uploads.init("owner", request());
+            assertThatThrownBy(() -> uploads.status("typo", task.uploadId()))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> uploads.presignPart("typo", task.uploadId(), 1, "0".repeat(64)))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> uploads.complete("typo", task.uploadId()))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> uploads.abort("typo", task.uploadId()))
+                .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> uploads.cleanExpired("typo")).isInstanceOf(IllegalArgumentException.class);
+        });
+    }
+
 }

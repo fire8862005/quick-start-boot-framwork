@@ -1155,7 +1155,7 @@ public class AttachmentService {
   最后一片允许不足 `chunkSize`，其他分片大小必须精确匹配；校验成功才原子发布，同编号重传可替换旧分片。
 - `complete(scope, uploadId)`：确认分片齐全，流式合并并强制校验大小及整个文件 SHA-256，随后发布到所选存储。
   所有后端都返回 `StoredFile(location, fileName, sha256, metadata)`；只有后端成功才清理分片，重复调用返回相同结果。
-- `cleanExpired(scope)`：使用配置的闲置期限清理未完成任务，完成文件不删除；调用方自行安排定时执行。
+- `cleanExpired(scope)`：使用配置的闲置期限清理未完成任务，完成文件不删除；可使用内置调度器或业务调度平台执行。
 - `UploadHashes.sha256(input)`：独立的流式校验工具；所有接收 `InputStream` 的方法均由调用方关闭输入流。
 
 只有 `init` 创建任务目录和锁文件；对不存在任务调用 `status/uploadChunk/complete` 会拒绝请求，不产生任务文件。
@@ -1163,6 +1163,53 @@ public class AttachmentService {
 示例仅用小文件演示流程。实际大文件由客户端切片，服务端直接接收分片流，避免
 `MultipartFile.getBytes()` 和整文件 `Files.readAllBytes()`。空文件使用 0 个分片，直接调用 `complete`。
 `scope` 必须来自登录态/租户上下文，推荐租户和用户组合，禁止信任客户端任意指定的范围。
+
+例如，登录态已经确认当前租户 ID 为 `42`、用户 ID 为 `7`，服务端统一生成范围并传给组件：
+
+```java
+String scope = "tenant:" + authenticatedTenantId + "/user:" + authenticatedUserId;
+var task = uploads.init(scope, request);
+uploads.status(scope, task.uploadId());
+```
+
+`authenticatedTenantId`、`authenticatedUserId` 来自应用现有的鉴权上下文，不能直接取请求参数；
+初始化、续传、分片、完成都使用同一生成规则。scope 是稳定的权限范围，不是文件名、随机数或每次请求的新 ID。
+组件统一校验：1～128 个 ASCII 字符，以字母或数字开头，其余仅允许字母、数字、`:`、`_`、`/`、`-`；
+空白、控制字符、其他符号及过长值直接抛 `IllegalArgumentException`，不自动修剪或改大小写。
+
+固定业务范围可配置白名单，范围外的字符串在创建本地任务、创建远端 multipart 或签发 URL 之前拒绝：
+
+```yaml
+quick:
+  start:
+    boot:
+      upload:
+        scope:
+          allowed: &uploadScopes ["tenant:42/user:7", "tenant:42/user:8"]
+        cleanup:
+          enabled: true
+          scopes: *uploadScopes
+```
+
+这里 YAML 锚点让上传和清理复用同一份列表。未配置 `scope.allowed` 时，默认只校验格式，
+无法识别格式合法的租户 ID 拼写错误。动态租户无需维护静态上传白名单，可提供业务校验 Bean：
+
+```java
+@Bean
+UploadScopePolicy uploadScopePolicy(TenantDirectory directory) {
+    return scope -> {
+        if (!directory.isUploadScopeEnabled(scope)) {
+            throw new IllegalArgumentException("Unknown or disabled upload scope");
+        }
+    };
+}
+```
+
+`TenantDirectory` 是业务自己的目录服务，示例方法应校验该范围是否存在且可用；异常直接传播，不在目录故障时放行。
+自定义 Bean 替代配置白名单的语义校验，组件的基础格式校验仍然生效。该校验也用于后台清理，不应依赖请求线程的登录态；
+当前用户是否有权操作该范围仍由业务鉴权确认。启用内置清理时 `cleanup.scopes` 仍需覆盖实际范围，
+动态范围也可由业务调度平台枚举后调用 `cleanExpired(scope)`。清理配置会在启动时经过相同校验，非法范围导致启动失败。
+有待清理任务的范围应先完成清理，再从白名单或目录移除，否则清理入口同样会拒绝该范围。
 `location` 是供服务端使用的 URI，不代表公开下载授权；下载及业务文件绑定仍须校验权限。
 
 ### 常用属性说明
@@ -1183,6 +1230,7 @@ public class AttachmentService {
 | `cleanup.enabled` | `false` | 是否启用组件内置过期清理调度；启用时必须配置可信 scope |
 | `cleanup.interval` | `1h` | 清理调度周期 |
 | `cleanup.scopes` | 空 | 要清理的可信 scope 列表，支持逗号分隔 |
+| `scope.allowed` | 空 | 可选的固定范围白名单；空时仅校验格式，动态校验使用 `UploadScopePolicy` Bean |
 | `resources.max-active-tasks-per-scope` | `4` | 每个可信 scope 的未完成任务上限；服务端接收与 S3 直传分别计数 |
 | `resources.max-staging-size` | `40GB` | 服务端接收的任务暂存预算；所有 scope 共用，按每个文件大小的两倍预留 |
 | `resources.max-concurrent-publishes` | `2` | 服务端接收同时合并并发布的任务数，覆盖合并、存储发布和暂存清理 |
@@ -1267,6 +1315,11 @@ quick:
 任务数和暂存额度来自持久化任务记录，不使用易失计数器；重复初始化同一服务端任务不重复占额，重启后仍识别已有占用。
 成功完成并清理分片后释放额度，失败的任务继续占额以便重试；过期任务在 `cleanExpired(scope)` 成功清理后才释放。
 完成记录已保存但暂存未清理时仍占额，重试 `complete` 可继续回收。仅等待过期不会自动释放容量，应用仍需调度清理。
+过期清理也会回收已完成任务遗留的暂存文件，同时保留完成记录和最终文件。
+未完成任务先删除所有分片与临时工作文件（含 `task.tmp`、`completed.tmp`），最后删除任务记录；
+清理成功后该任务作废，需重新初始化上传。中途失败保留任务记录和额度，下一次清理继续重试。
+单个任务的 I/O 故障不会中断同一 scope 中其他任务的清理，失败原因汇总后交给调度器记录。
+锁文件和空任务目录保留以维持跨进程互斥，不包含文件内容。
 调低限制不会终止已有任务；已有占用超过新预算时拒绝新任务，继续完成或清理原任务后恢复接纳。
 
 S3 直传使用 S3 multipart 协议，适用于 AWS S3 及符合该协议的兼容对象存储。它只应用每个 scope 的未完成任务数限制，
@@ -1500,7 +1553,9 @@ public class DirectAttachmentService {
 aws s3api put-bucket-lifecycle-configuration --bucket uploads --lifecycle-configuration '{"Rules":[{"ID":"abort-incomplete-multipart","Status":"Enabled","Filter":{"Prefix":""},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
 ```
 
-MinIO、Silo、RustFS 等兼容服务使用各自的 lifecycle 管理命令设置同等规则；该规则只处理中止的 multipart，不删除已完成对象。
+该命令会替换 bucket 的整个 lifecycle 配置；已有规则应先读取后合并，且按实际文件前缀限制作用范围。
+生命周期按任务创建时间计时，与组件按闲置时间过期不同，期限应大于允许的最长上传总时长，避免中止仍活跃的长任务。
+MinIO、Silo、RustFS 等兼容服务需确认对应版本的 lifecycle 支持并配置同等规则；该规则中止未完成 multipart，不删除已完成对象。
 
 两种模式都提供完整性校验：服务端接收会计算完整文件 SHA-256；直传由对象存储验证签名绑定的所选分段 checksum，
 服务端确认实际分段的顺序、数量、大小及完成对象大小，并以远端分段清单提交合并，保障传输与组装完整性。

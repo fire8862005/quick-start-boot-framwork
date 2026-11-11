@@ -15,6 +15,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import quick.start.boot.upload.UploadProperties;
 import quick.start.boot.upload.UploadCleanupProperties;
 import quick.start.boot.upload.UploadCleanupScheduler;
+import quick.start.boot.upload.UploadScopePolicy;
 import java.nio.file.Path;
 import java.time.Clock;
 
@@ -57,20 +58,21 @@ public class S3UploadAutoConfiguration {
 
             @Bean
             S3DirectUploadOperations s3DirectUploadOperations(S3Client client, S3Presigner presigner,
-                    S3UploadProperties properties, UploadProperties uploads, S3DirectUploadProperties direct)
-                    throws java.io.IOException {
+                    S3UploadProperties properties, UploadProperties uploads, S3DirectUploadProperties direct,
+                    UploadScopePolicy scopes) throws java.io.IOException {
                 direct.validate(uploads.idleTimeout());
                 return new DefaultS3DirectUploadOperations(client, presigner,
                         new DirectUploadRepository(
-                                Path.of(uploads.workspace()).resolve(DirectUploadRepository.WORKSPACE_DIRECTORY)),
+                                Path.of(uploads.workspace()).resolve(DirectUploadRepository.WORKSPACE_DIRECTORY),
+                                scopes),
                         properties.options(), uploads, direct, Clock.systemUTC());
             }
 
             @Bean
             @ConditionalOnProperty(prefix = "quick.start.boot.upload.cleanup", name = "enabled", havingValue = "true")
             UploadCleanupScheduler s3DirectUploadCleanupScheduler(S3DirectUploadOperations operations,
-                    UploadCleanupProperties properties) {
-                return new UploadCleanupScheduler(operations::cleanExpired, properties);
+                    UploadCleanupProperties properties, UploadScopePolicy scopes) {
+                return new UploadCleanupScheduler(operations::cleanExpired, properties, scopes);
             }
 
         }
