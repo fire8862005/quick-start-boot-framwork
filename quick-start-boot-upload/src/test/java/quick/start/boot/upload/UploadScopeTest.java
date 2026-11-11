@@ -57,10 +57,11 @@ class UploadScopeTest {
     }
 
     @Test
-    void cleanupScopeTyposFailAtStartup() {
-        runner().withPropertyValues("quick.start.boot.upload.scope.allowed=tenant:1",
-                "quick.start.boot.upload.cleanup.enabled=true", "quick.start.boot.upload.cleanup.scopes=tenant:typo")
-            .run(context -> assertThat(context).hasFailed());
+    void cleanupDoesNotRequireScopesFromUploadAllowList() {
+        runner()
+            .withPropertyValues("quick.start.boot.upload.scope.allowed=tenant:1",
+                    "quick.start.boot.upload.cleanup.enabled=true")
+            .run(context -> assertThat(context).hasNotFailed());
     }
 
     @Test

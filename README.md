@@ -1155,61 +1155,66 @@ public class AttachmentService {
   最后一片允许不足 `chunkSize`，其他分片大小必须精确匹配；校验成功才原子发布，同编号重传可替换旧分片。
 - `complete(scope, uploadId)`：确认分片齐全，流式合并并强制校验大小及整个文件 SHA-256，随后发布到所选存储。
   所有后端都返回 `StoredFile(location, fileName, sha256, metadata)`；只有后端成功才清理分片，重复调用返回相同结果。
-- `cleanExpired(scope)`：使用配置的闲置期限清理未完成任务，完成文件不删除；可使用内置调度器或业务调度平台执行。
+- `cleanExpired()`：后台自动发现所有范围的过期任务并清理，完成文件不删除；`cleanExpired(scope)` 可按指定范围清理。
 - `UploadHashes.sha256(input)`：独立的流式校验工具；所有接收 `InputStream` 的方法均由调用方关闭输入流。
 
 只有 `init` 创建任务目录和锁文件；对不存在任务调用 `status/uploadChunk/complete` 会拒绝请求，不产生任务文件。
 
 示例仅用小文件演示流程。实际大文件由客户端切片，服务端直接接收分片流，避免
 `MultipartFile.getBytes()` 和整文件 `Files.readAllBytes()`。空文件使用 0 个分片，直接调用 `complete`。
-`scope` 必须来自登录态/租户上下文，推荐租户和用户组合，禁止信任客户端任意指定的范围。
+`scope` 是业务隔离范围，不要求有租户，也不需要在配置中枚举用户。按应用需求选择一种稳定规则，由服务端统一生成：
 
-例如，登录态已经确认当前租户 ID 为 `42`、用户 ID 为 `7`，服务端统一生成范围并传给组件：
+| 业务需求 | scope 的生成方式 | 说明 |
+| --- | --- | --- |
+| 按登录用户隔离 | `"user:" + currentUserId` | ID 从现有登录上下文取得，自动生成，无需手写名单 |
+| 无需用户或租户隔离 | 固定 `"app"` 或业务名 `"documents"` | 所有调用使用同一值，共享该范围的未完成任务额度 |
+| 已有多租户隔离 | `"tenant:" + currentTenantId + "/user:" + currentUserId` | 仅在业务需要时组合租户与用户 |
+
+例如，没有租户概念、按当前登录用户隔离时：
 
 ```java
-String scope = "tenant:" + authenticatedTenantId + "/user:" + authenticatedUserId;
+String scope = "user:" + currentUserId;
 var task = uploads.init(scope, request);
 uploads.status(scope, task.uploadId());
 ```
 
-`authenticatedTenantId`、`authenticatedUserId` 来自应用现有的鉴权上下文，不能直接取请求参数；
+`currentUserId` 来自应用现有的登录上下文，不能直接取客户端传入的 ID；
 初始化、续传、分片、完成都使用同一生成规则。scope 是稳定的权限范围，不是文件名、随机数或每次请求的新 ID。
 组件统一校验：1～128 个 ASCII 字符，以字母或数字开头，其余仅允许字母、数字、`:`、`_`、`/`、`-`；
 空白、控制字符、其他符号及过长值直接抛 `IllegalArgumentException`，不自动修剪或改大小写。
 
-固定业务范围可配置白名单，范围外的字符串在创建本地任务、创建远端 multipart 或签发 URL 之前拒绝：
+过期清理只需开启调度，组件会从工作目录自动发现所有已有任务；不需要填写 scope 列表：
 
 ```yaml
 quick:
   start:
     boot:
       upload:
-        scope:
-          allowed: &uploadScopes ["tenant:42/user:7", "tenant:42/user:8"]
         cleanup:
           enabled: true
-          scopes: *uploadScopes
+          interval: 1h
 ```
 
-这里 YAML 锚点让上传和清理复用同一份列表。未配置 `scope.allowed` 时，默认只校验格式，
-无法识别格式合法的租户 ID 拼写错误。动态租户无需维护静态上传白名单，可提供业务校验 Bean：
+上传范围默认校验格式；组件不了解应用的用户或业务目录，不能自行判断一个格式合法的 ID 是否存在。
+固定业务范围可以配置 `scope.allowed: [documents, imports]` 拦截拼写错误，无需维护用户名单。
+动态范围需要进一步校验时，可提供业务校验 Bean：
 
 ```java
 @Bean
-UploadScopePolicy uploadScopePolicy(TenantDirectory directory) {
+UploadScopePolicy uploadScopePolicy(UploadAccessService access) {
     return scope -> {
-        if (!directory.isUploadScopeEnabled(scope)) {
+        if (!access.isUploadScopeEnabled(scope)) {
             throw new IllegalArgumentException("Unknown or disabled upload scope");
         }
     };
 }
 ```
 
-`TenantDirectory` 是业务自己的目录服务，示例方法应校验该范围是否存在且可用；异常直接传播，不在目录故障时放行。
-自定义 Bean 替代配置白名单的语义校验，组件的基础格式校验仍然生效。该校验也用于后台清理，不应依赖请求线程的登录态；
-当前用户是否有权操作该范围仍由业务鉴权确认。启用内置清理时 `cleanup.scopes` 仍需覆盖实际范围，
-动态范围也可由业务调度平台枚举后调用 `cleanExpired(scope)`。清理配置会在启动时经过相同校验，非法范围导致启动失败。
-有待清理任务的范围应先完成清理，再从白名单或目录移除，否则清理入口同样会拒绝该范围。
+`UploadAccessService` 是应用自己的访问校验服务，示例方法应校验该范围是否存在且可用；异常直接传播，不在服务故障时放行。
+自定义 Bean 替代配置白名单的语义校验，组件的基础格式校验仍然生效。所有按 scope 的操作都会校验，
+并在创建本地任务、创建远端 multipart 或签发 URL 之前拒绝非法范围；当前用户的操作权限由业务鉴权确认。
+后台无参 `cleanExpired()` 仅针对工作目录中的已有任务，不依赖登录态或当前白名单；用户被停用后，其过期任务仍会回收。
+业务调度平台也可直接调用无参入口，无需枚举用户。该入口用于后台管理，不应作为普通用户的 HTTP 接口开放。
 `location` 是供服务端使用的 URI，不代表公开下载授权；下载及业务文件绑定仍须校验权限。
 
 ### 常用属性说明
@@ -1227,9 +1232,8 @@ UploadScopePolicy uploadScopePolicy(TenantDirectory directory) {
 | `buffer-size` | `64KB` | 暂存及合并流缓冲区 |
 | `max-file-name-length` | `255` | 展示文件名长度上限，文件名不参与存储路径拼接 |
 | `idle-timeout` | `24h` | 自最后一次成功写入起计算的过期时间 |
-| `cleanup.enabled` | `false` | 是否启用组件内置过期清理调度；启用时必须配置可信 scope |
+| `cleanup.enabled` | `false` | 是否启用组件内置过期清理调度；自动发现全部范围的持久化任务 |
 | `cleanup.interval` | `1h` | 清理调度周期 |
-| `cleanup.scopes` | 空 | 要清理的可信 scope 列表，支持逗号分隔 |
 | `scope.allowed` | 空 | 可选的固定范围白名单；空时仅校验格式，动态校验使用 `UploadScopePolicy` Bean |
 | `resources.max-active-tasks-per-scope` | `4` | 每个可信 scope 的未完成任务上限；服务端接收与 S3 直传分别计数 |
 | `resources.max-staging-size` | `40GB` | 服务端接收的任务暂存预算；所有 scope 共用，按每个文件大小的两倍预留 |
@@ -1304,7 +1308,6 @@ quick:
         cleanup:
           enabled: true
           interval: 1h
-          scopes: [tenant-a, tenant-b]
 ```
 
 服务端接收在创建任务时按 `2 × fileSize` 预留暂存额度，覆盖分片和合并文件同时存在的阶段；
@@ -1543,8 +1546,9 @@ public class DirectAttachmentService {
 | `workspace/direct-tasks` | 保存任务元数据和锁，不保存文件分段；进程重启可恢复，多实例须共用支持文件锁和原子移动的目录 |
 
 `abort(scope, uploadId)` 中止未完成的远端 multipart 并移除任务元数据；重复中止幂等，不删除已完成对象。
-组件提供可选的清理调度器。配置 `cleanup.enabled=true` 和 `cleanup.scopes` 后，组件会按 `cleanup.interval` 调用
-`cleanExpired(scope)`；单个 scope 清理失败会保留任务并在下一周期重试。未启用调度器时，应用仍可自行调用该方法。
+组件提供可选的清理调度器。配置 `cleanup.enabled=true` 后，组件会按 `cleanup.interval` 调用
+无参 `cleanExpired()`，自动发现全部范围的已有任务；单个任务清理失败不阻断其他任务，失败记录在下一周期重试。
+未启用调度器时，应用仍可自行调用该后台管理方法，无需维护用户或租户列表。
 远端中止失败时保留任务以便重试。完成任务元数据和锁文件保留。
 创建远端任务后、保存本地记录前的进程中断仍可能遗留分段，必须配置 bucket 的未完成 multipart lifecycle 清理规则。
 例如 AWS CLI 可为整个 bucket 设置 1 天后中止未完成 multipart：

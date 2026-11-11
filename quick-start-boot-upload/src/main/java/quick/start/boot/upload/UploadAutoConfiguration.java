@@ -44,9 +44,8 @@ public class UploadAutoConfiguration {
 
     @Bean
     @ConditionalOnProperty(prefix = "quick.start.boot.upload.cleanup", name = "enabled", havingValue = "true")
-    UploadCleanupScheduler uploadCleanupScheduler(UploadOperations operations, UploadCleanupProperties properties,
-            UploadScopePolicy scopes) {
-        return new UploadCleanupScheduler(operations::cleanExpired, properties, scopes);
+    UploadCleanupScheduler uploadCleanupScheduler(UploadOperations operations) {
+        return new UploadCleanupScheduler(operations::cleanExpired);
     }
 
 }

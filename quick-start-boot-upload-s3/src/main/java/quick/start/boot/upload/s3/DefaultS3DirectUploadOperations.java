@@ -231,21 +231,28 @@ final class DefaultS3DirectUploadOperations implements S3DirectUploadOperations 
 
     @Override
     public int cleanExpired(String scope) throws IOException {
-        return UploadCleanupBatch.clean(repository.ids(scope), id -> repository.locked(scope, id, session -> {
-            var task = session.find();
-            if (task == null || task.completed() || !expired(task)) {
-                return 0;
-            }
-            task = require(session);
-            StoredFile result = completed(id, task);
-            if (result != null) {
-                session.save(task.finish(clock.millis(), result.metadata()));
-                return 0;
-            }
-            abortRemote(task);
-            session.remove();
-            return 1;
-        }));
+        return UploadCleanupBatch.clean(repository.ids(scope), id -> repository.locked(scope, id, this::cleanExpired));
+    }
+
+    @Override
+    public int cleanExpired() throws IOException {
+        return repository.cleanAll(this::cleanExpired);
+    }
+
+    private int cleanExpired(DirectUploadRepository.Session session) throws IOException {
+        var task = session.find();
+        if (task == null || task.completed() || !expired(task)) {
+            return 0;
+        }
+        task = require(session);
+        StoredFile result = completed(session.uploadId(), task);
+        if (result != null) {
+            session.save(task.finish(clock.millis(), result.metadata()));
+            return 0;
+        }
+        abortRemote(task);
+        session.remove();
+        return 1;
     }
 
     private DirectUploadRepository.Task require(DirectUploadRepository.Session session) throws IOException {

@@ -9,7 +9,7 @@ import quick.start.boot.upload.UploadContentTypes;
 import quick.start.boot.upload.StoredFile;
 
 /**
- * 对象存储直传入口；scope 从鉴权上下文统一生成，例如 tenant:42/user:7，禁止客户端任意指定。 与服务端接收共用 scope.allowed 白名单或
+ * 对象存储直传入口；scope 由服务端统一生成，例如 user:7 或固定业务范围 app，禁止客户端任意指定。 与服务端接收共用 scope.allowed 白名单或
  * UploadScopePolicy Bean，分段从 1 编号。
  */
 public interface S3DirectUploadOperations {
@@ -28,6 +28,9 @@ public interface S3DirectUploadOperations {
 
     /** 中止过期 multipart，成功后删除本地临时文件和任务记录；失败保留记录供重试。 */
     int cleanExpired(String scope) throws IOException;
+
+    /** 后台管理入口：发现全部范围的过期任务，不依赖当前用户或范围授权；不向普通上传用户开放。 */
+    int cleanExpired() throws IOException;
 
     record Request(String fileName, long fileSize, String contentType) {
         public Request(String fileName, long fileSize) {

@@ -166,16 +166,63 @@ class S3DirectUploadOperationsTest {
     }
 
     private DefaultS3DirectUploadOperations operations(Clock clock, S3Presigner signer) throws IOException {
+        return operations(clock, signer, quick.start.boot.upload.UploadScopePolicy::requireValid);
+    }
+
+    private DefaultS3DirectUploadOperations operations(Clock clock, S3Presigner signer,
+            quick.start.boot.upload.UploadScopePolicy policy) throws IOException {
         var uploads = new UploadProperties(true, "s3", root.toString(), DataSize.ofGigabytes(20),
                 DataSize.ofMegabytes(8), 100000, DataSize.ofKilobytes(64), 255, Duration.ofHours(24),
                 UploadProperties.Resources.defaults());
-        return new DefaultS3DirectUploadOperations(client, signer, new DirectUploadRepository(root),
+        return new DefaultS3DirectUploadOperations(client, signer, new DirectUploadRepository(root, policy),
                 S3UploadOptions.defaults("bucket"), uploads, new S3DirectUploadProperties(true, Duration.ofMinutes(15)),
                 clock);
     }
 
     private DefaultS3DirectUploadOperations operations() throws IOException {
         return operations(Clock.fixed(NOW, ZoneOffset.UTC), mock(S3Presigner.class));
+    }
+
+    @Test
+    void discoversExpiredTasksAcrossScopesAfterAccessRevokedAndPreservesActiveAndCompleted() throws Exception {
+        var ops = operations();
+        var first = ops.init("user:7", new S3DirectUploadOperations.Request("first", 10));
+        var second = ops.init("app", new S3DirectUploadOperations.Request("second", 10));
+        var done = ops.init("app", new S3DirectUploadOperations.Request("done", 10));
+        when(client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+            .eTag("\"done\"")
+            .contentType("application/octet-stream")
+            .contentLength(10L)
+            .metadata(Map.of(S3UploadProtocol.DIRECT_UPLOAD_ID_METADATA, done.uploadId()))
+            .build());
+        ops.complete("app", done.uploadId());
+        when(client.headObject(any(HeadObjectRequest.class))).thenThrow(missing());
+        Clock laterClock = Clock.fixed(NOW.plus(Duration.ofDays(2)), ZoneOffset.UTC);
+        var active = operations(laterClock, mock(S3Presigner.class)).init("app",
+                new S3DirectUploadOperations.Request("active", 10));
+        var background = operations(laterClock, mock(S3Presigner.class), scope -> {
+            throw new IllegalArgumentException("Access revoked");
+        });
+        assertThatThrownBy(() -> background.status("app", active.uploadId())).hasMessage("Access revoked");
+        assertThat(background.cleanExpired()).isEqualTo(2);
+        assertThat(background.cleanExpired()).isZero();
+        var requests = ArgumentCaptor.forClass(AbortMultipartUploadRequest.class);
+        verify(client, org.mockito.Mockito.times(2)).abortMultipartUpload(requests.capture());
+        assertThat(requests.getAllValues().stream().map(AbortMultipartUploadRequest::key))
+            .anyMatch(key -> key.endsWith(first.uploadId()))
+            .anyMatch(key -> key.endsWith(second.uploadId()));
+        for (var task : java.util.List.of(active, done)) {
+            assertThat(root.resolve(DirectUploadRepository.scopeKey("app"))
+                .resolve(task.uploadId())
+                .resolve(TASK_METADATA_FILE)).exists();
+        }
+        for (String scope : java.util.List.of("user:7", "app")) {
+            var task = scope.equals("app") ? second : first;
+            try (var files = java.nio.file.Files
+                .list(root.resolve(DirectUploadRepository.scopeKey(scope)).resolve(task.uploadId()))) {
+                assertThat(files.map(path -> path.getFileName().toString())).containsExactly("task.lock");
+            }
+        }
     }
 
     @Test

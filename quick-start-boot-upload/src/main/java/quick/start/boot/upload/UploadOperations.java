@@ -4,7 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 /**
- * 业务统一上传入口。本地和远端存储具有相同的生命周期、校验及结果语义。 scope 从鉴权上下文统一生成，例如 tenant:42/user:7，不接受客户端随意指定；格式见
+ * 业务统一上传入口。本地和远端存储具有相同的生命周期、校验及结果语义。 scope 由服务端统一生成，例如 user:7 或固定业务范围 app，不接受客户端随意指定；格式见
  * {@link UploadScopePolicy#requireValid(String)}， 固定范围可配置 scope.allowed 白名单，动态范围可提供
  * UploadScopePolicy Bean。调用方负责关闭输入流，上传分片从 1 编号。
  */
@@ -24,5 +24,8 @@ public interface UploadOperations {
 
     /** 按闲置期限作废任务并清理分片及临时文件；失败保留记录供重试，不删除完成文件，保留锁文件。 */
     int cleanExpired(String scope) throws IOException;
+
+    /** 后台管理入口：自动发现全部范围的过期任务，不依赖当前用户或范围授权；不向普通上传用户开放。 */
+    int cleanExpired() throws IOException;
 
 }

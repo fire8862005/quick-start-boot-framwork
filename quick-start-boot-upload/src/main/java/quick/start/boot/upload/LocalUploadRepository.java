@@ -121,11 +121,23 @@ final class LocalUploadRepository {
         return locked(scope, id, true, operation);
     }
 
+    int cleanAll(Operation<Integer> operation) throws IOException {
+        return UploadTaskDiscovery.clean(root, UploadPaths.ID_PATTERN, dir -> {
+            if (!Files.exists(UploadPaths.safe(root, dir.resolve(UploadPaths.LOCK)))) {
+                return 0;
+            }
+            return locked(dir.getParent(), dir.getFileName().toString(), false, operation);
+        });
+    }
+
     private <T> T locked(String scope, String id, boolean create, Operation<T> operation) throws IOException {
+        return locked(scopeDirectory(scope), id, create, operation);
+    }
+
+    private <T> T locked(Path scopeDir, String id, boolean create, Operation<T> operation) throws IOException {
         if (id == null || !id.matches(UploadPaths.ID_PATTERN)) {
             throw new IllegalArgumentException("Invalid upload ID");
         }
-        Path scopeDir = scopeDirectory(scope);
         Path dir = UploadPaths.safe(root, scopeDir.resolve(id));
         ReentrantLock local = LOCKS[Math.floorMod(dir.hashCode(), LOCKS.length)];
         local.lock();

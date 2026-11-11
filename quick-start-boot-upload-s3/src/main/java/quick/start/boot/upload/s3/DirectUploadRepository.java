@@ -137,6 +137,15 @@ final class DirectUploadRepository {
             throw new IllegalArgumentException("Invalid direct upload ID");
         }
         Path dir = safe(root.resolve(scopeKey(scope)).resolve(id));
+        return locked(dir, create, operation);
+    }
+
+    int cleanAll(Operation<Integer> operation) throws IOException {
+        return quick.start.boot.upload.UploadTaskDiscovery.clean(root, UPLOAD_ID_PATTERN,
+                dir -> locked(safe(dir), false, operation));
+    }
+
+    private <T> T locked(Path dir, boolean create, Operation<T> operation) throws IOException {
         ReentrantLock local = LOCKS[Math.floorMod(dir.hashCode(), LOCKS.length)];
         local.lock();
         try {
@@ -185,6 +194,10 @@ final class DirectUploadRepository {
         Session(Path dir, boolean directoryExists) {
             this.dir = dir;
             this.directoryExists = directoryExists;
+        }
+
+        String uploadId() {
+            return dir.getFileName().toString();
         }
 
         Task find() throws IOException {

@@ -7,43 +7,39 @@ import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.time.Duration;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class UploadCleanupSchedulerTest {
 
     @Test
-    void cleanupRunsForConfiguredScopes() throws IOException {
+    void cleanupDiscoversTasksWithoutScopeConfiguration() throws IOException {
         var operations = mock(UploadOperations.class);
-        var scheduler = new UploadCleanupScheduler(operations::cleanExpired,
-                new UploadCleanupProperties(true, Duration.ofHours(1), List.of("tenant-a", "tenant-b")),
-                UploadScopePolicy::requireValid);
+        var scheduler = new UploadCleanupScheduler(operations::cleanExpired);
 
         scheduler.runCleanup();
 
-        verify(operations).cleanExpired("tenant-a");
-        verify(operations).cleanExpired("tenant-b");
+        verify(operations).cleanExpired();
     }
 
     @Test
-    void cleanupConfigurationRequiresPositiveIntervalAndNonBlankScopes() {
-        assertThatThrownBy(() -> new UploadCleanupProperties(true, Duration.ZERO, List.of("tenant")))
-            .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new UploadCleanupProperties(true, Duration.ofHours(1), List.of(" ")))
-            .isInstanceOf(IllegalArgumentException.class);
+    void cleanupConfigurationRequiresPositiveInterval() {
+        for (Duration interval : new Duration[] { Duration.ZERO, Duration.ofMillis(-1), Duration.ofNanos(1) }) {
+            assertThatThrownBy(() -> new UploadCleanupProperties(true, interval))
+                .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
-    void failureDoesNotSkipOtherScopesAndNextRunRetriesIt() throws IOException {
+    void failureDoesNotStopNextScheduledRun() throws IOException {
         var operations = mock(UploadOperations.class);
-        when(operations.cleanExpired("tenant-a")).thenThrow(new IOException("unavailable")).thenReturn(1);
-        var scheduler = new UploadCleanupScheduler(operations::cleanExpired,
-                new UploadCleanupProperties(true, Duration.ofHours(1), List.of("tenant-a", "tenant-b")),
-                UploadScopePolicy::requireValid);
+        when(operations.cleanExpired()).thenThrow(new IOException("unavailable"))
+            .thenThrow(new IllegalStateException("backend unavailable"))
+            .thenReturn(1);
+        var scheduler = new UploadCleanupScheduler(operations::cleanExpired);
         scheduler.runCleanup();
         scheduler.runCleanup();
-        verify(operations, org.mockito.Mockito.times(2)).cleanExpired("tenant-a");
-        verify(operations, org.mockito.Mockito.times(2)).cleanExpired("tenant-b");
+        scheduler.runCleanup();
+        verify(operations, org.mockito.Mockito.times(3)).cleanExpired();
     }
 
 }

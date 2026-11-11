@@ -8,10 +8,10 @@ public final class UploadCleanupBatch {
     private UploadCleanupBatch() {
     }
 
-    public static int clean(Iterable<String> ids, TaskCleanup cleanup) throws IOException {
+    public static <T> int clean(Iterable<T> ids, TaskCleanup<T> cleanup) throws IOException {
         int removed = 0;
         IOException failure = null;
-        for (String id : ids) {
+        for (T id : ids) {
             try {
                 removed += cleanup.clean(id);
             }
@@ -29,9 +29,9 @@ public final class UploadCleanupBatch {
     }
 
     @FunctionalInterface
-    public interface TaskCleanup {
+    public interface TaskCleanup<T> {
 
-        int clean(String id) throws IOException;
+        int clean(T id) throws IOException;
 
     }
 

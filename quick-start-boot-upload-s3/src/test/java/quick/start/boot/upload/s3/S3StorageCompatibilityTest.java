@@ -348,8 +348,8 @@ class S3StorageCompatibilityTest {
                     context.getBean(quick.start.boot.upload.UploadProperties.class),
                     context.getBean(S3DirectUploadProperties.class),
                     java.time.Clock.offset(java.time.Clock.systemUTC(), Duration.ofDays(2)));
-            assertThat(expired.cleanExpired(SCOPE)).isOne();
-            assertThat(expired.cleanExpired(SCOPE)).isZero();
+            assertThat(expired.cleanExpired()).isOne();
+            assertThat(expired.cleanExpired()).isZero();
             assertThatThrownBy(() -> client
                 .listParts(request -> request.bucket(bucket).key(remote.key()).uploadId(remote.uploadId())))
                 .isInstanceOf(software.amazon.awssdk.services.s3.model.S3Exception.class)

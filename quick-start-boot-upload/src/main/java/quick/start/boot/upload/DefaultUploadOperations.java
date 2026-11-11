@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -126,20 +125,27 @@ final class DefaultUploadOperations implements UploadOperations {
 
     @Override
     public int cleanExpired(String scope) throws IOException {
-        Duration idleTime = options.idleTimeout();
-        long cutoff = clock.millis() - idleTime.toMillis();
-        return UploadCleanupBatch.clean(repository.taskIds(scope), id -> repository.locked(scope, id, session -> {
-            Optional<UploadTask> task = session.find();
-            if (task.isEmpty() || session.lastWrite() >= cutoff) {
-                return 0;
-            }
-            if (completed(session, task.get()).isPresent()) {
-                session.clearStaging();
-                return 0;
-            }
-            session.expire();
-            return 1;
-        }));
+        return UploadCleanupBatch.clean(repository.taskIds(scope),
+                id -> repository.locked(scope, id, this::cleanExpired));
+    }
+
+    @Override
+    public int cleanExpired() throws IOException {
+        return repository.cleanAll(this::cleanExpired);
+    }
+
+    private int cleanExpired(LocalUploadRepository.Session session) throws IOException {
+        long cutoff = clock.millis() - options.idleTimeout().toMillis();
+        Optional<UploadTask> task = session.find();
+        if (task.isEmpty() || session.lastWrite() >= cutoff) {
+            return 0;
+        }
+        if (completed(session, task.get()).isPresent()) {
+            session.clearStaging();
+            return 0;
+        }
+        session.expire();
+        return 1;
     }
 
     private UploadTask validate(UploadRequest request) {

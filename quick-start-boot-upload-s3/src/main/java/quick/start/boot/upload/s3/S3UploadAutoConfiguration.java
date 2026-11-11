@@ -70,9 +70,8 @@ public class S3UploadAutoConfiguration {
 
             @Bean
             @ConditionalOnProperty(prefix = "quick.start.boot.upload.cleanup", name = "enabled", havingValue = "true")
-            UploadCleanupScheduler s3DirectUploadCleanupScheduler(S3DirectUploadOperations operations,
-                    UploadCleanupProperties properties, UploadScopePolicy scopes) {
-                return new UploadCleanupScheduler(operations::cleanExpired, properties, scopes);
+            UploadCleanupScheduler s3DirectUploadCleanupScheduler(S3DirectUploadOperations operations) {
+                return new UploadCleanupScheduler(operations::cleanExpired);
             }
 
         }

@@ -46,17 +46,17 @@ class UploadExpiryRecoveryTest {
         Path blocked = directory.resolve("completed.tmp");
         Files.createDirectory(blocked);
         Files.writeString(blocked.resolve("blocked"), "blocked");
-        var other = uploads.init("tenant", new UploadRequest("other", 1, "b".repeat(64), 1));
-        Path otherDirectory = root.resolve(UploadIntegrity.key("tenant")).resolve(other.uploadId());
+        var other = uploads.init("app", new UploadRequest("other", 1, "b".repeat(64), 1));
+        Path otherDirectory = root.resolve(UploadIntegrity.key("app")).resolve(other.uploadId());
         Files.setLastModifiedTime(otherDirectory.resolve("task.properties"),
                 FileTime.fromMillis(System.currentTimeMillis() - Duration.ofDays(2).toMillis()));
         Files.setLastModifiedTime(directory.resolve("task.properties"),
                 FileTime.fromMillis(System.currentTimeMillis() - Duration.ofDays(2).toMillis()));
-        assertThatThrownBy(() -> uploads.cleanExpired("tenant")).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> uploads.cleanExpired()).isInstanceOf(IOException.class);
         assertThat(directory.resolve("task.properties")).exists();
         assertThat(otherDirectory.resolve("task.properties")).doesNotExist();
         Files.delete(blocked.resolve("blocked"));
-        assertThat(uploads.cleanExpired("tenant")).isOne();
+        assertThat(uploads.cleanExpired()).isOne();
         assertThat(directory.resolve("task.properties")).doesNotExist();
         assertThat(blocked).doesNotExist();
     }
@@ -75,7 +75,7 @@ class UploadExpiryRecoveryTest {
         Files.writeString(directory.resolve("completed.tmp"), "interrupted");
         Files.setLastModifiedTime(directory.resolve("task.properties"),
                 FileTime.fromMillis(System.currentTimeMillis() - Duration.ofDays(2).toMillis()));
-        assertThat(uploads.cleanExpired("tenant")).isZero();
+        assertThat(uploads.cleanExpired()).isZero();
         assertThat(directory.resolve("1.part")).doesNotExist();
         assertThat(directory.resolve("completed.tmp")).doesNotExist();
         assertThat(directory.resolve("completed.properties")).exists();

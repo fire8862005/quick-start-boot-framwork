@@ -5,7 +5,7 @@ import java.util.Set;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
-/** 固定范围白名单；动态租户使用 UploadScopePolicy Bean，无需维护静态租户列表。 */
+/** 固定范围白名单；动态范围使用 UploadScopePolicy Bean，无需维护静态用户列表。 */
 @ConfigurationProperties(prefix = "quick.start.boot.upload.scope")
 public record UploadScopeProperties(@DefaultValue List<String> allowed) {
 

@@ -81,22 +81,21 @@ class UploadAutoConfigurationTest {
     }
 
     @Test
-    void cleanupSchedulerIsOptInAndUsesConfiguredScopes() {
+    void cleanupSchedulerIsOptInAndUsesConfiguredInterval() {
         runner()
             .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.cleanup.enabled=true",
-                    "quick.start.boot.upload.cleanup.scopes=owner,other",
                     "quick.start.boot.upload.cleanup.interval=10m")
             .run(context -> {
                 assertThat(context).hasSingleBean(UploadCleanupScheduler.class);
-                assertThat(context.getBean(UploadCleanupProperties.class).scopes()).containsExactly("owner", "other");
+                assertThat(context.getBean(UploadCleanupProperties.class).interval()).isEqualTo(Duration.ofMinutes(10));
             });
     }
 
     @Test
-    void cleanupCannotBeEnabledWithoutScopes() {
+    void cleanupCanBeEnabledWithoutScopes() {
         runner()
             .withPropertyValues("quick.start.boot.upload.enabled=true", "quick.start.boot.upload.cleanup.enabled=true")
-            .run(context -> assertThat(context).hasFailed());
+            .run(context -> assertThat(context).hasNotFailed().hasSingleBean(UploadCleanupScheduler.class));
     }
 
     @Test
