@@ -119,6 +119,30 @@ class MqttV3InboundDispatchServiceTest {
         assertThat(failure.get()).isInstanceOf(IllegalStateException.class);
     }
 
+    @Test
+    void shouldClassifyMissingAndAmbiguousRouteAsProtocolFailure() {
+        when(adapter.supports(envelope)).thenReturn(false);
+        service(List.of(handler), List.of()).dispatch(envelope);
+        assertThat(failure.get()).isInstanceOfSatisfying(MqttException.class, error -> {
+            assertThat(error.getCategory()).isEqualTo(MqttExceptionCategory.PROTOCOL);
+            assertThat(error.getErrorCode()).isEqualTo("MQTT_V3_PROTOCOL_ROUTE_NOT_FOUND");
+        });
+
+        @SuppressWarnings("unchecked")
+        MqttV3BusinessProtocolAdapter<String> another = mock(MqttV3BusinessProtocolAdapter.class);
+        when(another.protocolId()).thenReturn("another");
+        when(another.supports(envelope)).thenReturn(true);
+        when(adapter.supports(envelope)).thenReturn(true);
+        new MqttV3InboundDispatchService(new MqttV3ProtocolAdapterRegistry(List.of(adapter, another)),
+                new MqttV3ProtocolMessageHandlerRegistry(List.of(handler)), List.of(),
+                (message, error) -> failure.set(error))
+            .dispatch(envelope);
+        assertThat(failure.get()).isInstanceOfSatisfying(MqttException.class, error -> {
+            assertThat(error.getCategory()).isEqualTo(MqttExceptionCategory.PROTOCOL);
+            assertThat(error.getErrorCode()).isEqualTo("MQTT_V3_PROTOCOL_ROUTE_AMBIGUOUS");
+        });
+    }
+
     private MqttV3InboundDispatchService service(List<MqttV3ProtocolMessageHandler<?>> handlers,
             List<MqttV3InboundInterceptor> interceptors) {
         return new MqttV3InboundDispatchService(new MqttV3ProtocolAdapterRegistry(List.of(adapter)),

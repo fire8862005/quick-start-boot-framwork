@@ -82,6 +82,16 @@ class MqttV3ProtocolGatewayTest {
         }
 
         @Override
+        public MqttV3PublishResult publish(byte[] payload) {
+            return publish(new MqttV3OutboundEnvelope("sample/default", payload, 0, false));
+        }
+
+        @Override
+        public MqttV3PublishResult publish(String topic, byte[] payload) {
+            return publish(new MqttV3OutboundEnvelope(topic, payload, 0, false));
+        }
+
+        @Override
         public void subscribe(List<MqttV3Subscription> subscriptions) {
         }
 

@@ -1,5 +1,6 @@
 package org.dw.mqtt.v3.config;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.dw.mqtt.common.exception.MqttConfigurationException;
@@ -25,15 +26,36 @@ class MqttV3PropertiesValidatorTest {
     }
 
     @Test
+    void shouldRejectNonPositiveActionTimeoutMillis() {
+        MqttV3Properties properties = validProperties();
+        properties.getConnection().setActionTimeoutMillis(0);
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("action-timeout-millis");
+    }
+
+    @Test
     void shouldAcceptValidConfiguration() {
         validate(validProperties());
     }
 
     @Test
-    void shouldRejectMissingOutboundClientId() {
+    void shouldGenerateDistinctClientIdsWhenCleanSessionAndBlank() {
         MqttV3Properties properties = validProperties();
+        properties.getInbound().setClientId(" ");
         properties.getOutbound().setClientId(null);
-        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class);
+        validate(properties);
+        assertThat(properties.getInbound().getClientId()).startsWith("v3-in-").isNotBlank();
+        assertThat(properties.getOutbound().getClientId()).startsWith("v3-out-").isNotBlank();
+        assertThat(properties.getInbound().getClientId()).isNotEqualTo(properties.getOutbound().getClientId());
+    }
+
+    @Test
+    void shouldRejectMissingOutboundClientIdForPersistentSession() {
+        MqttV3Properties properties = validProperties();
+        properties.getConnection().setCleanSession(false);
+        properties.getOutbound().setClientId(null);
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("spring.mqtt.v3.outbound.client-id");
     }
 
     @Test
@@ -41,6 +63,14 @@ class MqttV3PropertiesValidatorTest {
         MqttV3Properties properties = validProperties();
         properties.getInbound().getSubscriptions().get(0).setQos(3);
         assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class);
+    }
+
+    @Test
+    void shouldRejectInvalidOutboundDefaultQos() {
+        MqttV3Properties properties = validProperties();
+        properties.getOutbound().setDefaultQos(3);
+        assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)
+            .hasMessageContaining("default-qos");
     }
 
     @Test
@@ -60,8 +90,9 @@ class MqttV3PropertiesValidatorTest {
     }
 
     @Test
-    void shouldFailWhenInboundClientIdMissing() {
+    void shouldFailWhenInboundClientIdMissingForPersistentSession() {
         MqttV3Properties properties = validProperties();
+        properties.getConnection().setCleanSession(false);
         properties.getInbound().setClientId(" ");
 
         assertThatThrownBy(() -> validate(properties)).isInstanceOf(MqttConfigurationException.class)

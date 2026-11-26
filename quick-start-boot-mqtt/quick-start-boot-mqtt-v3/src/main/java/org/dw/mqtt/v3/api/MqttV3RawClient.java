@@ -16,6 +16,10 @@ public interface MqttV3RawClient {
 
     MqttV3PublishResult publish(MqttV3OutboundEnvelope envelope);
 
+    MqttV3PublishResult publish(byte[] payload);
+
+    MqttV3PublishResult publish(String topic, byte[] payload);
+
     void subscribe(List<MqttV3Subscription> subscriptions);
 
     void unsubscribe(String topic);

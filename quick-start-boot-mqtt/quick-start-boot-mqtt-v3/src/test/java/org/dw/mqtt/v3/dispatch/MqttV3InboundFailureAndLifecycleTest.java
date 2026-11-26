@@ -1,7 +1,6 @@
 package org.dw.mqtt.v3.dispatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -38,7 +37,7 @@ class MqttV3InboundFailureAndLifecycleTest {
     }
 
     @Test
-    void shouldPreserveMqttFailureAndFailFastForConfigurationAndConnectionErrors() {
+    void shouldPublishAllMqttFailuresWithoutRethrowing() {
         List<Object> events = new ArrayList<>();
         var handler = new MqttV3DefaultInboundFailureHandler(events::add);
         var error = new MqttException("BUSINESS", MqttExceptionCategory.BUSINESS, true, "retry", null, Map.of());
@@ -46,9 +45,12 @@ class MqttV3InboundFailureAndLifecycleTest {
         assertThat(((MqttV3InboundFailureEvent) events.get(0)).getFailure()).isSameAs(error);
         new MqttV3DefaultInboundFailureHandler(null).handle(null, error);
         var configuration = new MqttConfigurationException("configuration");
-        assertThatThrownBy(() -> handler.handle(null, configuration)).isSameAs(configuration);
+        handler.handle(null, configuration);
         var connection = new MqttConnectionException("connection", null, Map.of());
-        assertThatThrownBy(() -> handler.handle(null, connection)).isSameAs(connection);
+        handler.handle(null, connection);
+        assertThat(events).hasSize(3);
+        assertThat(((MqttV3InboundFailureEvent) events.get(1)).getFailure()).isSameAs(configuration);
+        assertThat(((MqttV3InboundFailureEvent) events.get(2)).getFailure()).isSameAs(connection);
     }
 
     @Test

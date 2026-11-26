@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.dw.mqtt.common.exception.MqttConfigurationException;
+import org.dw.mqtt.common.exception.MqttException;
+import org.dw.mqtt.common.exception.MqttExceptionCategory;
 import org.dw.mqtt.common.support.MqttTopicPatternMatcher;
 import org.dw.mqtt.v3.api.MqttV3BusinessProtocolAdapter;
 import org.dw.mqtt.v3.model.MqttV3InboundEnvelope;
@@ -51,12 +53,13 @@ public class MqttV3ProtocolAdapterRegistry {
             .filter(each -> each.supports(envelope))
             .toList();
         if (matches.isEmpty()) {
-            throw new MqttConfigurationException("未找到匹配的 MQTT V3 协议适配器", null,
+            throw new MqttException("MQTT_V3_PROTOCOL_ROUTE_NOT_FOUND", MqttExceptionCategory.PROTOCOL, false,
+                    "未找到匹配的 MQTT V3 协议适配器", null,
                     Map.of("topic", envelope.topic(), "clientId", Objects.toString(envelope.clientId(), "")));
         }
         if (matches.size() > 1) {
-            throw new MqttConfigurationException("检测到多个 MQTT V3 协议适配器同时命中同一条入站消息", null,
-                    Map.of("topic", envelope.topic(), "matchedAdapters",
+            throw new MqttException("MQTT_V3_PROTOCOL_ROUTE_AMBIGUOUS", MqttExceptionCategory.PROTOCOL, false,
+                    "检测到多个 MQTT V3 协议适配器同时命中同一条入站消息", null, Map.of("topic", envelope.topic(), "matchedAdapters",
                             matches.stream().map(each -> each.getClass().getName()).toList()));
         }
         return matches.get(0);

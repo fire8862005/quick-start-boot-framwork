@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.dw.mqtt.common.exception.MqttConfigurationException;
+import org.dw.mqtt.common.exception.MqttPublishOutcomeUnknownException;
+import org.dw.mqtt.common.support.MqttClientIdResolver;
 import org.dw.mqtt.common.support.MqttExceptionTranslator;
 import org.dw.mqtt.common.support.MqttOperation;
 import org.dw.mqtt.common.support.MqttSslProperties;
@@ -100,13 +102,28 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
             message.setQos(envelope.qos());
             message.setRetained(envelope.retained());
             var token = outboundClient.publish(envelope.topic(), message);
-            token.waitForCompletion();
+            awaitPublishCompletion(token, envelope.topic(), envelope.qos());
             return new MqttV3PublishResult(envelope.topic(), envelope.qos(), envelope.retained(), token.getMessageId());
         }
         catch (Exception exception) {
             throw exceptionTranslator.translate(exception, MqttOperation.PUBLISH,
                     Map.of("topic", envelope.topic(), "clientId", properties.getOutbound().getClientId()));
         }
+    }
+
+    @Override
+    public MqttV3PublishResult publish(byte[] payload) {
+        String defaultTopic = properties.getOutbound().getDefaultTopic();
+        if (defaultTopic == null || defaultTopic.isBlank()) {
+            throw new MqttConfigurationException("未配置 spring.mqtt.v3.outbound.default-topic，无法使用默认主题发布");
+        }
+        return publish(defaultTopic, payload);
+    }
+
+    @Override
+    public MqttV3PublishResult publish(String topic, byte[] payload) {
+        return publish(new MqttV3OutboundEnvelope(topic, payload, properties.getOutbound().getDefaultQos(),
+                properties.getOutbound().isRetained()));
     }
 
     @Override
@@ -121,7 +138,7 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
         try {
             String[] topics = subscriptions.stream().map(MqttV3Subscription::topic).toArray(String[]::new);
             int[] qosArray = subscriptions.stream().mapToInt(MqttV3Subscription::qos).toArray();
-            inboundClient.subscribe(topics, qosArray).waitForCompletion();
+            awaitCompletion(inboundClient.subscribe(topics, qosArray));
             subscriptions.forEach(each -> subscriptionsByTopic.put(each.topic(), each.qos()));
         }
         catch (Exception exception) {
@@ -137,7 +154,7 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
         }
         connectInboundIfNecessary();
         try {
-            inboundClient.unsubscribe(topic).waitForCompletion();
+            awaitCompletion(inboundClient.unsubscribe(topic));
             subscriptionsByTopic.remove(topic);
         }
         catch (Exception exception) {
@@ -162,13 +179,11 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
                 return;
             }
             try {
-                inboundClient.connect(inboundOptions).waitForCompletion();
+                awaitCompletion(inboundClient.connect(inboundOptions));
                 Map<String, Integer> subscriptions = Map.copyOf(subscriptionsByTopic);
                 if (!subscriptions.isEmpty()) {
-                    inboundClient
-                        .subscribe(subscriptions.keySet().toArray(String[]::new),
-                                subscriptions.values().stream().mapToInt(Integer::intValue).toArray())
-                        .waitForCompletion();
+                    awaitCompletion(inboundClient.subscribe(subscriptions.keySet().toArray(String[]::new),
+                            subscriptions.values().stream().mapToInt(Integer::intValue).toArray()));
                 }
             }
             catch (Exception exception) {
@@ -184,7 +199,7 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
                 return;
             }
             try {
-                outboundClient.connect(outboundOptions).waitForCompletion();
+                awaitCompletion(outboundClient.connect(outboundOptions));
             }
             catch (Exception exception) {
                 throw exceptionTranslator.translate(exception, MqttOperation.CONNECT,
@@ -200,13 +215,32 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
                 return;
             }
             try {
-                client.disconnect().waitForCompletion();
+                awaitCompletion(client.disconnect());
             }
             catch (Exception exception) {
                 throw exceptionTranslator.translate(exception, MqttOperation.DISCONNECT,
                         Map.of("clientId", client.getClientId(), "direction", inbound ? "inbound" : "outbound"));
             }
         }
+    }
+
+    private void awaitPublishCompletion(IMqttToken token, String topic, int qos) throws Exception {
+        try {
+            awaitCompletion(token);
+        }
+        catch (org.eclipse.paho.client.mqttv3.MqttException exception) {
+            if (exception.getReasonCode() == org.eclipse.paho.client.mqttv3.MqttException.REASON_CODE_CLIENT_TIMEOUT) {
+                throw new MqttPublishOutcomeUnknownException("MQTT 发布等待超时，底层投递结果未知", exception,
+                        Map.of("topic", topic, "clientId", properties.getOutbound().getClientId(), "qos", qos,
+                                "actionTimeoutMillis", properties.getConnection().getActionTimeoutMillis(),
+                                "deliveryOutcome", "UNKNOWN"));
+            }
+            throw exception;
+        }
+    }
+
+    private void awaitCompletion(IMqttToken token) throws Exception {
+        token.waitForCompletion(properties.getConnection().getActionTimeoutMillis());
     }
 
     private void restoreSubscriptions() {
@@ -246,8 +280,16 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
 
             @Override
             public void messageArrived(String topic, MqttMessage message) {
-                inboundDispatchService.dispatch(new MqttV3InboundEnvelope(properties.getInbound().getClientId(), topic,
-                        message.getPayload(), message.getQos(), message.isRetained(), message.getId(), Instant.now()));
+                try {
+                    inboundDispatchService.dispatch(new MqttV3InboundEnvelope(properties.getInbound().getClientId(),
+                            topic, message.getPayload(), message.getQos(), message.isRetained(), message.getId(),
+                            Instant.now()));
+                }
+                catch (RuntimeException exception) {
+                    // 避免单条入站消息异常逃逸到 Paho 回调线程并触发客户端断开。
+                    log.warn("MQTT v3 入站回调处理异常: clientId={}, topic={}", properties.getInbound().getClientId(), topic,
+                            exception);
+                }
             }
 
             @Override
@@ -285,15 +327,25 @@ public class MqttV3PahoRawClient implements MqttV3RawClient {
     }
 
     private static MqttAsyncClient createInboundClient(MqttV3Properties properties) throws Exception {
-        return properties.getInbound().isEnabled()
-                ? new MqttAsyncClient(properties.getConnection().getUris()[0], properties.getInbound().getClientId())
-                : null;
+        if (!properties.getInbound().isEnabled()) {
+            return null;
+        }
+        String clientId = MqttClientIdResolver.resolve(properties.getInbound().getClientId(), "v3", "in",
+                MqttClientIdResolver.isPersistentV3Session(properties.getConnection().isCleanSession()),
+                "spring.mqtt.v3.inbound.client-id");
+        properties.getInbound().setClientId(clientId);
+        return new MqttAsyncClient(properties.getConnection().getUris()[0], clientId);
     }
 
     private static MqttAsyncClient createOutboundClient(MqttV3Properties properties) throws Exception {
-        return properties.getOutbound().isEnabled()
-                ? new MqttAsyncClient(properties.getConnection().getUris()[0], properties.getOutbound().getClientId())
-                : null;
+        if (!properties.getOutbound().isEnabled()) {
+            return null;
+        }
+        String clientId = MqttClientIdResolver.resolve(properties.getOutbound().getClientId(), "v3", "out",
+                MqttClientIdResolver.isPersistentV3Session(properties.getConnection().isCleanSession()),
+                "spring.mqtt.v3.outbound.client-id");
+        properties.getOutbound().setClientId(clientId);
+        return new MqttAsyncClient(properties.getConnection().getUris()[0], clientId);
     }
 
     private static MqttConnectOptions buildOptions(MqttV3Properties properties) {

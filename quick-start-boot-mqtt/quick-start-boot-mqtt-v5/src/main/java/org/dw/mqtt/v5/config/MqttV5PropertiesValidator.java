@@ -3,6 +3,7 @@ package org.dw.mqtt.v5.config;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
+import org.dw.mqtt.common.support.MqttClientIdResolver;
 import org.dw.mqtt.common.support.MqttQosValidator;
 import org.dw.mqtt.common.exception.MqttConfigurationException;
 import org.dw.mqtt.common.support.MqttTopicPatternMatcher;
@@ -34,13 +35,18 @@ public class MqttV5PropertiesValidator implements InitializingBean {
         if (uris.length == 0 || Arrays.stream(uris).anyMatch(uri -> uri == null || uri.isBlank())) {
             throw new MqttConfigurationException("spring.mqtt.v5.connection.uris 不能为空");
         }
+        if (properties.getConnection().getActionTimeoutMillis() <= 0) {
+            throw new MqttConfigurationException("spring.mqtt.v5.connection.action-timeout-millis 必须大于 0");
+        }
     }
 
     private void validateInbound() {
         if (properties.getInbound().isEnabled()) {
-            if (properties.getInbound().getClientId() == null || properties.getInbound().getClientId().isBlank()) {
-                throw new MqttConfigurationException("启用 MQTT V5 入站时 spring.mqtt.v5.inbound.client-id 不能为空");
-            }
+            boolean persistent = MqttClientIdResolver.isPersistentV5Session(properties.getConnection().isCleanStart(),
+                    properties.getConnection().getSessionExpiryIntervalSeconds());
+            String resolved = MqttClientIdResolver.resolve(properties.getInbound().getClientId(), "v5", "in",
+                    persistent, "spring.mqtt.v5.inbound.client-id");
+            properties.getInbound().setClientId(resolved);
             if (properties.getInbound().getSubscriptions().isEmpty()) {
                 throw new MqttConfigurationException("启用 MQTT V5 入站时 spring.mqtt.v5.inbound.subscriptions 不能为空");
             }
@@ -48,9 +54,15 @@ public class MqttV5PropertiesValidator implements InitializingBean {
     }
 
     private void validateOutbound() {
-        if (properties.getOutbound().isEnabled() && (properties.getOutbound().getClientId() == null
-                || properties.getOutbound().getClientId().isBlank())) {
-            throw new MqttConfigurationException("启用 MQTT V5 出站时 spring.mqtt.v5.outbound.client-id 不能为空");
+        if (properties.getOutbound().isEnabled()) {
+            boolean persistent = MqttClientIdResolver.isPersistentV5Session(properties.getConnection().isCleanStart(),
+                    properties.getConnection().getSessionExpiryIntervalSeconds());
+            String resolved = MqttClientIdResolver.resolve(properties.getOutbound().getClientId(), "v5", "out",
+                    persistent, "spring.mqtt.v5.outbound.client-id");
+            properties.getOutbound().setClientId(resolved);
+            if (!MqttQosValidator.isValid(properties.getOutbound().getDefaultQos())) {
+                throw new MqttConfigurationException("spring.mqtt.v5.outbound.default-qos 必须在 0 到 2 之间");
+            }
         }
     }
 

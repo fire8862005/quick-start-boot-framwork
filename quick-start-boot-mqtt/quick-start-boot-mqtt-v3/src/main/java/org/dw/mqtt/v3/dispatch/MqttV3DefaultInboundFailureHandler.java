@@ -2,8 +2,6 @@ package org.dw.mqtt.v3.dispatch;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.dw.mqtt.common.exception.MqttConfigurationException;
-import org.dw.mqtt.common.exception.MqttConnectionException;
 import org.dw.mqtt.common.exception.MqttException;
 import org.dw.mqtt.common.exception.MqttExceptionCategory;
 import org.slf4j.Logger;
@@ -26,10 +24,6 @@ public class MqttV3DefaultInboundFailureHandler implements MqttV3InboundFailureH
 
     @Override
     public void handle(MqttV3InboundEnvelope envelope, Throwable failure) {
-        if (failure instanceof MqttConfigurationException || failure instanceof MqttConnectionException) {
-            throw failure instanceof RuntimeException runtimeException ? runtimeException
-                    : new IllegalStateException(failure);
-        }
         MqttException mqttException = failure instanceof MqttException existing ? existing
                 : new MqttException("MQTT_V3_INBOUND_ERROR", MqttExceptionCategory.SYSTEM, false, "MQTT V3 入站分发失败",
                         failure, buildContext(envelope));

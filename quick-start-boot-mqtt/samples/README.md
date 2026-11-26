@@ -1,5 +1,7 @@
 # MQTT Samples
 
+先读 [快速开始](../QUICKSTART.md) 完成接入，再读 [架构说明](../ARCHITECTURE.md) 了解运行语义。
+
 当前 samples 分为两套相互独立的产品线：
 
 - `v3`：MQTT 3.1.1 / Paho v3，HTTP 端口 `18081`。
@@ -93,7 +95,7 @@ v5 的 raw subscribe topic 改为 `sample/v5/raw`。
 - `spring.mqtt.v5.connection.session-expiry-interval-seconds`：v5 会话过期时间。
 - `inbound.subscriptions`：启动生命周期使用的订阅列表。
 - `inbound.auto-startup`：当前示例为 `true`，应用启动后立即连接并订阅；运行 sample 前必须先启动 broker。
-- `outbound.default-topic`、`default-qos`：协议适配器未覆盖时的业务默认值参考。
+- `outbound.default-topic`、`default-qos`、`retained`：只供 Paho `RawClient` 便捷发布重载使用；`ProtocolGateway` 的发布参数由业务适配器写入 envelope，不会自动套用这些默认值。
 
 ## 进阶场景
 

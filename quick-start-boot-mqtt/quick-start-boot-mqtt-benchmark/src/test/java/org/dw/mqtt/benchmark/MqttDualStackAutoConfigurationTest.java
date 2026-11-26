@@ -27,4 +27,20 @@ class MqttDualStackAutoConfigurationTest {
             });
     }
 
+    @Test
+    void shouldAutoGenerateClientIdsInStatelessMode() {
+        new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(MqttV3AutoConfiguration.class, MqttV5AutoConfiguration.class))
+            .withPropertyValues("spring.mqtt.v3.inbound.enabled=false", "spring.mqtt.v5.inbound.enabled=false",
+                    "spring.mqtt.v3.connection.uris=tcp://localhost:1883",
+                    "spring.mqtt.v5.connection.uris=tcp://localhost:1883")
+            .run(context -> {
+                assertThat(context).hasNotFailed();
+                assertThat(context.getBean(org.dw.mqtt.v3.config.MqttV3Properties.class).getOutbound().getClientId())
+                    .startsWith("v3-out-");
+                assertThat(context.getBean(org.dw.mqtt.v5.config.MqttV5Properties.class).getOutbound().getClientId())
+                    .startsWith("v5-out-");
+            });
+    }
+
 }

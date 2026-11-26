@@ -16,8 +16,6 @@ public class MqttV3Properties {
 
     private final Outbound outbound = new Outbound();
 
-    private final Protocol protocol = new Protocol();
-
     public Connection getConnection() {
         return connection;
     }
@@ -28,10 +26,6 @@ public class MqttV3Properties {
 
     public Outbound getOutbound() {
         return outbound;
-    }
-
-    public Protocol getProtocol() {
-        return protocol;
     }
 
     public static class Connection {
@@ -47,6 +41,8 @@ public class MqttV3Properties {
         private boolean automaticReconnect = true;
 
         private int connectionTimeout = 30;
+
+        private long actionTimeoutMillis = 30000L;
 
         private int keepAliveInterval = 60;
 
@@ -104,6 +100,14 @@ public class MqttV3Properties {
 
         public void setConnectionTimeout(int connectionTimeout) {
             this.connectionTimeout = connectionTimeout;
+        }
+
+        public long getActionTimeoutMillis() {
+            return actionTimeoutMillis;
+        }
+
+        public void setActionTimeoutMillis(long actionTimeoutMillis) {
+            this.actionTimeoutMillis = actionTimeoutMillis;
         }
 
         public int getKeepAliveInterval() {
@@ -264,20 +268,6 @@ public class MqttV3Properties {
 
         public void setRetained(boolean retained) {
             this.retained = retained;
-        }
-
-    }
-
-    public static class Protocol {
-
-        private boolean strictMatcherValidation = true;
-
-        public boolean isStrictMatcherValidation() {
-            return strictMatcherValidation;
-        }
-
-        public void setStrictMatcherValidation(boolean strictMatcherValidation) {
-            this.strictMatcherValidation = strictMatcherValidation;
         }
 
     }

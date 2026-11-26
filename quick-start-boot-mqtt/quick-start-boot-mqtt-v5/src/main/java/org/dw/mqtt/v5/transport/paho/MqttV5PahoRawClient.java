@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.dw.mqtt.common.exception.MqttConfigurationException;
+import org.dw.mqtt.common.exception.MqttPublishOutcomeUnknownException;
+import org.dw.mqtt.common.support.MqttClientIdResolver;
 import org.dw.mqtt.common.support.MqttExceptionTranslator;
 import org.dw.mqtt.common.support.MqttOperation;
 import org.dw.mqtt.common.support.MqttSslProperties;
@@ -21,6 +23,7 @@ import org.dw.mqtt.v5.model.MqttV5UserProperty;
 import org.eclipse.paho.mqttv5.client.MqttActionListener;
 import org.eclipse.paho.mqttv5.client.IMqttToken;
 import org.eclipse.paho.mqttv5.client.MqttAsyncClient;
+import org.eclipse.paho.mqttv5.client.MqttClientException;
 import org.eclipse.paho.mqttv5.client.MqttCallback;
 import org.eclipse.paho.mqttv5.client.MqttConnectionOptions;
 import org.eclipse.paho.mqttv5.common.MqttMessage;
@@ -103,7 +106,7 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
             message.setRetained(envelope.retained());
             message.setProperties(toPahoProperties(envelope.properties()));
             var token = outboundClient.publish(envelope.topic(), message);
-            token.waitForCompletion();
+            awaitPublishCompletion(token, envelope.topic(), envelope.qos());
             return new MqttV5PublishResult(envelope.topic(), envelope.qos(), envelope.retained(), token.getMessageId(),
                     envelope.properties());
         }
@@ -111,6 +114,21 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
             throw exceptionTranslator.translate(exception, MqttOperation.PUBLISH,
                     Map.of("topic", envelope.topic(), "clientId", properties.getOutbound().getClientId()));
         }
+    }
+
+    @Override
+    public MqttV5PublishResult publish(byte[] payload) {
+        String defaultTopic = properties.getOutbound().getDefaultTopic();
+        if (defaultTopic == null || defaultTopic.isBlank()) {
+            throw new MqttConfigurationException("未配置 spring.mqtt.v5.outbound.default-topic，无法使用默认主题发布");
+        }
+        return publish(defaultTopic, payload);
+    }
+
+    @Override
+    public MqttV5PublishResult publish(String topic, byte[] payload) {
+        return publish(new MqttV5OutboundEnvelope(topic, payload, properties.getOutbound().getDefaultQos(),
+                properties.getOutbound().isRetained(), org.dw.mqtt.v5.model.MqttV5Properties.empty()));
     }
 
     @Override
@@ -125,7 +143,7 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
         try {
             String[] topics = subscriptions.stream().map(MqttV5Subscription::topic).toArray(String[]::new);
             int[] qosArray = subscriptions.stream().mapToInt(MqttV5Subscription::qos).toArray();
-            inboundClient.subscribe(topics, qosArray).waitForCompletion();
+            awaitCompletion(inboundClient.subscribe(topics, qosArray));
             subscriptions.forEach(each -> subscriptionsByTopic.put(each.topic(), each.qos()));
         }
         catch (Exception exception) {
@@ -141,7 +159,7 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
         }
         connectInboundIfNecessary();
         try {
-            inboundClient.unsubscribe(topic).waitForCompletion();
+            awaitCompletion(inboundClient.unsubscribe(topic));
             subscriptionsByTopic.remove(topic);
         }
         catch (Exception exception) {
@@ -166,13 +184,11 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
                 return;
             }
             try {
-                inboundClient.connect(inboundOptions).waitForCompletion();
+                awaitCompletion(inboundClient.connect(inboundOptions));
                 Map<String, Integer> subscriptions = Map.copyOf(subscriptionsByTopic);
                 if (!subscriptions.isEmpty()) {
-                    inboundClient
-                        .subscribe(subscriptions.keySet().toArray(String[]::new),
-                                subscriptions.values().stream().mapToInt(Integer::intValue).toArray())
-                        .waitForCompletion();
+                    awaitCompletion(inboundClient.subscribe(subscriptions.keySet().toArray(String[]::new),
+                            subscriptions.values().stream().mapToInt(Integer::intValue).toArray()));
                 }
             }
             catch (Exception exception) {
@@ -188,7 +204,7 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
                 return;
             }
             try {
-                outboundClient.connect(outboundOptions).waitForCompletion();
+                awaitCompletion(outboundClient.connect(outboundOptions));
             }
             catch (Exception exception) {
                 throw exceptionTranslator.translate(exception, MqttOperation.CONNECT,
@@ -204,13 +220,32 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
                 return;
             }
             try {
-                client.disconnect().waitForCompletion();
+                awaitCompletion(client.disconnect());
             }
             catch (Exception exception) {
                 throw exceptionTranslator.translate(exception, MqttOperation.DISCONNECT,
                         Map.of("clientId", client.getClientId(), "direction", inbound ? "inbound" : "outbound"));
             }
         }
+    }
+
+    private void awaitPublishCompletion(IMqttToken token, String topic, int qos) throws Exception {
+        try {
+            awaitCompletion(token);
+        }
+        catch (org.eclipse.paho.mqttv5.common.MqttException exception) {
+            if (exception.getReasonCode() == MqttClientException.REASON_CODE_CLIENT_TIMEOUT) {
+                throw new MqttPublishOutcomeUnknownException("MQTT 发布等待超时，底层投递结果未知", exception,
+                        Map.of("topic", topic, "clientId", properties.getOutbound().getClientId(), "qos", qos,
+                                "actionTimeoutMillis", properties.getConnection().getActionTimeoutMillis(),
+                                "deliveryOutcome", "UNKNOWN"));
+            }
+            throw exception;
+        }
+    }
+
+    private void awaitCompletion(IMqttToken token) throws Exception {
+        token.waitForCompletion(properties.getConnection().getActionTimeoutMillis());
     }
 
     private void restoreSubscriptions() {
@@ -254,9 +289,16 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
 
             @Override
             public void messageArrived(String topic, MqttMessage message) {
-                inboundDispatchService.dispatch(new MqttV5InboundEnvelope(properties.getInbound().getClientId(), topic,
-                        message.getPayload(), message.getQos(), message.isRetained(), message.getId(), Instant.now(),
-                        fromPahoProperties(message.getProperties())));
+                try {
+                    inboundDispatchService.dispatch(new MqttV5InboundEnvelope(properties.getInbound().getClientId(),
+                            topic, message.getPayload(), message.getQos(), message.isRetained(), message.getId(),
+                            Instant.now(), fromPahoProperties(message.getProperties())));
+                }
+                catch (RuntimeException exception) {
+                    // 避免单条入站消息异常逃逸到 Paho 回调线程并触发客户端断开。
+                    log.warn("MQTT v5 入站回调处理异常: clientId={}, topic={}", properties.getInbound().getClientId(), topic,
+                            exception);
+                }
             }
 
             @Override
@@ -277,15 +319,27 @@ public class MqttV5PahoRawClient implements MqttV5RawClient {
     }
 
     private static MqttAsyncClient createInboundClient(MqttV5Properties properties) throws Exception {
-        return properties.getInbound().isEnabled()
-                ? new MqttAsyncClient(properties.getConnection().getUris()[0], properties.getInbound().getClientId())
-                : null;
+        if (!properties.getInbound().isEnabled()) {
+            return null;
+        }
+        boolean persistent = MqttClientIdResolver.isPersistentV5Session(properties.getConnection().isCleanStart(),
+                properties.getConnection().getSessionExpiryIntervalSeconds());
+        String clientId = MqttClientIdResolver.resolve(properties.getInbound().getClientId(), "v5", "in", persistent,
+                "spring.mqtt.v5.inbound.client-id");
+        properties.getInbound().setClientId(clientId);
+        return new MqttAsyncClient(properties.getConnection().getUris()[0], clientId);
     }
 
     private static MqttAsyncClient createOutboundClient(MqttV5Properties properties) throws Exception {
-        return properties.getOutbound().isEnabled()
-                ? new MqttAsyncClient(properties.getConnection().getUris()[0], properties.getOutbound().getClientId())
-                : null;
+        if (!properties.getOutbound().isEnabled()) {
+            return null;
+        }
+        boolean persistent = MqttClientIdResolver.isPersistentV5Session(properties.getConnection().isCleanStart(),
+                properties.getConnection().getSessionExpiryIntervalSeconds());
+        String clientId = MqttClientIdResolver.resolve(properties.getOutbound().getClientId(), "v5", "out", persistent,
+                "spring.mqtt.v5.outbound.client-id");
+        properties.getOutbound().setClientId(clientId);
+        return new MqttAsyncClient(properties.getConnection().getUris()[0], clientId);
     }
 
     private static MqttConnectionOptions buildOptions(MqttV5Properties properties) {

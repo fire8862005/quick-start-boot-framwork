@@ -16,6 +16,10 @@ public interface MqttV5RawClient {
 
     MqttV5PublishResult publish(MqttV5OutboundEnvelope envelope);
 
+    MqttV5PublishResult publish(byte[] payload);
+
+    MqttV5PublishResult publish(String topic, byte[] payload);
+
     void subscribe(List<MqttV5Subscription> subscriptions);
 
     void unsubscribe(String topic);

@@ -10,7 +10,7 @@ spring:
         uris:
           - tcp://localhost:1883
       inbound:
-        # 必配。入站 clientId 不能与出站 clientId 相同。
+        # 无状态会话可省略；持久会话须配置稳定 ID。入站、出站 ID 必须不同。
         client-id: sample-v5-inbound
         # 示例启动后自动连接并订阅，确保发送接口可立即形成 publish -> inbound -> handler 闭环。
         auto-startup: true
@@ -20,7 +20,7 @@ spring:
         allowed-topic-patterns:
           - sample/v5/#
       outbound:
-        # 必配。出站 clientId 不能与入站 clientId 相同。
+        # 无状态会话可省略；持久会话须配置稳定 ID。入站、出站 ID 必须不同。
         client-id: sample-v5-outbound
         default-topic: sample/v5/down
         default-qos: 1

@@ -2,8 +2,6 @@ package org.dw.mqtt.v5.dispatch;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.dw.mqtt.common.exception.MqttConfigurationException;
-import org.dw.mqtt.common.exception.MqttConnectionException;
 import org.dw.mqtt.common.exception.MqttException;
 import org.dw.mqtt.common.exception.MqttExceptionCategory;
 import org.slf4j.Logger;
@@ -26,10 +24,6 @@ public class MqttV5DefaultInboundFailureHandler implements MqttV5InboundFailureH
 
     @Override
     public void handle(MqttV5InboundEnvelope envelope, Throwable failure) {
-        if (failure instanceof MqttConfigurationException || failure instanceof MqttConnectionException) {
-            throw failure instanceof RuntimeException runtimeException ? runtimeException
-                    : new IllegalStateException(failure);
-        }
         MqttException mqttException = failure instanceof MqttException existing ? existing
                 : new MqttException("MQTT_V5_INBOUND_ERROR", MqttExceptionCategory.SYSTEM, false, "MQTT V5 入站分发失败",
                         failure, buildContext(envelope));
