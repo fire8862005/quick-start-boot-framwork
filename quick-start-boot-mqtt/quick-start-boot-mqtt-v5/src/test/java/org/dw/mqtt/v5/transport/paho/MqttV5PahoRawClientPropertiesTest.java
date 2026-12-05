@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 
 class MqttV5PahoRawClientPropertiesTest {
 
-    private final MqttV5PahoRawClient client = new MqttV5PahoRawClient(null, null, null, null, null, null, null);
+    private final MqttV5PahoRawClient client = new MqttV5PahoRawClient(new org.dw.mqtt.v5.config.MqttV5Properties(),
+            null, null, null, null, null, null);
 
     @Test
     void shouldMapStronglyTypedPropertiesToPahoProperties() throws Exception {

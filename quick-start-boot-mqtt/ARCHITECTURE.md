@@ -40,9 +40,10 @@ connection.action-timeout-millis（默认 30000）限制 connect、disconnect、
 
 ## 会话与客户端标识
 
-- v3 默认 clean-session: true；v5 默认 clean-start: true 且未配置 session expiry。无状态会话可省略 inbound.client-id / outbound.client-id，框架会为各客户端生成短 ID。
-- 持久会话（v3 clean-session: false；v5 clean-start: false 或 session-expiry-interval-seconds > 0）必须显式提供稳定的 client ID。扩缩容时同一持久会话的实例不得争用同一 client ID。
-- 入站订阅成功后会记录 topic/QoS；自动重连时异步恢复订阅，取消订阅成功后从恢复集合移除。恢复失败记日志，可由应用重新订阅。
+- v3 默认 clean-session: true；v5 默认 clean-start: true 且未配置 session expiry。无状态会话可省略 inbound.client-id / outbound.client-id，框架会为各客户端生成短 ID，并默认使用 Paho `MemoryPersistence`，避免在只读工作目录构造失败或残留空目录/锁文件。
+- 持久会话（v3 clean-session: false；v5 clean-start: false 或 session-expiry-interval-seconds > 0）必须显式提供稳定的 client ID，并沿用 Paho 文件持久化（`MqttDefaultFilePersistence`）。扩缩容时同一持久会话的实例不得争用同一 client ID。
+- 入站订阅成功后会记录 topic/QoS；Broker 断开时，若 `connection.automatic-reconnect=true`，由框架的可取消退避协调器重新连接（Paho 自身自动重连保持关闭），成功后恢复订阅。取消订阅成功后从恢复集合移除；恢复失败记日志，可由应用重新订阅。
+- `disconnect()` 和 `TransportLifecycle.stop()` 只做可恢复断开，后续可再次连接并恢复订阅；Spring 容器销毁时调用 `close()`，取消尚未执行的重连任务并关闭客户端。已启动的重连尝试不会由 `close()` 同步等待工作线程退出；真实 Broker 集成测试验证其在关闭后 3 秒观察窗口内退出。
 
 ## 默认发布参数与配置边界
 
@@ -54,9 +55,10 @@ outbound.default-topic、outbound.default-qos、outbound.retained 只用于内�
 
 按收益与实现成本排序，只有出现真实部署/业务需求后再做：
 
-1. P1：Paho persistence 可配置。当前依赖 Paho 1.2.5 的 v3/v5 两参数 MqttAsyncClient 构造器会选用 MqttDefaultFilePersistence，默认目录取 user.dir；容器只读文件系统或多实例共享目录时应评估 memory/file 和目录配置。优先按无状态/持久会话需求设计并验证，不要让所有场景承担文件持久化配置复杂度。
+1. P1：持久会话的文件持久化目录可配置。当前无状态会话使用 `MemoryPersistence`，持久会话使用 `MqttDefaultFilePersistence`，默认目录取 `user.dir`；容器需要持久会话但不能使用默认可写目录时，再评估增加 `persistence-dir` 配置。
 2. P1：max inflight 可配置。发送并发确实超过 Paho 默认窗口时，再提供 outbound 配置并验证吞吐/背压效果。
 3. P2：最小健康与指标。先覆盖连接状态、入站失败和限流计数；没有线上告警/诊断需求时，不急于铺完整 metrics 体系。
 4. 暂缓：手动 ACK。需要定义业务落库与 PUBACK 的确认边界、阻塞/排队策略和重投语义，复杂度较高；当前采用 callback 返回后由客户端自动确认。
 5. 按场景再评估：LWT、入站/出站共享连接。只在部署确实需要遗嘱通知或减少连接数时设计，不仅为增加配置项而扩展。
 6. 按维护成本再评估：v3/v5 共用基础设施抽取。对外类型保持隔离；只抽取规则稳定且重复维护成本已被证实的逻辑，避免提前形成过度泛化框架。
+7. 自动重连实现边界：当前保留框架可取消退避协调器，不再扩大其职责。后续仅在 Paho 稳定版修复客户端关闭时内置自动重连线程残留问题，并通过 v3/v5 同一真实 Broker 回归测试验证后，再评估切回 Paho 内置自动重连（参考 `MqttV3PahoIntegrationSmokeTest` 与 `MqttV5PahoIntegrationSmokeTest`）。

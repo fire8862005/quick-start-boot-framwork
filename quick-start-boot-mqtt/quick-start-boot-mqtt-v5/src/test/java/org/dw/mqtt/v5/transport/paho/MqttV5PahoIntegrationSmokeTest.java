@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -24,6 +26,8 @@ import org.dw.mqtt.v5.model.MqttV5OutboundEnvelope;
 import org.dw.mqtt.v5.model.MqttV5Subscription;
 import org.dw.mqtt.v5.model.MqttV5UserProperty;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
@@ -62,8 +66,59 @@ class MqttV5PahoIntegrationSmokeTest {
             });
         }
         finally {
-            rawClient.disconnect();
+            rawClient.close();
         }
+    }
+
+    @Test
+    void shouldStopReconnectThreadsWhenContextIsClosedWhileBrokerIsUnavailable() throws Exception {
+        MqttV5Properties clientProperties = properties();
+        String inboundClientId = clientProperties.getInbound().getClientId();
+        String outboundClientId = clientProperties.getOutbound().getClientId();
+        boolean brokerStopped = false;
+        try (var context = new AnnotationConfigApplicationContext()) {
+            context.registerBean(MqttV5PahoRawClient.class, () -> {
+                try {
+                    return new MqttV5PahoRawClient(clientProperties,
+                            dispatchService(new CountDownLatch(1), new AtomicReference<>(), new AtomicReference<>()),
+                            new DefaultMqttExceptionTranslator());
+                }
+                catch (Exception exception) {
+                    throw new IllegalStateException(exception);
+                }
+            });
+            context.refresh();
+            MqttV5PahoRawClient rawClient = context.getBean(MqttV5PahoRawClient.class);
+            rawClient.subscribe(new MqttV5Subscription("dw/smoke/v5/up", 1));
+            rawClient.connect();
+            MOSQUITTO.stop();
+            brokerStopped = true;
+
+            await().atMost(Duration.ofSeconds(10))
+                .until(() -> reconnectThreadCount(inboundClientId, outboundClientId) >= 2);
+
+            context.close();
+            await().atMost(Duration.ofSeconds(3))
+                .until(() -> reconnectThreadCount(inboundClientId, outboundClientId) == 0);
+        }
+        finally {
+            if (brokerStopped) {
+                MOSQUITTO.start();
+            }
+        }
+    }
+
+    private static long reconnectThreadCount(String inboundClientId, String outboundClientId) {
+        String threadPrefix = "MQTT Framework Reconnect-" + inboundClientId + "-" + outboundClientId + "-";
+        String inboundPahoThread = "MQTT Reconnect: " + inboundClientId;
+        String outboundPahoThread = "MQTT Reconnect: " + outboundClientId;
+        return Thread.getAllStackTraces()
+            .keySet()
+            .stream()
+            .filter(Thread::isAlive)
+            .filter(thread -> thread.getName().startsWith(threadPrefix) || inboundPahoThread.equals(thread.getName())
+                    || outboundPahoThread.equals(thread.getName()))
+            .count();
     }
 
     @Test
@@ -89,7 +144,30 @@ class MqttV5PahoIntegrationSmokeTest {
                 .isEqualTo("corr-v5".getBytes(StandardCharsets.UTF_8));
         }
         finally {
-            rawClient.disconnect();
+            rawClient.close();
+        }
+    }
+
+    @Test
+    void shouldPublishAndReceiveStatelessWhenUserDirNotWritable(@TempDir Path tempDir) throws Exception {
+        Path notADirectory = Files.writeString(tempDir.resolve("readonly-file"), "x");
+        String originalUserDir = System.getProperty("user.dir");
+        CountDownLatch handled = new CountDownLatch(1);
+        AtomicReference<SmokePayload> payloadRef = new AtomicReference<>();
+        try {
+            System.setProperty("user.dir", notADirectory.toString());
+            try (MqttV5PahoRawClient rawClient = new MqttV5PahoRawClient(properties(),
+                    dispatchService(handled, payloadRef, new AtomicReference<>()),
+                    new DefaultMqttExceptionTranslator())) {
+                rawClient.subscribe(new MqttV5Subscription(TOPIC, 1));
+                rawClient.publish(new MqttV5OutboundEnvelope(TOPIC, "stateless-v5".getBytes(StandardCharsets.UTF_8), 1,
+                        false, org.dw.mqtt.v5.model.MqttV5Properties.empty()));
+                assertThat(handled.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(payloadRef.get()).isEqualTo(new SmokePayload("stateless-v5"));
+            }
+        }
+        finally {
+            System.setProperty("user.dir", originalUserDir);
         }
     }
 
