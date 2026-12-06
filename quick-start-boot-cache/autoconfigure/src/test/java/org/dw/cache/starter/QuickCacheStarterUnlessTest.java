@@ -6,10 +6,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.dw.cache.api.annotation.QuickCacheConfig;
 import org.dw.cache.api.annotation.QuickCacheable;
-import org.dw.cache.autoconfigure.QuickCacheAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheTestAutoConfigurations;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +16,7 @@ import org.springframework.context.annotation.Configuration;
 class QuickCacheStarterUnlessTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withConfiguration(QuickCacheTestAutoConfigurations.withAop())
         .withUserConfiguration(UnlessConfiguration.class);
 
     @Test

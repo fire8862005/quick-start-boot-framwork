@@ -75,8 +75,12 @@
         <quick-start-boot-cache-reactive.version>${quick-start-boot-cache.version}</quick-start-boot-cache-reactive.version>
         <quick-start-boot-cache-store-caffeine.version>${quick-start-boot-cache.version}</quick-start-boot-cache-store-caffeine.version>
         <quick-start-boot-cache-store-redisson.version>${quick-start-boot-cache.version}</quick-start-boot-cache-store-redisson.version>
+        <quick-start-boot-cache-store-redisson-reactive.version>${quick-start-boot-cache.version}</quick-start-boot-cache-store-redisson-reactive.version>
         <quick-start-boot-cache-autoconfigure.version>${quick-start-boot-cache.version}</quick-start-boot-cache-autoconfigure.version>
         <quick-start-boot-cache-starter.version>${quick-start-boot-cache.version}</quick-start-boot-cache-starter.version>
+        <quick-start-boot-cache-caffeine-starter.version>${quick-start-boot-cache.version}</quick-start-boot-cache-caffeine-starter.version>
+        <quick-start-boot-cache-redisson-starter.version>${quick-start-boot-cache.version}</quick-start-boot-cache-redisson-starter.version>
+        <quick-start-boot-cache-reactive-starter.version>${quick-start-boot-cache.version}</quick-start-boot-cache-reactive-starter.version>
         <!-- quick-start-boot-mqtt -->
         <quick-start-boot-mqtt-common.version>${revision}</quick-start-boot-mqtt-common.version>
         <quick-start-boot-mqtt-v3.version>${revision}</quick-start-boot-mqtt-v3.version>
@@ -213,6 +217,11 @@
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-store-redisson-reactive</artifactId>
+                <version>${quick-start-boot-cache-store-redisson-reactive.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-autoconfigure</artifactId>
                 <version>${quick-start-boot-cache-autoconfigure.version}</version>
             </dependency>
@@ -220,6 +229,21 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-starter</artifactId>
                 <version>${quick-start-boot-cache-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-caffeine-starter</artifactId>
+                <version>${quick-start-boot-cache-caffeine-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-redisson-starter</artifactId>
+                <version>${quick-start-boot-cache-redisson-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-reactive-starter</artifactId>
+                <version>${quick-start-boot-cache-reactive-starter.version}</version>
             </dependency>
             <!-- quick-start-boot-json -->
             <dependency>

@@ -22,14 +22,23 @@
         <module>reactive</module>
         <module>store-caffeine</module>
         <module>store-redisson</module>
+        <module>store-redisson-reactive</module>
         <module>autoconfigure</module>
         <module>starter</module>
+        <module>caffeine-starter</module>
+        <module>redisson-starter</module>
+        <module>reactive-starter</module>
         <module>sample</module>
         <module>benchmark</module>
     </modules>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>org.redisson</groupId>
+                <artifactId>redisson</artifactId>
+                <version>${redisson.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-api</artifactId>
@@ -57,6 +66,11 @@
             </dependency>
             <dependency>
                 <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-store-redisson-reactive</artifactId>
+                <version>${quick-start-boot-cache-store-redisson-reactive.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-autoconfigure</artifactId>
                 <version>${quick-start-boot-cache-autoconfigure.version}</version>
             </dependency>
@@ -64,6 +78,21 @@
                 <groupId>org.dw</groupId>
                 <artifactId>quick-start-boot-cache-starter</artifactId>
                 <version>${quick-start-boot-cache-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-caffeine-starter</artifactId>
+                <version>${quick-start-boot-cache-caffeine-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-redisson-starter</artifactId>
+                <version>${quick-start-boot-cache-redisson-starter.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.dw</groupId>
+                <artifactId>quick-start-boot-cache-reactive-starter</artifactId>
+                <version>${quick-start-boot-cache-reactive-starter.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -15,7 +15,6 @@ import org.redisson.api.RTopic;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,7 +22,7 @@ import org.springframework.context.annotation.Configuration;
 class QuickCacheAutoConfigurationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-        .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        .withConfiguration(QuickCacheTestAutoConfigurations.withAop())
         .withUserConfiguration(TestConfiguration.class);
 
     @Test
@@ -46,8 +45,7 @@ class QuickCacheAutoConfigurationTest {
 
     @Test
     void shouldSupportRemoteOnlyMode() {
-        new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        new ApplicationContextRunner().withConfiguration(QuickCacheTestAutoConfigurations.withAop())
             .withPropertyValues("quick.cache.providers.local.type=none",
                     "quick.cache.policies.default.local-enabled=false")
             .withUserConfiguration(RedissonConfiguration.class)

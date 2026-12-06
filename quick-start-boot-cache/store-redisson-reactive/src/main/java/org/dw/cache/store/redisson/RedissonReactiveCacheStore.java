@@ -14,7 +14,9 @@ import org.redisson.client.codec.ByteArrayCodec;
 
 import reactor.core.publisher.Mono;
 
-/** 原生 Redisson 响应式缓存存储。 */
+/**
+ * 原生 Redisson 响应式缓存存储。
+ */
 public final class RedissonReactiveCacheStore implements ReactiveCacheStore {
 
     private final RedissonClient client;
@@ -38,8 +40,9 @@ public final class RedissonReactiveCacheStore implements ReactiveCacheStore {
             .<List<Object>>eval(RScript.Mode.READ_ONLY, RedissonCacheStore.READ_WITH_TTL_SCRIPT,
                     RScript.ReturnType.MULTI, List.of(key))
             .map(result -> {
-                if (result.size() < 2 || !(result.get(0) instanceof byte[] bytes))
+                if (result.size() < 2 || !(result.get(0) instanceof byte[] bytes)) {
                     return CacheStoreResult.miss();
+                }
                 long ttl = RedissonCacheStore.parseTtl(result.get(1));
                 return ttl <= 0 ? CacheStoreResult.miss()
                         : CacheStoreResult.hit(codec.decode(bytes, type), Duration.ofMillis(ttl));

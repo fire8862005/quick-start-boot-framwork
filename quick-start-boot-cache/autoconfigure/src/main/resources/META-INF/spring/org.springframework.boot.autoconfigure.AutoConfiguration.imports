@@ -1,2 +1,8 @@
-org.dw.cache.autoconfigure.QuickCacheAutoConfiguration
-org.dw.cache.autoconfigure.QuickCacheResilience4jConfiguration
+org.dw.cache.autoconfigure.QuickCacheResilience4jAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheCodecAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheCaffeineAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheRedissonAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheCoreAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheReactiveAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheAnnotationAutoConfiguration
+org.dw.cache.autoconfigure.QuickCacheMetricsAutoConfiguration

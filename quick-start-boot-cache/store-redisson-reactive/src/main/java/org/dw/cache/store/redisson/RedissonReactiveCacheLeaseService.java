@@ -13,7 +13,9 @@ import org.redisson.client.codec.StringCodec;
 
 import reactor.core.publisher.Mono;
 
-/** 响应式 Redis 令牌租约服务。 */
+/**
+ * 响应式 Redis 令牌租约服务。
+ */
 public final class RedissonReactiveCacheLeaseService implements ReactiveCacheLeaseService {
 
     private final RedissonClient client;
@@ -68,8 +70,9 @@ public final class RedissonReactiveCacheLeaseService implements ReactiveCacheLea
         @Override
         public Mono<Void> release() {
             return Mono.defer(() -> {
-                if (!released.compareAndSet(false, true))
+                if (!released.compareAndSet(false, true)) {
                     return Mono.empty();
+                }
                 return client.reactive()
                     .getScript(StringCodec.INSTANCE)
                     .<Number>eval(RScript.Mode.READ_WRITE, RedissonCacheLeaseService.RELEASE_SCRIPT,

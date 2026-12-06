@@ -18,7 +18,7 @@ class JacksonCacheCodecJsonIntegrationTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
         .withConfiguration(AutoConfigurations.of(JacksonAutoConfiguration.class, JsonAutoConfiguration.class,
-                QuickCacheAutoConfiguration.class));
+                QuickCacheCodecAutoConfiguration.class, QuickCacheCoreAutoConfiguration.class));
 
     @Test
     void shouldReuseUnifiedObjectMapperFromQuickStartBootJson() {

@@ -19,20 +19,6 @@
             <groupId>org.dw</groupId>
             <artifactId>quick-start-boot-cache-core</artifactId>
         </dependency>
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-cache-reactive</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-cache-store-caffeine</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-cache-store-redisson</artifactId>
-        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -40,23 +26,62 @@
         </dependency>
 
         <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-cache-reactive</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-cache-store-caffeine</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-cache-store-redisson</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dw</groupId>
+            <artifactId>quick-start-boot-cache-store-redisson-reactive</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-aop</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <dependency>
             <groupId>org.aspectj</groupId>
             <artifactId>aspectjweaver</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>
+            <optional>true</optional>
         </dependency>
 
         <dependency>
             <groupId>io.github.resilience4j</groupId>
             <artifactId>resilience4j-spring-boot3</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-configuration-processor</artifactId>
             <optional>true</optional>
         </dependency>
 

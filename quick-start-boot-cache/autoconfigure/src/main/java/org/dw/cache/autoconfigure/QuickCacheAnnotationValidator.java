@@ -1,22 +1,26 @@
 package org.dw.cache.autoconfigure;
 
 import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Map;
 
 import org.dw.cache.api.annotation.QuickCacheEvict;
 import org.dw.cache.api.annotation.QuickCachePut;
 import org.dw.cache.api.annotation.QuickCacheable;
 import org.dw.cache.api.exception.CacheConfigurationException;
-import org.dw.cache.core.metadata.CacheMetadataResolver;
-import org.dw.cache.core.metadata.SpelValueEvaluator;
+import org.dw.cache.api.model.CachePolicyDefinition;
 import org.dw.cache.core.CacheInvocationAdapter;
+import org.dw.cache.core.CachePolicyResolver;
+import org.dw.cache.core.metadata.CacheMetadataResolver;
 import org.dw.cache.core.metadata.CacheOperationDescriptor;
-import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
+import org.dw.cache.core.metadata.SpelValueEvaluator;
 import org.springframework.beans.factory.SmartInitializingSingleton;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
 
 /**
- * 启动期缓存注解校验器。
+ * 启动期缓存注解校验器（仅依赖 core 接口，不直接引用任何可选技术栈类型）。
  */
 public class QuickCacheAnnotationValidator implements SmartInitializingSingleton {
 
@@ -26,15 +30,18 @@ public class QuickCacheAnnotationValidator implements SmartInitializingSingleton
 
     private final SpelValueEvaluator valueEvaluator;
 
-    private final java.util.List<CacheInvocationAdapter> adapters;
+    private final List<CacheInvocationAdapter> adapters;
+
+    private final CachePolicyResolver policyResolver;
 
     public QuickCacheAnnotationValidator(ConfigurableListableBeanFactory beanFactory,
             CacheMetadataResolver cacheMetadataResolver, SpelValueEvaluator valueEvaluator,
-            java.util.List<CacheInvocationAdapter> adapters) {
+            List<CacheInvocationAdapter> adapters, CachePolicyResolver policyResolver) {
         this.beanFactory = beanFactory;
         this.cacheMetadataResolver = cacheMetadataResolver;
         this.valueEvaluator = valueEvaluator;
-        this.adapters = java.util.List.copyOf(adapters);
+        this.adapters = List.copyOf(adapters);
+        this.policyResolver = policyResolver;
     }
 
     @Override
@@ -67,14 +74,24 @@ public class QuickCacheAnnotationValidator implements SmartInitializingSingleton
         }
         if (descriptor.returnStyle() == CacheOperationDescriptor.ReturnStyle.FLUX) {
             throw new CacheConfigurationException("QuickCache 不支持 Flux 返回类型", null,
-                    java.util.Map.of("method", method.toGenericString()));
+                    Map.of("method", method.toGenericString()));
         }
-        long matched = adapters.stream().filter(adapter -> adapter.supports(method)).count();
-        if (matched != 1) {
+        if (descriptor.returnStyle() == CacheOperationDescriptor.ReturnStyle.MONO
+                && !method.getReturnType().getName().equals("reactor.core.publisher.Mono")) {
+            throw new CacheConfigurationException(
+                    "QuickCache 响应式缓存方法仅支持声明返回 reactor.core.publisher.Mono，不支持自定义 Mono 子类", null,
+                    Map.of("method", method.toGenericString(), "returnType", method.getReturnType().getName()));
+        }
+        List<CacheInvocationAdapter> matched = adapters.stream().filter(adapter -> adapter.supports(method)).toList();
+        if (matched.size() != 1) {
             throw new CacheConfigurationException("缓存方法必须且只能匹配一个执行适配器", null,
-                    java.util.Map.of("method", method.toGenericString(), "matched", matched));
+                    Map.of("method", method.toGenericString(), "matched", matched.size()));
         }
         valueEvaluator.validate(descriptor);
+        if (policyResolver != null) {
+            CachePolicyDefinition policy = policyResolver.resolve(descriptor.policyName());
+            matched.get(0).validate(descriptor, policy);
+        }
     }
 
 }

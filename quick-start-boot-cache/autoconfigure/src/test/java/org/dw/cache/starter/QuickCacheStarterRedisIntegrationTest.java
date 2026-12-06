@@ -20,7 +20,7 @@ import org.dw.cache.api.gateway.QuickCacheGateway;
 import org.dw.cache.api.model.CacheKey;
 import org.dw.cache.api.model.CacheValueType;
 import org.dw.cache.api.model.QuickCacheGetRequest;
-import org.dw.cache.autoconfigure.QuickCacheAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheTestAutoConfigurations;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +28,6 @@ import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
-import org.springframework.boot.autoconfigure.aop.AopAutoConfiguration;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -196,8 +195,7 @@ class QuickCacheStarterRedisIntegrationTest {
         for (String extraProperty : extraProperties) {
             properties.add(extraProperty);
         }
-        return new ApplicationContextRunner()
-            .withConfiguration(AutoConfigurations.of(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class))
+        return new ApplicationContextRunner().withConfiguration(QuickCacheTestAutoConfigurations.withAop())
             .withPropertyValues(properties.toArray(String[]::new))
             .withUserConfiguration(RedisBackedConfiguration.class);
     }

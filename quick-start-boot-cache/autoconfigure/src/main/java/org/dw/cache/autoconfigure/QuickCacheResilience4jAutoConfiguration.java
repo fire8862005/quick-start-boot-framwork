@@ -11,15 +11,18 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 
 /**
  * Resilience4j 缓存保护器自动装配。
  */
-@AutoConfiguration(after = QuickCacheAutoConfiguration.class)
+@AutoConfiguration(before = QuickCacheCoreAutoConfiguration.class)
+@ConditionalOnQuickCacheEnabled
 @ConditionalOnClass({ RateLimiterRegistry.class, CircuitBreakerRegistry.class })
 @ConditionalOnProperty(prefix = "quick.cache.resilience", name = "enabled", havingValue = "true", matchIfMissing = true)
-public class QuickCacheResilience4jConfiguration {
+@EnableConfigurationProperties(QuickCacheProperties.class)
+public class QuickCacheResilience4jAutoConfiguration {
 
     @Bean
     @ConditionalOnBean({ RateLimiterRegistry.class, CircuitBreakerRegistry.class })
