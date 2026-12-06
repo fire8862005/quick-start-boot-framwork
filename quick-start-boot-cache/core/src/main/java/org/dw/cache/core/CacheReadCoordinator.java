@@ -29,9 +29,9 @@ public class CacheReadCoordinator {
 
     private final CacheStore remoteStore;
 
-    private final CacheFailureHandler failureHandler;
+    private final boolean remoteStoreAvailable;
 
-    private final QuickCacheEventPublisher eventPublisher;
+    private final SafeCacheObserver observer;
 
     private final CacheFailureTranslator failureTranslator;
 
@@ -39,37 +39,37 @@ public class CacheReadCoordinator {
             CacheFailureHandler failureHandler, QuickCacheEventPublisher eventPublisher,
             CacheFailureTranslator failureTranslator) {
         this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
+        this.remoteStoreAvailable = remoteStore != null && !(remoteStore instanceof NoopCacheStore);
         this.remoteStore = remoteStore == null ? new NoopCacheStore("none-remote") : remoteStore;
-        this.failureHandler = failureHandler;
-        this.eventPublisher = eventPublisher;
+        this.observer = new SafeCacheObserver(eventPublisher, failureHandler);
         this.failureTranslator = failureTranslator;
     }
 
     public <T> ReadResult<T> read(QuickCacheGetRequest<T> request, CachePolicyDefinition policy) {
         long now = System.currentTimeMillis();
         if (policy.isLocalEnabled()) {
-            ReadResult<T> local = readFromStore(localStore, request, "local-read", now);
+            ReadResult<T> local = readFromStore(localStore, request, CacheEventStages.LOCAL_READ, now);
             if (local.hit()) {
                 return local;
             }
         }
         if (policy.isRemoteEnabled()) {
-            ReadResult<T> remote = readFromStore(remoteStore, request, "remote-read", now);
+            ReadResult<T> remote = readFromStore(remoteStore, request, CacheEventStages.REMOTE_READ, now);
             if (remote.hit()) {
                 if (policy.isLocalEnabled() && remote.remainingTtl() != null) {
                     localStore.put(request.cacheKey().toStorageKey(), remote.entry(), remote.remainingTtl());
                     publish(QuickCacheEventType.PUT, request.cacheKey(), request.policyName(), localStore.storeName(),
-                            "local-backfill", null);
+                            CacheEventStages.LOCAL_BACKFILL, null);
                 }
                 return remote;
             }
         }
-        publish(QuickCacheEventType.MISS, request.cacheKey(), request.policyName(), null, "read", null);
+        publish(QuickCacheEventType.MISS, request.cacheKey(), request.policyName(), null, CacheEventStages.READ, null);
         return ReadResult.miss();
     }
 
     public boolean hasRemoteStore() {
-        return !(remoteStore instanceof NoopCacheStore);
+        return remoteStoreAvailable;
     }
 
     private <T> ReadResult<T> readFromStore(CacheStore store, QuickCacheGetRequest<T> request, String stage, long now) {
@@ -113,14 +113,14 @@ public class CacheReadCoordinator {
     }
 
     private void handleFailure(CacheKey cacheKey, String stage, QuickCacheException failure, boolean recoverable) {
-        failureHandler.handle(new CacheFailure(QuickCacheOperationType.CACHEABLE, cacheKey, null, stage, failure,
+        observer.handleFailure(new CacheFailure(QuickCacheOperationType.CACHEABLE, cacheKey, null, stage, failure,
                 recoverable, Map.of()));
         publish(QuickCacheEventType.FAILURE, cacheKey, null, null, stage, failure);
     }
 
     private void publish(QuickCacheEventType type, CacheKey key, String policyName, String storeName, String stage,
             Throwable failure) {
-        eventPublisher.publish(new QuickCacheEvent(type, key, policyName, storeName, stage, failure));
+        observer.publish(new QuickCacheEvent(type, key, policyName, storeName, stage, failure));
     }
 
     public record ReadResult<T>(boolean hit, T value, CacheEntry entry, java.time.Duration remainingTtl,

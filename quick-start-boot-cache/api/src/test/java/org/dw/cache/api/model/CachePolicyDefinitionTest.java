@@ -22,11 +22,23 @@ class CachePolicyDefinitionTest {
     }
 
     @Test
-    void shouldRejectInvalidLeaseRenewInterval() {
+    void shouldRejectInvalidLeaseRenewIntervalWhenRemoteEnabled() {
         assertThatThrownBy(() -> CachePolicyDefinition.builder("invalid")
+            .remoteEnabled(true)
             .leaseTime(Duration.ofSeconds(10))
             .leaseRenewInterval(Duration.ofSeconds(5))
             .build()).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("租约续期间隔");
+    }
+
+    @Test
+    void shouldAllowShortLoadTimeoutInLocalOnlyPolicyWithoutAdjustingLeaseDefaults() {
+        CachePolicyDefinition policy = CachePolicyDefinition.builder("local-fast")
+            .localEnabled(true)
+            .remoteEnabled(false)
+            .loadTimeout(Duration.ofSeconds(1))
+            .build();
+
+        assertThat(policy.getLoadTimeout()).isEqualTo(Duration.ofSeconds(1));
     }
 
 }

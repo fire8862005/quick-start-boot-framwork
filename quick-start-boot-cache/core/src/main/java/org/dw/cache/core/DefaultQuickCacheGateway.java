@@ -6,8 +6,10 @@ import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Predicate;
 
+import org.dw.cache.api.exception.CacheConfigurationException;
 import org.dw.cache.api.exception.CacheLockException;
 import org.dw.cache.api.exception.CacheLoadTimeoutException;
+import org.dw.cache.api.gateway.CacheableExecutionSupport;
 import org.dw.cache.api.gateway.QuickCacheGateway;
 import org.dw.cache.api.model.CachePolicyDefinition;
 import org.dw.cache.api.model.QuickCacheEvictRequest;
@@ -24,7 +26,7 @@ import org.dw.cache.core.support.NoopCacheLeaseService;
  * <p>
  * 注解入口和编程式入口最终都通过该执行语义完成读取、回源和变更。
  */
-public class DefaultQuickCacheGateway implements QuickCacheGateway {
+public class DefaultQuickCacheGateway implements CacheableExecutionSupport {
 
     private final CacheReadCoordinator readCoordinator;
 
@@ -85,9 +87,30 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
         this.loadExecutor = loadExecutor;
     }
 
+    public boolean hasRemoteStore() {
+        return readCoordinator.hasRemoteStore() && writeCoordinator.hasRemoteStore();
+    }
+
+    public boolean hasInvalidationBus() {
+        return writeCoordinator.hasInvalidationBus();
+    }
+
+    private void requirePorts(CachePolicyDefinition policy, boolean writeOperation) {
+        if (policy.isRemoteEnabled() && !hasRemoteStore()) {
+            throw new CacheConfigurationException("缓存策略启用了远程存储，但同步网关未装配可用的 RemoteCacheStore", null,
+                    java.util.Map.of("policy", policy.getName()));
+        }
+        if (writeOperation && policy.isInvalidationEnabled() && policy.isRemoteEnabled() && !hasInvalidationBus()) {
+            throw new CacheConfigurationException("缓存策略启用了失效广播，但同步网关未装配可用的 CacheInvalidationBus", null,
+                    java.util.Map.of("policy", policy.getName()));
+        }
+    }
+
     @Override
     public <T> Optional<T> get(QuickCacheGetRequest<T> request) {
-        return readCoordinator.read(request, policyResolver.resolve(request.policyName())).asOptional();
+        CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        requirePorts(policy, false);
+        return readCoordinator.read(request, policy).asOptional();
     }
 
     @Override
@@ -99,9 +122,11 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
         return getOrLoad(request, loader, loader, cacheDecision);
     }
 
-    <T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader, CacheValueLoader<T> refreshLoader,
-            Predicate<T> cacheDecision) {
+    @Override
+    public <T> T getOrLoad(QuickCacheLoadRequest<T> request, CacheValueLoader<T> loader,
+            CacheValueLoader<T> refreshLoader, Predicate<T> cacheDecision) {
         CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        requirePorts(policy, true);
         QuickCacheGetRequest<T> getRequest = new QuickCacheGetRequest<>(request.cacheKey(), request.policyName(),
                 request.valueType());
         CacheReadCoordinator.ReadResult<T> cached = readCoordinator.read(getRequest, policy);
@@ -128,7 +153,8 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
             CachePolicyDefinition policy) {
         try {
             singleFlight.execute(request.cacheKey().toStorageKey(), () -> {
-                CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
+                CacheLease lease = acquireLease(request.cacheKey().toStorageKey(), request.cacheKey().toLeaseKey(),
+                        policy);
                 try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
                         policy.getLeaseRenewInterval())) {
                     T value = executeLoader(request, loader, policy);
@@ -151,11 +177,15 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
     @Override
     public <T> void put(QuickCachePutRequest<T> request) {
         CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-        CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
+        requirePorts(policy, true);
+        CacheLease lease = acquireLease(request.cacheKey().toStorageKey(), request.cacheKey().toLeaseKey(), policy);
         try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
                 policy.getLeaseRenewInterval())) {
-            if (session.valid())
-                writeCoordinator.put(request.cacheKey(), request.policyName(), request.value(), policy);
+            if (!session.valid()) {
+                throw new CacheLockException("缓存租约续期失效，写入未执行", null,
+                        java.util.Map.of("leaseKey", request.cacheKey().toLeaseKey()));
+            }
+            writeCoordinator.put(request.cacheKey(), request.policyName(), request.value(), policy);
             signalCacheChanged();
         }
     }
@@ -163,11 +193,15 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
     @Override
     public void evict(QuickCacheEvictRequest request) {
         CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-        CacheLease lease = acquireLease(request.cacheKey().toLeaseKey(), policy);
+        requirePorts(policy, true);
+        CacheLease lease = acquireLease(request.cacheKey().toStorageKey(), request.cacheKey().toLeaseKey(), policy);
         try (CacheLeaseCoordinator.LeaseSession session = leaseCoordinator.start(lease, policy.getLeaseTime(),
                 policy.getLeaseRenewInterval())) {
-            if (session.valid())
-                writeCoordinator.evict(request.cacheKey(), request.policyName(), policy);
+            if (!session.valid()) {
+                throw new CacheLockException("缓存租约续期失效，删除未执行", null,
+                        java.util.Map.of("leaseKey", request.cacheKey().toLeaseKey()));
+            }
+            writeCoordinator.evict(request.cacheKey(), request.policyName(), policy);
             signalCacheChanged();
         }
     }
@@ -222,14 +256,14 @@ public class DefaultQuickCacheGateway implements QuickCacheGateway {
         }
     }
 
-    private CacheLease acquireLease(String leaseKey, CachePolicyDefinition policy) {
+    private CacheLease acquireLease(String storageKey, String leaseKey, CachePolicyDefinition policy) {
         long deadline = System.nanoTime() + policy.getLeaseAcquireTimeout().toNanos();
         while (System.nanoTime() < deadline) {
             Optional<CacheLease> lease = leaseService.tryAcquire(leaseKey, policy.getLeaseTime());
             if (lease.isPresent()) {
                 return lease.get();
             }
-            awaitChange(null, deadline);
+            awaitChange(storageKey, deadline);
         }
         throw new CacheLockException("获取缓存租约超时", null, java.util.Map.of("leaseKey", leaseKey));
     }

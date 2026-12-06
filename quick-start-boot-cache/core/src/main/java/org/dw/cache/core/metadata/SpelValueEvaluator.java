@@ -10,6 +10,9 @@ import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
+import org.springframework.expression.spel.ast.BooleanLiteral;
+import org.springframework.expression.spel.ast.Literal;
+import org.springframework.expression.spel.standard.SpelExpression;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
 
@@ -29,15 +32,16 @@ public class SpelValueEvaluator {
      */
     public void validate(CacheOperationDescriptor descriptor) {
         parseIfPresent(descriptor.keyExpression(), descriptor);
-        parseIfPresent(descriptor.conditionExpression(), descriptor);
-        parseIfPresent(descriptor.unlessExpression(), descriptor);
+        validateBooleanExpression(descriptor.conditionExpression(), "condition", descriptor);
+        validateBooleanExpression(descriptor.unlessExpression(), "unless", descriptor);
     }
 
-    private void parseIfPresent(String expression, CacheOperationDescriptor descriptor) {
-        if (expression == null || expression.isBlank())
-            return;
+    private Expression parseIfPresent(String expression, CacheOperationDescriptor descriptor) {
+        if (expression == null || expression.isBlank()) {
+            return null;
+        }
         try {
-            expressionCache.computeIfAbsent(expression, parser::parseExpression);
+            return expressionCache.computeIfAbsent(expression, parser::parseExpression);
         }
         catch (RuntimeException failure) {
             throw new CacheConfigurationException("缓存表达式解析失败", failure,
@@ -45,11 +49,35 @@ public class SpelValueEvaluator {
         }
     }
 
+    private void validateBooleanExpression(String expression, String fieldName, CacheOperationDescriptor descriptor) {
+        Expression parsed = parseIfPresent(expression, descriptor);
+        if (parsed instanceof SpelExpression spelExpression && spelExpression.getAST() instanceof Literal literal
+                && !(literal instanceof BooleanLiteral)) {
+            throw new CacheConfigurationException("缓存条件表达式必须返回 Boolean 类型: " + fieldName, null,
+                    Map.of("method", descriptor.method().toGenericString(), "expression", expression));
+        }
+    }
+
+    public boolean evaluateCondition(CacheOperationDescriptor descriptor, Method method, Object[] args) {
+        EvaluationContext context = buildContext(method, args, null);
+        return evaluateBoolean(context, descriptor.conditionExpression(), "condition", true, descriptor);
+    }
+
+    public ResolvedCacheOperation resolveWithResult(CacheOperationDescriptor descriptor, Method method, Object[] args,
+            Object result) {
+        EvaluationContext context = buildContext(method, args, result);
+        String entryKey = evaluateString(context, descriptor.keyExpression(), "key", descriptor);
+        return new ResolvedCacheOperation(descriptor, method.getDeclaringClass().getName() + "#" + method.getName(),
+                new CacheKey(descriptor.cacheName(), entryKey), descriptor.policyName(), descriptor.returnStyle(),
+                descriptor.valueType(), true, false);
+    }
+
     public ResolvedCacheOperation resolve(CacheOperationDescriptor descriptor, Method method, Object[] args,
             Object result) {
         EvaluationContext context = buildContext(method, args, result);
         String entryKey = evaluateString(context, descriptor.keyExpression(), "key", descriptor);
-        boolean conditionMatched = evaluateBoolean(context, descriptor.conditionExpression(), true, descriptor);
+        boolean conditionMatched = evaluateBoolean(context, descriptor.conditionExpression(), "condition", true,
+                descriptor);
         return new ResolvedCacheOperation(descriptor, method.getDeclaringClass().getName() + "#" + method.getName(),
                 new CacheKey(descriptor.cacheName(), entryKey), descriptor.policyName(), descriptor.returnStyle(),
                 descriptor.valueType(), conditionMatched, false);
@@ -57,7 +85,8 @@ public class SpelValueEvaluator {
 
     public boolean shouldWriteToCache(ResolvedCacheOperation resolved, Method method, Object[] args, Object result) {
         EvaluationContext context = buildContext(method, args, result);
-        return !evaluateBoolean(context, resolved.descriptor().unlessExpression(), false, resolved.descriptor());
+        return !evaluateBoolean(context, resolved.descriptor().unlessExpression(), "unless", false,
+                resolved.descriptor());
     }
 
     private EvaluationContext buildContext(Method method, Object[] args, Object result) {
@@ -79,13 +108,18 @@ public class SpelValueEvaluator {
         return context;
     }
 
-    private boolean evaluateBoolean(EvaluationContext context, String expression, boolean defaultValue,
-            CacheOperationDescriptor descriptor) {
+    private boolean evaluateBoolean(EvaluationContext context, String expression, String fieldName,
+            boolean defaultValue, CacheOperationDescriptor descriptor) {
         if (expression == null || expression.isBlank()) {
             return defaultValue;
         }
         Object value = evaluate(context, expression, descriptor);
-        return value instanceof Boolean booleanValue ? booleanValue : defaultValue;
+        if (!(value instanceof Boolean booleanValue)) {
+            throw new CacheConfigurationException("缓存条件表达式必须返回 Boolean 类型: " + fieldName, null,
+                    Map.of("method", descriptor.method().toGenericString(), "expression", expression, "actualType",
+                            value == null ? "null" : value.getClass().getName()));
+        }
+        return booleanValue;
     }
 
     private String evaluateString(EvaluationContext context, String expression, String fieldName,

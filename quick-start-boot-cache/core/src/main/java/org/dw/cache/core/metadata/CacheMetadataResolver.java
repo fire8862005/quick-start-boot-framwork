@@ -94,7 +94,7 @@ public class CacheMetadataResolver {
                 conditionExpression, unlessExpression, method, returnStyle, valueType);
     }
 
-    private CacheOperationDescriptor.ReturnStyle resolveReturnStyle(Method method) {
+    public static CacheOperationDescriptor.ReturnStyle resolveReturnStyle(Method method) {
         ClassLoader classLoader = method.getDeclaringClass().getClassLoader();
         Class<?> returnType = method.getReturnType();
         if (ClassUtils.isPresent("reactor.core.publisher.Flux", classLoader)

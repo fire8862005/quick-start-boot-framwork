@@ -71,11 +71,13 @@ public final class CachePolicyDefinition {
         requirePositive(leaseTime, "租约时间");
         requirePositive(leaseRenewInterval, "租约续期间隔");
         requirePositive(leaseAcquireTimeout, "租约获取超时时间");
-        if (leaseRenewInterval.multipliedBy(2).compareTo(leaseTime) >= 0) {
-            throw new IllegalArgumentException("租约续期间隔必须小于租约时间的一半");
-        }
-        if (loadTimeout.compareTo(leaseRenewInterval) <= 0) {
-            throw new IllegalArgumentException("回源超时时间必须大于租约续期间隔");
+        if (remoteEnabled) {
+            if (leaseRenewInterval.multipliedBy(2).compareTo(leaseTime) >= 0) {
+                throw new IllegalArgumentException("租约续期间隔必须小于租约时间的一半");
+            }
+            if (loadTimeout.compareTo(leaseRenewInterval) <= 0) {
+                throw new IllegalArgumentException("回源超时时间必须大于租约续期间隔");
+            }
         }
         if (maximumInflight <= 0) {
             throw new IllegalArgumentException("并发合并容量必须大于零");

@@ -4,15 +4,22 @@ import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.Supplier;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
+import org.dw.cache.api.exception.CacheConfigurationException;
+import org.dw.cache.api.exception.CacheLoadTimeoutException;
 import org.dw.cache.api.exception.CacheLockException;
+import org.dw.cache.api.gateway.AsyncCacheableExecutionSupport;
 import org.dw.cache.api.gateway.QuickAsyncCacheGateway;
+import org.dw.cache.api.model.CacheKey;
 import org.dw.cache.api.model.CachePolicyDefinition;
 import org.dw.cache.api.model.QuickCacheEvictRequest;
 import org.dw.cache.api.model.QuickCacheGetRequest;
@@ -26,7 +33,7 @@ import org.dw.cache.core.support.NoopAsyncCacheLeaseService;
 /**
  * 基于原生 CompletionStage 的异步缓存网关。
  */
-public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGateway {
+public final class DefaultQuickAsyncCacheGateway implements AsyncCacheableExecutionSupport {
 
     private final AsyncCacheReadCoordinator readCoordinator;
 
@@ -72,9 +79,34 @@ public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGatew
         this.changeSignals = changeSignals;
     }
 
+    public boolean hasRemoteStore() {
+        return readCoordinator.hasRemoteStore() && mutationCoordinator.hasRemoteStore();
+    }
+
+    public boolean hasInvalidationBus() {
+        return mutationCoordinator.hasInvalidationBus();
+    }
+
+    private CacheConfigurationException checkPorts(CachePolicyDefinition policy, boolean writeOperation) {
+        if (policy.isRemoteEnabled() && !hasRemoteStore()) {
+            return new CacheConfigurationException("缓存策略启用了远程存储，但异步网关未装配可用的 AsyncCacheStore", null,
+                    java.util.Map.of("policy", policy.getName()));
+        }
+        if (writeOperation && policy.isInvalidationEnabled() && policy.isRemoteEnabled() && !hasInvalidationBus()) {
+            return new CacheConfigurationException("缓存策略启用了失效广播，但异步网关未装配可用的 CacheInvalidationBus", null,
+                    java.util.Map.of("policy", policy.getName()));
+        }
+        return null;
+    }
+
     @Override
     public <T> CompletionStage<Optional<T>> get(QuickCacheGetRequest<T> request) {
-        return readCoordinator.read(request, policyResolver.resolve(request.policyName()))
+        CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        CacheConfigurationException portError = checkPorts(policy, false);
+        if (portError != null) {
+            return CompletableFuture.failedStage(portError);
+        }
+        return readCoordinator.read(request, policy)
             .thenApply(result -> result.hit() ? Optional.ofNullable(result.value()) : Optional.empty());
     }
 
@@ -88,12 +120,17 @@ public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGatew
         return getOrLoad(request, loader, loader, cacheDecision);
     }
 
-    <T> CompletionStage<T> getOrLoad(QuickCacheLoadRequest<T> request, AsyncCacheValueLoader<T> loader,
+    @Override
+    public <T> CompletionStage<T> getOrLoad(QuickCacheLoadRequest<T> request, AsyncCacheValueLoader<T> loader,
             AsyncCacheValueLoader<T> refreshLoader, Predicate<T> cacheDecision) {
         CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
+        CacheConfigurationException portError = checkPorts(policy, true);
+        if (portError != null) {
+            return CompletableFuture.failedStage(portError);
+        }
         QuickCacheGetRequest<T> getRequest = new QuickCacheGetRequest<>(request.cacheKey(), request.policyName(),
                 request.valueType());
-        return readCoordinator.read(getRequest, policy).thenCompose(cached -> {
+        return composeCancellable(readCoordinator.read(getRequest, policy), cached -> {
             if (cached.hit()) {
                 if (cached.refreshSuggested() && refreshCoordinator != null) {
                     refreshCoordinator.submitAsync(request.cacheKey().toStorageKey(), policy.getRefreshCooldown(),
@@ -114,9 +151,10 @@ public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGatew
                         if (optional.isEmpty())
                             return CompletableFuture.completedFuture(null);
                         AsyncLeaseSession session = startRenewal(optional.get(), policy);
-                        CompletionStage<Void> operation = withTimeout(loader.load(), policy.getLoadTimeout())
+                        CompletionStage<Void> operation = withTimeout(loader.load(), policy.getLoadTimeout(),
+                                request.cacheKey())
                             .thenCompose(value -> session.valid().get() && cacheDecision.test(value)
-                                    ? mutationCoordinator.put(request.cacheKey(), value, policy)
+                                    ? mutationCoordinator.put(request.cacheKey(), request.policyName(), value, policy)
                                     : CompletableFuture.completedFuture(null));
                         return releaseAfter(operation, session);
                     }));
@@ -125,15 +163,23 @@ public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGatew
     @Override
     public <T> CompletionStage<Void> put(QuickCachePutRequest<T> request) {
         CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-        return withAcquiredLease(request.cacheKey().toLeaseKey(), policy,
-                () -> mutationCoordinator.put(request.cacheKey(), request.value(), policy));
+        CacheConfigurationException portError = checkPorts(policy, true);
+        if (portError != null) {
+            return CompletableFuture.failedStage(portError);
+        }
+        return withAcquiredLease(request.cacheKey().toStorageKey(), request.cacheKey().toLeaseKey(), policy,
+                () -> mutationCoordinator.put(request.cacheKey(), request.policyName(), request.value(), policy));
     }
 
     @Override
     public CompletionStage<Void> evict(QuickCacheEvictRequest request) {
         CachePolicyDefinition policy = policyResolver.resolve(request.policyName());
-        return withAcquiredLease(request.cacheKey().toLeaseKey(), policy,
-                () -> mutationCoordinator.evict(request.cacheKey(), policy));
+        CacheConfigurationException portError = checkPorts(policy, true);
+        if (portError != null) {
+            return CompletableFuture.failedStage(portError);
+        }
+        return withAcquiredLease(request.cacheKey().toStorageKey(), request.cacheKey().toLeaseKey(), policy,
+                () -> mutationCoordinator.evict(request.cacheKey(), request.policyName(), policy));
     }
 
     private <T> CompletionStage<T> acquireAndLoad(QuickCacheLoadRequest<T> request, QuickCacheGetRequest<T> getRequest,
@@ -142,65 +188,125 @@ public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGatew
             return CompletableFuture.failedStage(new CacheLockException("等待缓存租约超时", null, java.util.Map.of("cacheName",
                     request.cacheKey().cacheName(), "entryKey", request.cacheKey().entryKey())));
         }
-        return leaseService.tryAcquire(request.cacheKey().toLeaseKey(), policy.getLeaseTime())
-            .thenCompose(optionalLease -> {
-                if (optionalLease.isPresent()) {
-                    AsyncLeaseSession session = startRenewal(optionalLease.get(), policy);
-                    CompletionStage<T> operation = readCoordinator.read(getRequest, policy).thenCompose(retry -> {
-                        if (retry.hit())
-                            return CompletableFuture.completedFuture(retry.value());
-                        return withTimeout(loader.load(), policy.getLoadTimeout())
-                            .thenCompose(
-                                    value -> session.valid().get() && cacheDecision.test(value)
-                                            ? mutationCoordinator.put(request.cacheKey(), value, policy)
-                                                .thenApply(ignored -> value)
-                                            : CompletableFuture.completedFuture(value));
-                    });
-                    return releaseAfter(operation, session);
-                }
-                CompletionStage<?> wakeup = changeSignals == null ? delay(Duration.ofMillis(50))
-                        : changeSignals.awaitAsync(request.cacheKey().toStorageKey(), Duration.ofMillis(50));
-                return wakeup.thenCompose(ignored -> readCoordinator.read(getRequest, policy))
-                    .thenCompose(retry -> retry.hit() ? CompletableFuture.completedFuture(retry.value())
-                            : acquireAndLoad(request, getRequest, loader, policy, cacheDecision, deadline));
-            });
+        return composeCancellable(leaseService.tryAcquire(request.cacheKey().toLeaseKey(), policy.getLeaseTime()),
+                optionalLease -> {
+                    if (optionalLease.isPresent()) {
+                        AsyncLeaseSession session = startRenewal(optionalLease.get(), policy);
+                        CompletionStage<T> operation = composeCancellable(readCoordinator.read(getRequest, policy),
+                                retry -> {
+                                    if (retry.hit()) {
+                                        return CompletableFuture.completedFuture(retry.value());
+                                    }
+                                    return composeCancellable(
+                                            withTimeout(loader.load(), policy.getLoadTimeout(), request.cacheKey()),
+                                            value -> session.valid().get() && cacheDecision.test(value)
+                                                    ? mutationCoordinator
+                                                        .put(request.cacheKey(), request.policyName(), value, policy)
+                                                        .thenApply(ignored -> value)
+                                                    : CompletableFuture.completedFuture(value));
+                                });
+                        return releaseAfter(operation, session);
+                    }
+                    Duration waitSlice = computeWaitSlice(deadline);
+                    CompletionStage<?> wakeup = changeSignals == null ? delay(waitSlice)
+                            : changeSignals.awaitAsync(request.cacheKey().toStorageKey(), waitSlice);
+                    return composeCancellable(wakeup, ignored -> readCoordinator.read(getRequest, policy))
+                        .thenCompose(retry -> retry.hit() ? CompletableFuture.completedFuture(retry.value())
+                                : acquireAndLoad(request, getRequest, loader, policy, cacheDecision, deadline));
+                });
     }
 
-    private <T> CompletionStage<T> withTimeout(CompletionStage<T> operation, Duration timeout) {
+    private <T> CompletionStage<T> withTimeout(CompletionStage<T> operation, Duration timeout, CacheKey cacheKey) {
         CompletableFuture<T> result = new CompletableFuture<>();
-        ScheduledFuture<?> timeoutTask = scheduler.schedule(
-                () -> result.completeExceptionally(new java.util.concurrent.TimeoutException("缓存回源超时")),
-                timeout.toMillis(), TimeUnit.MILLISECONDS);
+        AtomicBoolean timedOut = new AtomicBoolean(false);
+        ScheduledFuture<?> timeoutTask = scheduler.schedule(() -> {
+            if (!timedOut.compareAndSet(false, true)) {
+                return;
+            }
+            cancelStage(operation);
+            result.completeExceptionally(new CacheLoadTimeoutException("缓存回源超时", null,
+                    java.util.Map.of("cacheName", cacheKey.cacheName(), "entryKey", cacheKey.entryKey())));
+        }, timeout.toMillis(), TimeUnit.MILLISECONDS);
+        result.whenComplete((ignored, failure) -> {
+            timeoutTask.cancel(false);
+            if (result.isCancelled()) {
+                cancelStage(operation);
+            }
+        });
         operation.whenComplete((value, failure) -> {
             timeoutTask.cancel(false);
-            if (failure == null)
+            if (timedOut.get()) {
+                return;
+            }
+            if (failure == null) {
                 result.complete(value);
-            else
+            }
+            else {
                 result.completeExceptionally(failure);
+            }
         });
         return result;
     }
 
-    private CompletionStage<Void> withAcquiredLease(String leaseKey, CachePolicyDefinition policy,
+    private CompletionStage<Void> withAcquiredLease(String storageKey, String leaseKey, CachePolicyDefinition policy,
             Supplier<CompletionStage<Void>> operation) {
-        return leaseService.tryAcquire(leaseKey, policy.getLeaseTime()).thenCompose(optional -> {
-            if (optional.isEmpty()) {
-                return CompletableFuture
-                    .failedStage(new CacheLockException("获取缓存租约失败", null, java.util.Map.of("leaseKey", leaseKey)));
+        long deadline = System.nanoTime() + policy.getLeaseAcquireTimeout().toNanos();
+        return acquireLeaseWithRetry(storageKey, leaseKey, policy, deadline).thenCompose(lease -> {
+            AsyncLeaseSession session = startRenewal(lease, policy);
+            if (!session.valid().get()) {
+                return releaseAfter(
+                        CompletableFuture.failedStage(
+                                new CacheLockException("缓存租约续期失效，变更未执行", null, java.util.Map.of("leaseKey", leaseKey))),
+                        session);
             }
-            return releaseAfter(operation.get(), startRenewal(optional.get(), policy));
+            return releaseAfter(operation.get(), session);
         });
+    }
+
+    private CompletionStage<AsyncCacheLease> acquireLeaseWithRetry(String storageKey, String leaseKey,
+            CachePolicyDefinition policy, long deadline) {
+        if (System.nanoTime() >= deadline) {
+            return CompletableFuture
+                .failedStage(new CacheLockException("获取缓存租约超时", null, java.util.Map.of("leaseKey", leaseKey)));
+        }
+        return leaseService.tryAcquire(leaseKey, policy.getLeaseTime()).thenCompose(optional -> {
+            if (optional.isPresent()) {
+                return CompletableFuture.completedFuture(optional.get());
+            }
+            Duration waitSlice = computeWaitSlice(deadline);
+            if (waitSlice.isZero() || waitSlice.isNegative()) {
+                return CompletableFuture
+                    .failedStage(new CacheLockException("获取缓存租约超时", null, java.util.Map.of("leaseKey", leaseKey)));
+            }
+            CompletionStage<?> wakeup = changeSignals == null ? delay(waitSlice)
+                    : changeSignals.awaitAsync(storageKey, waitSlice);
+            return wakeup.thenCompose(ignored -> acquireLeaseWithRetry(storageKey, leaseKey, policy, deadline));
+        });
+    }
+
+    private Duration computeWaitSlice(long deadline) {
+        long remainingNanos = Math.min(TimeUnit.MILLISECONDS.toNanos(50), deadline - System.nanoTime());
+        return remainingNanos <= 0 ? Duration.ZERO : Duration.ofNanos(remainingNanos);
     }
 
     private <T> CompletionStage<T> releaseAfter(CompletionStage<T> operation, AsyncLeaseSession session) {
         CompletableFuture<T> result = new CompletableFuture<>();
+        result.whenComplete((ignored, failure) -> {
+            if (result.isCancelled()) {
+                cancelStage(operation);
+                session.release();
+            }
+        });
         operation.whenComplete((value, failure) -> session.release().whenComplete((ignored, releaseFailure) -> {
-            if (failure != null)
+            if (failure != null) {
                 result.completeExceptionally(failure);
-            else if (releaseFailure != null)
+            }
+            else if (releaseFailure != null) {
                 result.completeExceptionally(releaseFailure);
-            else
+            }
+            else {
                 result.complete(value);
+            }
         }));
         return result;
     }
@@ -213,13 +319,63 @@ public final class DefaultQuickAsyncCacheGateway implements QuickAsyncCacheGatew
                     valid.set(false);
             }), policy.getLeaseRenewInterval().toMillis(), policy.getLeaseRenewInterval().toMillis(),
                     TimeUnit.MILLISECONDS);
-        return new AsyncLeaseSession(lease, future, valid);
+        return new AsyncLeaseSession(lease, future, valid, new AtomicBoolean());
     }
 
-    private record AsyncLeaseSession(AsyncCacheLease lease, ScheduledFuture<?> renewal, AtomicBoolean valid) {
+    private record AsyncLeaseSession(AsyncCacheLease lease, ScheduledFuture<?> renewal, AtomicBoolean valid,
+            AtomicBoolean released) {
         CompletionStage<Void> release() {
+            if (!released.compareAndSet(false, true)) {
+                return CompletableFuture.completedFuture(null);
+            }
             renewal.cancel(false);
             return lease.release();
+        }
+    }
+
+    private static <A, B> CompletableFuture<B> composeCancellable(CompletionStage<A> first,
+            Function<A, CompletionStage<B>> mapper) {
+        CompletableFuture<B> result = new CompletableFuture<>();
+        AtomicReference<CompletionStage<?>> current = new AtomicReference<>(first);
+        result.whenComplete((ignored, err) -> {
+            if (result.isCancelled()) {
+                cancelStage(current.get());
+            }
+        });
+        first.whenComplete((value, failure) -> {
+            if (result.isDone()) {
+                return;
+            }
+            if (failure != null) {
+                result.completeExceptionally(failure);
+                return;
+            }
+            try {
+                CompletionStage<B> next = mapper.apply(value);
+                current.set(next);
+                if (result.isCancelled()) {
+                    cancelStage(next);
+                    return;
+                }
+                next.whenComplete((nextValue, nextFailure) -> {
+                    if (nextFailure != null) {
+                        result.completeExceptionally(nextFailure);
+                    }
+                    else {
+                        result.complete(nextValue);
+                    }
+                });
+            }
+            catch (Throwable error) {
+                result.completeExceptionally(error);
+            }
+        });
+        return result;
+    }
+
+    private static void cancelStage(CompletionStage<?> stage) {
+        if (stage instanceof Future<?> future) {
+            future.cancel(true);
         }
     }
 

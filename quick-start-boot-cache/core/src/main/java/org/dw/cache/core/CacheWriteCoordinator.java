@@ -1,16 +1,10 @@
 package org.dw.cache.core;
 
 import java.time.Duration;
-import java.util.Map;
 
-import org.dw.cache.api.exception.QuickCacheException;
 import org.dw.cache.api.model.CacheEntry;
-import org.dw.cache.api.model.CacheFailure;
-import org.dw.cache.api.model.CacheInvalidationEvent;
 import org.dw.cache.api.model.CacheKey;
 import org.dw.cache.api.model.CachePolicyDefinition;
-import org.dw.cache.api.model.QuickCacheEvent;
-import org.dw.cache.api.model.QuickCacheEventType;
 import org.dw.cache.api.model.QuickCacheOperationType;
 import org.dw.cache.api.port.CacheFailureHandler;
 import org.dw.cache.api.port.CacheInvalidationBus;
@@ -33,11 +27,11 @@ public class CacheWriteCoordinator {
 
     private final CacheInvalidationBus invalidationBus;
 
-    private final CacheFailureHandler failureHandler;
+    private final boolean remoteStoreAvailable;
 
-    private final QuickCacheEventPublisher eventPublisher;
+    private final boolean invalidationBusAvailable;
 
-    private final CacheFailureTranslator failureTranslator;
+    private final CacheMutationObserver mutationObserver;
 
     private final String instanceId;
 
@@ -45,12 +39,21 @@ public class CacheWriteCoordinator {
             @Nullable CacheInvalidationBus invalidationBus, CacheFailureHandler failureHandler,
             QuickCacheEventPublisher eventPublisher, CacheFailureTranslator failureTranslator, String instanceId) {
         this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
+        this.remoteStoreAvailable = remoteStore != null && !(remoteStore instanceof NoopCacheStore);
         this.remoteStore = remoteStore == null ? new NoopCacheStore("none-remote") : remoteStore;
+        this.invalidationBusAvailable = invalidationBus != null
+                && !(invalidationBus instanceof NoopCacheInvalidationBus);
         this.invalidationBus = invalidationBus == null ? new NoopCacheInvalidationBus() : invalidationBus;
-        this.failureHandler = failureHandler;
-        this.eventPublisher = eventPublisher;
-        this.failureTranslator = failureTranslator;
+        this.mutationObserver = new CacheMutationObserver(failureHandler, eventPublisher, failureTranslator);
         this.instanceId = instanceId;
+    }
+
+    public boolean hasRemoteStore() {
+        return remoteStoreAvailable;
+    }
+
+    public boolean hasInvalidationBus() {
+        return invalidationBusAvailable;
     }
 
     public void put(CacheKey cacheKey, String policyName, Object value, CachePolicyDefinition policy) {
@@ -59,74 +62,59 @@ public class CacheWriteCoordinator {
             evict(cacheKey, policyName, policy);
             return;
         }
-        CacheEntry entry = buildEntry(value, policy);
+        CacheEntry entry = CacheEntryFactory.create(value, policy, System.currentTimeMillis());
+        Duration ttl = CacheTtlResolver.resolve(entry, policy);
         String storageKey = cacheKey.toStorageKey();
+        boolean remoteCommitted = false;
         try {
             if (policy.isRemoteEnabled()) {
-                remoteStore.put(storageKey, entry, resolveRemoteTtl(entry, policy));
-                eventPublisher.publish(new QuickCacheEvent(QuickCacheEventType.PUT, cacheKey, policyName,
-                        remoteStore.storeName(), "remote", null));
+                remoteStore.put(storageKey, entry, ttl);
+                remoteCommitted = true;
+                mutationObserver.recordRemotePut(cacheKey, policyName, remoteStore.storeName());
             }
             if (policy.isLocalEnabled()) {
                 // 本地层写入总是在远程层之后，确保本地尽量看到的是已经成功下沉到远程层的新值。
-                localStore.put(storageKey, entry, policy.getTimeToLive());
-                eventPublisher.publish(new QuickCacheEvent(QuickCacheEventType.PUT, cacheKey, policyName,
-                        localStore.storeName(), "local", null));
-            }
-            if (policy.isInvalidationEnabled() && policy.isRemoteEnabled()) {
-                invalidationBus.publish(new CacheInvalidationEvent(instanceId, cacheKey.cacheName(), storageKey));
+                localStore.put(storageKey, entry, ttl);
+                mutationObserver.recordLocalPut(cacheKey, policyName, localStore.storeName());
             }
         }
         catch (RuntimeException runtimeException) {
-            QuickCacheException translated = failureTranslator.toBackend(cacheKey, "write", runtimeException);
-            failureHandler.handle(new CacheFailure(QuickCacheOperationType.PUT, cacheKey, policyName, "write",
-                    translated, false, Map.of()));
-            eventPublisher.publish(
-                    new QuickCacheEvent(QuickCacheEventType.FAILURE, cacheKey, policyName, null, "write", translated));
+            RuntimeException translated = mutationObserver.recordMutationFailure(QuickCacheOperationType.PUT,
+                    CacheEventStages.WRITE, cacheKey, policyName, runtimeException);
+            if (remoteCommitted) {
+                mutationObserver.publishInvalidation(invalidationBus, instanceId, QuickCacheOperationType.PUT, cacheKey,
+                        policyName, storageKey, policy);
+            }
             throw translated;
         }
+        mutationObserver.publishInvalidation(invalidationBus, instanceId, QuickCacheOperationType.PUT, cacheKey,
+                policyName, storageKey, policy);
     }
 
     public void evict(CacheKey cacheKey, String policyName, CachePolicyDefinition policy) {
         String storageKey = cacheKey.toStorageKey();
+        boolean remoteCommitted = false;
         try {
             if (policy.isRemoteEnabled()) {
                 remoteStore.evict(storageKey);
+                remoteCommitted = true;
             }
             if (policy.isLocalEnabled()) {
                 localStore.evict(storageKey);
             }
-            if (policy.isInvalidationEnabled() && policy.isRemoteEnabled()) {
-                invalidationBus.publish(new CacheInvalidationEvent(instanceId, cacheKey.cacheName(), storageKey));
-            }
-            eventPublisher
-                .publish(new QuickCacheEvent(QuickCacheEventType.EVICT, cacheKey, policyName, null, "evict", null));
+            mutationObserver.recordEvict(cacheKey, policyName);
         }
         catch (RuntimeException runtimeException) {
-            QuickCacheException translated = failureTranslator.toBackend(cacheKey, "evict", runtimeException);
-            failureHandler.handle(new CacheFailure(QuickCacheOperationType.EVICT, cacheKey, policyName, "evict",
-                    translated, false, Map.of()));
-            eventPublisher.publish(
-                    new QuickCacheEvent(QuickCacheEventType.FAILURE, cacheKey, policyName, null, "evict", translated));
+            RuntimeException translated = mutationObserver.recordMutationFailure(QuickCacheOperationType.EVICT,
+                    CacheEventStages.EVICT, cacheKey, policyName, runtimeException);
+            if (remoteCommitted) {
+                mutationObserver.publishInvalidation(invalidationBus, instanceId, QuickCacheOperationType.EVICT,
+                        cacheKey, policyName, storageKey, policy);
+            }
             throw translated;
         }
-    }
-
-    private CacheEntry buildEntry(Object value, CachePolicyDefinition policy) {
-        CacheEntry baseEntry = value == null ? CacheEntry.nullValue() : CacheEntry.of(value);
-        if (policy.getLogicalExpireAfter() == null || policy.getLogicalExpireAfter().isZero()
-                || policy.getLogicalExpireAfter().isNegative()) {
-            return baseEntry;
-        }
-        long now = System.currentTimeMillis();
-        return baseEntry.withLogicalExpiry(now + policy.getLogicalExpireAfter().toMillis());
-    }
-
-    private Duration resolveRemoteTtl(CacheEntry entry, CachePolicyDefinition policy) {
-        if (entry.isNullValue()) {
-            return policy.getNullValueTimeToLive();
-        }
-        return policy.getTimeToLive();
+        mutationObserver.publishInvalidation(invalidationBus, instanceId, QuickCacheOperationType.EVICT, cacheKey,
+                policyName, storageKey, policy);
     }
 
 }

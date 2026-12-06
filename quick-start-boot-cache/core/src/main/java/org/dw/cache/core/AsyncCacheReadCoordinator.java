@@ -21,9 +21,16 @@ public final class AsyncCacheReadCoordinator {
 
     private final AsyncCacheStore remoteStore;
 
+    private final boolean remoteStoreAvailable;
+
     public AsyncCacheReadCoordinator(CacheStore localStore, AsyncCacheStore remoteStore) {
         this.localStore = localStore == null ? new NoopCacheStore("none-local") : localStore;
+        this.remoteStoreAvailable = remoteStore != null && !(remoteStore instanceof NoopAsyncCacheStore);
         this.remoteStore = remoteStore == null ? new NoopAsyncCacheStore() : remoteStore;
+    }
+
+    public boolean hasRemoteStore() {
+        return remoteStoreAvailable;
     }
 
     public <T> CompletionStage<ReadResult<T>> read(QuickCacheGetRequest<T> request, CachePolicyDefinition policy) {
