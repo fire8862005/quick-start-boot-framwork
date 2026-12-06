@@ -11,7 +11,12 @@ import org.dw.cache.api.model.CacheKey;
 import org.dw.cache.api.model.CacheValueType;
 import org.dw.cache.api.model.QuickCacheGetRequest;
 import org.dw.cache.api.model.QuickCachePutRequest;
-import org.dw.cache.autoconfigure.QuickCacheAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheAnnotationAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheCaffeineAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheCodecAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheCoreAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheReactiveAutoConfiguration;
+import org.dw.cache.autoconfigure.QuickCacheRedissonAutoConfiguration;
 import org.dw.cache.reactive.QuickReactiveCacheGateway;
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
@@ -68,13 +73,16 @@ final class CacheGatewayBenchmarkSupport implements AutoCloseable {
 
         AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("benchmark", properties));
-        context.register(AopAutoConfiguration.class, QuickCacheAutoConfiguration.class);
         if (redis) {
             Config config = new Config();
             config.useSingleServer().setAddress("redis://" + host + ":" + port);
             context.registerBean("redissonClient", RedissonClient.class, () -> Redisson.create(config),
                     definition -> definition.setDestroyMethodName("shutdown"));
         }
+        context.register(AopAutoConfiguration.class, QuickCacheCodecAutoConfiguration.class,
+                QuickCacheCaffeineAutoConfiguration.class, QuickCacheRedissonAutoConfiguration.class,
+                QuickCacheCoreAutoConfiguration.class, QuickCacheReactiveAutoConfiguration.class,
+                QuickCacheAnnotationAutoConfiguration.class);
         context.refresh();
         return new CacheGatewayBenchmarkSupport(context);
     }

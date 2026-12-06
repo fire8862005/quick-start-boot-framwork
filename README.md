@@ -1834,7 +1834,7 @@ private String name;
 
 - 业务 starter / 自动装配入口走 `quick-start-boot-json-starter`
   - 例如：
-    - `quick-start-boot-cache-starter`
+    - `quick-start-boot-cache-redisson-starter`
     - `spring-boot-starter-netty`
     - `quick-start-boot-reliable-message` 各 producer / consumer starter
 - 纯契约模块走 `quick-start-boot-json-api`

@@ -1,5 +1,1 @@
-spring:
-  autoconfigure:
-    exclude:
-      # 默认本地示例不需要 RedissonClient，也不要求本机提前准备 Redis。
-      - org.redisson.spring.starter.RedissonAutoConfigurationV2
+# 本地 profile 仅使用 quick-start-boot-cache-caffeine-starter，无需排除任何 Redisson 自动配置。

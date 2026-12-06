@@ -18,7 +18,7 @@
     <dependencies>
         <dependency>
             <groupId>org.dw</groupId>
-            <artifactId>quick-start-boot-cache-starter</artifactId>
+            <artifactId>quick-start-boot-cache-caffeine-starter</artifactId>
         </dependency>
 
         <dependency>
@@ -32,4 +32,16 @@
             <scope>test</scope>
         </dependency>
     </dependencies>
+
+    <profiles>
+        <profile>
+            <id>redisson</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.dw</groupId>
+                    <artifactId>quick-start-boot-cache-redisson-starter</artifactId>
+                </dependency>
+            </dependencies>
+        </profile>
+    </profiles>
 </project>
