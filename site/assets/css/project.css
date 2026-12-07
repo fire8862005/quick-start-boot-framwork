@@ -1,0 +1,13 @@
+/* 站点最小样式覆盖：保留 OINK 主题外观与六套预设切换，优化高清矢量架构图展示 */
+.td-content .mermaid {
+  margin: 1.5rem 0;
+}
+
+.td-content figure img[src*="/images/arch/"],
+.td-content img[src*="/images/arch/"] {
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.08);
+  background: #ffffff;
+}

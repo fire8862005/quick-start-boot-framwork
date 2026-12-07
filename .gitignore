@@ -44,3 +44,11 @@ docker/**/cluster/secrets/
 .codex/
 .codegraph/
 .cursor/
+
+### Hugo OINK Knowledge Base (site/) ###
+/site/public/
+/site/resources/
+/site/.hugo_build.lock
+/site/.hugo_cache/
+/site/go.work
+/site/go.work.sum

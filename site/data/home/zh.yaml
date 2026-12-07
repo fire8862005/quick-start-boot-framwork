@@ -1,0 +1,219 @@
+sections:
+  - hero
+  - metrics
+  - type: cards
+    key: pillars
+  - capabilities
+  - type: cards
+    key: scenarios
+  - steps
+  - faq
+  - cta
+
+hero:
+  eyebrow: 官方项目参考资料 · Spring Boot 3 · JDK 17
+  title_size: 3rem
+  title_lines:
+    - words:
+        - { text: quick-start-boot }
+    - words:
+        - { text: 架构与实战知识库 }
+  lead: 本站点是 quick-start-boot-framwork 的唯一文档与约束参考资料源：1 张系统总架构图、16 个单模块独立架构页、核心运行边界与 6 大场景最小示例。
+  note: 按需引入 Starter，默认显式开启，所有项目约束以此站点为准
+  note_icon: fa-solid fa-circle-check
+  image:
+    light: images/hero-arch-light.svg
+    dark: images/hero-arch-dark.svg
+    alt: quick-start-boot-framwork 五层模块全景架构图
+  media:
+    ratio: '1.15fr 1fr'
+    max_width: 480px
+    hide_below: md
+  actions:
+    - { label: 场景快速开始, url: quickstart/, icon: fa-solid fa-rocket, style: primary }
+    - { label: 单模块架构, url: architecture/modules/, icon: fa-solid fa-cubes, style: ghost }
+  detail: { label: 查看系统总架构与 17 模块坐标矩阵, url: architecture/ }
+
+metrics:
+  eyebrow: 仓库事实基线
+  title: 清晰收敛的模块化规模
+  animate: true
+  items:
+    - { value: 17, label: 顶层 Maven 模块 }
+    - { value: 4, label: 可靠消息 MQ 引擎 }
+    - { value: 5, label: Netty 内置静态协议 }
+    - { value: 17, prefix: 'JDK ', label: 统一编译与构建基线 }
+
+pillars:
+  eyebrow: 知识库导览
+  title: 四大主线，从全局到落地
+  desc: 先建立架构全景与边界认知，再深入核心机制，最后按业务场景复制最小示例直接起步。
+  columns: 4
+  link_label: 进入栏目
+  items:
+    - title: 系统架构
+      meta: 全局视野
+      icon: fa-solid fa-sitemap
+      desc: 交互式能力导图、17 模块依赖矩阵、短目录规范与统一 Maven 治理规则。
+      url: architecture/
+    - title: 分层介绍
+      meta: 边界清晰
+      icon: fa-solid fa-layer-group
+      desc: 按基础契约、请求治理、消息通信、办公存储与工程可观测五层逐一拆解职责。
+      url: layers/
+    - title: 重点讲解
+      meta: 原理与边界
+      icon: fa-solid fa-microscope
+      desc: 深度剖析错误码号段、幂等事务时序、多级缓存租约、可靠消息与上传下载语义。
+      url: deep-dive/
+    - title: 场景快速开始
+      meta: 5 分钟接入
+      icon: fa-solid fa-rocket
+      desc: 面向 6 类高频业务场景，提供最小依赖、YAML 配置与可运行 Java 代码闭环。
+      url: quickstart/
+
+capabilities:
+  eyebrow: 核心设计亮点
+  title: 稳定内核与显式边界并重
+  desc: 拒绝“全家桶隐式生效”，每个能力都拥有明确的协议契约、扩展 SPI 与可验证的故障语义。
+  items:
+    - ref: 01 / 契约与序列化
+      title: 统一错误码、JSON 与类型安全脱敏
+      url: deep-dive/error-and-web/
+      motto: 核心与 Web 解耦，协议口径全站一致
+      bullets:
+        - '数字错误码分段治理（`0` 成功、`1000–5999` 框架段、`10000+` 业务段），见[错误码规范](deep-dive/error-and-web/)'
+        - '`quick-start-boot-json-starter` 收口时间格式、大整数防精度丢失与多态注册'
+        - '`@Mask` 基于策略类与 `MaskingPolicy` Bean 在统一 `ObjectMapper` 中脱敏'
+      value: 消除各服务各自拼装 `ObjectMapper` 与异常处理器的口径漂移。
+      visual:
+        type: code
+        title: OrderController.java
+        lang: java
+        code: |
+          @RestController
+          public class OrderController {
+              @GetMapping("/orders/check")
+              public ApiResponse<Map<String, Boolean>> check(@RequestParam boolean closed) {
+                  if (closed) {
+                      throw new BusinessException(OrderErrorCode.ORDER_CLOSED);
+                  }
+                  return ApiResponse.success(Map.of("available", true));
+              }
+          }
+    - ref: 02 / 并发与缓存治理
+      title: 限流、幂等租约与三链隔离多级缓存
+      url: deep-dive/multilevel-cache/
+      motto: 同步、CompletionStage 与 Mono 各走独立非阻塞链路
+      bullets:
+        - '`@RateLimit` 与 `@Idempotent` 基于 Redis 单键 Lua，支持集群与 Spring 事务提交后确认'
+        - '`quick-start-boot-cache` 覆盖本地 Caffeine、远程 Redisson 及 L1+L2 失效广播'
+        - '回源写入与显式变更共用业务键租约，防止慢回源覆盖新数据，见[多级缓存详解](deep-dive/multilevel-cache/)'
+      value: 将高并发下最易踩坑的击穿、重复执行与脏覆盖收敛为声明式规则。
+      visual:
+        type: code
+        title: OrderService.java
+        lang: java
+        code: |
+          @Service
+          @QuickCacheConfig(cacheName = "orders", policy = "cluster")
+          public class OrderService {
+              @RateLimit(resource = "order:create", key = "#p0", limit = "20", window = "1s")
+              @Idempotent(resource = "order:create", key = "#p1", retention = "24h")
+              public String create(String userId, String requestId) {
+                  return orderRepo.createWithUniqueGuard(userId, requestId);
+              }
+          }
+    - ref: 03 / 消息与协议运行时
+      title: 嵌入式可靠消息、MQTT 双栈与静态 Netty
+      url: deep-dive/reliable-message/
+      motto: 统一业务主路径，保留受控 Expert API 与原生逃生舱
+      bullets:
+        - '可靠消息支持 Kafka / Pulsar / RabbitMQ / RocketMQ，内置 Mongo 状态存储与 Redisson 补偿锁'
+        - 'MQTT 严格隔离 v3 与 v5 API 及配置，明确发布超时不确定性与重连恢复语义'
+        - 'Netty 坚持静态单协议优先，内置 `json / string / protobuf / binary / http` 五种协议'
+      value: 业务代码专注处理领域对象，可靠投递、去重、补偿与观测统一由框架承载。
+      visual:
+        type: code
+        title: OrderPaidConsumer.java
+        lang: java
+        code: |
+          @Component
+          public class OrderPaidConsumer {
+              @ReliableMessageListener(subscription = "orderPaid")
+              public void onOrderPaid(OrderPaidPayload payload) {
+                  // digest、去重、连续区间 ack、重试、停车场与死信由框架托管
+                  fulfillmentService.dispatch(payload);
+              }
+          }
+
+scenarios:
+  eyebrow: 按场景直达
+  title: 六大高频业务快速开始
+  desc: 挑一个与你当前任务最贴合的场景，照着步骤即可在本地跑通。
+  columns: 3
+  link_label: 查看最小示例
+  items:
+    - title: 标准 Web 微服务起步
+      meta: Core + Web + JSON + Masking
+      icon: fa-solid fa-globe
+      desc: 搭起统一错误码、`ApiResponse` 全局异常处理、统一 Jackson 规则与字段脱敏。
+      url: quickstart/web-service/
+    - title: 高并发防重与多级缓存
+      meta: RateLimit + Idempotent + Cache
+      icon: fa-solid fa-bolt
+      desc: 组合 Redis 限流、事务感知幂等租约，以及 Caffeine + Redisson 两级缓存。
+      url: quickstart/high-concurrency/
+    - title: 大文件上传下载与 Excel
+      meta: Upload + S3 + Excel
+      icon: fa-solid fa-file-arrow-up
+      desc: 接入分片秒传、S3 直传、Range 断点续传，以及基于 Fesod 的批量表格导入导出。
+      url: quickstart/file-and-excel/
+    - title: 嵌入式可靠消息收发
+      meta: Kafka / Pulsar / RabbitMQ / RocketMQ
+      icon: fa-solid fa-envelope-circle-check
+      desc: 选用单一 MQ 引擎接入统一发送网关、注解监听器、框架死信与 Grafana 链路观测。
+      url: quickstart/async-messaging/
+    - title: IoT 设备与自定义长连接
+      meta: MQTT v3/v5 + Spring Netty
+      icon: fa-solid fa-tower-broadcast
+      desc: 对接 Mosquitto 等 MQTT Broker 或启动静态单协议 Netty 服务端处理设备帧。
+      url: quickstart/iot-and-tcp/
+    - title: 编译期生成与可观测接入
+      meta: Codegen APT + Observability
+      icon: fa-solid fa-chart-line
+      desc: 按需启用 MapStruct / Protobuf 注解处理器，并接入 OTel / Prometheus / MDC 底座。
+      url: quickstart/observability-and-codegen/
+
+steps:
+  eyebrow: 上手路径
+  title: 三步完成首次接入与验收
+  items:
+    - title: 遵循仓库依赖分层规范
+      desc: 版本统一交由 `boot-parent` 管理；通用能力走 `core`，Web、JSON、缓存与可靠消息分别按需引入对应 Starter。
+    - title: 复制场景最小配置并显式启用
+      desc: Web 异常处理、限流、幂等、上传下载默认关闭，按场景在 `application.yml` 显式打开开关并检查启动期校验规则。
+    - title: 运行受影响模块构建与格式门禁
+      desc: 本地开启 `.githooks` 预提交自动格式化，交付前运行完整校验确认编译、单测与代码风格一次通过。
+      cmd:
+        code: git config --local core.hooksPath .githooks && mvn verify
+
+faq:
+  eyebrow: 项目约束与常见边界
+  title: 接入与协作前先看清的四条硬约束
+  items:
+    - question: 本站点与仓库文档是什么关系？
+      answer: 本站点（`site/`）是 `quick-start-boot-framwork` 的**唯一官方参考资料与项目约束基准**。原散落在子模块中的旧文档已合并收口，依赖分层与格式约束详见[项目约束与规范](architecture/dependency-governance/)。
+    - question: 为什么引入 quick-start-boot-core 后没有自带 Spring Web，且限流/幂等/上传默认关闭？
+      answer: 框架刻意将 `core` 与传输协议解耦，禁止隐式引入 Servlet/Validation；需要 Redis、独占目录或全局拦截的组件默认 `enabled=false`，显式开启并在启动期强校验。
+    - question: quick-start-boot-acl 目前可以直接做认证鉴权吗？
+      answer: 不能。当前 `quick-start-boot-acl` 仅占位，认证与权限错误模型（`2001/2002/2003`）由 `core` 提供，鉴权逻辑须由应用在 Filter 或 Spring Security 中实现。
+    - question: 本知识库如何免费托管上线（无需自备域名）？
+      answer: 已内置 `.github/workflows/docs.yaml`。在 GitHub 公开仓库 Settings → Pages 将 Source 设为 GitHub Actions 后，推送 `site/` 变更即可免费自动发布至 `https://<owner>.github.io/<repo>/`。
+
+cta:
+  title: 准备好接入第一个模块了吗？
+  text: 从“场景快速开始”挑选一个最小闭环，或按快捷键 Ctrl/Cmd + K 在全站即时检索任意配置键与模块名。
+  label: 前往场景快速开始
+  url: quickstart/
+  style: primary

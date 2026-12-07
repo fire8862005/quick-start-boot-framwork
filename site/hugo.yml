@@ -1,0 +1,123 @@
+title: quick-start-boot-framwork
+baseURL: https://fire8862005.github.io/quick-start-boot-framwork/
+defaultContentLanguage: zh
+enableGitInfo: true
+enableRobotsTXT: true
+
+languages:
+  zh:
+    label: 简体中文
+    locale: zh-CN
+    weight: 1
+    title: quick-start-boot-framwork
+    params:
+      description: Spring Boot 3 / JDK 17 企业级模块化快速启动框架个人知识库：系统架构、分层介绍、重点原理与场景快速开始。
+    menus:
+      main:
+        - identifier: architecture
+          name: 系统架构
+          pageRef: /architecture
+          weight: 10
+          params:
+            icon: fa-solid fa-sitemap
+        - identifier: layers
+          name: 分层介绍
+          pageRef: /layers
+          weight: 20
+          params:
+            icon: fa-solid fa-layer-group
+        - identifier: deep-dive
+          name: 重点讲解
+          pageRef: /deep-dive
+          weight: 30
+          params:
+            icon: fa-solid fa-microscope
+        - identifier: quickstart
+          name: 场景快速开始
+          pageRef: /quickstart
+          weight: 40
+          params:
+            icon: fa-solid fa-rocket
+        - identifier: tags
+          name: 索引标签
+          pageRef: /tags
+          weight: 50
+          params:
+            icon: fa-solid fa-tags
+
+markup:
+  goldmark:
+    renderer:
+      unsafe: true
+    parser:
+      attribute:
+        block: true
+      wrapStandAloneImageWithinParagraph: false
+    extensions:
+      passthrough:
+        enable: true
+        delimiters:
+          block:
+            - ['\[', '\]']
+            - ['$$', '$$']
+          inline:
+            - ['\(', '\)']
+  highlight:
+    noClasses: false
+  tableOfContents:
+    startLevel: 2
+    endLevel: 4
+
+taxonomies:
+  tag: tags
+  category: categories
+
+outputs:
+  home: [HTML, markdown, LLMS, NAVJSON]
+  page: [HTML, markdown]
+  section: [HTML, RSS, print, markdown]
+
+params:
+  description: Spring Boot 3 / JDK 17 模块化快速启动框架知识库
+  logo: icons/logo.svg
+  offline_search: true
+  offline_search_on_serve: true
+  offline_search_index: content
+  offline_search_max_results: 12
+  markmap: true
+  repo:
+    url: https://github.com/fire8862005/quick-start-boot-framwork
+    platform: github
+    branch: develop
+    subdir: site
+  copyright:
+    authors: quick-start-boot-framwork
+    from_year: 2024
+    to_year: present
+  footer_center_info: 基于 [Hugo](https://gohugo.io) 与 [OINK](https://oink.pgsty.com) 构建
+  ui:
+    preset: paper
+    preset_menu: [paper, slate, github, ink, news, terminal]
+    dark_mode: true
+    footer_style: fat
+    sidebar_menu_foldable: true
+    sidebar_expand_levels: 2
+    sidebar_root_enabled: true
+    sidebar_root_menu: true
+    section_index: cards
+    section_index_columns: 2
+    backlinks: true
+    reading_time: true
+    image_zoom: true
+    code_copy: true
+    rich_copy: true
+    keyboard_nav: true
+    pager_types: [docs, book, blog]
+    quick_links: [quickstart, architecture, layers, deep-dive]
+    page_context_menu:
+      enable: true
+      assistant_links: false
+
+module:
+  imports:
+    - path: github.com/pgsty/oink

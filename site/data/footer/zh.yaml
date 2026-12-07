@@ -1,0 +1,23 @@
+brand:
+  name: quick-start-boot-framwork
+  logo: /icons/logo.svg
+  tagline: 项目官方参考资料与架构约束知识库（Spring Boot 3 / JDK 17）。
+  slogan: 清晰分层、显式边界、唯一真源。
+columns:
+  - title: 核心导览
+    links:
+      - { label: 系统架构总览, url: /architecture/ }
+      - { label: 单模块架构（16 篇）, url: /architecture/modules/ }
+      - { label: 五层职责与边界, url: /layers/ }
+      - { label: 场景快速开始, url: /quickstart/ }
+  - title: 高频专题
+    links:
+      - { label: 异常与数字错误码, url: /deep-dive/error-and-web/ }
+      - { label: 限流与幂等事务, url: /deep-dive/ratelimit-idempotent/ }
+      - { label: 多级缓存与租约, url: /deep-dive/multilevel-cache/ }
+      - { label: 嵌入式可靠消息, url: /deep-dive/reliable-message/ }
+  - title: 项目约束与仓库
+    links:
+      - { label: 项目约束与规范（参考资料）, url: /architecture/dependency-governance/ }
+      - { label: 17 模块坐标矩阵, url: /architecture/module-matrix/ }
+      - { label: GitHub 源码仓库, url: https://github.com/fire8862005/quick-start-boot-framwork, external: true }
